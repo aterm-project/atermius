@@ -1,0 +1,139 @@
+---
+import Icon from './Icon.astro';
+import McpWorkspace from './McpWorkspace.astro';
+import SentenceText from './SentenceText.astro';
+import { copy, type Lang } from '../i18n';
+
+const { lang, guide } = Astro.props as { lang: Lang; guide: string };
+const t = copy[lang].mcp;
+const host = 'demo-edge';
+const hostId = 'host-demo-edge';
+const sessionId = 'session-demo-edge';
+const prompt = `demo@${host}:~$ `;
+const command = 'tail -n 3 ./logs/service.log';
+const log = [
+  ['10:41:08', 'Configuration loaded'],
+  ['10:41:09', 'Worker ready'],
+  ['10:41:11', 'Health check passed'],
+] as const;
+const transcript = [prompt + command, ...log.map(([time, text]) => `${time} INFO ${text}`), prompt].join('\n');
+const calls = [
+  {
+    tool: 'host_connect', description: t.connect, icon: 'link-2',
+    args: { host_id: hostId },
+    response: { sessions: [{ id: sessionId, host_id: hostId, host_name: host, state: 'connected' }], pending: false },
+  },
+  {
+    tool: 'terminal_run', description: t.run, icon: 'terminal',
+    args: { session_id: sessionId, command },
+    response: { output: transcript, timed_out: false },
+  },
+];
+const steps = [
+  { id: 'request', label: t.stepRequest, icon: 'send' },
+  { id: 'connect', label: t.stepConnect, icon: 'link-2' },
+  { id: 'run', label: t.stepRun, icon: 'terminal' },
+  { id: 'result', label: t.stepResult, icon: 'check-circle' },
+];
+---
+<section class="frame section mcp-section" id="mcp" data-tone="mcp" data-palette-stop="mcp" aria-labelledby="mcp-title">
+  <div class="section-heading mcp-heading" data-reveal>
+    <p class="section-label"><Icon name="zap" size={16} />AI × Model Context Protocol</p>
+    <h2 class="spectrum-text" id="mcp-title"><SentenceText text={t.title} lang={lang} /></h2>
+    <p><SentenceText text={t.intro} lang={lang} /></p>
+  </div>
+
+  <div class="mcp-demo" data-mcp-demo role="group" aria-labelledby="mcp-demo-title">
+    <div data-mcp-inline>
+      <div class="mcp-stage" data-mcp-stage>
+        <div class="mcp-stage-surface" data-mcp-surface>
+          <header class="mcp-demo-header">
+            <p id="mcp-demo-title"><Icon name="cpu" size={19} />{t.demo}</p>
+            <span class="mcp-simulated">{t.simulated}</span>
+            <p class="mcp-scroll-hint" data-mcp-scroll-hint hidden><Icon name="arrow-down" size={15} />{t.scroll}</p>
+            <button class="mcp-fullscreen" data-mcp-fullscreen data-enter={t.fullscreen} data-exit={t.exitFullscreen} type="button" aria-controls="mcp-theater" aria-expanded="false" aria-label={t.fullscreen} hidden>
+              <Icon name="maximize" size={16} />
+              <Icon name="minimize" size={16} />
+              <span>{t.fullscreen}</span>
+            </button>
+          </header>
+
+          <nav class="mcp-steps" aria-label={t.steps} data-mcp-steps hidden>
+            {steps.map(({ id, label, icon }) => (
+              <button class="mcp-step" type="button" data-mcp-step={id}><Icon name={icon} size={16} />{label}</button>
+            ))}
+          </nav>
+
+          <div class="mcp-desktop">
+            <section class="mcp-chat" data-mcp-chat aria-labelledby="mcp-chat-title">
+              <div class="mcp-window-bar">
+                <p id="mcp-chat-title"><Icon name="message-square" size={17} />{t.chat}</p>
+                <span>MCP</span>
+              </div>
+              <div class="mcp-conversation">
+                <div class="mcp-chat-intro" data-mcp-chat-intro aria-hidden="true">
+                  <span><Icon name="zap" size={25} /></span>
+                  <p>{t.chatIntro}</p>
+                </div>
+                <div class="mcp-request" data-mcp-request>
+                  <p><Icon name="user" size={14} />{t.request}</p>
+                  <blockquote>{t.prompt}</blockquote>
+                </div>
+                <ol class="mcp-call-list" role="list" aria-label={t.calls}>
+                  {calls.map(({ tool, description, icon }) => (
+                    <li class="mcp-call" data-mcp-call>
+                      <span class="mcp-call-icon"><Icon name={icon} size={14} /></span>
+                      <span><code>{tool}</code><small>{description}</small></span>
+                      <span class="mcp-call-check" data-mcp-check><Icon name="check" size={15} /></span>
+                    </li>
+                  ))}
+                </ol>
+                <div class="mcp-result" data-mcp-result>
+                  <Icon name="check-circle" size={19} />
+                  <p><strong>{t.result}</strong><span>{t.response}</span></p>
+                </div>
+              </div>
+              <div class="mcp-composer" data-mcp-composer aria-hidden="true">
+                <div class="mcp-composer-text">
+                  <span data-mcp-placeholder>{t.compose}</span><span data-mcp-draft></span>
+                </div>
+                <div class="mcp-composer-tools">
+                  <span><Icon name="link-2" size={15} />MCP</span>
+                  <span class="mcp-send" data-mcp-send><Icon name="send" size={16} /></span>
+                </div>
+              </div>
+            </section>
+
+            <div class="mcp-snap-zone" data-mcp-snap aria-hidden="true"><Icon name="columns" size={29} /><span>{t.snap}</span></div>
+
+            <McpWorkspace lang={lang} host={host} prompt={prompt} command={command} log={log} />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <dialog class="mcp-theater" id="mcp-theater" data-mcp-theater aria-labelledby="mcp-demo-title"></dialog>
+
+    <details class="mcp-inspector">
+      <summary><Icon name="code" size={17} />{t.inspect}<Icon name="chevron" size={16} /></summary>
+      <div class="mcp-payloads">
+        {calls.map(({ tool, args, response }) => (
+          <article class="mcp-payload">
+            <h3><code>{tool}</code></h3>
+            <dl>
+              <dt>{t.arguments}</dt>
+              <dd><pre><code>{JSON.stringify(args, null, 2)}</code></pre></dd>
+              <dt>{t.excerpt}</dt>
+              <dd><pre><code>{JSON.stringify(response, null, 2)}</code></pre></dd>
+            </dl>
+          </article>
+        ))}
+      </div>
+    </details>
+  </div>
+
+  <div class="mcp-guide" data-reveal>
+    <p><Icon name="lock" size={17} />{t.access}</p>
+    <a class="text-link" href={guide}>{t.guide}<Icon name="arrow" size={17} /></a>
+  </div>
+</section>

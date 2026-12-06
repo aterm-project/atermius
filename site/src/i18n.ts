@@ -1,329 +1,217 @@
 export const REPO = 'https://github.com/aterm-project/atermius';
-export const RELEASES = `${REPO}/releases`;
-export const DOCS = `${REPO}/tree/main/docs`;
+export const RELEASES = REPO + '/releases';
+export const DOCS = REPO + '/tree/main/docs';
+export const BLOB = REPO + '/blob/main/';
 
 export type Lang = 'en' | 'zh';
+export const DEFAULT_LANG: Lang = 'en';
 
-export interface Feature {
-  key: string;
-  shot: string;
-  tag: string;
-  title: string;
-  body: string;
-  points: string[];
+export function localizedPath(base: string, lang: Lang = DEFAULT_LANG, page = '') {
+  return base + (lang === 'zh' ? 'zh/' : '') + (page ? page + '/' : '');
 }
 
-export interface Copy {
-  lang: Lang;
-  htmlLang: string;
-  title: string;
-  description: string;
-  nav: { features: string; security: string; selfHost: string; download: string; other: string; otherHref: string };
-  hero: { eyebrow: string; lines: string[]; sub: string; primary: string; secondary: string; hint: string; caption: string };
-  platforms: string[];
-  showcase: { eyebrow: string; title: string; features: Feature[] };
-  stats: { value: number; suffix: string; label: string }[];
-  security: {
-    eyebrow: string;
-    title: string;
-    body: string;
-    plain: string[];
-    nodes: { device: string; server: string; other: string; cipher: string };
-    points: { title: string; body: string }[];
-  };
-  bento: { eyebrow: string; title: string; cards: { title: string; body: string; glyph: string }[] };
-  gallery: { eyebrow: string; title: string; captions: Record<string, string> };
-  mobile: { eyebrow: string; title: string; body: string };
-  selfHost: { eyebrow: string; title: string; body: string; note: string; link: string };
-  download: {
-    title: string[];
-    body: string;
-    primary: string;
-    secondary: string;
-    rows: { name: string; detail: string }[];
-    note: string;
-  };
-  footer: { tagline: string; docs: string; releases: string; source: string; privacy: string };
-}
-
-export const en: Copy = {
-  lang: 'en',
-  htmlLang: 'en',
-  title: 'Atermius — encrypted SSH, SFTP, RDP and VNC workspace',
-  description:
-    'Atermius is one encrypted workspace for SSH, SFTP, RDP and VNC on Android, iOS, Windows, macOS, Linux and the browser, with an optional sync server you host yourself.',
-  nav: { features: 'Features', security: 'Security', selfHost: 'Self-host', download: 'Download', other: '中文', otherHref: 'zh/' },
-  hero: {
-    eyebrow: 'SSH · SFTP · RDP · VNC',
-    lines: ['Every server.', 'One encrypted', 'workspace.'],
-    sub: 'Terminals, files and remote desktops in a single app for Android, iOS, Windows, macOS, Linux and the browser. Keep everything on the device, or sync through a server you host yourself.',
-    primary: 'Download',
-    secondary: 'View on GitHub',
-    hint: 'Scroll',
-    caption: 'Home in the browser build',
-  },
-  platforms: ['Android', 'iOS', 'Windows', 'macOS', 'Linux', 'Browser', 'Self-hosted server'],
-  showcase: {
-    eyebrow: 'The workspace',
-    title: 'Built for people who live in remote machines',
-    features: [
-      {
-        key: 'home',
-        shot: 'home',
-        tag: '01 — Hosts',
-        title: 'Your whole fleet, one keystroke away',
-        body: 'Compact host lists, groups and reusable commands. Type an ssh command into the search field to connect at once.',
-        points: ['Groups and sorting shared by every client', 'Quick connect from the search field', 'Jump hosts, saved or temporary for one tab'],
-      },
-      {
-        key: 'terminal',
-        shot: 'terminal',
-        tag: '02 — Terminal',
-        title: 'A terminal that reads the log with you',
-        body: 'Errors, warnings, successes, IP addresses and links are colored in plain output, even when the remote program prints no color at all.',
-        points: ['Keyword groups, colors and word lists are editable', 'Up to 5,000,000 lines of scrollback', 'SSH and Telnet; local shell and serial console on desktop'],
-      },
-      {
-        key: 'files',
-        shot: 'files',
-        tag: '03 — Files',
-        title: 'Files without leaving the session',
-        body: 'SFTP and SCP file workspaces sit next to your terminals. Copy between two hosts directly over SSH, or relay through your device.',
-        points: ['Copy and move between hosts', 'Open remote files in system apps on Windows and macOS', 'Upload prompt after a local save'],
-      },
-      {
-        key: 'split',
-        shot: 'split',
-        tag: '04 — Layout',
-        title: 'Split it the way you think',
-        body: 'Put terminals and file views side by side in panes, then save the arrangement as a window set to bring it back later.',
-        points: ['Split panes in every client', 'Saved window sets', 'Separate OS windows on desktop'],
-      },
-    ],
-  },
-  stats: [
-    { value: 6, suffix: '', label: 'client platforms from one codebase' },
-    { value: 5000000, suffix: '', label: 'lines of scrollback at the top setting' },
-    { value: 26, suffix: ' B', label: 'per archived line of ordinary log output' },
-    { value: 4, suffix: '', label: 'interface languages: English, 中文, 日本語, Русский' },
-  ],
-  security: {
-    eyebrow: 'Security model',
-    title: 'The server syncs ciphertext',
-    body: 'Hosts, keys and passwords are encrypted on the device before they are synced. The sync server stores ciphertext records and checks signed device identities.',
-    plain: ['host  db-primary', 'user  deploy', 'key   ed25519 ••••', 'port  22'],
-    nodes: { device: 'Your device', server: 'Your server', other: 'Your other devices', cipher: 'ciphertext' },
-    points: [
-      { title: 'Local profiles', body: 'Native clients can keep an encrypted profile on the device and never talk to a server.' },
-      { title: 'Private by default', body: 'Each account is either private (zero knowledge) or explicitly admin-visible, with a notice to the user and a recorded view log.' },
-      { title: 'Encrypted at rest', body: 'The server database is SQLCipher-encrypted, snapshots included, with the key kept outside the data volume.' },
-      { title: 'Scrollback stays yours', body: 'Scrollback spilled to disk is sealed with XChaCha20-Poly1305 under a key that only exists in memory.' },
-    ],
-  },
-  bento: {
-    eyebrow: 'And the rest',
-    title: 'Everything a remote workday needs',
-    cards: [
-      { glyph: '▣', title: 'Remote desktop', body: 'RDP and VNC through native engines where the platform has one, or through the gateway of your server. Route them through an SSH jump host.' },
-      { glyph: '◈', title: 'MCP for AI tools', body: 'An opt-in MCP listener on desktop, Android and iOS lets external AI tools read and drive sessions you allow.' },
-      { glyph: '⇄', title: 'Teams and Vaults', body: 'Organizations, roles and team Vaults. Copy or move a host to any Vault you can write to.' },
-      { glyph: '◷', title: 'Temporary links', body: 'Hand out browser access to one host with a start time, an expiry, limits and revocation.' },
-      { glyph: '⌁', title: 'Keyword highlighting', body: 'Display only: copied text, search, logs and MCP output stay exactly as the remote wrote them.' },
-      { glyph: '◐', title: 'Themes', body: 'Application accents and terminal palettes are separate settings, so the terminal looks the way you want.' },
-    ],
-  },
-  gallery: {
-    eyebrow: 'Screenshots',
-    title: 'Real screens, captured from the running app',
-    captions: {},
-  },
-  mobile: {
-    eyebrow: 'On the phone',
-    title: 'The same workspace in your pocket',
-    body: 'The Android and iOS apps are the same Flutter client as the desktop one: the same hosts, the same Vault, the same terminal.',
-  },
-  selfHost: {
-    eyebrow: 'Self-hosted',
-    title: 'Your sync server, on your hardware',
-    body: 'The server is a single Rust service with Docker Compose files. It runs the encrypted sync API, organizations and the temporary access gateway.',
-    note: 'Docker with Compose 2.24 or later.',
-    link: 'Server guide',
-  },
-  download: {
-    title: ['Open a terminal.', 'Anywhere.'],
-    body: 'Builds are published on the GitHub Releases page with checksums and build evidence.',
-    primary: 'Get the latest release',
-    secondary: 'Read the docs',
-    rows: [
-      { name: 'Android', detail: 'APK · arm64, x86_64' },
-      { name: 'Windows', detail: 'Installer and portable ZIP · x64' },
-      { name: 'macOS', detail: 'ZIP · ad-hoc signed' },
-      { name: 'Linux', detail: 'tar.gz bundle · x64' },
-      { name: 'iOS', detail: 'Unsigned IPA · daily builds' },
-      { name: 'Browser', detail: 'Static bundle for your server' },
-    ],
-    note: 'Pre-release software: Windows packages are not code-signed, macOS builds are not notarized and the iOS IPA is unsigned.',
-  },
-  footer: {
-    tagline: 'Encrypted SSH workspace for every platform.',
-    docs: 'Documentation',
-    releases: 'Releases',
-    source: 'Source',
-    privacy: 'Privacy policy',
-  },
-};
-
-export const zh: Copy = {
-  lang: 'zh',
-  htmlLang: 'zh-CN',
-  title: 'Atermius — 加密的 SSH、SFTP、RDP、VNC 工作区',
-  description:
-    'Atermius 把 SSH、SFTP、RDP 和 VNC 放进一个加密工作区，支持 Android、iOS、Windows、macOS、Linux 和浏览器，同步服务端可以自己部署。',
-  nav: { features: '功能', security: '安全', selfHost: '自托管', download: '下载', other: 'English', otherHref: '' },
-  hero: {
-    eyebrow: 'SSH · SFTP · RDP · VNC',
-    lines: ['所有服务器，', '一个加密的', '工作区。'],
-    sub: '终端、文件和远程桌面都在同一个应用里，支持 Android、iOS、Windows、macOS、Linux 和浏览器。数据可以只留在本机，也可以通过自己部署的服务端同步。',
-    primary: '下载',
-    secondary: '在 GitHub 查看',
-    hint: '向下滚动',
-    caption: '浏览器版的主页',
-  },
-  platforms: ['Android', 'iOS', 'Windows', 'macOS', 'Linux', '浏览器', '自托管服务端'],
-  showcase: {
-    eyebrow: '工作区',
-    title: '为每天泡在远程机器里的人而做',
-    features: [
-      {
-        key: 'home',
-        shot: 'home',
-        tag: '01 — 主机',
-        title: '整个机群，随手可达',
-        body: '紧凑的主机列表、分组和可复用命令。在搜索框里输入一条 ssh 命令就能直接连接。',
-        points: ['分组和排序在各端保持一致', '搜索框快速连接', '跳板主机可保存，也可只给当前标签临时使用'],
-      },
-      {
-        key: 'terminal',
-        shot: 'terminal',
-        tag: '02 — 终端',
-        title: '帮你一起看日志的终端',
-        body: '错误、警告、成功、IP 地址和链接会在普通输出里自动着色，即使远端程序完全不输出颜色。',
-        points: ['关键词分组、颜色和词表都可以编辑', '回滚缓冲区最多 5,000,000 行', 'SSH 和 Telnet；桌面端还有本机 Shell 和串口'],
-      },
-      {
-        key: 'files',
-        shot: 'files',
-        tag: '03 — 文件',
-        title: '不离开会话就能管文件',
-        body: 'SFTP 和 SCP 文件工作区与终端并排。两台主机之间可以通过 SSH 直传，也可以经本机中转。',
-        points: ['跨主机复制和移动', 'Windows 和 macOS 可用系统应用打开远程文件', '本地保存后提示上传'],
-      },
-      {
-        key: 'split',
-        shot: 'split',
-        tag: '04 — 布局',
-        title: '按自己的思路分屏',
-        body: '把终端和文件视图放进并排的面板，再把这套布局存成窗口组合，下次直接恢复。',
-        points: ['各端都支持分屏', '可保存的窗口组合', '桌面端支持独立系统窗口'],
-      },
-    ],
-  },
-  stats: [
-    { value: 6, suffix: '', label: '个客户端平台，同一套代码' },
-    { value: 5000000, suffix: '', label: '行回滚缓冲（最高档）' },
-    { value: 26, suffix: ' B', label: '普通日志每行归档后的大小' },
-    { value: 4, suffix: '', label: '种界面语言：中文、English、日本語、Русский' },
-  ],
-  security: {
-    eyebrow: '安全模型',
-    title: '服务端同步的是密文',
-    body: '主机、密钥和密码在设备上加密之后才会同步。同步服务端保存密文记录，并校验带签名的设备身份。',
-    plain: ['host  db-primary', 'user  deploy', 'key   ed25519 ••••', 'port  22'],
-    nodes: { device: '你的设备', server: '你的服务端', other: '你的其他设备', cipher: '密文' },
-    points: [
-      { title: '本地资料', body: '原生客户端可以只在设备上保存加密资料，完全不连接任何服务端。' },
-      { title: '默认私密', body: '每个账户要么是私密模式（零知识），要么明确设为管理员可见，用户会收到提示，查看行为会被记录。' },
-      { title: '静态加密', body: '服务端数据库使用 SQLCipher 加密，快照也一样，密钥保存在数据卷之外。' },
-      { title: '回滚内容只属于你', body: '写入磁盘的回滚内容用 XChaCha20-Poly1305 加密，密钥只存在于内存中。' },
-    ],
-  },
-  bento: {
-    eyebrow: '还有这些',
-    title: '远程工作的一天所需要的一切',
-    cards: [
-      { glyph: '▣', title: '远程桌面', body: '平台有原生引擎时直接使用 RDP 和 VNC，否则走服务端网关。还可以经 SSH 跳板主机连接。' },
-      { glyph: '◈', title: '面向 AI 工具的 MCP', body: '桌面、Android 和 iOS 可以主动开启 MCP 监听，让外部 AI 工具读取和操作你允许的会话。' },
-      { glyph: '⇄', title: '团队与 Vault', body: '组织、角色和团队 Vault。主机可以复制或移动到任何有写权限的 Vault。' },
-      { glyph: '◷', title: '临时链接', body: '把某台主机的浏览器访问权限临时交给别人，可设置开始时间、过期时间、次数限制，并可随时撤销。' },
-      { glyph: '⌁', title: '关键词高亮', body: '只影响显示：复制的文本、搜索、日志和 MCP 输出都与远端写出的内容完全一致。' },
-      { glyph: '◐', title: '主题', body: '应用强调色和终端配色分开设置，终端可以是你想要的样子。' },
-    ],
-  },
-  gallery: {
-    eyebrow: '截图',
-    title: '全部来自运行中的应用',
-    captions: {},
-  },
-  mobile: {
-    eyebrow: '在手机上',
-    title: '同一个工作区，装进口袋',
-    body: 'Android 和 iOS 应用与桌面端是同一个 Flutter 客户端：同样的主机、同样的 Vault、同样的终端。',
-  },
-  selfHost: {
-    eyebrow: '自托管',
-    title: '同步服务端，跑在你自己的机器上',
-    body: '服务端是一个 Rust 服务，附带 Docker Compose 文件，提供加密同步 API、组织管理和临时访问网关。',
-    note: '需要 Docker 和 Compose 2.24 或更高版本。',
-    link: '服务端指南',
-  },
-  download: {
-    title: ['打开终端，', '在任何地方。'],
-    body: '构建发布在 GitHub Releases 页面，附带校验和与构建凭证。',
-    primary: '获取最新版本',
-    secondary: '阅读文档',
-    rows: [
-      { name: 'Android', detail: 'APK · arm64、x86_64' },
-      { name: 'Windows', detail: '安装程序和便携 ZIP · x64' },
-      { name: 'macOS', detail: 'ZIP · ad-hoc 签名' },
-      { name: 'Linux', detail: 'tar.gz 包 · x64' },
-      { name: 'iOS', detail: '未签名 IPA · 每日构建' },
-      { name: '浏览器', detail: '部署到自己服务端的静态包' },
-    ],
-    note: '目前是预发布软件：Windows 包没有代码签名，macOS 构建未经公证，iOS IPA 未签名。',
-  },
-  footer: {
-    tagline: '全平台的加密 SSH 工作区。',
-    docs: '文档',
-    releases: '版本发布',
-    source: '源代码',
-    privacy: '隐私政策',
-  },
-};
-
-/** Captions per screenshot file name (without extension). */
-export const shotCaptions: Record<Lang, Record<string, string>> = {
+export const copy = {
   en: {
-    terminal: 'An SSH terminal with highlighted service logs',
-    home: 'Saved hosts organized by group in the workspace',
-    split: 'Several terminal sessions in a split workspace',
-    files: 'Remote files open beside a terminal session',
-    'quick-connect': 'Search for a saved host and connect from the keyboard',
-    'jump-host': 'Choose an SSH jump host to retry a connection',
-    snippets: 'Command snippets stored in the same Vault as your hosts',
-    'settings-theme': 'Terminal color schemes and a live preview',
-    admin: 'Instance administration and account management',
-    signin: 'Initial setup of a self-hosted instance',
+    locale: 'en',
+    description: 'Manage SSH, SFTP and remote desktops in Atermius. Connect AI through MCP in supported apps to open authorized sessions and run visible commands.',
+    nav: { overview: 'Overview', connect: 'Connect', work: 'Workspace', cloud: 'Sync & deploy', more: 'Explore', download: 'Download', lang: '中文', menu: 'Main menu', docs: 'Docs' },
+    hero: {
+      protocols: 'SSH · SFTP · RDP · VNC',
+      title: ['Every server.', 'One workspace.'],
+      intro: 'Open a terminal, move files, or take over a remote desktop. Atermius brings your servers and the tools to manage them into one workspace.',
+      primary: 'Download Atermius',
+      secondary: 'Watch the MCP demo',
+      caption: 'Four SSH sessions open in the Atermius web client',
+    },
+    skip: 'Skip to content',
+    expand: 'Expand screenshot',
+    close: 'Close screenshot',
+    openOriginal: 'Open full-size image',
+    loadingShot: 'Loading full-size image…',
+    shotError: 'Full-size image unavailable. Showing the preview.',
+    tourLabel: 'Product tour',
+    details: 'On this page',
+    learn: 'See the details',
+    next: 'Continue the tour',
+    platformLabel: 'Available on',
+    product: {
+      heading: 'From first connection to daily operations.',
+      body: 'Follow the workflow from a saved host to an active session, and see what changes when you add a server of your own.',
+    },
+    mcp: {
+      title: 'See AI work in your terminal.',
+      intro: 'Connect a trusted MCP client to Atermius. It can open an authorized SSH session, run a command at the prompt, and bring the output back into the conversation.',
+      demo: 'MCP terminal demo',
+      simulated: 'Simulated session',
+      scroll: 'Scroll down to advance, up to rewind',
+      fullscreen: 'Full screen',
+      exitFullscreen: 'Exit full screen',
+      client: {
+        home: 'Home', hosts: 'Hosts', groups: 'Groups', files: 'Files', logs: 'Logs',
+        forwards: 'Port forwarding', commands: 'Quick commands', keychain: 'Keychain', settings: 'Settings',
+        search: 'Search hosts, or type an ssh / rdp / vnc / console command',
+        recent: 'Recently requested', local: 'Local only', add: 'Add',
+        connectingTitle: 'Connecting to', connecting: 'Opening the connection', authenticating: 'Signing in', opening: 'Starting the session',
+      },
+      steps: 'Demo steps',
+      stepRequest: 'Send request',
+      stepConnect: 'Open session',
+      stepRun: 'Run command',
+      stepResult: 'Return result',
+      chat: 'AI conversation',
+      chatIntro: 'Give AI a terminal task.',
+      compose: 'Ask about a host or session',
+      snap: 'Snap Atermius into place',
+      request: 'Request to AI',
+      prompt: 'Open demo-edge and check the last three lines of the service log.',
+      calls: 'MCP activity',
+      connect: 'Open the saved host',
+      run: 'Run in the open terminal',
+      result: 'AI response',
+      response: 'The worker is ready and the latest health check passed.',
+      inspect: 'Inspect MCP calls',
+      arguments: 'Example arguments',
+      excerpt: 'Response excerpt',
+      access: 'You set access host by host. Opening a session and running commands require read-write access.',
+      guide: 'Explore MCP and permissions',
+    },
+    guides: 'Go deeper into the tools you use.',
+    ownership: {
+      title: 'Start locally. Add sync when you need it.',
+      intro: 'Use a local profile on desktop or mobile, or deploy Atermius Server to sync encrypted records, give teams access, and keep cloud SSH windows running.',
+      primary: 'See sync and deployment',
+      points: [
+        { title: 'Local profile', body: 'Save hosts and credentials on the device and connect directly from supported native clients.' },
+        { title: 'Self-hosted server', body: 'Authorize your devices, set credential visibility, and add a relay or sharing gateway for your deployment.' },
+      ],
+    },
+    download: {
+      title: 'Get Atermius.',
+      intro: 'Choose a platform to find its package and installation guide.',
+      releases: 'Browse releases',
+      daily: 'Daily builds',
+      guide: 'Install guide',
+      rows: [
+        ['Windows', 'X64 installer or portable ZIP', 'desktop.en.md#windows-x64', 'windows'],
+        ['macOS', 'Apple silicon daily ZIP', 'desktop.en.md#macos-apple-silicon-arm64', 'apple'],
+        ['Linux', 'X64 desktop archive', 'desktop.en.md#linux', 'monitor'],
+        ['Android', 'APK from GitHub Releases', 'android.en.md', 'android'],
+        ['iPhone & iPad', 'Unsigned daily IPA or build with Xcode', 'ios.en.md', 'phone'],
+        ['Web', 'Use an existing instance or deploy with Docker', 'web.en.md', 'globe'],
+      ],
+    },
+    footer: {
+      line: 'A remote access workspace.',
+      guide: 'Getting started',
+      releases: 'Releases',
+      privacy: 'Privacy',
+      source: 'Source',
+    },
   },
   zh: {
-    terminal: 'SSH 终端中的服务日志和关键词高亮',
-    home: '工作区中按分组整理的已保存主机',
-    split: '同一工作区中的多个分屏终端会话',
-    files: '在终端会话旁浏览远程文件',
-    'quick-connect': '用键盘搜索已保存的主机并连接',
-    'jump-host': '选择 SSH 跳板主机后重试连接',
-    snippets: '与主机保存在同一 Vault 的命令片段',
-    'settings-theme': '终端配色方案与实时预览',
-    admin: '实例管理与用户账户列表',
-    signin: '自托管实例的初次配置',
+    locale: 'zh-CN',
+    description: 'Atermius 将 SSH、SFTP 和远程桌面整合到一个工作区。在支持的客户端中通过 MCP 接入 AI，打开已授权的会话并在终端执行命令。',
+    nav: { overview: '概览', connect: '连接', work: '工作区', cloud: '同步与部署', more: '更多导览', download: '下载', lang: 'English', menu: '主菜单', docs: '文档' },
+    hero: {
+      protocols: 'SSH · SFTP · RDP · VNC',
+      title: ['每一台服务器，', '尽在一个工作区。'],
+      intro: '打开终端、传输文件、操作远程桌面。Atermius 把你的服务器和日常管理工具放进同一个工作区。',
+      primary: '下载 Atermius',
+      secondary: '观看 MCP 演示',
+      caption: 'Atermius 网页客户端同时打开四个 SSH 会话',
+    },
+    skip: '跳到主要内容',
+    expand: '放大截图',
+    close: '关闭截图',
+    openOriginal: '打开原尺寸图片',
+    loadingShot: '正在加载原尺寸图片…',
+    shotError: '原尺寸图片暂时无法加载，正在显示预览。',
+    tourLabel: '产品导览',
+    details: '本页目录',
+    learn: '查看界面与功能',
+    next: '继续浏览',
+    platformLabel: '支持平台',
+    product: {
+      heading: '从第一次连接，到每天的运维。',
+      body: '看看保存主机、打开会话和管理文件的实际界面，了解部署自己的服务端后可以做什么。',
+    },
+    mcp: {
+      title: 'AI 动手，终端里看得见。',
+      intro: '把受信任的 MCP 客户端接入 Atermius。获得授权后，AI 可以打开 SSH 会话，在终端提示符后直接执行命令，再把结果带回对话。',
+      demo: 'MCP 终端演示',
+      simulated: '模拟会话',
+      scroll: '向下滚动推进，向上滚动回看',
+      fullscreen: '全屏演示',
+      exitFullscreen: '退出全屏',
+      client: {
+        home: '主页', hosts: '主机', groups: '分组', files: '文件', logs: '日志',
+        forwards: '端口转发', commands: '快捷指令', keychain: '钥匙串', settings: '设置',
+        search: '搜索主机，或输入 ssh / rdp / vnc / console 命令',
+        recent: '最近请求', local: '仅本地', add: '添加',
+        connectingTitle: '正在连接', connecting: '正在建立连接', authenticating: '正在登录', opening: '正在启动会话',
+      },
+      steps: '演示步骤',
+      stepRequest: '发送请求',
+      stepConnect: '打开会话',
+      stepRun: '执行命令',
+      stepResult: '返回结果',
+      chat: 'AI 对话',
+      chatIntro: '给 AI 一条终端指令。',
+      compose: '询问主机或会话',
+      snap: '贴靠 Atermius 窗口',
+      request: '向 AI 发起请求',
+      prompt: '打开 demo-edge，帮我看看服务日志的最后三行。',
+      calls: 'MCP 调用记录',
+      connect: '打开已保存的主机',
+      run: '在已打开的终端执行',
+      result: 'AI 返回结果',
+      response: '工作进程已就绪，最近一次健康检查通过。',
+      inspect: '查看 MCP 调用详情',
+      arguments: '示例参数',
+      excerpt: '返回片段',
+      access: '逐台主机的权限由你设置。打开会话和执行命令均需要读写权限。',
+      guide: '了解 MCP 接入与权限',
+    },
+    guides: '深入你每天用得上的工具。',
+    ownership: {
+      title: '先在本机使用，按需开启同步。',
+      intro: '在桌面或手机上使用本地配置，也可以部署自己的 Atermius Server，同步加密资料、管理团队访问，并在设备之间接续云端 SSH。',
+      primary: '查看同步与部署',
+      points: [
+        { title: '本地配置', body: '主机和凭据保存在本机，使用支持的原生客户端直连目标。' },
+        { title: '自托管服务', body: '授权设备、设置凭据可见性，并按需启用中继或分享网关。' },
+      ],
+    },
+    download: {
+      title: '下载 Atermius。',
+      intro: '按设备选择安装包和安装指南。',
+      releases: '浏览发布版本',
+      daily: '每日构建',
+      guide: '安装指南',
+      rows: [
+        ['Windows', 'X64 安装程序或便携 ZIP', 'desktop.md#windows-x64', 'windows'],
+        ['macOS', 'Apple 芯片每日构建 ZIP', 'desktop.md#macosapple-silicon-arm64', 'apple'],
+        ['Linux', 'X64 桌面版压缩包', 'desktop.md#linux', 'monitor'],
+        ['Android', '从 GitHub Releases 下载 APK', 'android.md', 'android'],
+        ['iPhone / iPad', '未签名每日构建 IPA，或用 Xcode 构建', 'ios.md', 'phone'],
+        ['网页端', '打开已有实例，或用 Docker 部署', 'web.md', 'globe'],
+      ],
+    },
+    footer: {
+      line: '一个远程访问工作区。',
+      guide: '快速入门',
+      releases: '发布版本',
+      privacy: '隐私',
+      source: '源代码',
+    },
   },
-};
+} as const;
+
+export const platforms = [
+  { name: 'macOS', icon: 'apple' },
+  { name: 'Windows', icon: 'windows' },
+  { name: 'Linux', icon: 'monitor' },
+  { name: 'iOS', icon: 'phone' },
+  { name: 'Android', icon: 'android' },
+  { name: 'Web', icon: 'globe' },
+];

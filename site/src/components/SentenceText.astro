@@ -1,0 +1,13 @@
+---
+import type { Lang } from '../i18n';
+
+const { text, lang } = Astro.props as { text: string; lang: Lang };
+const clauses = lang === 'zh'
+  ? text.match(/[^，。！？；]+[，。！？；]*[”’」』）】]*|[，。！？；]+/gu) ?? []
+  : [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)]
+    .flatMap(({ segment }) => segment.match(/[^,]+,?\s*|,/gu) ?? []);
+---
+{clauses.map((clause) => {
+  const phrase = clause.trimEnd();
+  return <Fragment><span class="copy-clause">{phrase}</span>{clause.slice(phrase.length)}</Fragment>;
+})}

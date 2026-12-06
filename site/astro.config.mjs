@@ -1,10 +1,3 @@
-import { defineConfig } from 'astro/config';
-
-// Served by GitHub Pages at https://aterm-project.github.io/atermius/.
-// Override with SITE_URL / SITE_BASE when hosting somewhere else.
-export default defineConfig({
-  site: process.env.SITE_URL ?? 'https://aterm-project.github.io',
-  base: process.env.SITE_BASE ?? '/atermius',
-  trailingSlash: 'always',
-  build: { assets: 'assets' },
-});
+export const site = new URL(process.env.SITE_URL ?? 'https://aterm-project.github.io').origin;
+export const base = '/' + (process.env.SITE_BASE ?? '/atermius').split('/').filter(Boolean).join('/');
+export const basePath = base === '/' ? '/' : base + '/';

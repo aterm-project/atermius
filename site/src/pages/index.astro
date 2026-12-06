@@ -1,5 +1,6 @@
 ---
 import Landing from '../components/Landing.astro';
-import { en } from '../i18n';
+
+const props = Astro.props;
 ---
-<Landing t={en} />
+<Landing {...props} />

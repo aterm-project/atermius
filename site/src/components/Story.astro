@@ -1,0 +1,73 @@
+---
+import Icon from './Icon.astro';
+import Shot from './Shot.astro';
+import SentenceText from './SentenceText.astro';
+import { copy, localizedPath, type Lang } from '../i18n';
+import { tour } from '../tour';
+import type { SiteAssets } from '../types';
+
+const { lang, base, assets } = Astro.props as { lang: Lang; base: string; assets: SiteAssets };
+const t = copy[lang];
+
+const chapters = [
+  {
+    group: 'connect', item: 'quick-connect', icon: 'server', tone: 'connect',
+    en: ['Connect', 'Find the right host.', 'Search for a saved machine or paste an SSH address. Start a session from the same field.'],
+    zh: ['找主机', '先找到要连的那台机器。', '在同一个搜索框里查找已保存的主机，或粘贴 SSH 地址，直接打开会话。'],
+  },
+  {
+    group: 'work', item: 'terminal', icon: 'terminal', tone: 'work',
+    en: ['Investigate', 'Follow the clues in your terminal.', 'Search terminal output, revisit a command from history, and keep the session open as you investigate.'],
+    zh: ['查线索', '顺着终端输出查下去。', '在终端里搜索输出，从历史找回用过的命令，保留当前会话继续排查。'],
+  },
+  {
+    group: 'work', item: 'files', icon: 'folder', tone: 'files', destination: ['files', 'browse'],
+    en: ['Move files', 'Get the file without leaving your work.', 'Open file browsing from a host or an active SSH session. Transfer what you need and return to the terminal.'],
+    zh: ['传文件', '排查到一半，也能顺手取文件。', '从主机或当前 SSH 会话打开文件管理，传完需要的文件，再回到原来的终端。'],
+  },
+  {
+    group: 'connect', item: 'desktop-setup', icon: 'monitor', tone: 'desktop', destination: ['desktop', 'connection'],
+    en: ['Remote desktop', 'When you need the remote screen.', 'Set up an RDP or VNC connection, then open the remote desktop as a session in the workspace.'],
+    zh: ['远程桌面', '需要看屏幕时，打开远程桌面。', '配置 RDP 或 VNC 连接，把远程屏幕作为一个会话打开，在同一工作区里操作。'],
+  },
+  {
+    group: 'cloud', item: 'sync', icon: 'cloud', tone: 'cloud',
+    en: ['Sync', 'Take your setup to the next device.', 'With your own Atermius Server, sync encrypted workspace records between devices you authorize.'],
+    zh: ['跨设备', '换台设备，常用配置也跟过来。', '部署自己的 Atermius Server，在已授权的设备之间同步加密的工作区资料。'],
+  },
+] as const;
+
+const entries = chapters.map((chapter) => {
+  const details = tour[chapter.group][lang].items.find(({ id }) => id === chapter.item)!;
+  const [label, title, description] = chapter[lang];
+  const [group, item] = 'destination' in chapter ? chapter.destination : [chapter.group, chapter.item];
+  const href = localizedPath(base, lang, group) + '#' + item;
+  return { ...chapter, label, title, description, details, href };
+});
+---
+
+<div class="story" data-story>
+  <div class="story-stage" data-story-stage>
+    <nav class="story-nav" aria-label={t.tourLabel} data-story-nav hidden>
+      {entries.map(({ label, icon, tone, item }) => (
+        <button type="button" data-tone={tone} data-story-select aria-controls={'story-' + item}>
+          <Icon name={icon} size={17} /> {label}
+        </button>
+      ))}
+    </nav>
+    <div class="story-panels">
+      {entries.map(({ item, title, description, details, tone, href }) => (
+        <article class="story-chapter" data-story-chapter data-tone={tone} data-palette-stop={tone} id={'story-' + item}>
+          <div class="story-copy" data-story-copy>
+            <h3><SentenceText text={title} lang={lang} /></h3>
+            <p><SentenceText text={description} lang={lang} /></p>
+            <a class="text-link" href={href}>{t.learn}<Icon name="arrow" size={17} /></a>
+          </div>
+          <div class="story-image" data-story-image>
+            <Shot shot={assets.screenshots[details.shot!]} alt={details.alt ?? details.title} expand={t.expand} sizes="(min-width: 1220px) 700px, (min-width: 821px) 58vw, 94vw" />
+          </div>
+        </article>
+      ))}
+    </div>
+  </div>
+</div>

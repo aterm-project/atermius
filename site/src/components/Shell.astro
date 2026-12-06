@@ -1,0 +1,106 @@
+---
+import Icon from './Icon.astro';
+import Mark from './Mark.astro';
+import { BLOB, copy, DEFAULT_LANG, DOCS, localizedPath, RELEASES, REPO, type Lang } from '../i18n';
+import { additionalTourGroups, primaryTourGroups, tour } from '../tour';
+import type { SiteAssets } from '../types';
+
+interface Props {
+  lang?: Lang;
+  base: string;
+  assets: SiteAssets;
+  page?: string;
+  title: string;
+  description: string;
+}
+const { lang = DEFAULT_LANG, base, assets, page = '', title, description } = Astro.props as Props;
+const t = copy[lang];
+const home = localizedPath(base, lang);
+const current = localizedPath(base, lang, page);
+const otherLang = lang === 'en' ? 'zh' : 'en';
+const url = (pathname: string) => new URL(pathname, Astro.site).href;
+const navigation = [
+  { href: home, page: '', label: t.nav.overview },
+  ...primaryTourGroups.map((group) => ({ href: localizedPath(base, lang, group), page: group, label: t.nav[group] })),
+];
+const topics = additionalTourGroups.map((group) => ({ href: localizedPath(base, lang, group), page: group, label: tour[group][lang].label, icon: tour[group].icon }));
+---
+<html lang={t.locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#101027" />
+    <link rel="canonical" href={url(current)} />
+    <link rel="alternate" hreflang="en" href={url(localizedPath(base, 'en', page))} />
+    <link rel="alternate" hreflang="zh-CN" href={url(localizedPath(base, 'zh', page))} />
+    <link rel="alternate" hreflang="x-default" href={url(localizedPath(base, 'en', page))} />
+    <link rel="icon" type="image/svg+xml" href={base + 'favicon.svg'} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={url(current)} />
+    <meta property="og:image" content={url(base + 'media/workspace.jpg')} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href={assets.css} />
+    <script is:inline type="module" src={assets.script}></script>
+  </head>
+  <body>
+    <div id="swup" class="transition-page" data-tone={page || 'overview'} data-palette-page lang={t.locale}>
+      <a href="#main" class="skip-link">{t.skip}</a>
+      <header class="header">
+        <div class="reading-progress" data-reading-progress aria-hidden="true"></div>
+        <div class="frame header-inner">
+          <a href={home} class="brand" aria-label="Atermius"><Mark /><span>Atermius</span></a>
+          <nav class="primary-nav" aria-label={t.nav.menu}>
+            {navigation.map((link) => <a href={link.href} aria-current={page === link.page ? 'page' : undefined}>{link.label}</a>)}
+            <details class="topic-nav" data-page-menu>
+              <summary data-current={topics.some((link) => page === link.page) ? '' : undefined}>
+                {t.nav.more}<Icon name="chevron" size={14} />
+              </summary>
+              <ul class="topic-links" role="list">
+                {topics.map((link) => <li><a href={link.href} data-tone={link.page} aria-current={page === link.page ? 'page' : undefined}><Icon name={link.icon} size={18} />{link.label}</a></li>)}
+              </ul>
+            </details>
+          </nav>
+          <div class="header-actions">
+            <a href={localizedPath(base, otherLang, page)} class="language" lang={copy[otherLang].locale} hreflang={copy[otherLang].locale}>{t.nav.lang}</a>
+            <a href={REPO} class="icon-link source-link" aria-label="GitHub"><Icon name="git" size={18} /></a>
+            <a href={home + '#download'} class="button button-compact header-download">{t.nav.download}<Icon name="down" size={15} /></a>
+          </div>
+            <details class="mobile-nav" data-page-menu>
+            <summary aria-label={t.nav.menu}><Icon name="menu" size={22} /></summary>
+            <nav aria-label={t.nav.menu}>
+              {navigation.map((link) => <a href={link.href} aria-current={page === link.page ? 'page' : undefined}>{link.label}</a>)}
+                {topics.map((link) => <a href={link.href} aria-current={page === link.page ? 'page' : undefined}>{link.label}<Icon name={link.icon} size={16} /></a>)}
+              <a href={home + '#download'}>{t.nav.download}</a>
+              <a href={REPO}>GitHub<Icon name="external" size={16} /></a>
+            </nav>
+          </details>
+        </div>
+      </header>
+      <main id="main" tabindex="-1"><slot /></main>
+      <footer class="footer">
+        <div class="frame footer-inner">
+          <div><a href={home} class="brand"><Mark size={24} /><span>Atermius</span></a><p>{t.footer.line}</p></div>
+          <nav aria-label={lang === 'zh' ? '页脚链接' : 'Footer links'}>
+            <a href={BLOB + (lang === 'zh' ? 'docs/GETTING_STARTED.md' : 'docs/GETTING_STARTED.en.md')}>{t.footer.guide}</a>
+            <a href={DOCS}>{t.nav.docs}</a>
+            <a href={RELEASES}>{t.footer.releases}</a>
+            <a href={BLOB + 'docs/PRIVACY_POLICY.md'}>{t.footer.privacy}</a>
+            <a href={REPO}>{t.footer.source}<Icon name="external" size={15} /></a>
+          </nav>
+        </div>
+      </footer>
+      <dialog class="lightbox" aria-label={t.expand} data-lightbox>
+        <div class="lightbox-bar">
+          <a data-original data-no-swup class="text-link">{t.openOriginal}<Icon name="external" size={17} /></a>
+          <button type="button" class="icon-link" aria-label={t.close} data-close autofocus><Icon name="close" size={22} /></button>
+        </div>
+        <p class="lightbox-status" role="status" data-shot-status data-loading={t.loadingShot} data-error={t.shotError} hidden></p>
+        <img data-lightbox-image alt="" />
+      </dialog>
+    </div>
+  </body>
+</html>

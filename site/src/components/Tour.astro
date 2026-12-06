@@ -1,0 +1,76 @@
+---
+import Icon from './Icon.astro';
+import SentenceText from './SentenceText.astro';
+import Shell from './Shell.astro';
+import Shot from './Shot.astro';
+import { BLOB, copy, DEFAULT_LANG, localizedPath, type Lang } from '../i18n';
+import { tour, tourGroups, type TourGroup } from '../tour';
+import type { SiteAssets } from '../types';
+
+const { lang = DEFAULT_LANG, base, assets, group } = Astro.props as { lang?: Lang; base: string; assets: SiteAssets; group: TourGroup };
+const t = copy[lang];
+const content = tour[group][lang];
+const go = (section: string) => localizedPath(base, lang, section);
+const related: Record<TourGroup, readonly TourGroup[]> = {
+  connect: ['work', 'desktop', 'files'],
+  work: ['files', 'mobile', 'mcp'],
+  cloud: ['mobile', 'mcp', 'connect'],
+  files: ['work', 'desktop', 'mobile'],
+  desktop: ['connect', 'files', 'cloud'],
+  mobile: ['connect', 'work', 'cloud'],
+  mcp: ['work', 'connect', 'cloud'],
+};
+const next = related[group];
+const tones = [group, ...next];
+---
+<Shell lang={lang} base={base} assets={assets} page={group} title={`${content.label} | Atermius`} description={content.intro}>
+  <section class="tour-hero" data-stage data-palette-stop={group}>
+    <div class="tour-backdrop" data-ambient aria-hidden="true"></div>
+    <div class="frame tour-heading" data-hero>
+      <p class="section-label" data-hero-beat><Icon name={tour[group].icon} size={18} />{t.tourLabel} <span aria-hidden="true">/</span> {content.label}</p>
+      <h1 class="spectrum-text" data-hero-beat><SentenceText text={content.title} lang={lang} /></h1>
+      <p data-hero-beat><SentenceText text={content.intro} lang={lang} /></p>
+      <nav class="tour-switch" aria-label={t.tourLabel} data-hero-beat>
+        {tourGroups.map((section) => <a href={go(section)} data-tone={section} aria-current={section === group ? 'page' : undefined}>{tour[section][lang].label}</a>)}
+      </nav>
+    </div>
+  </section>
+
+  <div class="frame tour-layout">
+    <aside class="tour-index">
+      <nav aria-label={t.details}>
+        <p>{t.details}</p>
+        <ul role="list">
+          {content.items.map((item) => <li><a href={'#' + item.id}>{item.title}</a></li>)}
+        </ul>
+      </nav>
+    </aside>
+    <div class="tour-entries">
+      {content.items.map((item, index) => {
+        const shot = item.shot && assets.screenshots[item.shot];
+        return (
+          <section class="tour-entry" id={item.id} data-palette-stop={tones[(index + 1) % tones.length]}>
+            <div class="entry-heading" data-reveal>
+              <h2><SentenceText text={item.title} lang={lang} /></h2>
+              <p><SentenceText text={item.summary} lang={lang} /></p>
+            </div>
+            {shot && <Shot shot={shot} alt={item.alt ?? item.title} caption={item.alt} expand={t.expand} eager={index === 0} sizes="(min-width: 1248px) 840px, (min-width: 940px) 70vw, 94vw" />}
+            <dl class="inspection" data-stagger>
+              {item.details.map((detail) => <div><dt>{detail.title}</dt><dd><SentenceText text={detail.body} lang={lang} /></dd></div>)}
+            </dl>
+            {item.doc && <a class="text-link entry-doc" href={BLOB + item.doc}>{t.nav.docs}<Icon name="external" size={17} /></a>}
+          </section>
+        );
+      })}
+    </div>
+  </div>
+
+  <section class="frame section more-tour" data-palette-stop={group}>
+    <h2 data-reveal>{t.next}</h2>
+    <div class="more-links" data-stagger>
+      {next.map((section) => (
+        <a href={go(section)} data-tone={section}><Icon name={tour[section].icon} size={22} /><span>{tour[section][lang].label}</span><Icon name="arrow" size={19} /></a>
+      ))}
+    </div>
+  </section>
+</Shell>
