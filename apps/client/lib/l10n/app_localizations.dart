@@ -34713,6 +34713,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Direct SSH copy failed. Check that the source can reach and authenticate to the destination. No file data was relayed through this device.'**
   String get fileCopyDirectFailed;
+
+  /// No description provided for @terminalFitToThisWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit to this window'**
+  String get terminalFitToThisWindow;
+
+  /// No description provided for @terminalSizeSharedTakeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This session is {size}, set by another device. Type here or fit it to this window to change it for every device.'**
+  String terminalSizeSharedTakeHint(String size);
+
+  /// No description provided for @terminalSizeSetByOtherDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'This session is {size}, set on the device that runs it. It is shown scaled, not reflowed.'**
+  String terminalSizeSetByOtherDevice(String size);
 }
 
 class _AppLocalizationsDelegate

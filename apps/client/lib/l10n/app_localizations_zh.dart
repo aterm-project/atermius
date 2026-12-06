@@ -19789,4 +19789,17 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get fileCopyDirectFailed =>
       '远端 SSH 直传失败。请检查源主机能否连接并通过目标主机的 SSH 认证；未改用本机中转。';
+
+  @override
+  String get terminalFitToThisWindow => '适配此窗口';
+
+  @override
+  String terminalSizeSharedTakeHint(String size) {
+    return '此会话为 $size，由另一台设备决定。在这里打字或适配此窗口后，所有设备都按这个窗口的尺寸显示。';
+  }
+
+  @override
+  String terminalSizeSetByOtherDevice(String size) {
+    return '此会话为 $size，由运行它的设备决定；这里按比例缩放显示，不重新排版。';
+  }
 }

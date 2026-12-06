@@ -5836,5 +5836,8 @@
   "filePermissionOctal": "8進数の権限（0000–7777）",
   "fileManagerReplace": "置き換え",
   "fileManagerReplaceConflict": "「{name}」は既に存在します。置き換え、両方保持、またはスキップできます。フォルダーの置き換えは内容全体を置き換えます。",
-  "fileCopyDirectFailed": "SSH直接コピーに失敗しました。送信元から送信先へのSSH接続と認証を確認してください。この端末での中継は行っていません。"
+  "fileCopyDirectFailed": "SSH直接コピーに失敗しました。送信元から送信先へのSSH接続と認証を確認してください。この端末での中継は行っていません。",
+  "terminalFitToThisWindow": "このウィンドウに合わせる",
+  "terminalSizeSharedTakeHint": "このセッションは {size} で、別のデバイスがサイズを決めています。ここで入力するか、このウィンドウに合わせると、すべてのデバイスでこのサイズになります。",
+  "terminalSizeSetByOtherDevice": "このセッションは {size} で、実行しているデバイスがサイズを決めています。ここでは折り返さずに縮小表示します。"
 }

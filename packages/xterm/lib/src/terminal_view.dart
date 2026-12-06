@@ -455,8 +455,11 @@ class TerminalViewState extends State<TerminalView> {
   }
 
   Rect get globalCursorRect {
-    return renderTerminal.localToGlobal(renderTerminal.cursorOffset) &
-        renderTerminal.cellSize;
+    // Through the full transform: the view may be drawn scaled.
+    return MatrixUtils.transformRect(
+      renderTerminal.getTransformTo(null),
+      renderTerminal.cursorOffset & renderTerminal.cellSize,
+    );
   }
 
   void _onTapUp(TapUpDetails details) {

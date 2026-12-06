@@ -17826,5 +17826,10 @@
   "fileManagerReplace": "Replace",
   "fileManagerReplaceConflict": "“{name}” already exists. Replace it, keep both items, or skip? Replacing a folder replaces its entire contents.",
   "@fileManagerReplaceConflict": {"placeholders": {"name": {"type": "String"}}},
-  "fileCopyDirectFailed": "Direct SSH copy failed. Check that the source can reach and authenticate to the destination. No file data was relayed through this device."
+  "fileCopyDirectFailed": "Direct SSH copy failed. Check that the source can reach and authenticate to the destination. No file data was relayed through this device.",
+  "terminalFitToThisWindow": "Fit to this window",
+  "terminalSizeSharedTakeHint": "This session is {size}, set by another device. Type here or fit it to this window to change it for every device.",
+  "@terminalSizeSharedTakeHint": {"placeholders": {"size": {"type": "String"}}},
+  "terminalSizeSetByOtherDevice": "This session is {size}, set on the device that runs it. It is shown scaled, not reflowed.",
+  "@terminalSizeSetByOtherDevice": {"placeholders": {"size": {"type": "String"}}}
 }

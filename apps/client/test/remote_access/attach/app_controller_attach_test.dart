@@ -15,6 +15,7 @@ import 'package:aterm_client/remote_access/attach/terminal_attach_handler.dart';
 import 'package:aterm_client/remote_access/contracts.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
+import 'package:aterm_client/terminal/terminal_size_follow.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium_sumo.dart';
@@ -366,6 +367,61 @@ void main() {
     expect(spawned.terminal.viewWidth, 140);
     expect(spawned.terminal.viewHeight, 45);
     expect(a.consoles.opened.last.resizes, contains((140, 45)));
+  });
+
+  test('a view keeps the grid of A\'s tab instead of reflowing to its own '
+      'size, and follows when A resizes', () async {
+    final local = await localShellOnA();
+    final mine = a.app.terminalTabFor(local)!;
+    mine.terminal.resize(100, 30);
+    await pumpEventQueue();
+    final info = RemoteSessionInfo(
+      sessionId: local,
+      protocol: RemoteSessionProtocol.console,
+      kind: RemoteSessionKind.console,
+      state: RemoteSessionState.connected,
+      attachable: true,
+      via: RemoteSessionVia.local,
+      startedAt: DateTime.utc(2026, 12, 6),
+      label: 'claude',
+    );
+    final tabId = (await c.app.openRemoteSession(
+      const RemoteTargetRef('dev-a'),
+      info,
+    ))!;
+    await pumpEventQueue(times: 30);
+    final view = c.app.terminalTabFor(tabId)!;
+    expect(view.sizeFollow.value, const TerminalSizeFollow(100, 30));
+    expect((view.terminal.viewWidth, view.terminal.viewHeight), (100, 30));
+
+    // C's window fits 60×20: A's visible tab still decides, and C keeps
+    // following it (the frame scales that grid; terminal_size_frame_test).
+    c.app.terminalViewGridChanged(tabId, 60, 20);
+    await pumpEventQueue(times: 30);
+    expect((mine.terminal.viewWidth, mine.terminal.viewHeight), (100, 30));
+    expect(view.sizeFollow.value, const TerminalSizeFollow(100, 30));
+
+    mine.terminal.resize(132, 43);
+    await pumpEventQueue(times: 30);
+    expect(view.sizeFollow.value, const TerminalSizeFollow(132, 43));
+    expect((view.terminal.viewWidth, view.terminal.viewHeight), (132, 43));
+
+    // The view stops following once the session ends.
+    await a.app.closeTerminalTab(local);
+    await pumpEventQueue(times: 30);
+    expect(view.sizeFollow.value, isNull);
+  });
+
+  test('the grid of the controller\'s view applies to A\'s hidden spawned tab '
+      'and comes back as the size the view keeps', () async {
+    final tabId = (await c.app.openRemoteConsole('dev-a'))!;
+    final view = c.app.terminalTabFor(tabId)!;
+    final spawned = a.app.terminalTabFor(view.remote!.sessionId)!;
+    c.app.terminalViewGridChanged(tabId, 90, 28);
+    await pumpEventQueue(times: 30);
+    expect((spawned.terminal.viewWidth, spawned.terminal.viewHeight), (90, 28));
+    expect(view.sizeFollow.value, const TerminalSizeFollow(90, 28));
+    expect((view.terminal.viewWidth, view.terminal.viewHeight), (90, 28));
   });
 
   test('focusing a spawned tab on A makes it an ordinary tab', () async {

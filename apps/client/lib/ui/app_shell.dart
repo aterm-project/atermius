@@ -7,6 +7,8 @@ import 'app_notice.dart';
 import 'dialog_frames.dart';
 import 'host_sort_menu.dart';
 import 'terminal_font_zoom.dart';
+import 'terminal_size_frame.dart';
+import '../terminal/terminal_size_follow.dart';
 import 'cloud_access/organizations_page.dart' show CloudAccessAccountCard;
 import 'cloud_access/share_host_dialog.dart' show showCloudShareDialog;
 import 'cloud_access/team_vaults.dart';
@@ -13478,38 +13480,48 @@ return DesktopView(
           )
         : TerminalFontZoom(
             terminal: tab.terminal,
-            builder: (context, fontScale) => TerminalView(
-              tab.terminal,
-              foregroundDecorator: TerminalKeywordHighlighter.instance,
-              onLinkTap: showTerminalLink,
-              onBeforePaste: (ctx, text) => confirmTerminalPaste(
-                ctx,
-                text,
-                bracketedPasteActive: tab.terminal.bracketedPasteMode,
-              ),
-              key: _viewKeyFor(id),
-              controller: search.controller,
-              scrollController: search.scrollController,
-              focusNode: _focusNodeFor(id),
-              autofocus:
-                  id == app.activeTerminalTabId && !_androidTerminalInput,
-              hardwareKeyboardOnly: false,
-              showKeyboardOnTap: !terminalTouchKeyboardOnDemand,
-              keyboardAppearance: Theme.of(context).brightness,
-              readOnly: tab.state != 'connected',
-              onKeyEvent: (_, event) => _handleTerminalKeyEvent(id, event),
-              padding: TerminalToolsInset.padding(context, 12),
-              backgroundOpacity: wallpaperTerminalBackgroundOpacity(context),
-              textStyle: TerminalStyle(
+            builder: (context, fontScale) {
+              final textStyle = TerminalStyle(
                 fontSize: app.terminalFontSize.toDouble() * fontScale,
                 fontFamily: 'monospace',
-              ),
-              theme: terminalColorThemeOf(
-                context,
-                app.terminalTheme,
-                usesWallpaper: true,
-              ),
-            ),
+              );
+              final padding = TerminalToolsInset.padding(context, 12);
+              return _sizedTerminal(
+                tab,
+                textStyle: textStyle,
+                padding: padding,
+                view: (autoResize) => TerminalView(
+                  tab.terminal,
+                  foregroundDecorator: TerminalKeywordHighlighter.instance,
+                  onLinkTap: showTerminalLink,
+                  onBeforePaste: (ctx, text) => confirmTerminalPaste(
+                    ctx,
+                    text,
+                    bracketedPasteActive: tab.terminal.bracketedPasteMode,
+                  ),
+                  key: _viewKeyFor(id),
+                  controller: search.controller,
+                  scrollController: search.scrollController,
+                  focusNode: _focusNodeFor(id),
+                  autofocus:
+                      id == app.activeTerminalTabId && !_androidTerminalInput,
+                  hardwareKeyboardOnly: false,
+                  showKeyboardOnTap: !terminalTouchKeyboardOnDemand,
+                  keyboardAppearance: Theme.of(context).brightness,
+                  readOnly: tab.state != 'connected',
+                  autoResize: autoResize,
+                  onKeyEvent: (_, event) => _handleTerminalKeyEvent(id, event),
+                  padding: padding,
+                  backgroundOpacity: wallpaperTerminalBackgroundOpacity(context),
+                  textStyle: textStyle,
+                  theme: terminalColorThemeOf(
+                    context,
+                    app.terminalTheme,
+                    usesWallpaper: true,
+                  ),
+                ),
+              );
+            },
           );
     return GestureDetector(
       onSecondaryTapDown: (event) => unawaited(
@@ -13539,6 +13551,13 @@ return DesktopView(
             () => widget.onSessionFiles(id),
             enabled: tab.connection != null,
           ),
+          if (tab.sizeFollow.value?.canTake == true)
+            WorkspaceAction(
+              'terminal-fit-size-$id',
+              context.l10n.terminalFitToThisWindow,
+              Icons.fit_screen_outlined,
+              () => app.takeTerminalSize(id),
+            ),
           ..._cloudSshCloseActions(tab),
         ]),
       ),
@@ -13597,6 +13616,27 @@ return DesktopView(
     });
   }
 
+  /// A tab's TerminalView inside a TerminalSizeFrame: a shared session
+  /// (Server Sync window, Remote Access view) keeps one grid on every device,
+  /// scaled to fit here, instead of reflowing to this view's width.
+  Widget _sizedTerminal(
+    TerminalTabSession tab, {
+    required TerminalStyle textStyle,
+    required EdgeInsets padding,
+    required Widget Function(bool autoResize) view,
+  }) => ValueListenableBuilder<TerminalSizeFollow?>(
+    valueListenable: tab.sizeFollow,
+    builder: (context, follow, _) => TerminalSizeFrame(
+      follow: follow,
+      textStyle: textStyle,
+      padding: padding,
+      onPreferredSize: (columns, rows) =>
+          app.terminalViewGridChanged(tab.id, columns, rows),
+      onTakeSize: () => app.takeTerminalSize(tab.id),
+      builder: (context, autoResize) => view(autoResize),
+    ),
+  );
+
   /// [padding] is the text inset of the pane: the native views' 12 px, or
   /// their 10 px in a live split pane.
   Widget _webTerminalInputSurface(
@@ -13608,34 +13648,44 @@ return DesktopView(
     final viewKey = _viewKeyFor(tab.id);
     final terminalView = TerminalFontZoom(
       terminal: tab.terminal,
-      builder: (context, fontScale) => TerminalView(
-        tab.terminal,
-        foregroundDecorator: TerminalKeywordHighlighter.instance,
-        onLinkTap: showTerminalLink,
-        onBeforePaste: (ctx, text) => confirmTerminalPaste(
-          ctx,
-          text,
-          bracketedPasteActive: tab.terminal.bracketedPasteMode,
-        ),
-        key: viewKey,
-        controller: _searchFor(tab).controller,
-        scrollController: _searchFor(tab).scrollController,
-        focusNode: focusNode,
-        autofocus: autofocus,
-        hardwareKeyboardOnly: false,
-        onKeyEvent: (_, event) => _handleTerminalKeyEvent(tab.id, event),
-        padding: TerminalToolsInset.padding(context, padding),
-        backgroundOpacity: wallpaperTerminalBackgroundOpacity(context),
-        textStyle: TerminalStyle(
+      builder: (context, fontScale) {
+        final textStyle = TerminalStyle(
           fontSize: app.terminalFontSize.toDouble() * fontScale,
           fontFamily: 'monospace',
-        ),
-        theme: terminalColorThemeOf(
-          context,
-          app.terminalTheme,
-          usesWallpaper: true,
-        ),
-      ),
+        );
+        final insets = TerminalToolsInset.padding(context, padding);
+        return _sizedTerminal(
+          tab,
+          textStyle: textStyle,
+          padding: insets,
+          view: (autoResize) => TerminalView(
+            tab.terminal,
+            foregroundDecorator: TerminalKeywordHighlighter.instance,
+            onLinkTap: showTerminalLink,
+            onBeforePaste: (ctx, text) => confirmTerminalPaste(
+              ctx,
+              text,
+              bracketedPasteActive: tab.terminal.bracketedPasteMode,
+            ),
+            key: viewKey,
+            controller: _searchFor(tab).controller,
+            scrollController: _searchFor(tab).scrollController,
+            focusNode: focusNode,
+            autofocus: autofocus,
+            hardwareKeyboardOnly: false,
+            autoResize: autoResize,
+            onKeyEvent: (_, event) => _handleTerminalKeyEvent(tab.id, event),
+            padding: insets,
+            backgroundOpacity: wallpaperTerminalBackgroundOpacity(context),
+            textStyle: textStyle,
+            theme: terminalColorThemeOf(
+              context,
+              app.terminalTheme,
+              usesWallpaper: true,
+            ),
+          ),
+        );
+      },
     );
 
     // Keep Web's editable semantics node beside the repainting terminal
