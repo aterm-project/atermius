@@ -69,6 +69,7 @@ import 'terminal/moved_tab.dart';
 import 'desktop/window/desktop_window.dart';
 import 'terminal/terminal_output_coalescer.dart';
 import 'terminal/terminal_session_reset.dart';
+import 'terminal/terminal_size_follow.dart';
 import 'terminal/terminal_scrollback.dart';
 import 'terminal/terminal_scrollback_tiers.dart';
 import 'terminal/session_log.dart';
@@ -331,6 +332,40 @@ class TerminalTabSession {
   bool cloudEnded = false;
   bool get canEndCloudSsh => cloudSession != null && !cloudEnded && !closed;
   bool cloudRenderingOutput = false;
+
+  /// Set while this tab shows a shared session at a size another device
+  /// decides: the view keeps that grid and scales it to fit instead of
+  /// reflowing the session to its own width. Null while this tab sizes the
+  /// session to its view. Server Sync windows follow unless
+  /// [cloudSizeOwner]; Remote Access views always follow the target.
+  final ValueNotifier<TerminalSizeFollow?> sizeFollow = ValueNotifier(null);
+
+  /// Server Sync: whether this window decides the shared PTY size. Decided
+  /// at the first attach (no other device attached), and taken by "Fit to
+  /// this window" or by typing here; lost when another device resizes the
+  /// PTY.
+  bool cloudSizeOwner = false;
+  bool cloudSizeDecided = false;
+
+  /// Server Sync: sizes this window sent that the server has not echoed.
+  /// Kept when ownership is lost: an echo that comes after the other
+  /// device's size means this window wrote last, and owns the size again.
+  final List<(int, int)> cloudSizesInFlight = [];
+
+  /// Server Sync: the PTY size as this window last saw it, and the last size
+  /// it saw while owning it (to tell, after a dropped link, whether another
+  /// device resized the PTY in the meantime).
+  (int, int)? cloudSize;
+  (int, int)? cloudOwnedSize;
+  (int, int)? cloudPendingSize;
+  Timer? cloudResizeDebounce;
+
+  /// The grid this tab's view can show at its current size and font.
+  (int, int)? viewGrid;
+
+  /// Set while the controller applies a followed size to [terminal], so the
+  /// terminal's onResize does not send that size back as this tab's own.
+  bool applyingFollowedSize = false;
   LocalConsole? console;
   String? consoleSerialPort;
   int? consoleBaudRate;
@@ -1936,13 +1971,31 @@ class AppController extends ChangeNotifier {
     );
     void controlChanged() => _syncRemoteControl(tab, console);
     console.control.addListener(controlChanged);
+    // The target's tab (or its controller) decides the size (protocol §14.2
+    // `size`): this view keeps that grid, scaled to fit, instead of
+    // reflowing the target's output to its own width.
+    void sizeChanged() {
+      final size = console.size.value;
+      if (size == null ||
+          !_isTerminalTabOpen(tab) ||
+          !identical(tab.console, console)) {
+        return;
+      }
+      _applySessionSize(tab, size.columns, size.rows);
+      tab.sizeFollow.value = TerminalSizeFollow(size.columns, size.rows);
+    }
+
+    console.size.addListener(sizeChanged);
     unawaited(
       console.exitCode.then((_) {
         console.control.removeListener(controlChanged);
+        console.size.removeListener(sizeChanged);
+        if (identical(tab.console, console)) tab.sizeFollow.value = null;
         _remoteConsoleEnded(tab, console);
       }),
     );
-    console.resize(tab.terminal.viewWidth, tab.terminal.viewHeight);
+    console.resize(_viewColumns(tab), _viewRows(tab));
+    sizeChanged();
     _syncRemoteControl(tab, console);
   }
 
@@ -2050,8 +2103,8 @@ class AppController extends ChangeNotifier {
       'kind': RemoteChannelKind.attachTerminal,
       'session_id': session.sessionId,
       'mode': control ? 'control' : 'view',
-      'columns': tab.terminal.viewWidth.clamp(1, 500),
-      'rows': tab.terminal.viewHeight.clamp(1, 300),
+      'columns': _viewColumns(tab).clamp(1, 500),
+      'rows': _viewRows(tab).clamp(1, 300),
       'encoding': raw ? 'raw' : 'utf8',
       'window': 262144,
     }, raw: raw);
@@ -2397,8 +2450,8 @@ class AppController extends ChangeNotifier {
           'vault_id': vaultId,
           'host_id': host.id,
           'protocol': protocol.name,
-          'columns': tab.terminal.viewWidth.clamp(1, 500),
-          'rows': tab.terminal.viewHeight.clamp(1, 300),
+          'columns': _viewColumns(tab).clamp(1, 500),
+          'rows': _viewRows(tab).clamp(1, 300),
           if (reattach != null) 'session_id': reattach.sessionId,
           'window': 262144,
         },
@@ -23252,7 +23305,8 @@ class AppController extends ChangeNotifier {
         tab.cloudSession!.id,
         onResize: (columns, rows) {
           if (!tabCurrent() || tab.cloudSsh == null) return;
-          tab.terminal.resize(columns, rows);
+          _applySessionSize(tab, columns, rows);
+          _cloudSizeApplied(tab, columns, rows);
         },
       );
       if (!current()) {
@@ -23261,7 +23315,32 @@ class AppController extends ChangeNotifier {
       }
       tab.cloudSsh = attachment;
       resetTerminalForNewSession(tab.terminal);
-      tab.terminal.resize(attachment.columns, attachment.rows);
+      final snapshotSize = (attachment.columns, attachment.rows);
+      if (!tab.cloudSizeDecided) {
+        // A window that no other device has open sizes the PTY to itself;
+        // joining one that is open elsewhere keeps that device's size.
+        tab.cloudSizeDecided = true;
+        tab.cloudSizeOwner = (tab.cloudSession?.attachedDevices ?? 0) == 0;
+      } else if (tab.cloudSizeOwner &&
+          tab.cloudOwnedSize != snapshotSize &&
+          !tab.cloudSizesInFlight.contains(snapshotSize)) {
+        // Back after a dropped link, and another device resized the PTY
+        // meanwhile: that device decides now.
+        tab.cloudSizeOwner = false;
+      }
+      tab.cloudSizesInFlight.clear();
+      tab.cloudPendingSize = null;
+      _applySessionSize(tab, attachment.columns, attachment.rows);
+      _cloudSizeApplied(
+        tab,
+        attachment.columns,
+        attachment.rows,
+        snapshot: true,
+      );
+      final grid = tab.viewGrid;
+      if (tab.cloudSizeOwner && grid != null) {
+        _sendCloudSize(tab, grid.$1, grid.$2);
+      }
       tab.outputSubscription = attachment.output.listen((text) {
         if (!tabCurrent() || !identical(tab.cloudSsh, attachment)) return;
         tab.cloudRenderingOutput = true;
@@ -23284,7 +23363,16 @@ class AppController extends ChangeNotifier {
           tab.cloudSsh = null;
           tab.state = 'disconnected';
           tab.cloudEnded = attachment.remoteEnded;
+          tab.cloudResizeDebounce?.cancel();
+          final follow = tab.sizeFollow.value;
+          if (follow != null && follow.canTake) {
+            tab.sizeFollow.value = TerminalSizeFollow(
+              follow.columns,
+              follow.rows,
+            );
+          }
           if (tab.cloudEnded) {
+            tab.sizeFollow.value = null;
             tab.recovery?.dispose();
             tab.recovery = null;
             tab.terminal.write('\r\n${currentL10n.sshSessionClosed}\r\n');
@@ -25441,7 +25529,10 @@ class AppController extends ChangeNotifier {
           .then((_) => _persistTerminalShellHistory(tab, commands))
           .catchError((Object _) {});
     };
-    tab.terminal.onOutput = (text) => sendTerminalInputFor(id, text);
+    tab.terminal.onOutput = (text) {
+      if (!tab.cloudRenderingOutput) _cloudTypedIn(tab);
+      sendTerminalInputFor(id, text);
+    };
     tab.terminal.onResize = (columns, rows, _, _) =>
         resizeTerminalFor(id, columns, rows);
     return tab;
@@ -25724,6 +25815,7 @@ class AppController extends ChangeNotifier {
   Future<void> _closeTerminalTabResources(TerminalTabSession tab) async {
     // Closed tabs never show or restart an attempt again.
     tab.resetOutputCoalescer(flushPending: false);
+    tab.cloudResizeDebounce?.cancel();
     _remoteOpenedHosts.remove(tab.id)?.dispose();
     // Closing a tab attached to a Host session of another device detaches
     // it; the tab there stays that device's.
@@ -25830,13 +25922,17 @@ class AppController extends ChangeNotifier {
   void resizeTerminalFor(String? id, int columns, int rows) {
     if (_controllerDisposed || workspaceLocked) return;
     final tmuxHandle = _tmuxAttachHandles[id];
+    final tab = _terminalTabs[id];
     if (tmuxHandle != null) {
       tmuxHandle.resize(columns, rows);
-    } else {
-      _terminalTabs[id]?.cloudSsh?.resize(columns, rows);
-      _terminalTabs[id]?.console?.resize(columns, rows);
-      _terminalTabs[id]?.telnet?.resize(columns, rows);
-      _terminalTabs[id]?.connection?.resize(columns, rows);
+    } else if (tab != null && !tab.applyingFollowedSize) {
+      // A shared Server Sync PTY only takes the size of the window that owns
+      // it, after the resize settles: a window drag would otherwise send a
+      // burst of sizes, each one a full redraw of a program like Claude Code.
+      if (tab.cloudSsh != null) _requestCloudSize(tab, columns, rows);
+      tab.console?.resize(columns, rows);
+      tab.telnet?.resize(columns, rows);
+      tab.connection?.resize(columns, rows);
     }
     if (id != null) {
       final runtime = _terminalShareHosts[id];
@@ -25845,6 +25941,136 @@ class AppController extends ChangeNotifier {
       }
       // Remote viewers follow the session's size (protocol §14.2 `size`).
       remoteTerminalAttachments.sessionResized(id, columns, rows);
+    }
+  }
+
+  /// The grid [id]'s view can show at its current size and font
+  /// (TerminalSizeFrame). A Remote Access view asks the target for it (that
+  /// applies only while this device controls the session and the target's
+  /// own tab is hidden); a Server Sync window that owns the size applies it.
+  void terminalViewGridChanged(String id, int columns, int rows) {
+    final tab = _terminalTabs[id];
+    if (tab == null ||
+        !_isTerminalTabOpen(tab) ||
+        _controllerDisposed ||
+        columns < 1 ||
+        rows < 1) {
+      return;
+    }
+    tab.viewGrid = (columns, rows);
+    if (workspaceLocked) return;
+    final console = tab.console;
+    if (console is RemoteAttachedConsole && tab.sizeFollow.value != null) {
+      console.resize(columns, rows);
+    }
+    if (tab.cloudSsh != null && tab.cloudSizeOwner) {
+      _requestCloudSize(tab, columns, rows);
+    }
+  }
+
+  /// "Fit to this window": this Server Sync window decides the shared PTY
+  /// size from now on; the other devices keep that grid, scaled.
+  void takeTerminalSize(String id) {
+    final tab = _terminalTabs[id];
+    if (tab == null ||
+        !_isTerminalTabOpen(tab) ||
+        tab.cloudSsh == null ||
+        tab.state != 'connected' ||
+        workspaceLocked) {
+      return;
+    }
+    tab.cloudSizeOwner = true;
+    tab.cloudSizeDecided = true;
+    tab.sizeFollow.value = null;
+    final grid = tab.viewGrid;
+    if (grid != null) _sendCloudSize(tab, grid.$1, grid.$2);
+    _notifyListenersIfAlive();
+  }
+
+  /// Typing in a Server Sync window that follows another device's size
+  /// makes this window decide it (like tmux's `window-size latest`): the
+  /// device in use shows the session at its own size, the others scale it.
+  /// This also recovers when the device that decided the size is gone.
+  void _cloudTypedIn(TerminalTabSession tab) {
+    if (tab.cloudSizeOwner || tab.sizeFollow.value?.canTake != true) return;
+    takeTerminalSize(tab.id);
+  }
+
+  int _viewColumns(TerminalTabSession tab) =>
+      tab.viewGrid?.$1 ?? tab.terminal.viewWidth;
+  int _viewRows(TerminalTabSession tab) =>
+      tab.viewGrid?.$2 ?? tab.terminal.viewHeight;
+
+  static const _cloudResizeSettle = Duration(milliseconds: 150);
+
+  void _requestCloudSize(TerminalTabSession tab, int columns, int rows) {
+    if (!tab.cloudSizeOwner) return;
+    tab.cloudPendingSize = (columns, rows);
+    tab.cloudResizeDebounce?.cancel();
+    tab.cloudResizeDebounce = Timer(_cloudResizeSettle, () {
+      final size = tab.cloudPendingSize;
+      tab.cloudPendingSize = null;
+      if (size == null || !_isTerminalTabOpen(tab) || !tab.cloudSizeOwner) {
+        return;
+      }
+      _sendCloudSize(tab, size.$1, size.$2);
+    });
+  }
+
+  void _sendCloudSize(TerminalTabSession tab, int columns, int rows) {
+    final cloud = tab.cloudSsh;
+    if (cloud == null) return;
+    // The same limits CloudSshAttachment.resize applies; it skips its
+    // current size, so only a real change is sent (and echoed back).
+    final width = columns.clamp(1, 300), height = rows.clamp(1, 200);
+    if (width == cloud.columns && height == cloud.rows) return;
+    tab.cloudSizesInFlight.add((width, height));
+    cloud.resize(width, height);
+  }
+
+  /// The Server Sync PTY is [columns]×[rows] now: the attach snapshot, or a
+  /// resize by any window. The echo of this window's own request keeps it the
+  /// owner; any other size means another device resized the PTY, and this
+  /// window follows that size from now on.
+  void _cloudSizeApplied(
+    TerminalTabSession tab,
+    int columns,
+    int rows, {
+    bool snapshot = false,
+  }) {
+    final size = (columns, rows);
+    final previous = tab.cloudSize;
+    tab.cloudSize = size;
+    final inFlight = tab.cloudSizesInFlight;
+    final index = inFlight.indexOf(size);
+    if (index >= 0) {
+      inFlight.removeRange(0, index + 1);
+      // This window's size is the newest the PTY took: every device sees
+      // the resizes in the same order, so the last writer owns the size on
+      // all of them, also when two windows asked for it at once.
+      if (!snapshot) tab.cloudSizeOwner = true;
+    } else if (!snapshot && tab.cloudSizeOwner && size != previous) {
+      tab.cloudSizeOwner = false;
+      tab.cloudPendingSize = null;
+      tab.cloudResizeDebounce?.cancel();
+    }
+    if (tab.cloudSizeOwner) tab.cloudOwnedSize = size;
+    tab.sizeFollow.value = tab.cloudSizeOwner
+        ? null
+        : TerminalSizeFollow(columns, rows, canTake: true);
+  }
+
+  /// Puts [tab]'s terminal at the shared session's size without sending that
+  /// size back to the session as this tab's own.
+  void _applySessionSize(TerminalTabSession tab, int columns, int rows) {
+    if (tab.terminal.viewWidth == columns && tab.terminal.viewHeight == rows) {
+      return;
+    }
+    tab.applyingFollowedSize = true;
+    try {
+      tab.terminal.resize(columns, rows);
+    } finally {
+      tab.applyingFollowedSize = false;
     }
   }
 

@@ -22006,4 +22006,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get fileCopyDirectFailed =>
       'Direct SSH copy failed. Check that the source can reach and authenticate to the destination. No file data was relayed through this device.';
+
+  @override
+  String get terminalFitToThisWindow => 'Fit to this window';
+
+  @override
+  String terminalSizeSharedTakeHint(String size) {
+    return 'This session is $size, set by another device. Type here or fit it to this window to change it for every device.';
+  }
+
+  @override
+  String terminalSizeSetByOtherDevice(String size) {
+    return 'This session is $size, set on the device that runs it. It is shown scaled, not reflowed.';
+  }
 }

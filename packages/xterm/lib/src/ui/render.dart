@@ -449,12 +449,15 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   /// the position or size of the terminal changed.
   void _notifyEditableRect() {
     if (_onEditableRect == null) return;
-    final cursor = localToGlobal(cursorOffset);
-
     // The whole terminal and the cursor cell, both in global coordinates.
-    final rect = localToGlobal(Offset.zero) & size;
-
-    final caretRect = cursor & _painter.cellSize;
+    // Through the full transform: a view drawn scaled (a shared session
+    // shown at another device's size) has smaller cells on screen.
+    final transform = getTransformTo(null);
+    final rect = MatrixUtils.transformRect(transform, Offset.zero & size);
+    final caretRect = MatrixUtils.transformRect(
+      transform,
+      cursorOffset & _painter.cellSize,
+    );
 
     _onEditableRect?.call(rect, caretRect);
   }

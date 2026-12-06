@@ -22100,4 +22100,17 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get fileCopyDirectFailed =>
       'Прямое копирование по SSH не удалось. Проверьте подключение и аутентификацию от источника к получателю. Данные не передавались через это устройство.';
+
+  @override
+  String get terminalFitToThisWindow => 'Подогнать под это окно';
+
+  @override
+  String terminalSizeSharedTakeHint(String size) {
+    return 'Размер сеанса $size задаёт другое устройство. Если печатать здесь или подогнать его под это окно, размер изменится на всех устройствах.';
+  }
+
+  @override
+  String terminalSizeSetByOtherDevice(String size) {
+    return 'Размер сеанса $size задаёт устройство, на котором он запущен. Здесь он показан в уменьшенном виде, без переноса строк.';
+  }
 }

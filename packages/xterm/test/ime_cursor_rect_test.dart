@@ -61,6 +61,15 @@ Future<(Terminal, TerminalViewState)> _pump(
   return (terminal, key.currentState!);
 }
 
+Matcher _rectCloseTo(Rect expected) => predicate<Rect>(
+  (rect) =>
+      (rect.left - expected.left).abs() < 0.01 &&
+      (rect.top - expected.top).abs() < 0.01 &&
+      (rect.width - expected.width).abs() < 0.01 &&
+      (rect.height - expected.height).abs() < 0.01,
+  'a rect close to $expected',
+);
+
 void main() {
   testWidgets('the candidate window is anchored at the cursor cell', (
     tester,
@@ -106,6 +115,52 @@ void main() {
     expect(area['width'], size.width);
     expect(area['height'], size.height);
     expect((area['transform'] as List).sublist(12, 14), [_left, _top]);
+  });
+
+  testWidgets('a terminal drawn scaled anchors the candidates at the cell '
+      'as it is on screen', (tester) async {
+    final terminal = Terminal();
+    final key = GlobalKey<TerminalViewState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.only(left: _left, top: _top),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Transform.scale(
+                scale: 0.5,
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 600,
+                  height: 400,
+                  child: TerminalView(
+                    terminal,
+                    key: key,
+                    autofocus: true,
+                    autoResize: false,
+                    padding: EdgeInsets.zero,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    terminal.write('\r\nabcd');
+    await tester.pump();
+    final view = key.currentState!;
+    final cell = view.renderTerminal.cellSize;
+    final expected = Rect.fromLTWH(
+      _left + 4 * cell.width * 0.5,
+      _top + cell.height * 0.5,
+      cell.width * 0.5,
+      cell.height * 0.5,
+    );
+    expect(_candidateAnchor(tester), _rectCloseTo(expected));
+    expect(view.globalCursorRect, _rectCloseTo(expected));
   });
 
   testWidgets('follows the terminal when it moves on screen', (tester) async {

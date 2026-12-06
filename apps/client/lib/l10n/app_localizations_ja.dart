@@ -20755,4 +20755,17 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get fileCopyDirectFailed =>
       'SSH直接コピーに失敗しました。送信元から送信先へのSSH接続と認証を確認してください。この端末での中継は行っていません。';
+
+  @override
+  String get terminalFitToThisWindow => 'このウィンドウに合わせる';
+
+  @override
+  String terminalSizeSharedTakeHint(String size) {
+    return 'このセッションは $size で、別のデバイスがサイズを決めています。ここで入力するか、このウィンドウに合わせると、すべてのデバイスでこのサイズになります。';
+  }
+
+  @override
+  String terminalSizeSetByOtherDevice(String size) {
+    return 'このセッションは $size で、実行しているデバイスがサイズを決めています。ここでは折り返さずに縮小表示します。';
+  }
 }
