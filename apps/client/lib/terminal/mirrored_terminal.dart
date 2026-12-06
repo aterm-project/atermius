@@ -105,8 +105,20 @@ class MirroredTerminal extends Terminal {
       start = end;
     }
     // 整批调用一次 super.write，避免大输出块按 4KB 切片反复触发多次 notifyListeners 重绘风暴。
-    super.write(data);
+    _writing = true;
+    try {
+      super.write(data);
+    } finally {
+      _writing = false;
+    }
   }
+
+  bool _writing = false;
+
+  /// Output is being rendered: anything [onOutput] sends now is the
+  /// terminal's own reply to it (a cursor position report, a colour query),
+  /// not something the user typed.
+  bool get writing => _writing;
 
   Future<void> closeMirror() {
     if (!_mirrorClosed) {

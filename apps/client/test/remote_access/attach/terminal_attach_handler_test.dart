@@ -451,6 +451,96 @@ void main() {
       expect(hidden.resizes, [(132, 43)]);
       expect(shown.resizes, isEmpty);
     });
+
+    test(
+      'the controller that takes the size has it over A\'s shown tab '
+      'until A takes it back, it lets go of the lease, or it leaves',
+      () async {
+        final session = host.add(FakeSession('s1', visible: true));
+        final b = await loopOpen(handler, _attach('s1', mode: 'control'));
+        final c = await loopOpen(handler, _attach('s1'), requester: 'dev-c');
+        await _settle();
+
+        // Only the lease holder can take it.
+        await c.sendControl({
+          't': 'resize',
+          'columns': 50,
+          'rows': 20,
+          'take': true,
+        });
+        await _settle();
+        expect(attachments.sizeTaken('s1'), isFalse);
+        expect(session.followed, isEmpty);
+
+        await b.sendControl({
+          't': 'resize',
+          'columns': 60,
+          'rows': 24,
+          'take': true,
+        });
+        await _settle();
+        expect(attachments.sizeTaken('s1'), isTrue);
+        expect(session.followingViewer, isTrue);
+        expect(session.resizes, isEmpty, reason: 'A\'s tab follows, scaled');
+        // Its later sizes (a window drag) apply too, while A's tab is shown.
+        await b.sendControl({'t': 'resize', 'columns': 70, 'rows': 26});
+        await _settle();
+        expect(session.followed, [(60, 24), (70, 26)]);
+
+        // A's user took it back: B's sizes no longer apply to the shown tab.
+        attachments.localTookSize('s1');
+        await b.sendControl({'t': 'resize', 'columns': 80, 'rows': 30});
+        await _settle();
+        expect(session.followed, [(60, 24), (70, 26)]);
+        expect(session.resizes, isEmpty);
+
+        // Taken again, then C takes over the lease: A decides again.
+        await b.sendControl({
+          't': 'resize',
+          'columns': 80,
+          'rows': 30,
+          'take': true,
+        });
+        await _settle();
+        expect(session.followingViewer, isTrue);
+        await c.sendControl({
+          't': 'control',
+          'action': 'request',
+          'takeover': true,
+        });
+        await _settle();
+        expect(attachments.sizeTaken('s1'), isFalse);
+        expect(session.followingViewer, isFalse);
+
+        // C takes it, then releases the lease.
+        await c.sendControl({
+          't': 'resize',
+          'columns': 40,
+          'rows': 16,
+          'take': true,
+        });
+        await _settle();
+        expect(session.followingViewer, isTrue);
+        await c.sendControl({'t': 'control', 'action': 'release'});
+        await _settle();
+        expect(session.followingViewer, isFalse);
+
+        // B gets the lease back, takes the size, and its channel goes.
+        await b.sendControl({'t': 'control', 'action': 'request'});
+        await b.sendControl({
+          't': 'resize',
+          'columns': 90,
+          'rows': 28,
+          'take': true,
+        });
+        await _settle();
+        expect(session.followingViewer, isTrue);
+        await b.close();
+        await _settle();
+        expect(session.followingViewer, isFalse);
+        expect(attachments.sizeTaken('s1'), isFalse);
+      },
+    );
   });
 
   group('slow consumer', () {

@@ -337,8 +337,15 @@ class TerminalTabSession {
   /// decides: the view keeps that grid and scales it to fit instead of
   /// reflowing the session to its own width. Null while this tab sizes the
   /// session to its view. Server Sync windows follow unless
-  /// [cloudSizeOwner]; Remote Access views always follow the target.
+  /// [cloudSizeOwner]; Remote Access views always follow the target, and a
+  /// target's tab follows the viewer that took its size
+  /// ([viewerOwnsSize]).
   final ValueNotifier<TerminalSizeFollow?> sizeFollow = ValueNotifier(null);
+
+  /// Remote Access target: the controlling viewer took this tab's size, so
+  /// the session has that viewer's size and this tab shows it scaled, until
+  /// A's user types here or takes the size back (or the viewer lets go).
+  bool viewerOwnsSize = false;
 
   /// Server Sync: whether this window decides the shared PTY size. Decided
   /// at the first attach (no other device attached), and taken by "Fit to
@@ -1969,11 +1976,10 @@ class AppController extends ChangeNotifier {
       },
       onError: (Object _) {},
     );
-    void controlChanged() => _syncRemoteControl(tab, console);
-    console.control.addListener(controlChanged);
     // The target's tab (or its controller) decides the size (protocol §14.2
     // `size`): this view keeps that grid, scaled to fit, instead of
-    // reflowing the target's output to its own width.
+    // reflowing the target's output to its own width. While this view holds
+    // the lease it can take the size (Fit to this window, or typing here).
     void sizeChanged() {
       final size = console.size.value;
       if (size == null ||
@@ -1982,9 +1988,19 @@ class AppController extends ChangeNotifier {
         return;
       }
       _applySessionSize(tab, size.columns, size.rows);
-      tab.sizeFollow.value = TerminalSizeFollow(size.columns, size.rows);
+      tab.sizeFollow.value = TerminalSizeFollow(
+        size.columns,
+        size.rows,
+        canTake: console.control.value.holding && !console.isClosed,
+      );
     }
 
+    void controlChanged() {
+      _syncRemoteControl(tab, console);
+      sizeChanged();
+    }
+
+    console.control.addListener(controlChanged);
     console.size.addListener(sizeChanged);
     unawaited(
       console.exitCode.then((_) {
@@ -25530,7 +25546,7 @@ class AppController extends ChangeNotifier {
           .catchError((Object _) {});
     };
     tab.terminal.onOutput = (text) {
-      if (!tab.cloudRenderingOutput) _cloudTypedIn(tab);
+      if (!tab.cloudRenderingOutput && !tab.terminal.writing) _typedIn(tab);
       sendTerminalInputFor(id, text);
     };
     tab.terminal.onResize = (columns, rows, _, _) =>
@@ -25968,17 +25984,32 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  /// "Fit to this window": this Server Sync window decides the shared PTY
-  /// size from now on; the other devices keep that grid, scaled.
+  /// "Fit to this window": this window decides the shared session's size
+  /// from now on; the other devices keep that grid, scaled. A Server Sync
+  /// window resizes the shared PTY; a Remote Access view that holds the
+  /// lease asks the target to take its size; a target's tab whose size a
+  /// viewer took takes it back.
   void takeTerminalSize(String id) {
     final tab = _terminalTabs[id];
     if (tab == null ||
         !_isTerminalTabOpen(tab) ||
-        tab.cloudSsh == null ||
-        tab.state != 'connected' ||
+        _controllerDisposed ||
         workspaceLocked) {
       return;
     }
+    if (tab.viewerOwnsSize) {
+      remoteTerminalAttachments.localTookSize(id);
+      _endViewerSize(tab);
+      _notifyListenersIfAlive();
+      return;
+    }
+    final console = tab.console;
+    if (console is RemoteAttachedConsole) {
+      final grid = tab.viewGrid;
+      if (grid != null) console.takeSize(grid.$1, grid.$2);
+      return;
+    }
+    if (tab.cloudSsh == null || tab.state != 'connected') return;
     tab.cloudSizeOwner = true;
     tab.cloudSizeDecided = true;
     tab.sizeFollow.value = null;
@@ -25994,6 +26025,57 @@ class AppController extends ChangeNotifier {
   void _cloudTypedIn(TerminalTabSession tab) {
     if (tab.cloudSizeOwner || tab.sizeFollow.value?.canTake != true) return;
     takeTerminalSize(tab.id);
+  }
+
+  /// The user typed in [tab] (not a reply the terminal sent while rendering
+  /// output, and not input from AI tools or a Remote Access viewer): the
+  /// window in use decides the size, on every kind of shared session.
+  void _typedIn(TerminalTabSession tab) {
+    if (tab.viewerOwnsSize) {
+      takeTerminalSize(tab.id);
+      return;
+    }
+    final follow = tab.sizeFollow.value;
+    if (tab.console is RemoteAttachedConsole) {
+      final grid = tab.viewGrid;
+      // Taken already when the target's size is this view's grid.
+      if (follow != null &&
+          follow.canTake &&
+          grid != null &&
+          (follow.columns, follow.rows) != grid) {
+        takeTerminalSize(tab.id);
+      }
+      return;
+    }
+    _cloudTypedIn(tab);
+  }
+
+  /// Remote Access target: the controlling viewer took [tab]'s size. The
+  /// session and every viewer take [columns]×[rows]; [tab] shows that grid
+  /// scaled (TerminalSizeFrame) instead of resizing it back to its view.
+  void _followViewerSize(TerminalTabSession tab, int columns, int rows) {
+    if (!_isTerminalTabOpen(tab) || _controllerDisposed) return;
+    tab.viewerOwnsSize = true;
+    tab.sizeFollow.value = TerminalSizeFollow(columns, rows, canTake: true);
+    if (tab.terminal.viewWidth != columns || tab.terminal.viewHeight != rows) {
+      // resizeTerminalFor: the PTY, then every viewer (protocol `size`).
+      tab.terminal.resize(columns, rows);
+    }
+  }
+
+  /// [tab] decides its own size again: back to the grid its view shows.
+  void _endViewerSize(TerminalTabSession tab) {
+    if (!tab.viewerOwnsSize) return;
+    tab.viewerOwnsSize = false;
+    tab.sizeFollow.value = null;
+    final grid = tab.viewGrid;
+    if (grid == null || !_isTerminalTabOpen(tab) || _controllerDisposed) {
+      return;
+    }
+    if (tab.terminal.viewWidth != grid.$1 ||
+        tab.terminal.viewHeight != grid.$2) {
+      tab.terminal.resize(grid.$1, grid.$2);
+    }
   }
 
   int _viewColumns(TerminalTabSession tab) =>
@@ -28668,6 +28750,20 @@ class _AppAttachableTerminal implements RemoteAttachableTerminal {
       return;
     }
     _tab.terminal.resize(columns, rows);
+  }
+
+  @override
+  void followViewer(int columns, int rows) {
+    if (_tab.closed || _app.workspaceLocked) return;
+    _app._followViewerSize(_tab, columns, rows);
+    _app._notifyListenersIfAlive();
+  }
+
+  @override
+  void endFollowViewer() {
+    if (!_tab.viewerOwnsSize) return;
+    _app._endViewerSize(_tab);
+    _app._notifyListenersIfAlive();
   }
 }
 

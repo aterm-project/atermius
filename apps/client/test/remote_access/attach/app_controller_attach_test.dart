@@ -420,8 +420,117 @@ void main() {
     c.app.terminalViewGridChanged(tabId, 90, 28);
     await pumpEventQueue(times: 30);
     expect((spawned.terminal.viewWidth, spawned.terminal.viewHeight), (90, 28));
-    expect(view.sizeFollow.value, const TerminalSizeFollow(90, 28));
+    // The view holds the lease: it may take the size (nothing to take here).
+    expect(
+      view.sizeFollow.value,
+      const TerminalSizeFollow(90, 28, canTake: true),
+    );
     expect((view.terminal.viewWidth, view.terminal.viewHeight), (90, 28));
+  });
+
+  test('a view that holds the lease takes the size (Fit to this window, or '
+      'typing there); A\'s shown tab keeps that grid scaled until A\'s user '
+      'types or takes it back, or the view lets go of the lease', () async {
+    final local = await localShellOnA();
+    final mine = a.app.terminalTabFor(local)!;
+    a.app.terminalViewGridChanged(local, 100, 30);
+    mine.terminal.resize(100, 30);
+    await pumpEventQueue();
+    final tabId = (await c.app.openRemoteSession(
+      const RemoteTargetRef('dev-a'),
+      RemoteSessionInfo(
+        sessionId: local,
+        protocol: RemoteSessionProtocol.console,
+        kind: RemoteSessionKind.console,
+        state: RemoteSessionState.connected,
+        attachable: true,
+        via: RemoteSessionVia.local,
+        startedAt: DateTime.utc(2026, 12, 6),
+        label: 'claude',
+      ),
+      control: true,
+    ))!;
+    await pumpEventQueue(times: 30);
+    final view = c.app.terminalTabFor(tabId)!;
+    final shell = a.consoles.opened.last;
+    c.app.terminalViewGridChanged(tabId, 60, 20);
+    await pumpEventQueue(times: 30);
+    // A's shown tab decides; the view keeps its grid and can take it.
+    expect(
+      view.sizeFollow.value,
+      const TerminalSizeFollow(100, 30, canTake: true),
+    );
+    expect((mine.terminal.viewWidth, mine.terminal.viewHeight), (100, 30));
+
+    // Fit to this window on C: A's tab keeps C's grid, scaled.
+    c.app.takeTerminalSize(tabId);
+    await pumpEventQueue(times: 30);
+    expect(mine.viewerOwnsSize, isTrue);
+    expect(
+      mine.sizeFollow.value,
+      const TerminalSizeFollow(60, 20, canTake: true),
+    );
+    expect((mine.terminal.viewWidth, mine.terminal.viewHeight), (60, 20));
+    expect(shell.resizes.last, (60, 20));
+    expect(
+      view.sizeFollow.value,
+      const TerminalSizeFollow(60, 20, canTake: true),
+    );
+    expect((view.terminal.viewWidth, view.terminal.viewHeight), (60, 20));
+    // C's window changes: the size C took goes with it. A's window
+    // changing does not take it back.
+    c.app.terminalViewGridChanged(tabId, 70, 22);
+    a.app.terminalViewGridChanged(local, 110, 32);
+    await pumpEventQueue(times: 30);
+    expect((mine.terminal.viewWidth, mine.terminal.viewHeight), (70, 22));
+    expect(mine.viewerOwnsSize, isTrue);
+
+    // A reply A's terminal sends while rendering output is not typing.
+    mine.terminal.write('\x1b[6n');
+    await pumpEventQueue(times: 30);
+    expect(mine.viewerOwnsSize, isTrue);
+
+    // A's user types: A's tab decides again, at its own grid.
+    mine.terminal.textInput('x');
+    await pumpEventQueue(times: 30);
+    expect(mine.viewerOwnsSize, isFalse);
+    expect(mine.sizeFollow.value, isNull);
+    expect((mine.terminal.viewWidth, mine.terminal.viewHeight), (110, 32));
+    expect(shell.resizes.last, (110, 32));
+    expect(
+      view.sizeFollow.value,
+      const TerminalSizeFollow(110, 32, canTake: true),
+    );
+    // C's window changing alone does not take it again...
+    c.app.terminalViewGridChanged(tabId, 72, 22);
+    await pumpEventQueue(times: 30);
+    expect((mine.terminal.viewWidth, mine.terminal.viewHeight), (110, 32));
+    // ...typing on C does.
+    view.terminal.textInput('y');
+    await pumpEventQueue(times: 30);
+    expect(mine.viewerOwnsSize, isTrue);
+    expect((mine.terminal.viewWidth, mine.terminal.viewHeight), (72, 22));
+    expect(shell.inputs.join(), contains('y'));
+
+    // Fit to this window on A takes it back.
+    a.app.takeTerminalSize(local);
+    await pumpEventQueue(times: 30);
+    expect(mine.viewerOwnsSize, isFalse);
+    expect((mine.terminal.viewWidth, mine.terminal.viewHeight), (110, 32));
+
+    // C takes it again and gives the lease back: A decides again, and the
+    // view (no longer controlling) can no longer take it.
+    c.app.takeTerminalSize(tabId);
+    await pumpEventQueue(times: 30);
+    expect(mine.viewerOwnsSize, isTrue);
+    await c.app.releaseRemoteControl(tabId);
+    await pumpEventQueue(times: 30);
+    expect(mine.viewerOwnsSize, isFalse);
+    expect((mine.terminal.viewWidth, mine.terminal.viewHeight), (110, 32));
+    expect(view.sizeFollow.value, const TerminalSizeFollow(110, 32));
+    c.app.takeTerminalSize(tabId);
+    await pumpEventQueue(times: 30);
+    expect(mine.viewerOwnsSize, isFalse);
   });
 
   test('focusing a spawned tab on A makes it an ordinary tab', () async {

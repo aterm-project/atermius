@@ -316,8 +316,33 @@ class RemoteAttachedConsole implements LocalConsole, LocalConsoleRawBytes {
       rows: rows > 300 ? 300 : rows,
     );
     // Only the lease holder's size can apply (and only while the target's
-    // tab is hidden); a viewer keeps the target's size.
+    // tab is hidden, unless it took the size); a viewer keeps the target's
+    // size.
     if (control.value.holding) _sendPendingResize();
+  }
+
+  /// "Fit to this window" (or typing here): the target applies this view's
+  /// [columns]×[rows] also while its own tab is shown, and keeps applying
+  /// this view's sizes until its user takes the size back (protocol §14.2
+  /// `resize` with `take`). Only the lease holder can take it.
+  void takeSize(int columns, int rows) {
+    if (_closed || !control.value.holding || columns < 1 || rows < 1) return;
+    final requested = (
+      columns: columns > 500 ? 500 : columns,
+      rows: rows > 300 ? 300 : rows,
+    );
+    _requestedSize = requested;
+    _sentSize = requested;
+    unawaited(
+      channel
+          .sendControl({
+            't': 'resize',
+            'columns': requested.columns,
+            'rows': requested.rows,
+            'take': true,
+          })
+          .catchError((Object _) {}),
+    );
   }
 
   void _sendPendingResize() {
