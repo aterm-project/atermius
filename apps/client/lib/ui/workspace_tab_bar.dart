@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'app_menu.dart';
 
@@ -12,6 +13,7 @@ import 'app_theme.dart';
 import 'apple_hig.dart';
 import 'session_workspace.dart';
 import 'tab_throw.dart';
+import 'workspace_tab_merge_region.dart';
 import 'remote_file_workspace.dart' show FileTabDropTarget;
 import '../ssh/file_workspace_controller.dart' show FileWorkspaceController;
 import 'visual_platform.dart';
@@ -30,6 +32,7 @@ import '../l10n/l10n.dart';
 import '../mcp/mcp_ui.dart';
 import '../platform/fullscreen.dart';
 import '../platform/window_chrome.dart';
+import '../platform/window_tab_transfer.dart';
 
 @immutable
 class WorkspaceTab {
@@ -43,6 +46,7 @@ class WorkspaceTab {
     this.isFile = false,
     this.fileController,
     this.canDetach = true,
+    this.canMergeBack = false,
     this.canOpenFiles = true,
     this.canDisconnect = false,
     this.canEndCloudSsh = false,
@@ -62,6 +66,7 @@ class WorkspaceTab {
   final bool needsAttention;
   final String? status;
   final bool isFile, canDetach, canOpenFiles;
+  final bool canMergeBack;
   final FileWorkspaceController? fileController;
   final bool canDisconnect;
   final bool canEndCloudSsh;
@@ -103,6 +108,15 @@ const workspaceTabConnectedColor = Color(0xFF34C759);
 
 /// The same dot while the tab's connection waits on the user.
 const workspaceTabAttentionColor = Color(0xFFFFCC00);
+
+/// Empty title-bar space kept next to the tabs of a merged title bar
+/// (Windows, macOS), where it is the only place that moves the window: about
+/// one caption button wide. Tabs scroll, and Home narrows, before it shrinks.
+const _windowDragWidth = 48.0;
+
+/// The least of that space a narrow window keeps before Home folds into the
+/// tab switcher.
+const _windowDragMinWidth = 32.0;
 
 /// The icon in front of a tab's title. A session of a Host shows the Host's
 /// home page icon: the operating system mark keeps its own colours and is
@@ -178,6 +192,7 @@ enum _TabCommand {
   splitHorizontal,
   splitVertical,
   detach,
+  mergeBack,
   copyLogin,
   properties,
   sftp,
@@ -199,6 +214,9 @@ class WorkspaceTabBar extends StatelessWidget {
     this.onReorder,
     this.onSplit,
     this.onDetach,
+    this.onMergeBack,
+    this.onMergeHover,
+    this.windowOwner,
     this.onCopyLogin,
     this.onProperties,
     this.onCloseOthers,
@@ -238,6 +256,9 @@ class WorkspaceTabBar extends StatelessWidget {
 
   /// `dropPosition` is in physical pixels relative to the Flutter view.
   final void Function(String tabId, {Offset? dropPosition})? onDetach;
+  final void Function(String tabId, {Offset? dropPosition})? onMergeBack;
+  final void Function(String tabId, Offset? position)? onMergeHover;
+  final Object? windowOwner;
   final ValueChanged<String>? onProperties, onCloseOthers;
 
   /// Copies the sign-in details of the tab's Host. Offered on tabs that are
@@ -498,7 +519,8 @@ class WorkspaceTabBar extends StatelessWidget {
           ),
         ),
         if (onEndCloudSsh != null &&
-            tab.members.any((member) => member.id == activeId && member.canEndCloudSsh))
+            tab.members.any((member) => member.id == activeId && member.canEndCloudSsh,
+            ))
           _endCloudSshMenuItem(context, 'endCloudSsh'),
       ],
     );
@@ -638,6 +660,12 @@ class WorkspaceTabBar extends StatelessWidget {
               context.l10n.moveToNewWindow,
             ),
           ),
+        if (tab.canMergeBack && onMergeBack != null)
+          appMenuItem(
+            context,
+            value: _TabCommand.mergeBack,
+            child: AppMenuLabel(Icons.tab, context.l10n.mergeTabBackToWindow),
+          ),
         if (onProperties != null || (onCopyLogin != null && tab.host != null))
           const PopupMenuDivider(height: 8),
         if (onCopyLogin != null && tab.host != null)
@@ -689,6 +717,8 @@ class WorkspaceTabBar extends StatelessWidget {
         onSplit?.call(tab.id, Axis.vertical);
       case _TabCommand.detach:
         onDetach?.call(tab.id);
+      case _TabCommand.mergeBack:
+        onMergeBack?.call(tab.id);
       case _TabCommand.copyLogin:
         onCopyLogin?.call(tab.id);
       case _TabCommand.properties:
@@ -857,7 +887,10 @@ class WorkspaceTabBar extends StatelessWidget {
     }
     if (tab.isHome) return content;
     // Where the tab is thrown from when it moves to a window of its own.
-    content = TabThrowAnchor(id: tab.id, child: content);
+    content = WorkspaceTabMergeAnchor(
+      id: tab.id,
+      child: TabThrowAnchor(id: tab.id, child: content),
+    );
     final data = WorkspaceTabDragData(
       tabId: _selectionFor(tab),
       scope: dragScope,
@@ -919,8 +952,17 @@ class WorkspaceTabBar extends StatelessWidget {
         : _WorkspaceTabDesktopDraggable(
             data: data,
             feedback: feedback,
-            onDropOutside: supportsNewWindow && tab.canDetach && onDetach != null
+            onDropOutside: tab.canMergeBack && onMergeBack != null
+                ? (position) => onMergeBack!(tab.id, dropPosition: position)
+                : supportsNewWindow && tab.canDetach && onDetach != null
                 ? (position) => onDetach!(tab.id, dropPosition: position)
+                : null,
+            onDragPosition: tab.canMergeBack && onMergeHover != null
+                ? (position) => onMergeHover!(tab.id, position)
+                : windowOwner != null && tab.canDetach
+                ? (position) => unawaited(
+                    WindowTabTransfer.instance.hover(windowOwner!, position),
+                  )
                 : null,
             childWhenDragging: Opacity(opacity: .35, child: content),
             child: content,
@@ -1086,8 +1128,14 @@ class WorkspaceTabBar extends StatelessWidget {
                       metrics: bar,
                     ),
                   Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, tabConstraints) {
+                    child: WorkspaceTabMergeRegion(
+                        owner: windowOwner,
+                        tabs: [
+                          for (final tab in visibleTabs)
+                            if (!tab.isHome) tab.id,
+                        ],
+                        onReorder: onReorder,
+                        builder: (context, tabConstraints) {
                         // Use logical display width after toolbar actions and
                         // system insets, so Android density and split-screen
                         // changes follow the same four-tab threshold. The
@@ -1107,7 +1155,8 @@ class WorkspaceTabBar extends StatelessWidget {
                             tabConstraints.maxWidth + menuWidth <
                             homeSlot + 3 * 152;
                         if (platform == TargetPlatform.android && compact) {
-                          return _CompactWorkspaceTabs(bar: this, metrics: bar);
+                          return _CompactWorkspaceTabs(bar: this, metrics: bar,
+                            );
                         }
                         if (platform == TargetPlatform.iOS && compact) {
                           return _CompactWorkspaceTabs(
@@ -1129,7 +1178,8 @@ class WorkspaceTabBar extends StatelessWidget {
                           );
                         }
                         final windows = platform == TargetPlatform.windows;
-                        final homeTabs = visibleTabs.where((tab) => tab.isHome);
+                        final homeTabs = visibleTabs.where((tab) => tab.isHome,
+                          );
                         final sessionTabs = visibleTabs
                             .where((tab) => !tab.isHome)
                             .toList();
@@ -1148,11 +1198,38 @@ class WorkspaceTabBar extends StatelessWidget {
                         final minHomeSlot = homeTabs.isEmpty
                             ? 0.0
                             : minHomeWidth + homePadding;
+                        // A merged title bar has no system caption: its
+                        // empty space is what moves the window, so some of
+                        // it stays in view however many tabs are open (see
+                        // [_windowDragWidth]).
+                        final dragReserve = mergedTitlebar
+                            ? _windowDragWidth
+                            : 0.0;
                         if (tabConstraints.maxWidth <
-                            minHomeSlot + switcherSpace) {
-                          return Align(
-                            alignment: Alignment.centerRight,
-                            child: _moreTabsButton(context, bar, visibleTabs),
+                            minHomeSlot +
+                                switcherSpace +
+                                (mergedTitlebar ? _windowDragMinWidth : 0)) {
+                          final more = _moreTabsButton(
+                            context,
+                            bar,
+                            visibleTabs,
+                          );
+                          if (!mergedTitlebar) {
+                            return Align(
+                              alignment: Alignment.centerRight,
+                              child: more,
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(
+                                child: WindowDragArea(
+                                  controller: chrome,
+                                  child: SizedBox(height: bar.height),
+                                ),
+                              ),
+                              more,
+                            ],
                           );
                         }
                         return Row(
@@ -1165,7 +1242,8 @@ class WorkspaceTabBar extends StatelessWidget {
                                 homeWidth:
                                     (tabConstraints.maxWidth -
                                             homePadding -
-                                            switcherSpace)
+                                            switcherSpace -
+                                            dragReserve)
                                         .clamp(minHomeWidth, homeWidth),
                               ),
                             Expanded(
@@ -1173,13 +1251,23 @@ class WorkspaceTabBar extends StatelessWidget {
                                 builder: (context, constraints) {
                                   final maxTabWidth = bar.dense ? 192.0 : 196.0;
                                   final minTabWidth = bar.dense ? 128.0 : 148.0;
-                                  const tabPadding = 4.0, minGap = 32.0;
+                                  const tabPadding = 4.0;
+                                  // The empty end of the strip drops a tab
+                                  // last and, on a merged title bar, moves
+                                  // the window. It sits outside the
+                                  // scrolling tabs, so a full strip scrolls
+                                  // under it instead of pushing it out of
+                                  // view.
+                                  final minGap = math.max(
+                                    32.0,
+                                    dragReserve,
+                                  );
                                   final stripWidth = (constraints.maxWidth -
                                           switcherSpace)
                                       .clamp(0.0, double.infinity);
                                   final preferred = sessionTabs.isEmpty
                                       ? maxTabWidth
-                                      : ((stripWidth - 44.0) /
+                                      : ((stripWidth - math.max(44.0, minGap)) /
                                                     sessionTabs.length -
                                                 tabPadding)
                                             .clamp(minTabWidth, maxTabWidth);
@@ -1190,14 +1278,56 @@ class WorkspaceTabBar extends StatelessWidget {
                                   final tabExtent = sessionWidth + tabPadding;
                                   final usedWidth =
                                       sessionTabs.length * tabExtent;
-                                  // Keep the scroll offset valid even when closing
-                                  // several tabs at the far end of a scrolled strip.
-                                  final minStripWidth =
-                                      widthLock.slotCount * tabExtent + minGap;
-                                  final gapWidth = (stripWidth - usedWidth)
-                                      .clamp(minStripWidth - usedWidth, double.infinity);
-                                  final overflow = sessionTabs.isNotEmpty &&
-                                      minStripWidth > stripWidth;
+                                  // Slots freed while the mouse holds the
+                                  // layout stay as trailing space in the
+                                  // strip, so a scrolled strip keeps its
+                                  // offset and the next close button stays
+                                  // under the pointer.
+                                  final contentWidth = math.max(
+                                    usedWidth,
+                                    widthLock.slotCount * tabExtent,
+                                  );
+                                  final room = math.max(
+                                    0.0,
+                                    stripWidth - minGap,
+                                  );
+                                  final overflow = contentWidth > room + .5;
+                                  final viewportWidth = overflow
+                                      ? room
+                                      : contentWidth;
+                                  Widget endGap(double? width) =>
+                                      DragTarget<WorkspaceTabDragData>(
+                                        onWillAcceptWithDetails: (details) =>
+                                            onReorder != null &&
+                                            details.data.scope == dragScope &&
+                                            _isLiveTab(details.data.tabId),
+                                        onAcceptWithDetails: (details) {
+                                          if (_isLiveTab(details.data.tabId)) {
+                                            onReorder?.call(
+                                              details.data.tabId,
+                                              null,
+                                            );
+                                          }
+                                        },
+                                        builder: (context, candidates, _) {
+                                          final gap = SizedBox(
+                                            width: width,
+                                            height: bar.height,
+                                            child: candidates.isEmpty
+                                                ? null
+                                                : ColoredBox(
+                                                    color: colors.primary
+                                                        .withValues(alpha: .2),
+                                                  ),
+                                          );
+                                          return mergedTitlebar
+                                              ? WindowDragArea(
+                                                  controller: chrome,
+                                                  child: gap,
+                                                )
+                                              : gap;
+                                        },
+                                      );
                                   final strip = _HorizontalTabStrip(
                                     showScrollbar: windows && overflow,
                                     selectedId: selectedId,
@@ -1221,54 +1351,24 @@ class WorkspaceTabBar extends StatelessWidget {
                                               sessionWidth: sessionWidth,
                                             ),
                                           ),
-                                        DragTarget<WorkspaceTabDragData>(
-                                          onWillAcceptWithDetails: (details) =>
-                                              onReorder != null &&
-                                              details.data.scope == dragScope &&
-                                              _isLiveTab(details.data.tabId),
-                                          onAcceptWithDetails: (details) {
-                                            if (_isLiveTab(
-                                              details.data.tabId,
-                                            )) {
-                                              onReorder?.call(
-                                                details.data.tabId,
-                                                null,
-                                              );
-                                            }
-                                          },
-                                          builder: (context, candidates, _) {
-                                            final gap = SizedBox(
-                                              width: gapWidth,
-                                              height: bar.height,
-                                              child: candidates.isEmpty
-                                                  ? null
-                                                  : ColoredBox(
-                                                      color: colors.primary
-                                                          .withValues(
-                                                            alpha: .2,
-                                                          ),
-                                                    ),
-                                            );
-                                            return mergedTitlebar
-                                                ? WindowDragArea(
-                                                    controller: chrome,
-                                                    child: gap,
-                                                  )
-                                                : gap;
-                                          },
-                                        ),
+                                        if (contentWidth > usedWidth)
+                                          endGap(contentWidth - usedWidth),
                                       ],
                                     ),
                                   );
-                                  if (sessionTabs.isEmpty) return strip;
                                   return Row(
                                     children: [
-                                      Expanded(child: strip),
-                                      _moreTabsButton(
-                                        context,
-                                        bar,
-                                        visibleTabs,
+                                      SizedBox(
+                                        width: viewportWidth,
+                                        child: strip,
                                       ),
+                                      Expanded(child: endGap(null)),
+                                      if (sessionTabs.isNotEmpty)
+                                        _moreTabsButton(
+                                          context,
+                                          bar,
+                                          visibleTabs,
+                                        ),
                                     ],
                                   );
                                 },
@@ -1304,8 +1404,7 @@ class WorkspaceTabBar extends StatelessWidget {
                   ),
                   FullscreenToolsMenu(
                     iconColor: _BarChrome.of(
-                      context,
-                    ).theme.colorScheme.onSurfaceVariant,
+                      context).theme.colorScheme.onSurfaceVariant,
                   ),
                   if (onSearch != null)
                     _InBarChrome(
@@ -1574,8 +1673,7 @@ class _CompactWorkspaceTabsState extends State<_CompactWorkspaceTabs> {
                             if (widget.strip != null)
                               IconButton(
                                 key: const ValueKey(
-                                  'workspace-show-tab-strip',
-                                ),
+                                  'workspace-show-tab-strip'),
                                 tooltip: context.l10n.showWorkspaceTabStrip,
                                 onPressed: () => _hide(showStrip: true),
                                 icon: const Icon(Icons.view_week_outlined),
@@ -1784,7 +1882,8 @@ class _CompactWorkspaceTabsState extends State<_CompactWorkspaceTabs> {
                                 if (constraints.maxWidth < 64)
                                   const Flexible(
                                     child: FittedBox(
-                                      child: Icon(Icons.filter_none, size: 18),
+                                      child: Icon(Icons.filter_none, size: 18,
+                                        ),
                                     ),
                                   )
                                 else
@@ -2170,11 +2269,13 @@ class _WorkspaceTabDesktopDraggable extends StatefulWidget {
     required this.childWhenDragging,
     required this.child,
     this.onDropOutside,
+    this.onDragPosition,
   });
 
   final WorkspaceTabDragData data;
   final Widget feedback, childWhenDragging, child;
   final ValueChanged<Offset>? onDropOutside;
+  final ValueChanged<Offset?>? onDragPosition;
 
   @override
   State<_WorkspaceTabDesktopDraggable> createState() =>
@@ -2198,18 +2299,30 @@ class _WorkspaceTabDesktopDraggableState
       maxSimultaneousDrags: 1,
       allowedButtonsFilter: (buttons) => buttons == kPrimaryMouseButton,
       dragAnchorStrategy: pointerDragAnchorStrategy,
+      onDragUpdate: (details) {
+        final view = View.of(context);
+        final position = details.globalPosition * view.devicePixelRatio;
+        widget.onDragPosition?.call(
+          (Offset.zero & view.physicalSize).contains(position)
+              ? null
+              : position,
+        );
+      },
       onDragEnd: (details) {
         final release = _release;
         _release = null;
         if (details.wasAccepted ||
             release == null ||
             release.kind != PointerDeviceKind.mouse) {
+          widget.onDragPosition?.call(null);
           return;
         }
         final view = View.of(context);
         final position = release.position * view.devicePixelRatio;
         if (!(Offset.zero & view.physicalSize).contains(position)) {
           widget.onDropOutside?.call(position);
+        } else {
+          widget.onDragPosition?.call(null);
         }
       },
       childWhenDragging: widget.childWhenDragging,

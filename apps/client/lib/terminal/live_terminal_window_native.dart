@@ -3,6 +3,8 @@ import '../platform/window_launch_environment.dart';
 import '../domain/window_placement.dart';
 import '../platform/window_geometry.dart';
 import '../platform/window_geometry_rpc.dart';
+import '../platform/window_tab_merge.dart';
+import '../platform/window_tab_transfer_contract.dart';
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
@@ -127,6 +129,7 @@ List<String> liveTerminalWindowArguments({
 
 /// Testable loopback endpoint. It never owns, reconnects, or closes SSH.
 class LiveTerminalBroker {
+  final tabMerge = WindowTabMergeOwner();
   LiveTerminalBroker._(
     this._server,
     this.terminal,
@@ -190,7 +193,8 @@ class LiveTerminalBroker {
 
   Future<bool> applyPlacement(SavedWindowPlacement value) async {
     if (_disposed || !_clientReady) return false;
-    return _geometry.apply((message) => _socket?.add(jsonEncode(message)), value);
+    return _geometry.apply((message) => _socket?.add(jsonEncode(message)), value,
+    );
   }
 
   static Future<LiveTerminalBroker> bind({
@@ -362,6 +366,13 @@ class LiveTerminalBroker {
       final data = jsonDecode(message);
       if (data is! Map<String, dynamic>) throw const FormatException();
       switch (data['type']) {
+        case 'tab_merge_request':
+          if (!_clientReady) throw const FormatException();
+          tabMerge.receive(
+            data,
+            send: (reply) => _socket?.add(jsonEncode(reply)),
+            onMerged: () => close(reason: LiveTerminalWindowCloseReason.merged),
+          );
         case 'window_geometry_reply':
           if (!_clientReady || !_geometry.receive(data)) throw const FormatException();
         case 'ready':
@@ -447,6 +458,7 @@ class LiveTerminalBroker {
   }) async {
     if (_disposed) return _closed.future;
     _geometry.close();
+    tabMerge.close();
     _disposed = true;
     _timer?.cancel();
     if (!_ready.isCompleted) _ready.complete(false);
@@ -541,6 +553,7 @@ Future<LiveTerminalWindowHandle> openLiveTerminalWindow({
   SavedWindowPlacement? initialPlacement,
   String? workspace,
   String? hostId,
+  WindowTabReceiver? receiver,
   Duration readyTimeout = const Duration(seconds: 30),
 }) async {
   if (!supportsLiveTerminalWindows) {
@@ -550,13 +563,30 @@ Future<LiveTerminalWindowHandle> openLiveTerminalWindow({
     terminal: terminal,
     title: title,
     onReady: onReady,
+    onClosed: receiver == null ? null : onClosed,
     onOpenFiles: onOpenFiles,
-    initialPlacement: initialPlacement,
+    initialPlacement: receiver == null ? initialPlacement : null,
     hostId: hostId,
     readyTimeout: readyTimeout,
   );
   Process? process;
   try {
+    if (receiver != null) {
+      final accepted = await receiver(WindowTabLaunch(terminal: broker.launch));
+      if (!accepted)
+        throw StateError('The target window no longer accepts this tab.');
+      return LiveTerminalWindowHandle(
+        tabMerge: broker.tabMerge,
+        capturePlacement: broker.capturePlacement,
+        applyPlacement: broker.applyPlacement,
+        ready: broker.ready,
+        closed: broker.closed,
+        outcome: broker.outcome,
+        close: broker.close,
+        port: broker.port,
+        sessionId: broker.sessionId,
+      );
+    }
     final executable = File(Platform.resolvedExecutable);
     process = await Process.start(
       executable.path,
@@ -610,6 +640,7 @@ Future<LiveTerminalWindowHandle> openLiveTerminalWindow({
       }),
     );
     return LiveTerminalWindowHandle(
+      tabMerge: broker.tabMerge,
       capturePlacement: broker.capturePlacement,
       applyPlacement: broker.applyPlacement,
       ready: broker.ready,
@@ -628,6 +659,10 @@ Future<LiveTerminalWindowHandle> openLiveTerminalWindow({
 }
 
 class _LiveTerminalClient extends LiveTerminalWindowClient {
+  @override
+  late final WindowTabMergeClient tabMerge = WindowTabMergeClient(
+    (message) => _socket.add(jsonEncode(message)),
+  );
   _LiveTerminalClient(this._socket) {
     _subscription = _socket.listen(
       _message,
@@ -732,6 +767,8 @@ class _LiveTerminalClient extends LiveTerminalWindowClient {
                 ),
         );
         notifyListeners();
+      } else if (data['type'] == 'tab_merge_reply' && _confirmed) {
+        if (!tabMerge.receive(data)) throw const FormatException();
       } else if (data['type'] == 'window_geometry_request' && _confirmed) {
         unawaited(
           handleWindowGeometryRequest(data)
@@ -904,7 +941,8 @@ class _LiveTerminalClient extends LiveTerminalWindowClient {
   @override
   void openFiles([SshTransferProtocol protocol = SshTransferProtocol.sftp]) {
     if (_connected && _confirmed && _canOpenFiles) {
-      _socket.add(jsonEncode({'type': 'open_files', 'protocol': protocol.name}));
+      _socket.add(jsonEncode({'type': 'open_files', 'protocol': protocol.name}),
+      );
     }
   }
 
@@ -921,6 +959,7 @@ class _LiveTerminalClient extends LiveTerminalWindowClient {
   void _disconnected() {
     if (!_connected) return;
     _connected = false;
+    tabMerge.close();
     _resizeTimer?.cancel();
     _inputTimer?.cancel();
     _pendingInput.clear();
@@ -976,7 +1015,8 @@ class _LiveTerminalClient extends LiveTerminalWindowClient {
 /// until a workspace attaches a terminal.
 Future<LiveTerminalWindowClient> connectLiveTerminalWindow(
   LiveTerminalWindowLaunch launch, {
-  Future<void> Function(SavedWindowPlacement placement, bool Function() current)?
+  Future<void> Function(SavedWindowPlacement placement, bool Function() current,
+  )?
   place,
 }) async {
   if (!_validId(launch.sessionId) ||

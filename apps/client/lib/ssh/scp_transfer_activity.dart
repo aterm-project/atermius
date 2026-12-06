@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+
 import 'scp_transfer_types.dart';
 
 final sshTransferActivity = SshTransferActivity();
@@ -6,6 +7,8 @@ final sshTransferActivity = SshTransferActivity();
 /// Observable real transfer bytes for application status bars.
 class SshTransferActivity extends ChangeNotifier {
   final _jobs = <Object, (SshTransferCancellation, SshTransferProgress)>{};
+  final _lastNotifications = <Object, int>{};
+  final _clock = Stopwatch()..start();
   int get activeCount => _jobs.length;
   double? get progressFraction {
     final total = _jobs.values.fold<int>(0, (n, job) => n + job.$2.total);
@@ -31,10 +34,17 @@ class SshTransferActivity extends ChangeNotifier {
     final previous = _jobs[id];
     if (previous == null) return;
     _jobs[id] = (previous.$1, progress);
-    notifyListeners();
+    final now = _clock.elapsedMilliseconds;
+    if (progress.phase != previous.$2.phase ||
+        progress.transferred >= progress.total ||
+        now - (_lastNotifications[id] ?? -50) >= 50) {
+      _lastNotifications[id] = now;
+      notifyListeners();
+    }
   }
 
   void end(Object id) {
+    _lastNotifications.remove(id);
     if (_jobs.remove(id) != null) notifyListeners();
   }
 

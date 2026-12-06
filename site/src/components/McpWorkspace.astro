@@ -1,0 +1,78 @@
+---
+import Icon from './Icon.astro';
+import { copy, type Lang } from '../i18n';
+import { mcpEchoColors } from '../scripts/mcp-terminal';
+
+const { lang, host, prompt, command, log } = Astro.props as {
+  lang: Lang;
+  host: string;
+  prompt: string;
+  command: string;
+  log: readonly (readonly [string, string])[];
+};
+const t = copy[lang].mcp.client;
+const nav = [
+  { icon: 'server', label: t.hosts },
+  { icon: 'folder', label: t.groups },
+  { icon: 'file', label: t.files },
+  { icon: 'file-text', label: t.logs },
+  { icon: 'share-2', label: t.forwards },
+  { icon: 'code', label: t.commands },
+  { icon: 'key', label: t.keychain },
+  { icon: 'settings', label: t.settings },
+];
+---
+<section class="mcp-workspace" data-mcp-workspace aria-label="Atermius">
+  <div class="mcp-client" data-mcp-client data-session="connected">
+    <header class="mcp-client-toolbar">
+      <span class="mcp-client-menu" aria-hidden="true"><Icon name="menu" size={16} /></span>
+      <button class="mcp-client-tab mcp-client-home-tab" type="button" data-mcp-client-jump="home" disabled><Icon name="home" size={14} /><span>{t.home}</span></button>
+      <button class="mcp-client-tab mcp-client-ssh-tab" type="button" data-mcp-client-jump="connect" aria-current="true" disabled><Icon name="terminal" size={14} /><i></i><span>{host}</span><Icon name="close" size={14} /></button>
+      <div class="mcp-client-tools" aria-hidden="true">
+        <Icon name="copy" size={18} />
+        <Icon name="cpu" size={17} />
+        <Icon name="search" size={17} />
+        <Icon name="sidebar" size={17} />
+      </div>
+    </header>
+
+    <div class="mcp-client-content">
+      <div class="mcp-client-home" data-mcp-client-home>
+        <ul class="mcp-client-sidebar" role="list" aria-hidden="true">
+          {nav.map(({ icon, label }) => <li><Icon name={icon} size={15} /><span>{label}</span></li>)}
+        </ul>
+        <div class="mcp-client-hosts">
+          <div class="mcp-client-search" aria-hidden="true"><Icon name="search" size={16} /><span>{t.search}</span></div>
+          <div class="mcp-client-home-tools" aria-hidden="true">
+            <span><Icon name="plus" size={14} />{t.add}<Icon name="chevron" size={12} /></span>
+            <span><Icon name="filter" size={14} />{t.recent}</span>
+            <span><Icon name="user" size={14} />{t.local}</span>
+          </div>
+          <button class="mcp-client-host" type="button" data-mcp-client-jump="connect" disabled>
+            <span class="mcp-client-host-icon"><Icon name="server" size={17} /></span>
+            <span><strong>{host}</strong><small>demo@demo-edge:22</small></span>
+            <Icon name="more-horizontal" size={15} />
+          </button>
+        </div>
+      </div>
+
+      <div class="mcp-client-connecting" data-mcp-loading>
+        <Icon name="terminal" size={22} />
+        <strong>{t.connectingTitle} {host}</strong>
+        <p>SSH · demo@demo-edge:22</p>
+        <span class="mcp-client-meter" aria-hidden="true"><i data-mcp-connect-meter></i></span>
+        <p data-mcp-connect-status data-connecting={t.connecting} data-authenticating={t.authenticating} data-opening={t.opening}>{t.connecting}</p>
+      </div>
+
+      <div class="mcp-terminal" data-mcp-terminal role="group" aria-label={`SSH · ${host}`}>
+        <span class="mcp-terminal-handle" aria-hidden="true"></span>
+        <div class="mcp-terminal-line"><span>{prompt}</span><span>{[...command].map((character, index) => <span data-mcp-echo-cell style={{color: mcpEchoColors[index % mcpEchoColors.length]}}>{character}</span>)}</span><i class="mcp-terminal-caret" data-mcp-input-caret aria-hidden="true" hidden></i></div>
+        {log.map(([time, message]) => (
+          <div class="mcp-terminal-line" data-mcp-output-row><span>{time + ' '}</span><span class="mcp-terminal-info">INFO</span><span>{' ' + message}</span></div>
+        ))}
+        <div class="mcp-terminal-line" data-mcp-output-caret aria-hidden="true" hidden><i class="mcp-terminal-caret"></i></div>
+        <div class="mcp-terminal-line" data-mcp-next-prompt><span>{prompt}</span><i class="mcp-terminal-caret" aria-hidden="true"></i></div>
+      </div>
+    </div>
+  </div>
+</section>

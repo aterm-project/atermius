@@ -28,7 +28,10 @@ class _Client extends Fake implements SSHClient {}
 class _Session extends Fake implements SSHSession {}
 
 class _Transport extends Fake
-    implements LocalProfileSftpTransport, RemoteFileSystemOperations {
+    implements
+        LocalProfileSftpTransport,
+        RemoteFileSystemOperations,
+        RemoteFilePermissions {
   _Transport(this.fs);
   final MemoryRemoteFs fs;
   @override
@@ -62,6 +65,11 @@ class _Transport extends Fake
   );
   @override
   Future<void> close() async {}
+  @override
+  Future<int> permissions(String path) async => fs.nodes[path]!.mode;
+  @override
+  Future<void> setPermissions(String path, int permissions) async =>
+      fs.nodes[path]!.mode = permissions;
 }
 
 void main() {
@@ -108,6 +116,104 @@ void main() {
   }
 
   testWidgets(
+    'file permissions are edited from the row menu and applied to that path',
+    (tester) async {
+      final model = controller([]);
+      try {
+        await pumpWorkspace(tester, RemoteFileWorkspace(controller: model));
+        await tester.tap(
+          find.byKey(const ValueKey('remote_file_row_a.txt')),
+          buttons: kSecondaryMouseButton,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('File permissions'));
+        await tester.pumpAndSettle();
+        final octal = find.byKey(const ValueKey('file-permissions-octal'));
+        expect(tester.widget<TextField>(octal).controller!.text, '0644');
+        await tester.enterText(octal, '0750');
+        await tester.pump();
+        expect(
+          tester
+              .widget<Checkbox>(
+                find.byKey(const ValueKey('file-permission-64')),
+              )
+              .value,
+          isTrue,
+        );
+        await tester.tap(find.byKey(const ValueKey('file-permissions-save')));
+        await tester.pumpAndSettle();
+        expect(fs.nodes['/srv/a.txt']!.mode, 0x1e8);
+        expect(fs.text('/srv/a.txt'), 'A');
+      } finally {
+        await tester.pumpWidget(const SizedBox());
+        await model.close();
+      }
+    },
+  );
+
+  testWidgets(
+    'a transfer keeps directory navigation and the other pane interactive',
+    (tester) async {
+      final model = controller([]);
+      final gate = Completer<void>();
+      final cancellation = SshTransferCancellation();
+      var otherClicks = 0;
+      try {
+        await pumpWorkspace(
+          tester,
+          Row(
+            children: [
+              Expanded(child: RemoteFileWorkspace(controller: model)),
+              TextButton(
+                onPressed: () => otherClicks++,
+                child: const Text('Other pane'),
+              ),
+            ],
+          ),
+        );
+        final pending = model.runTransfer(
+          SshTransferTask(
+            path: '/srv/a.txt',
+            upload: false,
+            cancellation: cancellation,
+            abort: () async {},
+            run: (progress) async {
+              progress(
+                const SshTransferProgress(1, 10, SshTransferPhase.transferring),
+              );
+              await gate.future;
+            },
+          ),
+        );
+        await tester.pump();
+        expect(model.busy, isTrue);
+        final file = find.byKey(const ValueKey('remote_file_row_a.txt'));
+        await tester.tap(file);
+        await tester.pump();
+        expect(model.selected?.filename, 'a.txt');
+        final dir = find.byKey(const ValueKey('remote_file_row_dir'));
+        await tester.tap(dir);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.tap(dir);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(model.path, '/srv/dir');
+        await tester.tap(find.text('Other pane'));
+        await tester.pump();
+        expect(otherClicks, 1);
+        expect(model.busy, isTrue);
+        gate.complete();
+        await pending;
+        await tester.pumpAndSettle();
+        expect(model.busy, isFalse);
+      } finally {
+        if (!gate.isCompleted) gate.complete();
+        await tester.pumpWidget(const SizedBox());
+        await model.close();
+      }
+    },
+  );
+
+  testWidgets(
     'SCP allows an explicit download path when directory listing is unavailable',
     (tester) async {
       final files = FileWorkspaceController(
@@ -122,7 +228,10 @@ void main() {
       await tester.tap(find.text('SCP download…'));
       await tester.pumpAndSettle();
       final dialog = find.byType(AlertDialog);
-      expect(find.descendant(of: dialog, matching: find.byType(TextField)), findsOneWidget);
+      expect(
+        find.descendant(of: dialog, matching: find.byType(TextField)),
+        findsOneWidget,
+      );
       final picker = tester.widget<SegmentedButton<SshTransferProtocol>>(
         find.byType(SegmentedButton<SshTransferProtocol>),
       );
@@ -386,6 +495,9 @@ void main() {
       await dragAToDir();
       await tester.tap(find.widgetWithText(FilledButton, 'Move'));
       await tester.pumpAndSettle();
+      expect(find.text('Name already in use'), findsOneWidget);
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
       expect(fs.text('/srv/a.txt'), 'A', reason: 'collision is refused');
       expect(fs.text('/srv/dir/a.txt'), 'OTHER');
       fs.nodes.remove('/srv/dir/a.txt');
@@ -489,18 +601,14 @@ void main() {
           'count': 500,
         });
         expect(find.text('Drop at most 64 files at a time.'), findsOneWidget);
-        AppNotices.of(
-          tester.element(find.byType(RemoteFileWorkspace)),
-        ).clear();
+        AppNotices.of(tester.element(find.byType(RemoteFileWorkspace))).clear();
         await tester.pump();
         await sendWeb(tester, 'performOperation_web_rejected', {
           'reason': 'failed',
           'count': 2,
         });
         expect(find.textContaining("couldn't be read"), findsOneWidget);
-        AppNotices.of(
-          tester.element(find.byType(RemoteFileWorkspace)),
-        ).clear();
+        AppNotices.of(tester.element(find.byType(RemoteFileWorkspace))).clear();
         await tester.pump();
         // A folder (no URL, no children) plus one skipped non-file item.
         await sendWeb(tester, 'performOperation_web_bounded', {

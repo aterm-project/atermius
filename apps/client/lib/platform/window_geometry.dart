@@ -103,14 +103,14 @@ class WindowGeometry {
     }
   }
 
-  Future<SavedWindowPlacement?> placementForTabDrop(Offset viewPosition) async {
-    if (!viewPosition.isFinite) return null;
+  Future<Offset?> _tabPoint(String method, Offset position) async {
+    if (!position.isFinite) return null;
     final Map<Object?, Object?>? point;
     try {
-      point = await _channel.invokeMethod<Map<Object?, Object?>>(
-        'tabDropPosition',
-        {'x': viewPosition.dx.round(), 'y': viewPosition.dy.round()},
-      );
+      point = await _channel.invokeMethod<Map<Object?, Object?>>(method, {
+        'x': position.dx.round(),
+        'y': position.dy.round(),
+      });
     } on MissingPluginException {
       return null;
     } on PlatformException {
@@ -119,7 +119,19 @@ class WindowGeometry {
     final x = point?['x'], y = point?['y'];
     if (x is! int || y is! int) return null;
 
-    final drop = Offset(x.toDouble(), y.toDouble());
+    return Offset(x.toDouble(), y.toDouble());
+  }
+
+  Future<Offset?> screenPositionForTabDrop(Offset viewPosition) =>
+      _tabPoint('tabDropPosition', viewPosition);
+
+  /// Returns physical view coordinates only over this visible window.
+  Future<Offset?> viewPositionForTabDrop(Offset screenPosition) =>
+      _tabPoint('tabDropTarget', screenPosition);
+
+  Future<SavedWindowPlacement?> placementForTabDrop(Offset viewPosition) async {
+    final drop = await screenPositionForTabDrop(viewPosition);
+    if (drop == null) return null;
     final target = (await monitors()).where((monitor) {
       return monitor.bounds.contains(drop) &&
           monitor.work.width >= 200 &&

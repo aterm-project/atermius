@@ -18,6 +18,139 @@ void main() {
     ops = RemoteFileOperations(fs);
   });
 
+  group('explicit replacement', () {
+    test('copy replaces a completed file and keeps its source', () async {
+      final plan = await ops.planCopy('/srv/a.txt');
+      await ops.copy(
+        plan,
+        '/srv/a.txt',
+        '/srv',
+        'b.txt',
+        overwrite: true,
+        cancellation: RemoteFileCancellation(),
+      );
+      expect(fs.text('/srv/a.txt'), 'A');
+      expect(fs.text('/srv/b.txt'), 'A');
+      expect(
+        fs.nodes.keys.where((path) => path.contains('.atermius-')),
+        isEmpty,
+      );
+    });
+
+    test(
+      'cut replacement publishes the source then removes the old target',
+      () async {
+        await ops.move('/srv/a.txt', '/srv', 'b.txt', overwrite: true);
+        expect(fs.text('/srv/b.txt'), 'A');
+        expect(fs.nodes.containsKey('/srv/a.txt'), isFalse);
+        expect(
+          fs.nodes.keys.where((path) => path.contains('.atermius-')),
+          isEmpty,
+        );
+      },
+    );
+
+    test('a failed copy never changes the existing destination', () async {
+      final plan = await ops.planCopy('/srv/a.txt');
+      fs.failCopy = (_) => true;
+      await expectLater(
+        ops.copy(
+          plan,
+          '/srv/a.txt',
+          '/srv',
+          'b.txt',
+          overwrite: true,
+          cancellation: RemoteFileCancellation(),
+        ),
+        throwsStateError,
+      );
+      expect(fs.text('/srv/b.txt'), 'B');
+      expect(fs.text('/srv/a.txt'), 'A');
+    });
+
+    test('a failed publication restores the old destination', () async {
+      fs.beforeRename = (from, to) {
+        if (from == '/srv/a.txt' && to == '/srv/b.txt')
+          throw StateError('publish failed');
+      };
+      await expectLater(
+        ops.move('/srv/a.txt', '/srv', 'b.txt', overwrite: true),
+        throwsStateError,
+      );
+      expect(fs.text('/srv/a.txt'), 'A');
+      expect(fs.text('/srv/b.txt'), 'B');
+    });
+
+    test('a lost reply to the backup rename puts the target back', () async {
+      final lossy = _LostBackupReplyFs()
+        ..addDirectory('/srv')
+        ..addFile('/srv/a.txt', 'A')
+        ..addFile('/srv/b.txt', 'B');
+      await expectLater(
+        RemoteFileOperations(
+          lossy,
+        ).move('/srv/a.txt', '/srv', 'b.txt', overwrite: true),
+        throwsStateError,
+      );
+      expect(lossy.lost, isTrue);
+      expect(lossy.text('/srv/a.txt'), 'A');
+      expect(lossy.text('/srv/b.txt'), 'B');
+      expect(
+        lossy.nodes.keys.where((path) => path.contains('.atermius-')),
+        isEmpty,
+      );
+    });
+
+    test(
+      'replacing a directory removes its old contents only after publication',
+      () async {
+        fs
+          ..addDirectory('/srv/old')
+          ..addFile('/srv/old/previous', 'OLD')
+          ..addDirectory('/srv/new')
+          ..addFile('/srv/new/current', 'NEW');
+        final plan = await ops.planCopy('/srv/new');
+        await ops.copy(
+          plan,
+          '/srv/new',
+          '/srv',
+          'old',
+          overwrite: true,
+          cancellation: RemoteFileCancellation(),
+        );
+        expect(fs.text('/srv/old/current'), 'NEW');
+        expect(fs.nodes.containsKey('/srv/old/previous'), isFalse);
+        expect(fs.text('/srv/new/current'), 'NEW');
+        expect(
+          fs.nodes.keys.where((path) => path.contains('.atermius-')),
+          isEmpty,
+        );
+      },
+    );
+
+    test(
+      'replacement cannot destroy a source inside the old destination',
+      () async {
+        fs
+          ..addDirectory('/srv/dir')
+          ..addFile('/srv/dir/source', 'SOURCE');
+        final plan = await ops.planCopy('/srv/dir/source');
+        await expectLater(
+          ops.copy(
+            plan,
+            '/srv/dir/source',
+            '/srv',
+            'dir',
+            overwrite: true,
+            cancellation: RemoteFileCancellation(),
+          ),
+          throwsA(_opError(RemoteFileOperationError.intoItself)),
+        );
+        expect(fs.text('/srv/dir/source'), 'SOURCE');
+      },
+    );
+  });
+
   group('rename / move never replace', () {
     test('collision is refused and both entries keep their bytes', () async {
       await expectLater(
@@ -483,4 +616,18 @@ void main() {
     expect(fs.text('/srv/a.txt'), 'A');
     expect(fs.calls, isEmpty);
   });
+}
+
+/// The server renames the old target to its backup, but the reply is lost.
+class _LostBackupReplyFs extends MemoryRemoteFs {
+  bool lost = false;
+
+  @override
+  Future<void> renameNoReplace(String from, String to) async {
+    await super.renameNoReplace(from, to);
+    if (!lost && from == '/srv/b.txt' && to.contains('.atermius-')) {
+      lost = true;
+      throw StateError('reply lost');
+    }
+  }
 }

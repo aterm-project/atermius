@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Atermius terminal">
-<rect width="64" height="64" rx="18" fill="#315bcc"/>
-<rect x="15" y="19" width="34" height="26" rx="3" fill="none" stroke="white" stroke-width="3"/>
-<path d="m22 26 6 6-6 6m11 0h8" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="17" fill="#83b9ff"/>
+  <rect x="14" y="17" width="36" height="30" rx="5" fill="none" stroke="#0d1918" stroke-width="3.5"/>
+  <path d="m22 25 7 7-7 7m12 0h8" fill="none" stroke="#0d1918" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

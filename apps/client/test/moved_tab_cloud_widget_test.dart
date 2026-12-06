@@ -1,4 +1,5 @@
 import 'package:aterm_client/ssh/scp_transfer_types.dart';
+
 import 'dart:async';
 
 import 'package:aterm_client/api/api_client.dart';
@@ -9,6 +10,7 @@ import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
 import 'package:aterm_client/terminal/live_terminal_window_contract.dart';
 import 'package:aterm_client/terminal/moved_tab.dart';
+import 'package:aterm_client/platform/window_tab_merge.dart';
 import 'package:aterm_client/ui/app_notice.dart';
 import 'package:aterm_client/ui/app_shell.dart';
 import 'package:aterm_client/ui/app_theme.dart';
@@ -43,6 +45,8 @@ const _saved = HostRecord(
 /// ([requestUserClose], [close]) also ends the mirror ([done]), and the other
 /// window is asked to end the session only while the mirror is still up.
 class _FakeMovedClient extends LiveTerminalWindowClient {
+  @override
+  WindowTabMergeClient? tabMerge;
   _FakeMovedClient({
     this.hostId,
     this.connected = true,
@@ -109,6 +113,7 @@ class _FakeMovedClient extends LiveTerminalWindowClient {
     openFilesCalls++;
     lastFileProtocol = protocol;
   }
+
   @override
   Future<void> close() async {
     closeCalls++;
@@ -168,6 +173,34 @@ void main() {
     }
     await tester.pump(const Duration(milliseconds: 400));
   }
+
+  testWidgets('merging a moved tab preserves the other cloud workspace tabs', (
+    tester,
+  ) async {
+    final client = _FakeMovedClient();
+    client.tabMerge = WindowTabMergeClient((request) {
+      client.tabMerge!.receive({
+        'type': 'tab_merge_reply',
+        'request': request['request'],
+        'accepted': true,
+      });
+      client.endMirror();
+    });
+    final fixture = await open(tester, movedTabOf(client));
+    try {
+      final moved = sessionTabs(tester).single;
+      expect(moved.canMergeBack, isTrue);
+      final other = fixture.app.showMovedTerminalTab(_FakeMovedClient());
+      await tester.pump();
+      tabBar(tester).onMergeBack!(moved.id);
+      await pumpUntil(tester, () => sessionTabs(tester).length == 1);
+      expect(sessionTabs(tester).single.id, other);
+      expect(client.sessionEndRequests, 0);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await fixture.cleanup(tester);
+    }
+  });
 
   testWidgets('the tab this window was started for is shown as one of its '
       'tabs, in front, and only then confirmed to the other window', (

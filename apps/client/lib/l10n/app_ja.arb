@@ -5107,7 +5107,7 @@
   "fileCopyFromTo": "コピー元 {source}\nコピー先 {destination}",
   "fileCopyViaLocal": "この端末を経由してコピー",
   "fileCopyDirect": "SSH で直接コピー",
-  "fileCopyDirectFallback": "SSH 接続に失敗した場合は、この端末を経由してコピーします。",
+  "fileCopyDirectFallback": "送信元から送信先へのSSHアクセスが必要です。ファイルはこの端末を経由せず、失敗すると停止します。",
   "fileCopyCountdown": "{seconds} 秒後にコピーを開始します。",
   "fileCopyFallingBack": "SSH 直接接続に失敗しました。この端末を経由して続行します。",
   "teamVaultNameWithOrg": "{name} · チーム {org}",
@@ -5825,5 +5825,16 @@
   "icloudSyncSummaryCounts": "{records} 件のレコード · {knownHosts} 件の SSH ホスト鍵",
   "hostChooseWindow": "ウィンドウを選択",
   "hostNewConnection": "新しい接続",
-  "hostWindowOnDevice": "{device} 上"
+  "hostWindowOnDevice": "{device} 上",
+  "fileManagerPermissions": "ファイルの権限",
+  "filePermissionRead": "読み取り",
+  "filePermissionWrite": "書き込み",
+  "filePermissionExecute": "実行",
+  "filePermissionOwner": "所有者",
+  "filePermissionGroup": "グループ",
+  "filePermissionOthers": "その他",
+  "filePermissionOctal": "8進数の権限（0000–7777）",
+  "fileManagerReplace": "置き換え",
+  "fileManagerReplaceConflict": "「{name}」は既に存在します。置き換え、両方保持、またはスキップできます。フォルダーの置き換えは内容全体を置き換えます。",
+  "fileCopyDirectFailed": "SSH直接コピーに失敗しました。送信元から送信先へのSSH接続と認証を確認してください。この端末での中継は行っていません。"
 }

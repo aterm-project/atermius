@@ -111,7 +111,7 @@ void WindowGeometryChannel::Handle(
     EncodableList monitors;
     EnumDisplayMonitors(nullptr, nullptr, CollectMonitor, reinterpret_cast<LPARAM>(&monitors));
     result->Success(EncodableValue(monitors));
-  } else if (method == "tabDropPosition") {
+  } else if (method == "tabDropPosition" || method == "tabDropTarget") {
     const auto* args = std::get_if<EncodableMap>(call.arguments());
     if (!args || !flutter_view_) {
       result->Success();
@@ -126,7 +126,17 @@ void WindowGeometryChannel::Handle(
       return;
     }
     POINT point{std::get<int>(x->second), std::get<int>(y->second)};
-    if (!ClientToScreen(flutter_view_, &point)) {
+    if (method == "tabDropTarget") {
+      const HWND hit = WindowFromPoint(point);
+      RECT client{};
+      if (!IsWindowVisible(window) || IsIconic(window) || !hit ||
+          (hit != flutter_view_ && !IsChild(flutter_view_, hit)) ||
+          !ScreenToClient(flutter_view_, &point) ||
+          !GetClientRect(flutter_view_, &client) || !PtInRect(&client, point)) {
+        result->Success();
+        return;
+      }
+    } else if (!ClientToScreen(flutter_view_, &point)) {
       result->Success();
       return;
     }

@@ -1,4 +1,5 @@
 import 'package:aterm_client/ssh/scp_transfer_types.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -10,6 +11,7 @@ import 'package:aterm_client/storage/local_profile_service.dart';
 import 'package:aterm_client/storage/local_vault_database.dart';
 import 'package:aterm_client/terminal/live_terminal_window_contract.dart';
 import 'package:aterm_client/terminal/moved_tab.dart';
+import 'package:aterm_client/platform/window_tab_merge.dart';
 import 'package:aterm_client/ui/app_theme.dart';
 import 'package:aterm_client/ui/local_profile_flow.dart';
 import 'package:aterm_client/ui/tab_throw.dart';
@@ -31,6 +33,8 @@ const _password = 'correct horse battery staple';
 /// workspace does with it. Like the real client, ending it from here
 /// ([requestUserClose], [close]) also ends the mirror ([done]).
 class _FakeMovedClient extends LiveTerminalWindowClient {
+  @override
+  WindowTabMergeClient? tabMerge;
   _FakeMovedClient({this.replay = ''});
 
   @override
@@ -225,6 +229,41 @@ void main() {
     for (final tab in bar(tester).tabs)
       if (!tab.isHome) tab.id,
   ];
+
+  testWidgets(
+    'local Profile: merging a moved tab preserves the other session',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final client = _FakeMovedClient();
+      client.tabMerge = WindowTabMergeClient((request) {
+        client.tabMerge!.receive({
+          'type': 'tab_merge_reply',
+          'request': request['request'],
+          'accepted': true,
+        });
+        client.endMirror();
+      });
+      await unlock(tester, client);
+      final moved = bar(tester).tabs.singleWhere((tab) => !tab.isHome);
+      expect(moved.canMergeBack, isTrue);
+      await tester.runAsync(
+        () async =>
+            flattenWorkspaceActions(bar(tester).homeMenuActions)
+                .firstWhere((action) => action.id == 'local_new_console')
+                .run(),
+      );
+      await settle(tester);
+      final ownId = bar(tester).selectedId;
+      bar(tester).onMergeBack!(moved.id);
+      await settle(tester);
+      expect(tabIds(tester), [ownId]);
+      expect(consoles.opened.single.closed, isFalse);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+    },
+  );
 
   testWidgets('local Profile: the tab this window was started for is shown as '
       'one of its tabs, and closing it ends the session', (tester) async {

@@ -18,6 +18,7 @@ import '../ssh/file_workspace_controller.dart';
 import '../ssh/peer_file_copy.dart';
 import 'app_notice.dart';
 import 'file_copy_route_dialog.dart';
+import 'file_permissions_dialog.dart';
 import 'file_drag_out.dart';
 import 'file_row_hold.dart';
 import 'app_motion.dart';
@@ -36,6 +37,7 @@ enum _FileAction {
   edit,
   openExternal,
   rename,
+  permissions,
   copy,
   cut,
   pasteInto,
@@ -152,13 +154,40 @@ Future<bool> _confirmFileAction(
   return confirmed == true;
 }
 
-Future<bool> _keepBothAt(BuildContext context, String name) =>
-    _confirmFileAction(
-      context,
-      title: context.l10n.fileManagerNameConflictTitle,
-      message: context.l10n.fileManagerNameConflictKeepBoth(name),
-      action: context.l10n.fileManagerKeepBoth,
-    );
+Future<RemoteFileConflictChoice> _fileConflictAt(
+  BuildContext context,
+  String name,
+) async =>
+    await showAppDialog<RemoteFileConflictChoice>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(context.l10n.fileManagerNameConflictTitle),
+        content: Text(context.l10n.fileManagerReplaceConflict(name)),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(context, RemoteFileConflictChoice.cancel),
+            child: Text(context.l10n.cancel),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(context, RemoteFileConflictChoice.skip),
+            child: Text(context.l10n.fileManagerSkip),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(context, RemoteFileConflictChoice.keepBoth),
+            child: Text(context.l10n.fileManagerKeepBoth),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(context, RemoteFileConflictChoice.replace),
+            child: Text(context.l10n.fileManagerReplace),
+          ),
+        ],
+      ),
+    ) ??
+    RemoteFileConflictChoice.cancel;
 
 Future<void> _copyBetween(
   BuildContext context,
@@ -193,8 +222,9 @@ Future<void> _copyBetween(
     path,
     directory,
     route: route,
-    keepBoth: (name) async =>
-        context.mounted && valid() && await _keepBothAt(context, name),
+    onConflict: (name) async => context.mounted && valid()
+        ? _fileConflictAt(context, name)
+        : RemoteFileConflictChoice.cancel,
     onFallback: () {
       if (context.mounted) {
         AppNotices.of(context).show(context.l10n.fileCopyFallingBack);
@@ -279,7 +309,6 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
   bool _editingPath = false;
   bool _searching = false;
   FileWorkspaceController get model => widget.controller;
-  bool _working = false;
 
   /// Folder row an in-app drag is held over.
   String? _dragTargetName;
@@ -481,7 +510,7 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
   /// editing exists (desktop and mobile apps), and in the browser text-like
   /// files open in the built-in editor while anything else is downloaded.
   void _openEntry(SftpName item) {
-    if (_working || model.loading || model.isClosed || model.busy) return;
+    if (model.loading || model.isClosed) return;
     if (item.attr.isDirectory == true) {
       model.enter(item);
       return;
@@ -564,7 +593,7 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
   }
 
   void _goUp() {
-    if (_working || model.loading || model.isClosed || model.busy) return;
+    if (model.loading || model.isClosed) return;
     if (model.path == '/') return;
     model.up();
   }
@@ -591,8 +620,7 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
           owner.path != parent ||
           owner.isClosed ||
           owner.loading ||
-          owner.busy ||
-          _working) {
+          owner.busy) {
         return;
       }
       setState(() {
@@ -707,7 +735,6 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
   /// listing background or the Up button): a move within the same tab, a
   /// copy from another tab.
   bool _acceptsEntryAt(_RemoteEntryDrag drag, String directory) =>
-      !_working &&
       (drag.canMoveWithin(model, directory) || drag.canCopyTo(model));
 
   void _dropEntryAt(_RemoteEntryDrag drag, String directory) {
@@ -814,14 +841,11 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
   }
 
   Future<void> _run(Future<void> Function() operation) async {
-    if (_working || model.isClosed) return;
-    setState(() => _working = true);
+    if (model.isClosed) return;
     try {
       await operation();
     } catch (error) {
       _snack(fileWorkspaceErrorText(error));
-    } finally {
-      if (mounted) setState(() => _working = false);
     }
   }
 
@@ -834,8 +858,18 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
       remotePath: owner.path,
       uploadIntoDirectory: true,
       initialProtocol: owner.protocol,
+      onBackgroundTransfer: _backgroundTransfer,
     );
     if (completed == true && !owner.isClosed) await owner.refresh();
+  }
+
+  void _backgroundTransfer(SshTransferTask task) {
+    final owner = model;
+    unawaited(
+      owner.runTransfer(task).catchError((Object error) {
+        if (mounted && !owner.isClosed) _snack(fileWorkspaceErrorText(error));
+      }),
+    );
   }
 
   Future<String?> _askName({
@@ -900,12 +934,27 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
     if (clip.owner != owner) {
       await _copyFrom(clip.owner, clip.path, directory);
     } else {
-      await owner.paste(directory, keepBoth: _keepBoth);
+      await owner.paste(directory, onConflict: _conflict);
     }
   }
 
-  Future<bool> _keepBoth(String name) async =>
-      mounted && await _keepBothAt(context, name);
+  Future<RemoteFileConflictChoice> _conflict(String name) async => mounted
+      ? _fileConflictAt(context, name)
+      : RemoteFileConflictChoice.cancel;
+
+  Future<void> _permissions(SftpName item) async {
+    final owner = model;
+    final parent = owner.path;
+    final mode = await owner.entryPermissions(parent, item);
+    if (!mounted || owner.isClosed) return;
+    final selected = await showAppDialog<int>(
+      context: context,
+      builder: (_) => FilePermissionsDialog(name: item.filename, mode: mode),
+    );
+    if (selected != null && !owner.isClosed) {
+      await owner.setEntryPermissions(parent, item, selected);
+    }
+  }
 
   Future<void> _copyFrom(
     FileWorkspaceController source,
@@ -940,7 +989,12 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
       action: context.l10n.fileManagerMove,
     );
     if (!confirmed || owner.isClosed || owner.path != shown) return;
-    await owner.moveEntry(drag.entry, destination, parent: drag.parent);
+    await owner.moveEntry(
+      drag.entry,
+      destination,
+      parent: drag.parent,
+      onConflict: _conflict,
+    );
   }
 
   Future<void> _copyPath(String path) async {
@@ -1058,7 +1112,7 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
       _snack(context.l10n.fileManagerDropTargetChanged);
       return;
     }
-    if (_working || owner.busy || owner.loading) {
+    if (owner.busy || owner.loading) {
       _snack(context.l10n.fileManagerBusy);
       return;
     }
@@ -1089,7 +1143,7 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.l10n.fileManagerNameConflictTitle),
-        content: Text(context.l10n.fileManagerUploadConflict(name)),
+        content: Text(context.l10n.fileManagerReplaceConflict(name)),
         actions: [
           TextButton(
             onPressed: () =>
@@ -1099,6 +1153,11 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
           TextButton(
             onPressed: () => Navigator.pop(context, UploadConflictChoice.skip),
             child: Text(context.l10n.fileManagerSkip),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(context, UploadConflictChoice.replace),
+            child: Text(context.l10n.fileManagerReplace),
           ),
           FilledButton(
             onPressed: () =>
@@ -1129,7 +1188,17 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
       context,
       key: ValueKey('file_menu_${value.name}'),
       value: value,
-      enabled: enabled,
+      enabled:
+          enabled &&
+          (!model.busy ||
+              !{
+                _FileAction.rename,
+                _FileAction.cut,
+                _FileAction.delete,
+                _FileAction.permissions,
+                _FileAction.edit,
+                _FileAction.download,
+              }.contains(value)),
       child: AppMenuLabel(icon, label, color: color),
     );
 
@@ -1170,6 +1239,12 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
           enabled: model.canPasteInto(folderPath),
         ),
       entry(_FileAction.copyPath, Icons.link, l10n.fileManagerCopyPath),
+      if (directory || regular)
+        entry(
+          _FileAction.permissions,
+          Icons.lock_outline,
+          l10n.fileManagerPermissions,
+        ),
       const PopupMenuDivider(),
       entry(
         _FileAction.delete,
@@ -1191,7 +1266,7 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
       context,
       key: ValueKey('file_menu_${value.name}'),
       value: value,
-      enabled: enabled,
+      enabled: enabled && (!model.busy || value != _FileAction.upload),
       child: AppMenuLabel(icon, label),
     );
     return [
@@ -1214,6 +1289,18 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
   }
 
   void _perform(_FileAction action, [SftpName? item]) {
+    if (model.busy &&
+        {
+          _FileAction.rename,
+          _FileAction.cut,
+          _FileAction.delete,
+          _FileAction.permissions,
+          _FileAction.edit,
+          _FileAction.download,
+          _FileAction.upload,
+        }.contains(action)) {
+      return;
+    }
     final owner = model;
     final parent = owner.path;
     switch (action) {
@@ -1243,6 +1330,8 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
               await _openExternal(item!);
             case _FileAction.rename:
               await _rename(item!);
+            case _FileAction.permissions:
+              await _permissions(item!);
             case _FileAction.delete:
               await _delete(item!);
             case _FileAction.pasteInto:
@@ -1256,6 +1345,7 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
                 direction: SshTransferDirection.download,
                 remotePath: item == null ? '' : owner.entryPath(item),
                 initialProtocol: owner.protocol,
+                onBackgroundTransfer: _backgroundTransfer,
               );
             case _FileAction.upload:
               await _uploadFile();
@@ -1269,7 +1359,7 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
   }
 
   Future<void> _showMenuAt(Offset global, {SftpName? item}) async {
-    final disabled = _working || model.loading || model.isClosed || model.busy;
+    final disabled = model.loading || model.isClosed;
     if (disabled) return;
     final owner = model;
     final parent = owner.path;
@@ -1627,12 +1717,14 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
         appMenuItem(
           context,
           value: 'upload',
+          enabled: !model.busy,
           child: Text(context.l10n.uploadFile),
         ),
         if (model.protocol == SshTransferProtocol.scp)
           appMenuItem(
             context,
             value: 'download',
+            enabled: !model.busy,
             child: Text(context.l10n.scpDownload),
           ),
         appMenuItem(
@@ -1700,7 +1792,7 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
 
   @override
   Widget build(BuildContext context) {
-    final disabled = _working || model.loading || model.isClosed || model.busy;
+    final disabled = model.loading || model.isClosed;
     // The drop callbacks close over the exact controller and folder shown in
     // this frame (and, per drop, the folder row under the pointer);
     // FileDropRegion resolves them when the drop arrives.

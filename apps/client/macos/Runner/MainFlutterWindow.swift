@@ -694,6 +694,33 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
           ]
         }
         result(monitors)
+      case "tabDropTarget":
+        guard let args = call.arguments as? [String: Int],
+              let x = args["x"], let y = args["y"],
+              self.isVisible, !self.isMiniaturized,
+              // isVisible is also true on another Space: only a window the
+              // user can see right now takes the tab.
+              self.isOnActiveSpace, self.occlusionState.contains(.visible),
+              let view = self.contentViewController?.view else {
+          result(nil)
+          return
+        }
+        let screenPoint = NSPoint(x: CGFloat(x), y: Self.primaryScreenHeight() - CGFloat(y))
+        let viewPoint = view.convert(self.convertPoint(fromScreen: screenPoint), from: nil)
+        guard view.bounds.contains(viewPoint),
+              !FileDragOutChannel.isCovered(screenPoint, above: self) else {
+          result(nil)
+          return
+        }
+        let origin = view.convertToBacking(NSPoint(
+          x: view.bounds.minX,
+          y: view.isFlipped ? view.bounds.minY : view.bounds.maxY
+        ))
+        let backingPoint = view.convertToBacking(viewPoint)
+        result([
+          "x": Int((backingPoint.x - origin.x).rounded()),
+          "y": Int((origin.y - backingPoint.y).rounded()),
+        ])
       case "tabDropPosition":
         guard let args = call.arguments as? [String: Int],
               let x = args["x"], let y = args["y"],

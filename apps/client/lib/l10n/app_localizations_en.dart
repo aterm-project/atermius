@@ -19216,7 +19216,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get fileCopyDirectFallback =>
-      'If the SSH connection fails, copy through this device.';
+      'The source must have SSH access to the destination. File data bypasses this device; a failure stops the copy.';
 
   @override
   String fileCopyCountdown(int seconds) {
@@ -21970,4 +21970,40 @@ class AppLocalizationsEn extends AppLocalizations {
   String hostWindowOnDevice(String device) {
     return 'On $device';
   }
+
+  @override
+  String get fileManagerPermissions => 'File permissions';
+
+  @override
+  String get filePermissionRead => 'Read';
+
+  @override
+  String get filePermissionWrite => 'Write';
+
+  @override
+  String get filePermissionExecute => 'Execute';
+
+  @override
+  String get filePermissionOwner => 'Owner';
+
+  @override
+  String get filePermissionGroup => 'Group';
+
+  @override
+  String get filePermissionOthers => 'Others';
+
+  @override
+  String get filePermissionOctal => 'Octal mode (0000–7777)';
+
+  @override
+  String get fileManagerReplace => 'Replace';
+
+  @override
+  String fileManagerReplaceConflict(String name) {
+    return '“$name” already exists. Replace it, keep both items, or skip? Replacing a folder replaces its entire contents.';
+  }
+
+  @override
+  String get fileCopyDirectFailed =>
+      'Direct SSH copy failed. Check that the source can reach and authenticate to the destination. No file data was relayed through this device.';
 }

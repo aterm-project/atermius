@@ -2,6 +2,8 @@ import '../../platform/window_launch_environment.dart';
 import '../../domain/window_placement.dart';
 import '../../platform/window_geometry.dart';
 import '../../platform/window_geometry_rpc.dart';
+import '../../platform/window_tab_merge.dart';
+import '../../platform/window_tab_transfer_contract.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -148,7 +150,8 @@ ui.Rect? _rectFrom(Object? v) {
   if (w < 1 || h < 1 || w > 32766 || h > 32766 || x.abs() > 32766 || y.abs() > 32766) {
     throw const FormatException();
   }
-  return ui.Rect.fromLTWH(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble());
+  return ui.Rect.fromLTWH(x.toDouble(), y.toDouble(), w.toDouble(), h.toDouble(),
+  );
 }
 
 Uint8List encodeDesktopFrame({
@@ -178,6 +181,7 @@ Uint8List encodeDesktopFrame({
 
 /// Parent-side endpoint. It never owns, reconnects, or closes the session.
 class DesktopWindowBroker {
+  final tabMerge = WindowTabMergeOwner();
   DesktopWindowBroker._(
     this._server,
     this.session,
@@ -231,7 +235,8 @@ class DesktopWindowBroker {
 
   Future<bool> applyPlacement(SavedWindowPlacement value) async {
     if (_disposed || !_clientReady) return false;
-    return _geometry.apply((message) => _socket?.add(jsonEncode(message)), value);
+    return _geometry.apply((message) => _socket?.add(jsonEncode(message)), value,
+    );
   }
 
   static Future<DesktopWindowBroker> bind({
@@ -451,6 +456,13 @@ class DesktopWindowBroker {
       final data = jsonDecode(message);
       if (data is! Map<String, dynamic>) throw const FormatException();
       switch (data['type']) {
+        case 'tab_merge_request':
+          if (!_clientReady || !spec.isTab) throw const FormatException();
+          tabMerge.receive(
+            data,
+            send: (reply) => _socket?.add(jsonEncode(reply)),
+            onMerged: () => close(reason: LiveTerminalWindowCloseReason.merged),
+          );
         case 'window_geometry_reply':
           if (!_clientReady || !_geometry.receive(data)) throw const FormatException();
         case 'ready':
@@ -495,8 +507,7 @@ class DesktopWindowBroker {
               // Shown where the user copied (the window), not in the
               // hidden tab.
               notice: (message) => _socket?.add(
-                jsonEncode({'type': 'notice', 'text': message}),
-              ),
+                jsonEncode({'type': 'notice', 'text': message})),
             ),
           );
         case 'size':
@@ -527,6 +538,7 @@ class DesktopWindowBroker {
   }) async {
     if (_disposed) return;
     _geometry.close();
+    tabMerge.close();
     _disposed = true;
     _timer?.cancel();
     _feed.releaseInput();
@@ -563,7 +575,8 @@ Future<Process> _startProcess(
   executable,
   arguments,
   workingDirectory: File(executable).parent.path,
-  environment: windowLaunchEnvironment(Platform.environment,capability:environment),
+  environment: windowLaunchEnvironment(Platform.environment,capability:environment,
+  ),
   includeParentEnvironment: false,
 );
 
@@ -571,6 +584,7 @@ Future<LiveTerminalWindowHandle> openDesktopWindow({
   required DesktopSession session,
   required DesktopWindowSpec spec,
   VoidCallback? onReady,
+  WindowTabReceiver? receiver,
   Duration readyTimeout = const Duration(seconds: 30),
   @visibleForTesting DesktopWindowProcessStarter? startProcess,
 }) async {
@@ -579,12 +593,33 @@ Future<LiveTerminalWindowHandle> openDesktopWindow({
   }
   final broker = await DesktopWindowBroker.bind(
     session: session,
-    spec: spec,
+    spec: receiver == null ? spec : DesktopWindowSpec(
+      title: spec.title,
+      workspace: spec.workspace,
+      hostId: spec.hostId,
+    ),
     onReady: onReady,
     readyTimeout: readyTimeout,
   );
   Process? process;
   try {
+    if (receiver != null) {
+      if (!spec.isTab ||
+          !await receiver(WindowTabLaunch(desktop: broker.launch))) {
+        throw StateError('The target window no longer accepts this tab.');
+      }
+      return LiveTerminalWindowHandle(
+        tabMerge: broker.tabMerge,
+        capturePlacement: broker.capturePlacement,
+        applyPlacement: broker.applyPlacement,
+        ready: broker.ready,
+        closed: broker.outcome.then<void>((_) {}),
+        outcome: broker.outcome,
+        close: broker.close,
+        port: broker.port,
+        sessionId: broker.sessionId,
+      );
+    }
     process = await (startProcess ?? _startProcess)(
       Platform.resolvedExecutable,
       desktopWindowArguments(
@@ -627,6 +662,7 @@ Future<LiveTerminalWindowHandle> openDesktopWindow({
       }),
     );
     return LiveTerminalWindowHandle(
+      tabMerge: broker.tabMerge,
       capturePlacement: broker.capturePlacement,
       applyPlacement: broker.applyPlacement,
       ready: broker.ready,
@@ -647,6 +683,9 @@ Future<LiveTerminalWindowHandle> openDesktopWindow({
 /// Child-side session: renders mirrored frames and forwards input. It has no
 /// Host, credentials, certificate state or network connection of its own.
 class MirroredDesktopSession extends DesktopSession {
+  late final tabMerge = WindowTabMergeClient(
+    (message) => _socket.add(jsonEncode(message)),
+  );
   MirroredDesktopSession._(this._socket);
   final WebSocket _socket;
   final _initialized = Completer<SavedWindowPlacement?>();
@@ -706,7 +745,8 @@ class MirroredDesktopSession extends DesktopSession {
         if (!_confirmed || message.length < _frameHeader || message.length > _maxFrameBytes) {
           throw const FormatException();
         }
-        _queue.add(message is Uint8List ? message : Uint8List.fromList(message));
+        _queue.add(message is Uint8List ? message : Uint8List.fromList(message),
+        );
         unawaited(_drain());
         return;
       }
@@ -718,11 +758,15 @@ class MirroredDesktopSession extends DesktopSession {
         useWindowsSystemCursor = data['windows_system_cursor'] == true;
       }
       switch (data['type']) {
+        case 'tab_merge_reply':
+          if (!_confirmed || !tabMerge.receive(data))
+            throw const FormatException();
         case 'window_geometry_request':
           if (!_confirmed || _disposedSocket) throw const FormatException();
           unawaited(handleWindowGeometryRequest(data).then((reply) {
             if (!_disposedSocket) _socket.add(jsonEncode(reply));
-          }).catchError((Object _) { unawaited(_shutdown()); }));
+          }).catchError((Object _) { unawaited(_shutdown()); }),
+          );
         case 'init':
           if (_initialized.isCompleted || data['title'] is! String) {
             throw const FormatException();
@@ -822,7 +866,8 @@ class MirroredDesktopSession extends DesktopSession {
     if (_disposedSocket || !_confirmed) return;
     switch (values[0]) {
       case 'key':
-        _socket.add(jsonEncode({'type': 'key', 'sym': values[1], 'down': values[2]}));
+        _socket.add(jsonEncode({'type': 'key', 'sym': values[1], 'down': values[2]}),
+        );
       case 'mouse':
         _socket.add(
           jsonEncode({
@@ -843,7 +888,8 @@ class MirroredDesktopSession extends DesktopSession {
           }),
         );
       case 'size':
-        _socket.add(jsonEncode({'type': 'size', 'width': values[1], 'height': values[2]}));
+        _socket.add(jsonEncode({'type': 'size', 'width': values[1], 'height': values[2]}),
+        );
     }
   }
 
@@ -880,14 +926,17 @@ class MirroredDesktopSession extends DesktopSession {
   Future<void> _shutdown() async {
     if (_disposedSocket) return;
     _disposedSocket = true;
+    tabMerge.close();
     if (identical(_activeDesktopClient, this)) _activeDesktopClient = null;
     _queue.clear();
     try {
-      await _socket.close().timeout(const Duration(seconds: 1), onTimeout: () {});
+      await _socket.close().timeout(const Duration(seconds: 1), onTimeout: () {},
+      );
     } catch (_) {}
     await _subscription.cancel();
     if (!_initialized.isCompleted) {
-      _initialized.completeError(const SocketException('Desktop window unavailable.'));
+      _initialized.completeError(const SocketException('Desktop window unavailable.'),
+      );
     }
     if (!_done.isCompleted) _done.complete();
     if (state != 'disconnected') {
@@ -914,7 +963,8 @@ Future<void> closeDesktopWindowClient() async {
 
 Future<MirroredDesktopSession> connectDesktopWindow(
   DesktopWindowLaunch launch, {
-  Future<void> Function(SavedWindowPlacement placement, bool Function() current)?
+  Future<void> Function(SavedWindowPlacement placement, bool Function() current,
+  )?
   place,
 }) async {
   if (!_validId(launch.sessionId) ||

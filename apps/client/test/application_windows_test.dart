@@ -1,8 +1,11 @@
 import 'package:aterm_client/ssh/scp_transfer_activity.dart';
 import 'package:aterm_client/ssh/scp_transfer_types.dart';
 import 'dart:async';
+import 'dart:ui' show Offset;
 import 'package:aterm_client/domain/window_placement.dart';
 import 'package:aterm_client/platform/application_windows.dart';
+import 'package:aterm_client/platform/window_tab_transfer.dart';
+import 'package:aterm_client/platform/window_tab_merge.dart';
 import 'package:aterm_client/platform/window_chrome.dart';
 import 'package:aterm_client/terminal/live_terminal_window.dart';
 import 'package:aterm_client/terminal/mirrored_terminal.dart';
@@ -40,6 +43,7 @@ class _Chrome extends WindowChromeController {
 }
 
 class _Child {
+  final tabMerge = WindowTabMergeOwner();
   final ready = Completer<bool>(), closed = Completer<void>();
   final outcome = Completer<LiveTerminalWindowCloseReason>();
   final processExited = Completer<void>();
@@ -49,6 +53,7 @@ class _Child {
   VoidCallback? onReady;
   ValueChanged<SshTransferProtocol>? onFiles;
   late final handle = LiveTerminalWindowHandle(
+    tabMerge: tabMerge,
     ready: ready.future,
     closed: closed.future,
     outcome: outcome.future,
@@ -66,6 +71,7 @@ class _Child {
     ValueChanged<SshTransferProtocol>? onOpenFiles,
     String? workspace,
     String? hostId,
+    WindowTabReceiver? receiver,
   }) async {
     this.onReady = onReady;
     onFiles = onOpenFiles;
@@ -106,6 +112,136 @@ Future<void> _flush() async {
 }
 
 void main() {
+  test(
+    'merge restores the same session before inserting it and never closes it',
+    () async {
+      final chrome = _Chrome(), child = _Child(), owner = Object();
+      final manager = ApplicationWindows(
+        windowChrome: chrome,
+        opener: child.open,
+        liveWindowsSupported: true,
+      );
+      final actions = <String>[];
+      final unregister = WindowTabMergeTarget.register(
+        owner,
+        WindowTabMergeTarget(
+          hitTest: (id, position) async =>
+              () => actions.add('insert:$id'),
+          clear: () {},
+        ),
+      );
+      addTearDown(unregister);
+      final opening = manager.detach(
+        owner: owner,
+        sessionId: 'a',
+        terminal: MirroredTerminal(),
+        title: 'shell',
+        onDetached: () => actions.add('detached'),
+        onRestored: () => actions.add('restored'),
+        onUserClosed: () => actions.add('close-session'),
+      );
+      await _flush();
+      child.paintReady();
+      expect(await opening, isTrue);
+      expect(
+        await child.tabMerge.onRequest!(
+          WindowTabMergeAction.drop,
+          const Offset(20, 10),
+        ),
+        isTrue,
+      );
+      await child.finish(LiveTerminalWindowCloseReason.merged);
+      await _flush();
+      expect(actions, ['detached', 'restored', 'insert:a']);
+      expect(manager.detachedSessionIds(owner), isEmpty);
+      expect(chrome.calls, ['show']);
+    },
+  );
+
+  test(
+    'merge from the menu restores a hidden parent without ending its session',
+    () async {
+      final chrome = _Chrome(), child = _Child(), owner = Object();
+      final manager = ApplicationWindows(
+        windowChrome: chrome,
+        opener: child.open,
+        liveWindowsSupported: true,
+      );
+      var restored = 0, closed = 0;
+      final opening = manager.detach(
+        owner: owner,
+        sessionId: 'a',
+        terminal: MirroredTerminal(),
+        title: 'shell',
+        onDetached: () {},
+        onRestored: () => restored++,
+        onUserClosed: () => closed++,
+      );
+      await _flush();
+      child.paintReady();
+      expect(await opening, isTrue);
+      await manager.requestParentClose();
+      expect(chrome.calls, ['hide']);
+      expect(
+        await child.tabMerge.onRequest!(
+          WindowTabMergeAction.drop,
+          const Offset(20, 10),
+        ),
+        isFalse,
+      );
+      expect(
+        await child.tabMerge.onRequest!(
+          WindowTabMergeAction.returnToSource,
+          null,
+        ),
+        isTrue,
+      );
+      await child.finish(LiveTerminalWindowCloseReason.merged);
+      await _flush();
+      await _flush();
+      expect(restored, 1);
+      expect(closed, 0);
+      expect(chrome.calls, ['hide', 'show']);
+      expect(manager.quitting, isFalse);
+    },
+  );
+
+  test('a revoked owner cannot accept an in-flight merge hit test', () async {
+    final child = _Child(), owner = Object();
+    final manager = ApplicationWindows(
+      windowChrome: _Chrome(),
+      opener: child.open,
+      liveWindowsSupported: true,
+    );
+    final gate = Completer<VoidCallback?>();
+    final unregister = WindowTabMergeTarget.register(
+      owner,
+      WindowTabMergeTarget(hitTest: (_, _) => gate.future, clear: () {}),
+    );
+    addTearDown(unregister);
+    var restored = 0;
+    final opening = manager.detach(
+      owner: owner,
+      sessionId: 'a',
+      terminal: MirroredTerminal(),
+      title: 'shell',
+      onDetached: () {},
+      onRestored: () => restored++,
+      onUserClosed: () {},
+    );
+    await _flush();
+    child.paintReady();
+    expect(await opening, isTrue);
+    final merging = child.tabMerge.onRequest!(
+      WindowTabMergeAction.drop,
+      const Offset(20, 10),
+    );
+    await manager.closeOwner(owner);
+    gate.complete(() => fail('revoked merge inserted a tab'));
+    expect(await merging, isFalse);
+    expect(restored, 0);
+  });
+
   test(
     'source remains visible until child paint acknowledgment; parent hides until last explicit child close',
     () async {
@@ -394,6 +530,7 @@ void main() {
               onOpenFiles,
               workspace,
               hostId,
+              receiver,
             }) => children[title]!.open(
               terminal: terminal,
               title: title,

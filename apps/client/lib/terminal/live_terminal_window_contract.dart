@@ -1,5 +1,6 @@
 import '../ssh/scp_transfer_types.dart';
 import '../domain/window_placement.dart';
+import '../platform/window_tab_merge.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:xterm/xterm.dart';
@@ -29,6 +30,7 @@ const movedTabCloudWorkspace = 'cloud';
 
 enum LiveTerminalWindowCloseReason {
   user,
+  merged,
   transportLost,
   parentClosed,
   startupFailed,
@@ -45,9 +47,11 @@ class LiveTerminalWindowHandle {
     Future<void>? processExited,
     this.capturePlacement,
     this.applyPlacement,
+    this.tabMerge,
   }) : processExited = processExited ?? closed;
   final Future<SavedWindowPlacement?> Function()? capturePlacement;
   final Future<bool> Function(SavedWindowPlacement)? applyPlacement;
+  final WindowTabMergeOwner? tabMerge;
   final Future<bool> ready;
   final Future<void> closed;
   final Future<LiveTerminalWindowCloseReason> outcome;
@@ -65,6 +69,7 @@ class LiveTerminalWindowHandle {
 /// own [Terminal] is handed to [attach], exactly as a connection would be
 /// bound to it.
 abstract class LiveTerminalWindowClient extends ChangeNotifier {
+  WindowTabMergeClient? get tabMerge => null;
   String get title;
 
   /// The Host the session belongs to in the window it came from, when it is

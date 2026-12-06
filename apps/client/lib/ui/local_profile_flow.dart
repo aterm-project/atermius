@@ -7,6 +7,8 @@ import 'terminal_font_zoom.dart';
 import 'app_menu.dart';
 import '../platform/file_window_tracking.dart';
 import '../platform/window_geometry.dart';
+import '../platform/window_tab_merge.dart';
+import '../platform/window_tab_transfer.dart';
 import '../platform/fullscreen.dart';
 import '../desktop/window/desktop_window.dart';
 import '../domain/window_combination.dart';
@@ -477,6 +479,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
 
   final _layout = SessionWorkspaceController();
   final _windowOwner = Object();
+  VoidCallback? _unregisterTabTransfer;
   final _dragScope = const Uuid().v4();
   final _detached = <String>{};
   VoidCallback? _unregisterWindowOwner, _unregisterOwnerCloser;
@@ -551,6 +554,14 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     _mcpWorkspace = _createMcpWorkspace();
     McpService.instance.attach(_mcpWorkspace);
     _files.addListener(_onSessionChanged);
+    _unregisterTabTransfer = WindowTabTransfer.instance.register(
+      owner: _windowOwner,
+      scope: () => mounted && !_disposing && !_storageRecoveryRequired && _activeProfile != null
+          ? 'local:${_activeProfile!.record.profileId}'
+          : null,
+      receive: _showMovedTab,
+      receiveFiles: _receiveTransferredFiles,
+    );
     _unregisterWindowOwner = ApplicationWindows.instance.registerVisibleOwner(
       _windowOwner,
       () async {
@@ -641,6 +652,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
 
   @override
   void dispose() {
+    _unregisterTabTransfer?.call();
     dialogFrames.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _unregisterTrackedFileProvider?.call();
@@ -883,7 +895,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     if (password.length < LocalProfileService.minimumPasswordLength) {
       setState(() {
         _pageError =
-            context.l10n.theMasterPasswordMustBeAt(LocalProfileService.minimumPasswordLength);
+            context.l10n.theMasterPasswordMustBeAt(LocalProfileService.minimumPasswordLength,
+        );
       });
       return;
     }
@@ -929,7 +942,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     }
     final deviceManaged = _deviceManagedProfiles.contains(selected.profileId);
     if (password.isEmpty && !deviceManaged) {
-      setState(() => _pageError = context.l10n.enterTheLocalProfileMasterPassword);
+      setState(() => _pageError = context.l10n.enterTheLocalProfileMasterPassword,
+      );
       return;
     }
     final generation = _beginOperation();
@@ -1133,8 +1147,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       unawaited(
         _autoSyncSeededTermiusHosts(
           profile: profile,
-          repository: repository,
-        ),
+          repository: repository),
       );
       if (widget.icloudSync != null) {
         unawaited(
@@ -1441,7 +1454,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       bytes = await archive.export(repository: repository, password: password);
       final saved = await _saveLocalArchive(bytes);
       if (_isCurrentOperation(generation)) {
-        _showMessage(saved ? currentL10n.localEncryptedArchiveSaved : currentL10n.savingTheLocalEncryptedArchiveWas);
+        _showMessage(saved ? currentL10n.localEncryptedArchiveSaved : currentL10n.savingTheLocalEncryptedArchiveWas,
+        );
       }
     } on Object {
       if (_isCurrentOperation(generation)) {
@@ -1938,7 +1952,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       }
     });
     session.recovery?.update(connected: session.connected.value,
-      connecting: session.telnetState == 'connecting' || session.desktop?.state == 'connecting');
+      connecting: session.telnetState == 'connecting' || session.desktop?.state == 'connecting',
+    );
   }
 
   void _onConnectProgressChanged() {
@@ -1997,7 +2012,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       onUserRetry: () {
         if (session.host.protocol.isTerminal) {
           HostSortController.instance.requested(
-              localHostSortScope(profile!.record.profileId), [session.host.id]);
+              localHostSortScope(profile!.record.profileId), [session.host.id],
+          );
         }
       },
       reconnect: () async {
@@ -2015,9 +2031,11 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         if (!attemptCurrent()) return;
         final host = _hosts.where((h) => h.id == session.host.id).firstOrNull ?? session.host;
         await _connectLocalHost(host, reuseSession: session,
-          shouldContinue: attemptCurrent);
+          shouldContinue: attemptCurrent,
+        );
         if (current()) session.recovery?.update(connected: session.connected.value,
-          connecting: session.telnetState == 'connecting');
+          connecting: session.telnetState == 'connecting',
+          );
       },
     );
   }
@@ -2208,7 +2226,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     if (!_canRetryLocalSession(session) || session.isMoved) return;
     if (_activeProfile != null && !session.isConsoleTab) {
       HostSortController.instance.requested(
-          localHostSortScope(_activeProfile!.record.profileId), [session.host.id]);
+          localHostSortScope(_activeProfile!.record.profileId), [session.host.id],
+      );
     }
     if (session.isConsoleTab) {
       await _openConsole(
@@ -2490,7 +2509,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     if (reuseSession == null && userStarted && _activeProfile != null &&
         !_busy && shouldContinue?.call() != false) {
       HostSortController.instance.requested(
-          localHostSortScope(_activeProfile!.record.profileId), [host.id]);
+          localHostSortScope(_activeProfile!.record.profileId), [host.id],
+      );
     }
     if (kIsWeb) {
       // A browser LocalVault has no authenticated Relay and cannot open raw
@@ -2572,7 +2592,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       final desktop = DesktopSession(
         reconnectAllowed: current,
         onUserReconnect: () => HostSortController.instance.requested(
-            localHostSortScope(profile!.record.profileId), [host.id]),
+            localHostSortScope(profile!.record.profileId), [host.id],
+        ),
         openSshTunnel: (target, cancellation) async {
           bool active() =>
               current() &&
@@ -3144,7 +3165,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
                   Expanded(
                     child: records.isEmpty && candidates.isEmpty
                         ? Center(
-                            child: Text(context.l10n.thisLocalvaultHasNoSshHost),
+                            child: Text(context.l10n.thisLocalvaultHasNoSshHost,
+                            ),
                           )
                         : ListView.separated(
                             itemCount: candidates.length + records.length,
@@ -3162,10 +3184,12 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
                                     Icons.rate_review_outlined,
                                   ),
                                   title: Text(
-                                    context.l10n.hostPortPendingReview(record.host, record.port),
+                                    context.l10n.hostPortPendingReview(record.host, record.port,
+                                    ),
                                   ),
                                   subtitle: SelectableText(
-                                    context.l10n.algorithmFingerprintOriginallyApprovedInArchive(record.algorithm, record.fingerprint, record.approvedAt.toLocal()),
+                                    context.l10n.algorithmFingerprintOriginallyApprovedInArchive(record.algorithm, record.fingerprint, record.approvedAt.toLocal(),
+                                        ),
                                   ),
                                   trailing: TextButton(
                                     key: ValueKey(
@@ -3175,9 +3199,11 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
                                       final confirmed = await showAppDialog<bool>(
                                         context: context,
                                         builder: (confirmContext) => AlertDialog(
-                                          title: Text(context.l10n.reviewSshHostKeysFromThe),
+                                          title: Text(context.l10n.reviewSshHostKeysFromThe,
+                                          ),
                                           content: SelectableText(
-                                            context.l10n.onlyContinueAfterVerifyingTheFingerprint(record.host, record.port, record.algorithm, record.fingerprint),
+                                            context.l10n.onlyContinueAfterVerifyingTheFingerprint(record.host, record.port, record.algorithm, record.fingerprint,
+                                                ),
                                           ),
                                           actions: [
                                             TextButton(
@@ -3195,7 +3221,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
                                                 confirmContext,
                                                 true,
                                               ),
-                                              child: Text(context.l10n.confirmTrustingThisKey),
+                                              child: Text(context.l10n.confirmTrustingThisKey,
+                                              ),
                                             ),
                                           ],
                                         ),
@@ -3254,7 +3281,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
                                                         context.l10n.revokeSshHostKeyTrust,
                                                       ),
                                                       content: Text(
-                                                        context.l10n.afterRevokingThisKeyForHost(record.host, record.port),
+                                                        context.l10n.afterRevokingThisKeyForHost(record.host, record.port,
+                                                        ),
                                                       ),
                                                       actions: [
                                                         TextButton(
@@ -3535,7 +3563,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     } else if (source.console != null) {
       await _duplicateConsole(source, select: switchToCopy);
     } else {
-      await _connectLocalHost(_savedLocalHost(source.host), select: switchToCopy);
+      await _connectLocalHost(_savedLocalHost(source.host), select: switchToCopy,
+      );
     }
   }
 
@@ -3800,7 +3829,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     });
   }
 
-  Future<void> _showMovedTab(MovedTab moved) async {
+  Future<String?> _showMovedTab(MovedTab moved) async {
     final profile = _activeProfile;
     bool current() => mounted && !_disposing && _activeProfile == profile;
     final _LocalTerminalSession session;
@@ -3808,11 +3837,11 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     final VoidCallback shown;
     if (moved.isDesktop) {
       final desktop = await moved.takeDesktop();
-      if (desktop == null) return;
+      if (desktop == null) return null;
       if (!current()) {
         // Not shown here after all: the window it came from keeps it.
         unawaited(desktop.close());
-        return;
+        return null;
       }
       session = _LocalTerminalSession.desktop(
         _hosts.where((host) => host.id == desktop.hostId).firstOrNull ??
@@ -3828,10 +3857,10 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       shown = desktop.confirmReady;
     } else {
       final client = await moved.takeTerminal();
-      if (client == null) return;
+      if (client == null) return null;
       if (!current()) {
         unawaited(client.close());
-        return;
+        return null;
       }
       session = _LocalTerminalSession.console(
         MovedTerminalConsole(client),
@@ -3849,12 +3878,45 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     WidgetsBinding.instance.addPostFrameCallback((_) => shown());
     WidgetsBinding.instance.scheduleFrame();
     unawaited(
-      ended.then((_) {
+      ended.then((_) async {
         // The session ended in its own window, or that window took the tab
         // back: it leaves this tab bar. (Closed here, it is already gone.)
-        if (_sessions.contains(session)) _closeTerminalTab(session.id);
+        final merged = session.tabMerge?.merged == true;
+        if (_sessions.contains(session))
+          await _closeTerminalSession(session.id);
+        if (merged &&
+            current() &&
+            _visibleSessions.isEmpty &&
+            _files.entries.isEmpty) {
+          await ApplicationWindows.instance.requestParentClose();
+        }
       }),
     );
+    return session.id;
+  }
+
+  Future<String?> _receiveTransferredFiles(FilesWindowLaunch launch, bool Function() current) async {
+    final profile = _activeProfile;
+    if (!current() || profile == null || _busy || !launch.matchesScope(
+      FilesWindowWorkspace.local, profile.record.profileId,
+    )) return null;
+    final host = _hosts.where((host) => host.id == launch.hostId).firstOrNull;
+    if (host == null || host.protocol != HostProtocol.ssh) return null;
+    final session = await resolveHostFileSession<_LocalTerminalSession>(
+      hostId: host.id,
+      sessions: () => _sessions,
+      sessionId: (session) => session.id,
+      sessionHostId: (session) => session.host.id,
+      isConnected: (session) => session.connected.value && session.connection != null,
+      connect: () => _connectLocalHost(host),
+    );
+    if (!mounted || !current() || _activeProfile != profile || session == null) return null;
+    await _openSessionFiles(session,
+      protocol: launch.protocol == FilesWindowProtocol.scp ? SshTransferProtocol.scp : SshTransferProtocol.sftp,
+      initialPath: launch.initialPath,
+      reuseExisting: false,
+    );
+    return _files.find(_selectedTabId)?.id;
   }
 
   /// The saved Host a moved tab belongs to, when this profile has it.
@@ -3879,11 +3941,13 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   Future<bool> _detachFilesTab(
     FileWorkspaceTab entry, {
     SavedWindowPlacement? initialPlacement,
+    WindowTabReceiver? receiver,
   }) async {
     final profile = _activeProfile;
     if (profile == null || !supportsFilesWindows) return false;
     try {
       await _files.moveToWindow(
+        receiver: receiver,
         entry,
         launch: FilesWindowLaunch(
           workspace: FilesWindowWorkspace.local,
@@ -3947,18 +4011,36 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     _LocalTerminalSession? session,
     Offset? dropPosition,
   ) async {
-    final placement = dropPosition == null
+    final screenPoint = dropPosition == null
+        ? null
+        : await WindowGeometry.instance.screenPositionForTabDrop(dropPosition);
+    final receiver = screenPoint == null
+        ? null
+        : await WindowTabTransfer.instance.destination(
+            _windowOwner,
+            screenPoint,
+          );
+    final placement = dropPosition == null || receiver != null
         ? null
         : await WindowGeometry.instance.placementForTabDrop(dropPosition);
     if (!mounted || _disposing) return false;
     if (file != null) {
-      return _detachFilesTab(file, initialPlacement: placement);
+      final opened = await _detachFilesTab(file, initialPlacement: placement, receiver: receiver);
+      _finishWindowMerge(opened && receiver != null);
+      return opened;
     }
     if (session == null || !_visibleSessions.contains(session)) return false;
     if (session.desktop != null) {
-      return _detachDesktopTab(session, initialPlacement: placement);
+      final opened = await _detachDesktopTab(
+        session,
+        initialPlacement: placement,
+        receiver: receiver,
+      );
+      _finishWindowMerge(opened && receiver != null);
+      return opened;
     }
     final opened = await ApplicationWindows.instance.detach(
+      receiver: receiver,
       owner: _windowOwner,
       sessionId: id,
       terminal: session.terminal,
@@ -3993,16 +4075,29 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     if (!opened && mounted && !_disposing) {
       _showMessage(context.l10n.theNewWindowDidntOpenThe);
     }
+    _finishWindowMerge(opened && receiver != null);
     return opened;
+  }
+
+  void _finishWindowMerge(bool moved) {
+    if (moved &&
+        mounted &&
+        !_disposing &&
+        _visibleSessions.isEmpty &&
+        _files.entries.isEmpty) {
+      unawaited(ApplicationWindows.instance.requestParentClose());
+    }
   }
 
   Future<bool> _detachDesktopTab(
     _LocalTerminalSession session, {
     SavedWindowPlacement? initialPlacement,
+    WindowTabReceiver? receiver,
   }) async {
     final id = session.id;
     if (session.isMoved) return false;
     final opened = await DesktopTabWindows.detach(
+      receiver: receiver,
       windows: ApplicationWindows.instance,
       owner: _windowOwner,
       tabId: id,
@@ -4048,7 +4143,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       title: session.host.name,
     );
     if (opened < expected && mounted && !_disposing) {
-      _showMessage(context.l10n.valuevaluePlural11MonitorWindow(expected - opened));
+      _showMessage(context.l10n.valuevaluePlural11MonitorWindow(expected - opened),
+      );
     }
   }
 
@@ -4745,11 +4841,21 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       }
     },
     itemBuilder: (_) => [
-      if (!kIsWeb) appMenuItem(context,value: 'connect', child: Text(context.l10n.connectGroup)),
-      appMenuItem(context,value: 'save', child: Text(context.l10n.saveCurrentWindowLayout)),
-      appMenuItem(context,value: 'reset', child: Text(context.l10n.resetLayout)),
+      if (!kIsWeb) appMenuItem(context,value: 'connect', child: Text(context.l10n.connectGroup),
+        ),
+      appMenuItem(
+        context,
+        value: 'save',
+        child: Text(context.l10n.saveCurrentWindowLayout),
+      ),
+      appMenuItem(
+        context,
+        value: 'reset',
+        child: Text(context.l10n.resetLayout),
+      ),
       appMenuItem(context,value: 'edit', child: Text(context.l10n.editGroup)),
-      appMenuItem(context,value: 'delete', child: Text(context.l10n.deleteGroup)),
+      appMenuItem(context,value: 'delete', child: Text(context.l10n.deleteGroup),
+      ),
     ],
   );
 
@@ -4878,7 +4984,8 @@ _showMessage(
           identical(profile, _activeProfile) &&
           identical(repository, _repository))
         {
-_showMessage(error is FileWindowCaptureUnavailable?FileWindowCaptureUnavailable.message:context.l10n.couldntSaveTheWindowSetCheck);
+_showMessage(error is FileWindowCaptureUnavailable?FileWindowCaptureUnavailable.message:context.l10n.couldntSaveTheWindowSetCheck,
+        );
 }
     }
   }
@@ -5194,7 +5301,8 @@ _showMessage(currentL10n.someSeparateWindowsOrWindowPositions);
       if (result.failures > 0)
         {
 _showMessage(
-          currentL10n.windowSetOpenedValuevalueCountSessions(result.sessions.length + result.independentOpened, recipe.panes.length, result.failures) +
+          currentL10n.windowSetOpenedValuevalueCountSessions(result.sessions.length + result.independentOpened, recipe.panes.length, result.failures,
+              ) +
               (windowFailures > 0 ? currentL10n.windowfailuresPlural11MoreWindow(windowFailures) : ''),
         );
 }
@@ -5334,7 +5442,8 @@ _showMessage(
       );
       if (_isCurrentOperation(generation)) {
         await _reloadGroups(generation);
-        _showMessage(reset ? currentL10n.groupLayoutReset : currentL10n.groupWindowLayoutSaved);
+        _showMessage(reset ? currentL10n.groupLayoutReset : currentL10n.groupWindowLayoutSaved,
+        );
       }
     } on LocalGroupConflictException {
       if (_isCurrentOperation(generation)) _showMessage(currentL10n.theGroupChangedRefreshAndSave);
@@ -5617,7 +5726,8 @@ _showMessage(
     } on LocalCredentialInUseException catch (error) {
       if (_isCurrentOperation(generation)) {
         _showMessage(
-          currentL10n.thisCredentialIsStillReferencedBy(_credentialReferenceLabel(error)),
+          currentL10n.thisCredentialIsStillReferencedBy(_credentialReferenceLabel(error),
+          ),
         );
         await _reloadCredentials(generation);
       }
@@ -5992,7 +6102,8 @@ _showMessage(
                                 ),
                                 _LocalWorkspace.credentials =>
                                   _buildCredentials(active),
-                                _LocalWorkspace.groups => _buildGroups(active),
+                                _LocalWorkspace.groups => _buildGroups(active,
+                                  ),
                                 _LocalWorkspace.snippets => _buildSnippets(
                                   active,
                                 ),
@@ -6013,7 +6124,8 @@ _showMessage(
     );
     final toolsSession = activeSession?.viewKey.currentState != null ? activeSession :
         _sessions.where((session) => _layout.sessionIds.contains(session.id) &&
-            session.viewKey.currentState != null).firstOrNull;
+            session.viewKey.currentState != null,
+              ).firstOrNull;
     Widget terminalSurface([String? previewId]) => KeyedSubtree(
       key: previewId == null ? _terminalSurfaceKey : null,
       child: TerminalToolsLayout(
@@ -6025,8 +6137,7 @@ _showMessage(
                         ?.toolsSidebar) {
                       final sidebar? => McpUiScope.frame(
                         toolsSession!.id,
-                        child: sidebar,
-                      ),
+                        child: sidebar),
                       null => null,
                     },
                     child: SessionWorkspaceView(
@@ -6041,8 +6152,7 @@ _showMessage(
                       onDuplicate: (id) => unawaited(_duplicateWorkspaceTab(id)),
                       onUnsplit: _unsplitTerminalTab,
                       onSplit: (id, axis) => unawaited(
-                        _splitTerminalTab(id, axis, newSession: true),
-                      ),
+                        _splitTerminalTab(id, axis, newSession: true)),
                       splitTargets: () => _tabOrder.arrange<String>([
                         for (final session in _visibleSessions) session.id,
                         for (final entry in _files.entries) entry.id,
@@ -6097,8 +6207,7 @@ _showMessage(
                                     ApplicationWindows.instance.supported &&
                                         !session.isMoved
                                     ? () => unawaited(
-                                        _openDesktopMonitorWindows(session),
-                                      )
+                                        _openDesktopMonitorWindows(session))
                                     : null,
                               ),
                             ),
@@ -6125,7 +6234,8 @@ _showMessage(
                                   readOnly: !session.connected.value,
                                   hardwareKeyboardOnly: false,
                                   padding: TerminalToolsInset.padding(context),
-                                  backgroundOpacity: wallpaperTerminalBackgroundOpacity(context),
+                                  backgroundOpacity: wallpaperTerminalBackgroundOpacity(context,
+                          ),
                                   textStyle: TerminalStyle(
                                     fontSize: _terminalFontSizeChoice.toDouble() * fontScale,
                                   ),
@@ -6137,7 +6247,9 @@ _showMessage(
                                 ),
                               ),
                             ),
-                          )));
+                          ),
+                ),
+              );
                         }
                         if (session.console != null) {
                           return ExcludeFocus(
@@ -6158,7 +6270,8 @@ _showMessage(
                                   autofocus: _selectedTabId == id,
                                   readOnly: !session.connected.value,
                                   padding: TerminalToolsInset.padding(context),
-                                  backgroundOpacity: wallpaperTerminalBackgroundOpacity(context),
+                                  backgroundOpacity: wallpaperTerminalBackgroundOpacity(context,
+                      ),
                                   textStyle: TerminalStyle(
                                     fontSize: _terminalFontSizeChoice.toDouble() * fontScale,
                                   ),
@@ -6198,7 +6311,9 @@ _showMessage(
                           onToolsChanged: () {
                             if (mounted) setState(() {});
                           },
-                        )));
+                        ),
+              ),
+            );
                       },
                     ),
       ),
@@ -6265,7 +6380,8 @@ _showMessage(
                         },
                   onSftp: (id) => unawaited(_openSessionFilesById(id)),
                   onScp: (id) => unawaited(
-                    _openSessionFilesById(id, protocol: SshTransferProtocol.scp),
+                    _openSessionFilesById(id, protocol: SshTransferProtocol.scp,
+                        ),
                   ),
                   tabs: [
                     WorkspaceTab(
@@ -6312,6 +6428,7 @@ _showMessage(
                                       (session.connection != null ||
                                           session.telnet != null ||
                                           session.console != null))),
+                              canMergeBack: session.tabMerge != null,
                         ),
                       for (final entry in _files.entries)
                         WorkspaceTab(
@@ -6325,6 +6442,23 @@ _showMessage(
                     ], (tab) => tab.id),
                   ],
                   selectedId: _selectedTabId,
+                      windowOwner: _windowOwner,
+                      onMergeBack: (id, {dropPosition}) {
+                        final session = _visibleSessions
+                            .where((s) => s.id == id)
+                            .firstOrNull;
+                        unawaited(
+                          session?.tabMerge?.mergeBack(
+                            viewPosition: dropPosition,
+                          ),
+                        );
+                      },
+                      onMergeHover: (id, position) {
+                        final session = _visibleSessions
+                            .where((s) => s.id == id)
+                            .firstOrNull;
+                        unawaited(session?.tabMerge?.hover(position));
+                      },
                   onSelect: _selectTerminalTab,
                   onClose: _closeTerminalTab,
                   onReorder: _reorderTerminalTabs,
@@ -6408,7 +6542,8 @@ _showMessage(
                               session.connected.value &&
                               session.connection != null
                           ? () => unawaited(
-                              probeSshConnectionLiveness(session.connection),
+                              probeSshConnectionLiveness(session.connection,
+                                  ),
                             )
                           : null,
                       sessionCount: _sessions
@@ -6722,7 +6857,8 @@ _showMessage(
     return ListView(
     padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
     children: [
-      Text(context.l10n.localProfile2, style: Theme.of(context).textTheme.headlineSmall),
+      Text(context.l10n.localProfile2, style: Theme.of(context).textTheme.headlineSmall,
+        ),
       const SizedBox(height: 6),
       Text(
         context.l10n.profileHostAndCredentialRecordsAre,
@@ -6747,7 +6883,8 @@ _showMessage(
             description: context.l10n.afterCreatingALocalProfileYou,
           )
         else ...[
-          Text(context.l10n.chooseAProfileToUnlock, style: Theme.of(context).textTheme.titleMedium),
+          Text(context.l10n.chooseAProfileToUnlock, style: Theme.of(context).textTheme.titleMedium,
+            ),
           const SizedBox(height: 8),
           ..._profiles.map(_profileTile),
           if (_selectedProfile != null) ...[
@@ -6782,7 +6919,8 @@ _showMessage(
           ],
         ],
         const SizedBox(height: 26),
-        Text(context.l10n.createNewProfile, style: Theme.of(context).textTheme.titleMedium),
+        Text(context.l10n.createNewProfile, style: Theme.of(context).textTheme.titleMedium,
+          ),
         const SizedBox(height: 10),
         PasswordField(
           fieldKey: const ValueKey('local_profile_create_password'),
@@ -6821,8 +6959,12 @@ _showMessage(
           selected ? Icons.radio_button_checked : Icons.lock_outline,
           color: selected ? context.palette.lime : context.palette.muted,
         ),
-        title: Text(context.l10n.localProfileSubstring2(profile.profileId.substring(0, 8))),
-        subtitle: Text(context.l10n.createdFormatdate(_formatDate(profile.createdAt))),
+        title: Text(context.l10n.localProfileSubstring2(profile.profileId.substring(0, 8),
+          ),
+        ),
+        subtitle: Text(
+          context.l10n.createdFormatdate(_formatDate(profile.createdAt)),
+        ),
         trailing: const Icon(Icons.chevron_right),
         onTap: _busy
             ? null
@@ -7181,8 +7323,7 @@ _showMessage(
                     padding: const EdgeInsets.all(HostCardMetrics.iconPadding),
                     child: HostSystemIcon(
                       host: host,
-                      size: metrics.glyphSize,
-                    ),
+                      size: metrics.glyphSize),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -7361,7 +7502,8 @@ _showMessage(
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   Text(
-                    context.l10n.profileSubstring(profile.record.profileId.substring(0, 8)),
+                    context.l10n.profileSubstring(profile.record.profileId.substring(0, 8),
+                    ),
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(color: context.palette.muted),
                   ),
@@ -7447,7 +7589,8 @@ _showMessage(
                       trailing: PopupMenuButton<String>(
                         popUpAnimationStyle: AppMotion.menuStyle(context),
                         enabled: !_busy,
-                        tooltip: context.l10n.snippetActionsTitle(snippet.title),
+                        tooltip: context.l10n.snippetActionsTitle(snippet.title,
+                        ),
                         icon: Icon(appMoreIcon(context)),
                         onSelected: (value) {
                           if (value == 'edit') {
@@ -7458,8 +7601,13 @@ _showMessage(
                           }
                         },
                         itemBuilder: (_) => [
-                          appMenuItem(context,value: 'edit', child: Text(context.l10n.editSnippet)),
-                          appMenuItem(context,value: 'delete', child: Text(context.l10n.deleteSnippet)),
+                          appMenuItem(context,value: 'edit', child: Text(context.l10n.editSnippet),
+                          ),
+                          appMenuItem(
+                            context,
+                            value: 'delete',
+                            child: Text(context.l10n.deleteSnippet),
+                          ),
                         ],
                       ),
                     ),
@@ -7503,7 +7651,8 @@ _showMessage(
                   DropdownButtonFormField<_LocalWorkspace>(
                     key: const ValueKey('local_default_section_dropdown'),
                     initialValue: _defaultSectionChoice,
-                    decoration: InputDecoration(labelText: context.l10n.defaultWorkspace),
+                    decoration: InputDecoration(labelText: context.l10n.defaultWorkspace,
+                          ),
                     items: [
                       DropdownMenuItem(
                         value: _LocalWorkspace.hosts,
@@ -7535,7 +7684,8 @@ _showMessage(
                       liveRegion: true,
                       child: Text(
                         _preferenceLoadError!,
-                        key: const ValueKey('local_preference_load_error'),
+                        key: const ValueKey('local_preference_load_error',
+                              ),
                         style: TextStyle(color: context.palette.orange),
                       ),
                     ),
@@ -7577,7 +7727,8 @@ _showMessage(
                 subtitle: Text(context.l10n.passwordsAndKeysForNewHosts),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () =>
-                    setState(() => _workspace = _LocalWorkspace.credentials),
+                    setState(() => _workspace = _LocalWorkspace.credentials,
+                      ),
               ),
             ),
           ],
@@ -7661,12 +7812,16 @@ _showMessage(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(context.l10n.terminalFontSize, style: Theme.of(context).textTheme.titleMedium),
+                  Text(context.l10n.terminalFontSize, style: Theme.of(context).textTheme.titleMedium,
+                        ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<int>(
-                    key: const ValueKey('local_terminal_font_size_dropdown'),
-                    initialValue: _terminalFontSizeChoice,
-                    decoration: InputDecoration(labelText: context.l10n.terminalFontSize2),
+                    key: const ValueKey('local_terminal_font_size_dropdown',
+                          ),
+                          initialValue: _terminalFontSizeChoice,
+                          decoration: InputDecoration(
+                            labelText: context.l10n.terminalFontSize2,
+                          ),
                     items:
                         (VaultPreferenceRecord.supportedTerminalFontSizes
                                 .toList()
@@ -7682,13 +7837,15 @@ _showMessage(
                         ? null
                         : (value) {
                             if (value == null) return;
-                            setState(() => _terminalFontSizeChoice = value);
+                            setState(() => _terminalFontSizeChoice = value,
+                                  );
                           },
                   ),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: FilledButton.icon(
-                      key: const ValueKey('local_terminal_font_size_save'),
+                      key: const ValueKey('local_terminal_font_size_save',
+                            ),
                       onPressed:
                           _busy ||
                               _preferenceLoadError != null ||
@@ -7707,7 +7864,8 @@ _showMessage(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(context.l10n.terminalTheme, style: Theme.of(context).textTheme.titleMedium),
+                  Text(context.l10n.terminalTheme, style: Theme.of(context).textTheme.titleMedium,
+                        ),
                   const SizedBox(height: 8),
                   TerminalSyncedThemeSelector(
                     key: const ValueKey('local_terminal_theme_dropdown'),
@@ -7716,7 +7874,8 @@ _showMessage(
                     onSelected: _busy || _preferenceLoadError != null
                         ? null
                         : (value) =>
-                              setState(() => _terminalThemeChoice = value),
+                              setState(() => _terminalThemeChoice = value,
+                                ),
                   ),
                   const SizedBox(height: 10),
                   Align(
@@ -7738,7 +7897,8 @@ _showMessage(
               ),
             ),
             SettingsCard(
-              child: TerminalPaletteGallery(synced: _savedTerminalThemeChoice),
+              child: TerminalPaletteGallery(synced: _savedTerminalThemeChoice,
+                    ),
             ),
             const SettingsCard(child: TerminalScrollbackSetting()),
             SettingsCard(
@@ -7779,11 +7939,10 @@ _showMessage(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(context.l10n.terminalShortcuts, style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 6),
-                  Text(
-                    context.l10n.useTheModAltAndShift,
+                  Text(context.l10n.terminalShortcuts, style: Theme.of(context).textTheme.titleMedium,
                   ),
+                  const SizedBox(height: 6),
+                  Text(context.l10n.useTheModAltAndShift),
                   const SizedBox(height: 8),
                   TerminalShortcutEditor(
                     controllers: _terminalShortcutControllers,
@@ -7920,9 +8079,11 @@ _showMessage(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(context.l10n.groups, style: Theme.of(context).textTheme.headlineSmall),
+                  Text(context.l10n.groups, style: Theme.of(context).textTheme.headlineSmall,
+                  ),
                   Text(
-                    context.l10n.profileSubstring(profile.record.profileId.substring(0, 8)),
+                    context.l10n.profileSubstring(profile.record.profileId.substring(0, 8),
+                    ),
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(color: context.palette.muted),
                   ),
@@ -8004,7 +8165,8 @@ _showMessage(
                       ),
                       title: Text(group.name),
                       subtitle: Text(
-                        context.l10n.groupparentlabelHostscountHostsChildrencountSubgroups(_groupParentLabel(group), hostsCount, childrenCount),
+                        context.l10n.groupparentlabelHostscountHostsChildrencountSubgroups(_groupParentLabel(group), hostsCount, childrenCount,
+                            ),
                       ),
                       onTap: _busy || kIsWeb
                           ? null
@@ -8057,8 +8219,7 @@ class _WebLocalVaultSshNotice extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            context.l10n.localvaultInTheBrowserCanManage,
-          ),
+            context.l10n.localvaultInTheBrowserCanManage),
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerRight,
@@ -8208,7 +8369,8 @@ class _LocalArchivePasswordDialogState
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.creating ? context.l10n.setLocalArchivePassphrase : context.l10n.enterLocalArchivePassphrase),
+    title: Text(widget.creating ? context.l10n.setLocalArchivePassphrase : context.l10n.enterLocalArchivePassphrase,
+    ),
     content: SizedBox(
       width: appDialogWidth(context, 420),
       child: SingleChildScrollView(
@@ -8219,14 +8381,16 @@ class _LocalArchivePasswordDialogState
               fieldKey: const ValueKey('local_archive_password'),
               controller: _password,
               autofocus: true,
-              decoration: InputDecoration(labelText: context.l10n.localArchivePassphrase),
+              decoration: InputDecoration(labelText: context.l10n.localArchivePassphrase,
+              ),
             ),
             if (widget.confirm) ...[
               const SizedBox(height: 10),
               PasswordField(
                 fieldKey: const ValueKey('local_archive_password_confirm'),
                 controller: _confirmation,
-                decoration: InputDecoration(labelText: context.l10n.confirmLocalArchivePassphrase),
+                decoration: InputDecoration(labelText: context.l10n.confirmLocalArchivePassphrase,
+                ),
               ),
             ],
             if (_error != null) ...[
@@ -8499,7 +8663,8 @@ class _LocalGroupEditorDialogState extends State<_LocalGroupEditorDialog> {
             (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
           );
     return AlertDialog(
-      title: Text(widget.existing == null ? context.l10n.addLocalGroup : context.l10n.editLocalGroup),
+      title: Text(widget.existing == null ? context.l10n.addLocalGroup : context.l10n.editLocalGroup,
+      ),
       content: SizedBox(
         width: appDialogWidth(context, 480),
         child: SingleChildScrollView(
@@ -8517,9 +8682,11 @@ class _LocalGroupEditorDialogState extends State<_LocalGroupEditorDialog> {
               DropdownButtonFormField<String>(
                 key: const ValueKey('local_group_parent'),
                 initialValue: _parentId,
-                decoration: InputDecoration(labelText: context.l10n.parentGroup),
+                decoration: InputDecoration(labelText: context.l10n.parentGroup,
+                ),
                 items: [
-                  DropdownMenuItem(value: '', child: Text(context.l10n.topLevelGroup)),
+                  DropdownMenuItem(value: '', child: Text(context.l10n.topLevelGroup),
+                  ),
                   ...parents.map(
                     (group) => DropdownMenuItem(
                       value: group.id,
@@ -8545,7 +8712,8 @@ class _LocalGroupEditorDialogState extends State<_LocalGroupEditorDialog> {
                   helperText: context.l10n.whenAHostDoesntSelectA,
                 ),
                 items: [
-                  DropdownMenuItem(value: '', child: Text(context.l10n.noDefaultCredential)),
+                  DropdownMenuItem(value: '', child: Text(context.l10n.noDefaultCredential),
+                  ),
                   ...widget.credentials.map(
                     (credential) => DropdownMenuItem(
                       value: credential.id,
@@ -8562,7 +8730,8 @@ class _LocalGroupEditorDialogState extends State<_LocalGroupEditorDialog> {
                       ))
                     DropdownMenuItem(
                       value: _defaultCredentialId,
-                      child: Text(context.l10n.previousDefaultCredentialUnavailable),
+                      child: Text(context.l10n.previousDefaultCredentialUnavailable,
+                      ),
                     ),
                 ],
                 onChanged: (value) => setState(() {
@@ -8718,7 +8887,8 @@ class _LocalSnippetEditorDialogState extends State<_LocalSnippetEditorDialog> {
             .where((item) => item.id == parameter.credentialId)
             .firstOrNull;
         if (credential == null || credential.kind != AuthKind.password) {
-          throw FormatException(context.l10n.credentialParameterNameMustReferenceA(parameter.name));
+          throw FormatException(context.l10n.credentialParameterNameMustReferenceA(parameter.name),
+          );
         }
       }
       final candidate = SnippetRecord(
@@ -8750,7 +8920,8 @@ class _LocalSnippetEditorDialogState extends State<_LocalSnippetEditorDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.existing == null ? context.l10n.addLocalSnippet : context.l10n.editLocalSnippet),
+    title: Text(widget.existing == null ? context.l10n.addLocalSnippet : context.l10n.editLocalSnippet,
+    ),
     content: SizedBox(
       width: appDialogWidth(context, 600),
       child: SingleChildScrollView(
@@ -8762,13 +8933,15 @@ class _LocalSnippetEditorDialogState extends State<_LocalSnippetEditorDialog> {
               controller: _title,
               autofocus: true,
               maxLength: 128,
-              decoration: InputDecoration(labelText: context.l10n.snippetTitle2),
+              decoration: InputDecoration(labelText: context.l10n.snippetTitle2,
+              ),
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<SnippetExecutionMode>(
               key: const ValueKey('local_snippet_mode'),
               initialValue: _mode,
-              decoration: InputDecoration(labelText: context.l10n.executionType),
+              decoration: InputDecoration(labelText: context.l10n.executionType,
+              ),
               items: [
                 DropdownMenuItem(
                   value: SnippetExecutionMode.script,
@@ -8867,7 +9040,8 @@ class _LocalSnippetEditorDialogState extends State<_LocalSnippetEditorDialog> {
             TextField(
               key: const ValueKey('local_snippet_tags'),
               controller: _tags,
-              decoration: InputDecoration(labelText: context.l10n.tagsCommaSeparated),
+              decoration: InputDecoration(labelText: context.l10n.tagsCommaSeparated,
+              ),
             ),
             if (_error != null)
               Padding(
@@ -9023,7 +9197,8 @@ class _LocalCredentialEditorDialogState
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.existing == null ? context.l10n.addLocalCredential : context.l10n.editLocalCredential),
+    title: Text(widget.existing == null ? context.l10n.addLocalCredential : context.l10n.editLocalCredential,
+    ),
     content: SizedBox(
       width: 520,
       child: SingleChildScrollView(
@@ -9034,7 +9209,8 @@ class _LocalCredentialEditorDialogState
               key: const ValueKey('local_credential_name'),
               controller: _name,
               autofocus: true,
-              decoration: InputDecoration(labelText: context.l10n.credentialName),
+              decoration: InputDecoration(labelText: context.l10n.credentialName,
+              ),
             ),
             const SizedBox(height: 10),
             TextField(
@@ -9046,9 +9222,11 @@ class _LocalCredentialEditorDialogState
             DropdownButtonFormField<AuthKind>(
               key: const ValueKey('local_credential_kind'),
               initialValue: _kind,
-              decoration: InputDecoration(labelText: context.l10n.authenticationType),
+              decoration: InputDecoration(labelText: context.l10n.authenticationType,
+              ),
               items: [
-                DropdownMenuItem(value: AuthKind.password, child: Text(context.l10n.password2)),
+                DropdownMenuItem(value: AuthKind.password, child: Text(context.l10n.password2),
+                ),
                 DropdownMenuItem(
                   value: AuthKind.privateKey,
                   child: Text(context.l10n.sshPrivateKey),
@@ -9096,7 +9274,8 @@ class _LocalCredentialEditorDialogState
               PasswordField(
                 fieldKey: const ValueKey('local_credential_passphrase'),
                 controller: _passphrase,
-                decoration: InputDecoration(labelText: context.l10n.privateKeyPassphraseOptional),
+                decoration: InputDecoration(labelText: context.l10n.privateKeyPassphraseOptional,
+                ),
               ),
               const SizedBox(height: 10),
               KeychainCertificateField(controller: _certificate),
@@ -9154,7 +9333,8 @@ class _LocalTerminalSession {
   /// Cancels the sockets of the SSH attempt in flight (stop loading/close).
   SshConnectCancellation? sshCancellation;
 
-  Future<void> attachSsh(SshConnection value, SessionLogRecorder? recorder) async {
+  Future<void> attachSsh(SshConnection value, SessionLogRecorder? recorder,
+  ) async {
     final generation = connectionGeneration;
     final old = connection;
     _resetOutputCoalescer(flushPending: false);
@@ -9245,8 +9425,7 @@ class _LocalTerminalSession {
             if (_closed || !identical(this.connection, connection)) return;
             coalescer.add(text);
           },
-          onError: (_) => terminal.write(currentL10n.sshErrorStreamUnavailable),
-        );
+          onError: (_) => terminal.write(currentL10n.sshErrorStreamUnavailable));
   }
 
   /// Session-log lifecycle handle (SSH tabs only; null when logging is
@@ -9491,6 +9670,14 @@ class _LocalTerminalSession {
   /// Shown here for another window, which keeps the session (a terminal
   /// through [moved], a desktop through its mirror).
   bool get isMoved => moved != null || desktop is MirroredDesktopSession;
+
+  WindowTabMergeClient? get tabMerge {
+    final remoteDesktop = desktop;
+    return moved?.tabMerge ??
+        (remoteDesktop is MirroredDesktopSession
+            ? remoteDesktop.tabMerge
+            : null);
+  }
 
   /// Set only for Telnet tabs (never SSH/Console); SSH-only tools check
   /// [connection], which stays null here.
@@ -9762,7 +9949,8 @@ class _LocalSshTerminalDialogState extends State<_LocalSshTerminalDialog> {
     if (!mounted) return;
     _updateTools(() {
       _searchMatches = result.matches;
-      _selectedSearchMatch = refreshedSearchIndex(result.matches, _selectedSearchHighlight?.p1);
+      _selectedSearchMatch = refreshedSearchIndex(result.matches, _selectedSearchHighlight?.p1,
+      );
       _searching = false;
       _searchTruncated = result.truncated;
       _searchQueryTooLong = result.queryTooLong;
@@ -9946,8 +10134,7 @@ class _LocalSshTerminalDialogState extends State<_LocalSshTerminalDialog> {
           content: SizedBox(
             width: appDialogWidth(context, 460),
             child: Text(
-              context.l10n.afterEnablingCopyTheSetupCommand,
-            ),
+              context.l10n.afterEnablingCopyTheSetupCommand),
           ),
           actions: [
             TextButton(

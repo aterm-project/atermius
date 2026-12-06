@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:aterm_client/terminal/live_terminal_window.dart';
 import 'package:aterm_client/terminal/mirrored_terminal.dart';
+import 'package:aterm_client/platform/window_tab_merge.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xterm/xterm.dart';
 
@@ -36,6 +37,55 @@ Future<void> _until(bool Function() condition) async {
 }
 
 void main() {
+  _networkTest('merge is acknowledged and restores the original terminal callbacks and history', () async {
+    final inputs = <String>[];
+    final terminal = MirroredTerminal(onOutput: inputs.add)
+      ..write('preserved history\r\n');
+    final broker = await LiveTerminalBroker.bind(
+      terminal: terminal,
+      title: 'shell',
+    );
+    final client = await connectLiveTerminalWindow(broker.launch);
+    client.attach(Terminal());
+    client.confirmReady();
+    expect(await broker.ready, isTrue);
+    broker.tabMerge.onRequest = (action, _) async =>
+        action == WindowTabMergeAction.returnToSource;
+    expect(await client.tabMerge!.mergeBack(), isTrue);
+    expect(await broker.outcome, LiveTerminalWindowCloseReason.merged);
+    await client.done;
+    expect(terminal.buffer.getText(), contains('preserved history'));
+    terminal.textInput('same session');
+    expect(inputs, ['same session']);
+    await client.close();
+    await terminal.closeMirror();
+  });
+
+  _networkTest(
+    'a rejected merge keeps the moved terminal connected and interactive',
+    () async {
+      final inputs = <String>[];
+      final terminal = MirroredTerminal(onOutput: inputs.add);
+      final broker = await LiveTerminalBroker.bind(
+        terminal: terminal,
+        title: 'shell',
+      );
+      final client = await connectLiveTerminalWindow(broker.launch);
+      client.attach(Terminal());
+      client.confirmReady();
+      expect(await broker.ready, isTrue);
+      broker.tabMerge.onRequest = (_, _) async => false;
+      expect(await client.tabMerge!.mergeBack(), isFalse);
+      expect(client.connected, isTrue);
+      client.input('still connected');
+      await _until(() => inputs.isNotEmpty);
+      expect(inputs, ['still connected']);
+      await broker.close();
+      await client.close();
+      await terminal.closeMirror();
+    },
+  );
+
   TestWidgetsFlutterBinding.ensureInitialized();
   _networkTest(
     'authenticated child replays output and forwards input/resize to the same SSH callbacks',

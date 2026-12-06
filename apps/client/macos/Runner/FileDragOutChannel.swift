@@ -199,7 +199,7 @@ final class FileDragOutChannel: NSObject {
   /// Whether an ordinary window in front of `window` contains `screenPoint`.
   /// Only normal-level windows count: the drag image itself, the Dock and the
   /// menu bar sit on higher levels.
-  private static func isCovered(_ screenPoint: NSPoint, above window: NSWindow) -> Bool {
+  static func isCovered(_ screenPoint: NSPoint, above window: NSWindow) -> Bool {
     guard window.windowNumber > 0,
           let list = CGWindowListCopyWindowInfo(
             [.optionOnScreenAboveWindow, .excludeDesktopElements],

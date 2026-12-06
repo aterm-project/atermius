@@ -46,6 +46,11 @@ WindowChrome::~WindowChrome() {
     g_source_remove(visibility_source_);
   // The status-area icon never outlives the window it stands for.
   tray_icon_.reset();
+  if (geometry_channel_) {
+    fl_method_channel_set_method_call_handler(geometry_channel_, nullptr,
+                                              nullptr, nullptr);
+    g_clear_object(&geometry_channel_);
+  }
   if (channel_) {
     fl_method_channel_set_method_call_handler(channel_, nullptr, nullptr,
                                               nullptr);
@@ -64,6 +69,10 @@ void WindowChrome::Attach(FlBinaryMessenger* messenger) {
       fl_method_channel_new(messenger, kChannelName, FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(channel_, OnMethodCall, this,
                                             nullptr);
+  geometry_channel_ = fl_method_channel_new(
+      messenger, "atermius/window_geometry", FL_METHOD_CODEC(codec));
+  fl_method_channel_set_method_call_handler(geometry_channel_, OnMethodCall,
+                                            this, nullptr);
 }
 
 FlValue* WindowChrome::State() {
@@ -125,6 +134,53 @@ void WindowChrome::HandleMethodCall(FlMethodCall* call) {
   if (strcmp(method, "enable") == 0) {
     enabled_ = true;
     result = State();
+  } else if (strcmp(method, "tabDropPosition") == 0 ||
+             strcmp(method, "tabDropTarget") == 0) {
+    FlValue* x = IsMap(args) ? fl_value_lookup_string(args, "x") : nullptr;
+    FlValue* y = IsMap(args) ? fl_value_lookup_string(args, "y") : nullptr;
+    if (!x || !y || fl_value_get_type(x) != FL_VALUE_TYPE_INT ||
+        fl_value_get_type(y) != FL_VALUE_TYPE_INT) {
+      fl_method_call_respond_error(call, "invalid_position",
+                                   "Expected point coordinates", nullptr, nullptr);
+      return;
+    }
+    // Wayland does not expose global window coordinates. Its menu action
+    // still returns a tab over the authenticated session socket.
+#ifdef GDK_WINDOWING_X11
+    GtkWidget* widget = GTK_WIDGET(window_);
+    GdkDisplay* display = gtk_widget_get_display(widget);
+    GtkWidget* view = gtk_bin_get_child(GTK_BIN(window_));
+    GdkWindow* native = gtk_widget_get_window(widget);
+    gint vx = 0, vy = 0, ox = 0, oy = 0;
+    if (GDK_IS_X11_DISPLAY(display) && view && native &&
+        gtk_widget_translate_coordinates(view, widget, 0, 0, &vx, &vy) &&
+        gdk_window_get_origin(native, &ox, &oy)) {
+      const gint scale = gtk_widget_get_scale_factor(view);
+      gint px = static_cast<gint>(fl_value_get_int(x));
+      gint py = static_cast<gint>(fl_value_get_int(y));
+      bool accepted = true;
+      if (strcmp(method, "tabDropTarget") == 0) {
+        GdkDevice* pointer = gdk_seat_get_pointer(gdk_display_get_default_seat(display));
+        GdkWindow* hit = pointer ? gdk_device_get_window_at_position(pointer, nullptr, nullptr) : nullptr;
+        px = (px - ox - vx) * scale;
+        py = (py - oy - vy) * scale;
+        accepted = gtk_widget_get_visible(widget) &&
+            !(gdk_window_get_state(native) & GDK_WINDOW_STATE_ICONIFIED) &&
+            hit && gdk_window_get_toplevel(hit) == gdk_window_get_toplevel(native) &&
+            px >= 0 && py >= 0 &&
+            px < gtk_widget_get_allocated_width(view) * scale &&
+            py < gtk_widget_get_allocated_height(view) * scale;
+      } else {
+        px = ox + vx + px / scale;
+        py = oy + vy + py / scale;
+      }
+      if (accepted) {
+        result = fl_value_new_map();
+        fl_value_set_string_take(result, "x", fl_value_new_int(px));
+        fl_value_set_string_take(result, "y", fl_value_new_int(py));
+      }
+    }
+#endif
   } else if (strcmp(method, "getState") == 0) {
     result = State();
   } else if (strcmp(method, "enableCloseGuard") == 0) {

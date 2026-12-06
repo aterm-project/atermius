@@ -1,0 +1,110 @@
+@property --live-tone { syntax: '<color>'; inherits: false; initial-value: #82f4da; }
+@property --live-next { syntax: '<color>'; inherits: false; initial-value: #ac9bff; }
+@property --live-third { syntax: '<color>'; inherits: false; initial-value: #ffb5da; }
+@property --live-wash { syntax: '<color>'; inherits: false; initial-value: #202150; }
+
+[data-palette-live] { isolation: isolate; }
+
+.palette-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+.palette-field {
+  position: absolute;
+  inset: -16% -9%;
+  will-change: transform;
+}
+
+.palette-light {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse 44% 38% at 18% 37%, color-mix(in srgb, var(--tone) 22%, transparent), transparent 78%),
+    radial-gradient(ellipse 43% 38% at 84% 27%, color-mix(in srgb, var(--tone-next) 29%, transparent), transparent 77%),
+    radial-gradient(ellipse 47% 42% at 76% 74%, color-mix(in srgb, var(--tone-third) 21%, transparent), transparent 76%),
+    radial-gradient(ellipse 63% 61% at 48% 52%, var(--wash), transparent 89%);
+  will-change: opacity;
+}
+
+[data-palette-tinted] {
+  --scene-tone: var(--live-tone);
+  --scene-next: var(--live-next);
+  --scene-third: var(--live-third);
+  --scene-wash: var(--live-wash);
+  --tone: var(--scene-tone);
+  --tone-next: var(--scene-next);
+  --tone-third: var(--scene-third);
+  --wash: var(--scene-wash);
+}
+
+[data-palette-live] .header {
+  background: color-mix(in srgb, var(--wash) 26%, #101027);
+  backdrop-filter: none;
+}
+
+[data-palette-live] :is(.platform-band, .footer) {
+  background: linear-gradient(110deg, var(--wash), color-mix(in srgb, var(--tone-next) 14%, var(--surface)), color-mix(in srgb, var(--tone-third) 13%, var(--surface)));
+}
+
+[data-palette-live] .ownership-panel {
+  background: radial-gradient(ellipse at 91% 11%, color-mix(in srgb, var(--scene-third, var(--tone-third)) 22%, transparent), transparent 74%), linear-gradient(126deg, var(--scene-wash, var(--wash)), var(--surface));
+}
+
+[data-palette-live] .platform-list a {
+  background-color: color-mix(in srgb, var(--wash) 63%, var(--surface));
+}
+
+[data-palette-live] .platform-list a:hover {
+  background-color: color-mix(in srgb, var(--tone-next) 19%, var(--wash));
+}
+
+[data-palette-live] .shot-toolbar {
+  background: linear-gradient(105deg, color-mix(in srgb, var(--scene-tone, var(--tone)) 17%, var(--surface)), var(--scene-wash, var(--wash)) 60%, color-mix(in srgb, var(--scene-third, var(--tone-third)) 24%, var(--surface)));
+}
+
+[data-palette-live] .shot-expand {
+  background-color: color-mix(in srgb, var(--wash) 65%, var(--scene-wash, var(--wash)));
+  color: color-mix(in srgb, var(--tone) 58%, var(--scene-tone, var(--tone)));
+}
+
+[data-palette-live] .screenshot.framed .shot-link {
+  box-shadow: 0 27px 94px #080618a8, 0 10px 50px color-mix(in srgb, var(--scene-wash, var(--wash)) 61%, transparent);
+}
+
+[data-palette-live] :is(.product-guide-links a, .more-links a) {
+  background: linear-gradient(138deg, color-mix(in srgb, var(--wash) 76%, var(--scene-wash, var(--wash))), color-mix(in srgb, var(--scene-wash, var(--wash)) 24%, var(--surface)));
+}
+
+[data-palette-live] :is(.product-guide-links a, .more-links a):hover {
+  background: linear-gradient(138deg, color-mix(in srgb, var(--tone) 18%, var(--wash)), color-mix(in srgb, var(--scene-wash, var(--wash)) 32%, var(--surface)));
+}
+
+[data-palette-live] :is(.product-guide-links a > svg, .more-links a > svg:first-child, .story-copy .text-link, .tour-switch a:not([aria-current])) {
+  color: color-mix(in srgb, var(--tone) 66%, var(--scene-tone, var(--tone)));
+}
+
+[data-palette-live] :is(.story-nav button, .tour-switch a)[aria-current] {
+  background: linear-gradient(110deg, color-mix(in srgb, var(--tone) 76%, var(--scene-tone, var(--tone))), color-mix(in srgb, var(--tone-next) 66%, var(--scene-next, var(--tone-next))));
+}
+
+[data-palette-live] :is(.hero-backdrop, .tour-backdrop) {
+  background: radial-gradient(ellipse at 50% 75%, transparent 24%, #0b0c1b5c 78%);
+}
+
+[data-palette-live] .hero-backdrop::after,
+[data-palette-live] #features::before,
+[data-palette-live] #download::before { content: none; }
+
+[data-palette-live] .stage-light {
+  background: radial-gradient(ellipse at 48% 77%, color-mix(in srgb, var(--scene-next, var(--tone-next)) 23%, transparent), transparent 72%);
+}
+
+@media (forced-colors: active) {
+  .palette-ambient { display: none; }
+}

@@ -18099,7 +18099,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get fileCopyDirect => 'SSH で直接コピー';
 
   @override
-  String get fileCopyDirectFallback => 'SSH 接続に失敗した場合は、この端末を経由してコピーします。';
+  String get fileCopyDirectFallback =>
+      '送信元から送信先へのSSHアクセスが必要です。ファイルはこの端末を経由せず、失敗すると停止します。';
 
   @override
   String fileCopyCountdown(int seconds) {
@@ -20718,4 +20719,40 @@ class AppLocalizationsJa extends AppLocalizations {
   String hostWindowOnDevice(String device) {
     return '$device 上';
   }
+
+  @override
+  String get fileManagerPermissions => 'ファイルの権限';
+
+  @override
+  String get filePermissionRead => '読み取り';
+
+  @override
+  String get filePermissionWrite => '書き込み';
+
+  @override
+  String get filePermissionExecute => '実行';
+
+  @override
+  String get filePermissionOwner => '所有者';
+
+  @override
+  String get filePermissionGroup => 'グループ';
+
+  @override
+  String get filePermissionOthers => 'その他';
+
+  @override
+  String get filePermissionOctal => '8進数の権限（0000–7777）';
+
+  @override
+  String get fileManagerReplace => '置き換え';
+
+  @override
+  String fileManagerReplaceConflict(String name) {
+    return '「$name」は既に存在します。置き換え、両方保持、またはスキップできます。フォルダーの置き換えは内容全体を置き換えます。';
+  }
+
+  @override
+  String get fileCopyDirectFailed =>
+      'SSH直接コピーに失敗しました。送信元から送信先へのSSH接続と認証を確認してください。この端末での中継は行っていません。';
 }

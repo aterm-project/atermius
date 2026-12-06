@@ -1,32 +1,37 @@
 import '../ssh/scp_transfer_types.dart';
 import '../domain/window_placement.dart';
+
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+
 import '../desktop/desktop_session.dart';
 import '../desktop/window/desktop_window.dart';
 import '../terminal/live_terminal_window.dart';
 import '../terminal/mirrored_terminal.dart';
 import 'window_chrome.dart';
+import 'window_tab_merge.dart';
+import 'window_tab_transfer.dart';
 import '../ssh/scp_transfer_activity.dart';
 
-typedef LiveTerminalWindowOpener =
-    Future<LiveTerminalWindowHandle> Function({
-      required MirroredTerminal terminal,
-      required String title,
-      SavedWindowPlacement? initialPlacement,
-      VoidCallback? onReady,
-      ValueChanged<LiveTerminalWindowCloseReason>? onClosed,
-      ValueChanged<SshTransferProtocol>? onOpenFiles,
-      String? workspace,
-      String? hostId,
-    });
+typedef LiveTerminalWindowOpener = Future<LiveTerminalWindowHandle> Function({
+  required MirroredTerminal terminal,
+  required String title,
+  SavedWindowPlacement? initialPlacement,
+  VoidCallback? onReady,
+  ValueChanged<LiveTerminalWindowCloseReason>? onClosed,
+  ValueChanged<SshTransferProtocol>? onOpenFiles,
+  String? workspace,
+  String? hostId,
+  WindowTabReceiver? receiver,
+});
 
-typedef DesktopWindowOpener =
-    Future<LiveTerminalWindowHandle> Function({
-      required DesktopSession session,
-      required DesktopWindowSpec spec,
-      VoidCallback? onReady,
-    });
+typedef DesktopWindowOpener = Future<LiveTerminalWindowHandle> Function({
+  required DesktopSession session,
+  required DesktopWindowSpec spec,
+  VoidCallback? onReady,
+  WindowTabReceiver? receiver,
+});
 
 /// Coordinates the windows that show this window's tabs, without moving SSH
 /// or credentials: a tab moved out of the tab bar is shown by another
@@ -39,16 +44,19 @@ class ApplicationWindows extends ChangeNotifier {
     LiveTerminalWindowOpener? opener,
     DesktopWindowOpener? desktopOpener,
     bool? liveWindowsSupported,
+    WindowTabTransfer? tabTransfer,
     this.transferDrainTimeout = const Duration(seconds: 5),
   }) : _chrome = windowChrome ?? WindowChromeController.instance,
        _open = opener ?? openLiveTerminalWindow,
        _openDesktop = desktopOpener ?? openDesktopWindow,
-       _supported = liveWindowsSupported ?? supportsLiveTerminalWindows;
+       _supported = liveWindowsSupported ?? supportsLiveTerminalWindows,
+       _tabTransfer = tabTransfer ?? WindowTabTransfer.instance;
   static final instance = ApplicationWindows();
   final WindowChromeController _chrome;
   final LiveTerminalWindowOpener _open;
   final DesktopWindowOpener _openDesktop;
   final bool _supported;
+  final WindowTabTransfer _tabTransfer;
   final Duration transferDrainTimeout;
   final Map<_WindowKey, _WindowEntry> _entries = {};
   final Map<LiveTerminalWindowHandle, _WindowKey> _retiredChildren = {};
@@ -186,14 +194,17 @@ class ApplicationWindows extends ChangeNotifier {
     SavedWindowPlacement? initialPlacement,
     String? workspace,
     String? hostId,
+    WindowTabReceiver? receiver,
   }) async {
     return _detachWith(
+      receiver: receiver,
       owner: owner,
       sessionId: sessionId,
       onDetached: onDetached,
       onUserClosed: onUserClosed,
       onRestored: onRestored,
-      open: (entry, onReady) => _open(
+      open: (entry, onReady, receiver) => _open(
+        receiver: receiver,
         terminal: terminal,
         title: title,
         initialPlacement: initialPlacement,
@@ -227,15 +238,21 @@ class ApplicationWindows extends ChangeNotifier {
     required VoidCallback onDetached,
     required FutureOr<void> Function() onUserClosed,
     required VoidCallback onRestored,
+    WindowTabReceiver? receiver,
   }) => _detachWith(
+    receiver: receiver,
     owner: owner,
     desktopSpec: spec,
     sessionId: windowId,
     onDetached: onDetached,
     onUserClosed: onUserClosed,
     onRestored: onRestored,
-    open: (entry, onReady) =>
-        _openDesktop(session: session, spec: spec, onReady: onReady),
+    open: (entry, onReady, receiver) => _openDesktop(
+      session: session,
+      spec: spec,
+      onReady: onReady,
+      receiver: receiver,
+    ),
   );
 
   Future<bool> _detachWith({
@@ -245,13 +262,15 @@ class ApplicationWindows extends ChangeNotifier {
     required VoidCallback onDetached,
     required FutureOr<void> Function() onUserClosed,
     required VoidCallback onRestored,
+    WindowTabReceiver? receiver,
     required Future<LiveTerminalWindowHandle> Function(
       _WindowEntry entry,
       VoidCallback onReady,
+      WindowTabReceiver? receiver,
     )
     open,
   }) async {
-    if (!supported || _exiting || _parentClosing) return false;
+    if (!supported || _exiting || (_parentClosing && !_hidden)) return false;
     final key = _WindowKey(owner, sessionId);
     final previous = _entries[key];
     if (previous != null) return previous.readiness.future;
@@ -262,6 +281,16 @@ class ApplicationWindows extends ChangeNotifier {
       desktopSpec: desktopSpec,
     );
     _entries[key] = entry;
+    entry.reopen = (receiver) => _detachWith(
+      owner: owner,
+      sessionId: sessionId,
+      desktopSpec: desktopSpec,
+      onDetached: onDetached,
+      onUserClosed: onUserClosed,
+      onRestored: onRestored,
+      receiver: receiver,
+      open: open,
+    );
     try {
       final handle = await open(entry, () {
         if (entry.revoked || entry.finished.isCompleted) return;
@@ -270,8 +299,53 @@ class ApplicationWindows extends ChangeNotifier {
           onDetached();
         } catch (_) {}
         notifyListeners();
-      });
+      }, receiver);
       entry.handle = handle;
+      handle.tabMerge?.onRequest = (action, point) async {
+        bool current() =>
+            identical(_entries[key], entry) &&
+            entry.ready &&
+            !entry.revoked &&
+            !entry.finishing &&
+            !_exiting &&
+            (!_parentClosing || _hidden);
+        if (!current() || desktopSpec?.isTab == false) return false;
+        final target = WindowTabMergeTarget.forOwner(owner);
+        if (action == WindowTabMergeAction.leave) {
+          target?.clear();
+          _tabTransfer.clear(owner);
+          return true;
+        }
+        if (action == WindowTabMergeAction.returnToSource) {
+          target?.clear();
+          _tabTransfer.clear(owner);
+          return true;
+        }
+        if (point == null) {
+          return false;
+        }
+        final insert = !_hidden && !_parentClosing
+            ? await target?.hitTest(sessionId, point)
+            : null;
+        if (!current()) {
+          target?.clear();
+          return false;
+        }
+        final destination = insert == null
+            ? await _tabTransfer.destination(owner, point)
+            : null;
+        if (!current()) {
+          target?.clear();
+          _tabTransfer.clear(owner);
+          return false;
+        }
+        if (action == WindowTabMergeAction.drop) {
+          target?.clear();
+          entry.insertMergedTab = insert;
+          entry.destination = destination;
+        }
+        return insert != null || destination != null;
+      };
       entry.started.complete();
       unawaited(handle.outcome.then((reason) => _finish(entry, reason)));
       if (entry.revoked) await handle.close();
@@ -293,6 +367,8 @@ class ApplicationWindows extends ChangeNotifier {
   ) async {
     if (entry.finishing || entry.finished.isCompleted) return;
     entry.finishing = true;
+    WindowTabMergeTarget.forOwner(entry.key.owner)?.clear();
+    _tabTransfer.clear(entry.key.owner);
     _finishing++;
     if (identical(_entries[entry.key], entry)) _entries.remove(entry.key);
     if (!entry.readiness.isCompleted) entry.readiness.complete(false);
@@ -313,7 +389,16 @@ class ApplicationWindows extends ChangeNotifier {
         if (reason == LiveTerminalWindowCloseReason.user) {
           await entry.onUserClosed();
         } else {
+          final destination = entry.destination;
+          if (reason == LiveTerminalWindowCloseReason.merged &&
+              destination != null &&
+              await entry.reopen!(destination)) {
+            return;
+          }
           entry.onRestored();
+          if (reason == LiveTerminalWindowCloseReason.merged) {
+            entry.insertMergedTab?.call();
+          }
           await showParent();
         }
       }
@@ -546,6 +631,9 @@ class _WindowEntry {
   final started = Completer<void>(), finished = Completer<void>();
   final readiness = Completer<bool>();
   LiveTerminalWindowHandle? handle;
+  VoidCallback? insertMergedTab;
+  WindowTabReceiver? destination;
+  Future<bool> Function(WindowTabReceiver)? reopen;
   bool ready = false, revoked = false, finishing = false;
 }
 
