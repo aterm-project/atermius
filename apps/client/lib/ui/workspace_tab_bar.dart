@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'app_menu.dart';
 
@@ -103,6 +104,15 @@ const workspaceTabConnectedColor = Color(0xFF34C759);
 
 /// The same dot while the tab's connection waits on the user.
 const workspaceTabAttentionColor = Color(0xFFFFCC00);
+
+/// Empty title-bar space kept next to the tabs of a merged title bar
+/// (Windows, macOS), where it is the only place that moves the window: about
+/// one caption button wide. Tabs scroll, and Home narrows, before it shrinks.
+const _windowDragWidth = 48.0;
+
+/// The least of that space a narrow window keeps before Home folds into the
+/// tab switcher.
+const _windowDragMinWidth = 32.0;
 
 /// The icon in front of a tab's title. A session of a Host shows the Host's
 /// home page icon: the operating system mark keeps its own colours and is
@@ -1148,11 +1158,38 @@ class WorkspaceTabBar extends StatelessWidget {
                         final minHomeSlot = homeTabs.isEmpty
                             ? 0.0
                             : minHomeWidth + homePadding;
+                        // A merged title bar has no system caption: its
+                        // empty space is what moves the window, so some of
+                        // it stays in view however many tabs are open (see
+                        // [_windowDragWidth]).
+                        final dragReserve = mergedTitlebar
+                            ? _windowDragWidth
+                            : 0.0;
                         if (tabConstraints.maxWidth <
-                            minHomeSlot + switcherSpace) {
-                          return Align(
-                            alignment: Alignment.centerRight,
-                            child: _moreTabsButton(context, bar, visibleTabs),
+                            minHomeSlot +
+                                switcherSpace +
+                                (mergedTitlebar ? _windowDragMinWidth : 0)) {
+                          final more = _moreTabsButton(
+                            context,
+                            bar,
+                            visibleTabs,
+                          );
+                          if (!mergedTitlebar) {
+                            return Align(
+                              alignment: Alignment.centerRight,
+                              child: more,
+                            );
+                          }
+                          return Row(
+                            children: [
+                              Expanded(
+                                child: WindowDragArea(
+                                  controller: chrome,
+                                  child: SizedBox(height: bar.height),
+                                ),
+                              ),
+                              more,
+                            ],
                           );
                         }
                         return Row(
@@ -1165,7 +1202,8 @@ class WorkspaceTabBar extends StatelessWidget {
                                 homeWidth:
                                     (tabConstraints.maxWidth -
                                             homePadding -
-                                            switcherSpace)
+                                            switcherSpace -
+                                            dragReserve)
                                         .clamp(minHomeWidth, homeWidth),
                               ),
                             Expanded(
@@ -1173,13 +1211,23 @@ class WorkspaceTabBar extends StatelessWidget {
                                 builder: (context, constraints) {
                                   final maxTabWidth = bar.dense ? 192.0 : 196.0;
                                   final minTabWidth = bar.dense ? 128.0 : 148.0;
-                                  const tabPadding = 4.0, minGap = 32.0;
+                                  const tabPadding = 4.0;
+                                  // The empty end of the strip drops a tab
+                                  // last and, on a merged title bar, moves
+                                  // the window. It sits outside the
+                                  // scrolling tabs, so a full strip scrolls
+                                  // under it instead of pushing it out of
+                                  // view.
+                                  final minGap = math.max(
+                                    32.0,
+                                    dragReserve,
+                                  );
                                   final stripWidth = (constraints.maxWidth -
                                           switcherSpace)
                                       .clamp(0.0, double.infinity);
                                   final preferred = sessionTabs.isEmpty
                                       ? maxTabWidth
-                                      : ((stripWidth - 44.0) /
+                                      : ((stripWidth - math.max(44.0, minGap)) /
                                                     sessionTabs.length -
                                                 tabPadding)
                                             .clamp(minTabWidth, maxTabWidth);
@@ -1190,14 +1238,56 @@ class WorkspaceTabBar extends StatelessWidget {
                                   final tabExtent = sessionWidth + tabPadding;
                                   final usedWidth =
                                       sessionTabs.length * tabExtent;
-                                  // Keep the scroll offset valid even when closing
-                                  // several tabs at the far end of a scrolled strip.
-                                  final minStripWidth =
-                                      widthLock.slotCount * tabExtent + minGap;
-                                  final gapWidth = (stripWidth - usedWidth)
-                                      .clamp(minStripWidth - usedWidth, double.infinity);
-                                  final overflow = sessionTabs.isNotEmpty &&
-                                      minStripWidth > stripWidth;
+                                  // Slots freed while the mouse holds the
+                                  // layout stay as trailing space in the
+                                  // strip, so a scrolled strip keeps its
+                                  // offset and the next close button stays
+                                  // under the pointer.
+                                  final contentWidth = math.max(
+                                    usedWidth,
+                                    widthLock.slotCount * tabExtent,
+                                  );
+                                  final room = math.max(
+                                    0.0,
+                                    stripWidth - minGap,
+                                  );
+                                  final overflow = contentWidth > room + .5;
+                                  final viewportWidth = overflow
+                                      ? room
+                                      : contentWidth;
+                                  Widget endGap(double? width) =>
+                                      DragTarget<WorkspaceTabDragData>(
+                                        onWillAcceptWithDetails: (details) =>
+                                            onReorder != null &&
+                                            details.data.scope == dragScope &&
+                                            _isLiveTab(details.data.tabId),
+                                        onAcceptWithDetails: (details) {
+                                          if (_isLiveTab(details.data.tabId)) {
+                                            onReorder?.call(
+                                              details.data.tabId,
+                                              null,
+                                            );
+                                          }
+                                        },
+                                        builder: (context, candidates, _) {
+                                          final gap = SizedBox(
+                                            width: width,
+                                            height: bar.height,
+                                            child: candidates.isEmpty
+                                                ? null
+                                                : ColoredBox(
+                                                    color: colors.primary
+                                                        .withValues(alpha: .2),
+                                                  ),
+                                          );
+                                          return mergedTitlebar
+                                              ? WindowDragArea(
+                                                  controller: chrome,
+                                                  child: gap,
+                                                )
+                                              : gap;
+                                        },
+                                      );
                                   final strip = _HorizontalTabStrip(
                                     showScrollbar: windows && overflow,
                                     selectedId: selectedId,
@@ -1221,54 +1311,24 @@ class WorkspaceTabBar extends StatelessWidget {
                                               sessionWidth: sessionWidth,
                                             ),
                                           ),
-                                        DragTarget<WorkspaceTabDragData>(
-                                          onWillAcceptWithDetails: (details) =>
-                                              onReorder != null &&
-                                              details.data.scope == dragScope &&
-                                              _isLiveTab(details.data.tabId),
-                                          onAcceptWithDetails: (details) {
-                                            if (_isLiveTab(
-                                              details.data.tabId,
-                                            )) {
-                                              onReorder?.call(
-                                                details.data.tabId,
-                                                null,
-                                              );
-                                            }
-                                          },
-                                          builder: (context, candidates, _) {
-                                            final gap = SizedBox(
-                                              width: gapWidth,
-                                              height: bar.height,
-                                              child: candidates.isEmpty
-                                                  ? null
-                                                  : ColoredBox(
-                                                      color: colors.primary
-                                                          .withValues(
-                                                            alpha: .2,
-                                                          ),
-                                                    ),
-                                            );
-                                            return mergedTitlebar
-                                                ? WindowDragArea(
-                                                    controller: chrome,
-                                                    child: gap,
-                                                  )
-                                                : gap;
-                                          },
-                                        ),
+                                        if (contentWidth > usedWidth)
+                                          endGap(contentWidth - usedWidth),
                                       ],
                                     ),
                                   );
-                                  if (sessionTabs.isEmpty) return strip;
                                   return Row(
                                     children: [
-                                      Expanded(child: strip),
-                                      _moreTabsButton(
-                                        context,
-                                        bar,
-                                        visibleTabs,
+                                      SizedBox(
+                                        width: viewportWidth,
+                                        child: strip,
                                       ),
+                                      Expanded(child: endGap(null)),
+                                      if (sessionTabs.isNotEmpty)
+                                        _moreTabsButton(
+                                          context,
+                                          bar,
+                                          visibleTabs,
+                                        ),
                                     ],
                                   );
                                 },

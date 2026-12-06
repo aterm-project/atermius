@@ -80,31 +80,49 @@ void main() {
           find.byKey(const ValueKey('workspace_navigation_bar')),
         );
         expect(bar.height, 31);
-        final home = tester.getRect(
-          find.byKey(const ValueKey('workspace-tab-hosts')),
-        );
-        expect(home.height, 31 - 2 * 4);
+        // Tabs sit 4 px inside the 31 px caption row.
+        final tabRow = Rect.fromLTWH(0, bar.top + 4, 0, 31 - 2 * 4);
+        final homeTab = find.byKey(const ValueKey('workspace-tab-hosts'));
         final search = tester.getRect(
           find.byKey(const ValueKey('workspace_host_search_button')),
         );
         final more = find.byKey(const ValueKey('workspace-more-tabs-button'));
+        final menu = tester.getRect(
+          find.byKey(const ValueKey('workspace_host_menu')),
+        );
         if (width == 390.0) {
-          // Overflow keeps the session in the scrollable strip, with a
-          // menu and scrollbar inside the same Windows caption row.
-          expect(find.byKey(const ValueKey('workspace-tab-ssh')), findsOneWidget);
-          expect(find.byKey(const ValueKey('workspace-tab-scrollbar')), findsOneWidget);
+          // The tab area holds the switcher and either Home or the window's
+          // drag space. The drag space stays (nothing else moves the
+          // window); Home folds into the switcher, which lists it.
+          expect(homeTab, findsNothing);
           final button = tester.getRect(more);
-          expect(button.left, greaterThanOrEqualTo(home.right));
+          final drag = tester.getRect(
+            find.byKey(const ValueKey('window_caption_drag_area')),
+          );
+          expect(drag.left, greaterThanOrEqualTo(menu.right));
+          expect(drag.width, greaterThanOrEqualTo(32));
+          expect(button.left, greaterThanOrEqualTo(drag.right));
           expect(button.right, lessThanOrEqualTo(search.left));
           expect(button.top, bar.top);
           expect(button.height, bar.height);
         } else {
           expect(more, findsOneWidget);
+          final home = tester.getRect(homeTab);
+          expect(home.height, tabRow.height);
           final session = tester.getRect(
             find.byKey(const ValueKey('workspace-tab-ssh')),
           );
           expect(home.height, session.height);
           expect(home.top, session.top);
+          expect(home.left - menu.right, 4);
+          expect(home.top - bar.top, 4);
+          expect(
+            find.descendant(
+              of: homeTab,
+              matching: find.byKey(const ValueKey('workspace_host_menu')),
+            ),
+            findsNothing,
+          );
         }
         final controls = tester.getRect(
           find.byKey(const ValueKey('window_caption_minimize')),
@@ -117,13 +135,9 @@ void main() {
         expect(sidebar.right, controls.left);
         expect(sidebar.center.dy, search.center.dy);
         // The menu is its own icon-only button in front of the Home tab.
-        final menu = tester.getRect(
-          find.byKey(const ValueKey('workspace_host_menu')),
-        );
         expect(menu.left - bar.left, 8);
-        expect(home.left - menu.right, 4);
-        expect(menu.top, home.top);
-        expect(menu.height, home.height);
+        expect(menu.top, tabRow.top);
+        expect(menu.height, tabRow.height);
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('workspace_host_menu')),
@@ -131,14 +145,6 @@ void main() {
           ),
           findsNothing,
         );
-        expect(
-          find.descendant(
-            of: find.byKey(const ValueKey('workspace-tab-hosts')),
-            matching: find.byKey(const ValueKey('workspace_host_menu')),
-          ),
-          findsNothing,
-        );
-        expect(home.top - bar.top, 4);
         await tester.tap(
           find.byKey(const ValueKey('workspace_terminal_sidebar_button')),
         );
