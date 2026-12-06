@@ -698,6 +698,9 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
         guard let args = call.arguments as? [String: Int],
               let x = args["x"], let y = args["y"],
               self.isVisible, !self.isMiniaturized,
+              // isVisible is also true on another Space: only a window the
+              // user can see right now takes the tab.
+              self.isOnActiveSpace, self.occlusionState.contains(.visible),
               let view = self.contentViewController?.view else {
           result(nil)
           return

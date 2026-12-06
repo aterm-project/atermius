@@ -207,7 +207,21 @@ final class FileWorkspaceController extends ChangeNotifier {
         : clip;
   }
 
-  RemoteFileActivity? _activity;
+  RemoteFileActivity? _currentActivity;
+  // Completes when no activity runs: [close] waits on it, so a cancelled
+  // Replace can still rename its backup into place before SFTP closes.
+  Completer<void>? _activityIdle;
+  RemoteFileActivity? get _activity => _currentActivity;
+  set _activity(RemoteFileActivity? value) {
+    _currentActivity = value;
+    if (value != null) {
+      _activityIdle ??= Completer<void>();
+    } else {
+      _activityIdle?.complete();
+      _activityIdle = null;
+    }
+  }
+
   RemoteFileActivity? get activity => _activity;
   bool get busy => _activity != null;
   bool get canMoveToWindow =>
@@ -913,6 +927,12 @@ final class FileWorkspaceController extends ChangeNotifier {
       );
       // Give a cancelled transfer its SFTP handles for staging cleanup.
       await _peerCopyDone?.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () {},
+      );
+      // A paste, move or upload stops at its next check; a Replace between
+      // its two renames restores the backup over this same SFTP session.
+      await _activityIdle?.future.timeout(
         const Duration(seconds: 5),
         onTimeout: () {},
       );

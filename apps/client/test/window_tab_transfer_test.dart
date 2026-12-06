@@ -265,6 +265,40 @@ void main() {
     },
   );
 
+  _networkTest(
+    'a process on a stale entry\'s port cannot pose as a window',
+    () async {
+      // A window died without removing its entry; another process now
+      // listens on that port and agrees to everything.
+      final rogue = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final bodies = <String>[];
+      rogue.listen((request) async {
+        bodies.add(await utf8.decodeStream(request));
+        request.response.write('{"accepted":true}');
+        await request.response.close();
+      });
+      addTearDown(() => rogue.close(force: true));
+      final stale = File('${folder.path}/stale.json');
+      await stale.writeAsString(
+        jsonEncode({'port': rogue.port, 'key': 'k' * 43}),
+      );
+      visible = false;
+
+      final receiver = await source.destination(owner, const Offset(200, 20));
+
+      expect(receiver, isNull);
+      expect(bodies, isNotEmpty);
+      expect(bodies.join(), isNot(contains('local:profile')));
+      expect(await stale.exists(), isFalse);
+      // The real window still answers once its tab bar is under the point.
+      visible = true;
+      expect(
+        await source.destination(owner, const Offset(200, 20)),
+        isNotNull,
+      );
+    },
+  );
+
   if (supportsLiveTerminalWindows) {
     _networkTest('a tab moves to two existing windows and returns without reconnecting', () async {
       const channel = MethodChannel('atermius/window_geometry');

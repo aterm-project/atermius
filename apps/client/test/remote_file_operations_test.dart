@@ -81,6 +81,26 @@ void main() {
       expect(fs.text('/srv/b.txt'), 'B');
     });
 
+    test('a lost reply to the backup rename puts the target back', () async {
+      final lossy = _LostBackupReplyFs()
+        ..addDirectory('/srv')
+        ..addFile('/srv/a.txt', 'A')
+        ..addFile('/srv/b.txt', 'B');
+      await expectLater(
+        RemoteFileOperations(
+          lossy,
+        ).move('/srv/a.txt', '/srv', 'b.txt', overwrite: true),
+        throwsStateError,
+      );
+      expect(lossy.lost, isTrue);
+      expect(lossy.text('/srv/a.txt'), 'A');
+      expect(lossy.text('/srv/b.txt'), 'B');
+      expect(
+        lossy.nodes.keys.where((path) => path.contains('.atermius-')),
+        isEmpty,
+      );
+    });
+
     test(
       'replacing a directory removes its old contents only after publication',
       () async {
@@ -596,4 +616,18 @@ void main() {
     expect(fs.text('/srv/a.txt'), 'A');
     expect(fs.calls, isEmpty);
   });
+}
+
+/// The server renames the old target to its backup, but the reply is lost.
+class _LostBackupReplyFs extends MemoryRemoteFs {
+  bool lost = false;
+
+  @override
+  Future<void> renameNoReplace(String from, String to) async {
+    await super.renameNoReplace(from, to);
+    if (!lost && from == '/srv/b.txt' && to.contains('.atermius-')) {
+      lost = true;
+      throw StateError('reply lost');
+    }
+  }
 }

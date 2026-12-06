@@ -78,9 +78,8 @@ class SshFileTransferService {
           .timeout(const Duration(seconds: 30));
       created = true;
       cancellation.check();
-      await cancellation.wait(
-        file.setStat(SftpFileAttrs(mode: const SftpFileMode.value(0x180))),
-      );
+      // The new file keeps the server's default mode (umask); a Replace
+      // copies the replaced file's mode onto it before publishing.
       var sent = 0;
       onProgress?.call(
         SshTransferProgress(0, size, SshTransferPhase.transferring),

@@ -288,7 +288,18 @@ class RemoteFileOperations {
       _stagingName(),
     );
     _ensureOpen();
-    await _fs.renameNoReplace(to, backup);
+    try {
+      await _fs.renameNoReplace(to, backup);
+    } catch (_) {
+      // The reply can be lost after the server already renamed the target:
+      // put it back rather than leave it hidden under the backup name.
+      if (await _existsQuietly(backup) && !await _existsQuietly(to)) {
+        try {
+          await _fs.renameNoReplace(backup, to);
+        } catch (_) {}
+      }
+      rethrow;
+    }
     try {
       _ensureOpen();
       await _fs.renameNoReplace(from, to);
