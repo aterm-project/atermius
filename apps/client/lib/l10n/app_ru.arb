@@ -5107,7 +5107,7 @@
   "fileCopyFromTo": "Из {source}\nВ {destination}",
   "fileCopyViaLocal": "Через это устройство",
   "fileCopyDirect": "Напрямую по SSH",
-  "fileCopyDirectFallback": "При сбое прямого соединения файл будет скопирован через это устройство.",
+  "fileCopyDirectFallback": "Источнику нужен SSH-доступ к получателю. Данные идут напрямую; при ошибке копирование останавливается.",
   "fileCopyCountdown": "Копирование начнётся через {seconds} с.",
   "fileCopyFallingBack": "Прямое соединение SSH не удалось. Копирование продолжится через это устройство.",
   "teamVaultNameWithOrg": "{name} · команда {org}",
@@ -5825,5 +5825,16 @@
   "icloudSyncSummaryCounts": "Записей: {records} · SSH-ключей хостов: {knownHosts}",
   "hostChooseWindow": "Выберите окно",
   "hostNewConnection": "Новое подключение",
-  "hostWindowOnDevice": "На устройстве {device}"
+  "hostWindowOnDevice": "На устройстве {device}",
+  "fileManagerPermissions": "Права доступа к файлу",
+  "filePermissionRead": "Чтение",
+  "filePermissionWrite": "Запись",
+  "filePermissionExecute": "Выполнение",
+  "filePermissionOwner": "Владелец",
+  "filePermissionGroup": "Группа",
+  "filePermissionOthers": "Остальные",
+  "filePermissionOctal": "Восьмеричные права (0000–7777)",
+  "fileManagerReplace": "Заменить",
+  "fileManagerReplaceConflict": "«{name}» уже существует. Заменить, сохранить оба или пропустить? Замена папки заменяет всё её содержимое.",
+  "fileCopyDirectFailed": "Прямое копирование по SSH не удалось. Проверьте подключение и аутентификацию от источника к получателю. Данные не передавались через это устройство."
 }

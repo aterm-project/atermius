@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 import '../domain/models.dart';
 import '../domain/window_placement.dart';
 import '../platform/files_window_launch.dart';
+import '../platform/window_tab_transfer_contract.dart';
 import '../ssh/file_workspace_controller.dart';
 import '../ssh/scp_transfer_types.dart';
 import '../ssh/ssh_service.dart';
@@ -44,6 +45,7 @@ class FileWorkspaceTabs extends ChangeNotifier {
     required FilesWindowLaunch launch,
     required bool Function() isCurrent,
     SavedWindowPlacement? placement,
+    WindowTabReceiver? receiver,
   }) async {
     bool canMove() =>
         isCurrent() &&
@@ -57,6 +59,13 @@ class FileWorkspaceTabs extends ChangeNotifier {
     if (!canMove()) throw StateError(currentL10n.fileManagerBusy);
     _moving.add(entry.id);
     try {
+      if (receiver != null) {
+        if (!await receiver(WindowTabLaunch(files: launch))) {
+          throw StateError(currentL10n.couldntOpenTheFileWindow);
+        }
+        if (canMove()) await close(entry.id);
+        return;
+      }
       final window = await openTrackedFilesWindow(
         launch,
         owner: owner,

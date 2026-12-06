@@ -39,6 +39,7 @@ Future<bool?> showSshTransferDialog({
   String? suggestedName,
   SshTransferProtocol initialProtocol = SshTransferProtocol.sftp,
   Future<void> Function(String remotePath)? legacySftpDownload,
+  ValueChanged<SshTransferTask>? onBackgroundTransfer,
 }) => showAppDialog<bool>(
   context: context,
   barrierDismissible: false,
@@ -50,6 +51,7 @@ Future<bool?> showSshTransferDialog({
     suggestedName: suggestedName,
     initialProtocol: initialProtocol,
     legacySftpDownload: legacySftpDownload,
+    onBackgroundTransfer: onBackgroundTransfer,
   ),
 );
 
@@ -62,6 +64,7 @@ class _TransferDialog extends StatefulWidget {
     required this.suggestedName,
     required this.initialProtocol,
     required this.legacySftpDownload,
+    required this.onBackgroundTransfer,
   });
   final SSHClient client;
   final SshTransferDirection direction;
@@ -70,6 +73,7 @@ class _TransferDialog extends StatefulWidget {
   final String? suggestedName;
   final SshTransferProtocol initialProtocol;
   final Future<void> Function(String remotePath)? legacySftpDownload;
+  final ValueChanged<SshTransferTask>? onBackgroundTransfer;
   @override
   State<_TransferDialog> createState() => _TransferDialogState();
 }
@@ -177,6 +181,54 @@ class _TransferDialogState extends State<_TransferDialog> {
       }
       if (!mounted) {
         await destination?.abort();
+        return;
+      }
+      final background = widget.onBackgroundTransfer;
+      if (background != null) {
+        final protocol = _protocol;
+        final upload = _upload;
+        final writer = destination;
+        final service = SshFileTransferService(
+          widget.client,
+          maximumBytes: _mobile && !upload
+              ? mobileSshTransferMaximumBytes
+              : sshTransferMaximumBytes,
+        );
+        background(
+          SshTransferTask(
+            path: remotePath,
+            upload: upload,
+            cancellation: cancellation,
+            abort: () async {
+              cancellation.cancel();
+              await writer?.abort();
+            },
+            run: (progress) => upload
+                ? service.upload(
+                    protocol: protocol,
+                    remotePath: remotePath,
+                    source: source!.readStream!.map(
+                      (bytes) => bytes is Uint8List
+                          ? bytes
+                          : Uint8List.fromList(bytes),
+                    ),
+                    size: source.size,
+                    cancellation: cancellation,
+                    onProgress: progress,
+                  )
+                : service
+                      .download(
+                        protocol: protocol,
+                        remotePath: remotePath,
+                        destination: writer!,
+                        cancellation: cancellation,
+                        onProgress: progress,
+                      )
+                      .then<void>((_) {}),
+          ),
+        );
+        destination = null;
+        Navigator.pop(context, true);
         return;
       }
       setState(() {

@@ -8,6 +8,7 @@ import 'package:aterm_client/desktop/desktop_session.dart';
 import 'package:aterm_client/desktop/direct/connection.dart';
 import 'package:aterm_client/desktop/rdp_settings.dart';
 import 'package:aterm_client/desktop/window/desktop_window.dart';
+import 'package:aterm_client/platform/window_tab_merge.dart';
 import 'package:aterm_client/desktop/window/monitor_windows.dart';
 import 'package:aterm_client/platform/application_windows.dart';
 import 'package:aterm_client/platform/local_clipboard.dart';
@@ -68,6 +69,34 @@ Future<(DesktopSession, _Fake)> _connected([HostProtocol protocol = HostProtocol
 }
 
 void main() {
+  test(
+    'merge ends only the desktop mirror and releases its held input',
+    () async {
+      final (session, fake) = await _connected();
+      final broker = await DesktopWindowBroker.bind(
+        session: session,
+        spec: const DesktopWindowSpec(title: 'Win'),
+      );
+      final child = await connectDesktopWindow(broker.launch);
+      child.confirmReady();
+      expect(await broker.ready, isTrue);
+      await _until(
+        () => child.display.size == const Size(64, 48),
+        what: 'snapshot',
+      );
+      child.send(['key', 0x61, 1]);
+      await _until(() => fake.sent.isNotEmpty, what: 'key pressed');
+      broker.tabMerge.onRequest = (action, _) async =>
+          action == WindowTabMergeAction.returnToSource;
+      expect(await child.tabMerge.mergeBack(), isTrue);
+      expect(await broker.outcome, LiveTerminalWindowCloseReason.merged);
+      await child.done;
+      expect(session.state, 'connected');
+      expect(fake.sent.last, ['key', 0x61, 0]);
+      await session.close();
+    },
+  );
+
   useAppLocaleFixture('zh');
   TestWidgetsFlutterBinding.ensureInitialized();
   // The binding mocks HttpClient; these tests need real loopback sockets.
@@ -238,7 +267,7 @@ void main() {
     final manager = ApplicationWindows(
       windowChrome: chrome,
       liveWindowsSupported: true,
-      desktopOpener: ({required session, required spec, onReady}) async {
+      desktopOpener: ({required session, required spec, onReady, receiver}) async {
         final child = _Child(onReady);
         children.add(child);
         return child.handle;

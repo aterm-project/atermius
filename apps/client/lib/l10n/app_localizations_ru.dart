@@ -19262,7 +19262,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get fileCopyDirectFallback =>
-      'При сбое прямого соединения файл будет скопирован через это устройство.';
+      'Источнику нужен SSH-доступ к получателю. Данные идут напрямую; при ошибке копирование останавливается.';
 
   @override
   String fileCopyCountdown(int seconds) {
@@ -22064,4 +22064,40 @@ class AppLocalizationsRu extends AppLocalizations {
   String hostWindowOnDevice(String device) {
     return 'На устройстве $device';
   }
+
+  @override
+  String get fileManagerPermissions => 'Права доступа к файлу';
+
+  @override
+  String get filePermissionRead => 'Чтение';
+
+  @override
+  String get filePermissionWrite => 'Запись';
+
+  @override
+  String get filePermissionExecute => 'Выполнение';
+
+  @override
+  String get filePermissionOwner => 'Владелец';
+
+  @override
+  String get filePermissionGroup => 'Группа';
+
+  @override
+  String get filePermissionOthers => 'Остальные';
+
+  @override
+  String get filePermissionOctal => 'Восьмеричные права (0000–7777)';
+
+  @override
+  String get fileManagerReplace => 'Заменить';
+
+  @override
+  String fileManagerReplaceConflict(String name) {
+    return '«$name» уже существует. Заменить, сохранить оба или пропустить? Замена папки заменяет всё её содержимое.';
+  }
+
+  @override
+  String get fileCopyDirectFailed =>
+      'Прямое копирование по SSH не удалось. Проверьте подключение и аутентификацию от источника к получателю. Данные не передавались через это устройство.';
 }

@@ -5,6 +5,21 @@ import 'scp_transfer_types.dart';
 
 enum FileCopyRoute { local, direct }
 
+/// Same-host copies run entirely on the server, including the data stream.
+String remoteFileCopyCommand({
+  required String from,
+  required String stage,
+  required int size,
+}) {
+  if (size < 0 || size > sshTransferMaximumBytes) {
+    throw const FormatException('Invalid file size');
+  }
+  final source = quoteSshTransferPath(validateSshTransferPath(from));
+  final directory = quoteSshTransferPath(validateSshTransferPath(stage));
+  return 'test -f $source && test ! -L $source && '
+      'cd $directory && umask 077 && set -C && head -c ${size + 1} < $source > payload';
+}
+
 /// Runs on the source. The destination directory is an operation-owned,
 /// private SFTP directory. Only the pinned peer can receive file bytes.
 String peerFileCopyCommand({

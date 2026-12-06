@@ -30421,7 +30421,7 @@ abstract class AppLocalizations {
   /// No description provided for @fileCopyDirectFallback.
   ///
   /// In en, this message translates to:
-  /// **'If the SSH connection fails, copy through this device.'**
+  /// **'The source must have SSH access to the destination. File data bypasses this device; a failure stops the copy.'**
   String get fileCopyDirectFallback;
 
   /// No description provided for @fileCopyCountdown.
@@ -34647,6 +34647,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'On {device}'**
   String hostWindowOnDevice(String device);
+
+  /// No description provided for @fileManagerPermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'File permissions'**
+  String get fileManagerPermissions;
+
+  /// No description provided for @filePermissionRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get filePermissionRead;
+
+  /// No description provided for @filePermissionWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Write'**
+  String get filePermissionWrite;
+
+  /// No description provided for @filePermissionExecute.
+  ///
+  /// In en, this message translates to:
+  /// **'Execute'**
+  String get filePermissionExecute;
+
+  /// No description provided for @filePermissionOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner'**
+  String get filePermissionOwner;
+
+  /// No description provided for @filePermissionGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Group'**
+  String get filePermissionGroup;
+
+  /// No description provided for @filePermissionOthers.
+  ///
+  /// In en, this message translates to:
+  /// **'Others'**
+  String get filePermissionOthers;
+
+  /// No description provided for @filePermissionOctal.
+  ///
+  /// In en, this message translates to:
+  /// **'Octal mode (0000–7777)'**
+  String get filePermissionOctal;
+
+  /// No description provided for @fileManagerReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace'**
+  String get fileManagerReplace;
+
+  /// No description provided for @fileManagerReplaceConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” already exists. Replace it, keep both items, or skip? Replacing a folder replaces its entire contents.'**
+  String fileManagerReplaceConflict(String name);
+
+  /// No description provided for @fileCopyDirectFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct SSH copy failed. Check that the source can reach and authenticate to the destination. No file data was relayed through this device.'**
+  String get fileCopyDirectFailed;
 }
 
 class _AppLocalizationsDelegate

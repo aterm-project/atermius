@@ -16025,7 +16025,7 @@
   "fileCopyFromTo": "From {source}\nTo {destination}",
   "fileCopyViaLocal": "Copy through this device",
   "fileCopyDirect": "Copy directly over SSH",
-  "fileCopyDirectFallback": "If the SSH connection fails, copy through this device.",
+  "fileCopyDirectFallback": "The source must have SSH access to the destination. File data bypasses this device; a failure stops the copy.",
   "fileCopyCountdown": "Copy starts in {seconds} s.",
   "fileCopyFallingBack": "Direct SSH failed. Continuing through this device.",
   "@fileCopyFromTo": {
@@ -17814,5 +17814,17 @@
   "hostNewConnection": "New connection",
   "@hostNewConnection": {},
   "hostWindowOnDevice": "On {device}",
-  "@hostWindowOnDevice": {"placeholders": {"device": {"type": "String"}}}
+  "@hostWindowOnDevice": {"placeholders": {"device": {"type": "String"}}},
+  "fileManagerPermissions": "File permissions",
+  "filePermissionRead": "Read",
+  "filePermissionWrite": "Write",
+  "filePermissionExecute": "Execute",
+  "filePermissionOwner": "Owner",
+  "filePermissionGroup": "Group",
+  "filePermissionOthers": "Others",
+  "filePermissionOctal": "Octal mode (0000–7777)",
+  "fileManagerReplace": "Replace",
+  "fileManagerReplaceConflict": "“{name}” already exists. Replace it, keep both items, or skip? Replacing a folder replaces its entire contents.",
+  "@fileManagerReplaceConflict": {"placeholders": {"name": {"type": "String"}}},
+  "fileCopyDirectFailed": "Direct SSH copy failed. Check that the source can reach and authenticate to the destination. No file data was relayed through this device."
 }

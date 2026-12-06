@@ -13,6 +13,7 @@ import 'app_theme.dart';
 import 'apple_hig.dart';
 import 'session_workspace.dart';
 import 'tab_throw.dart';
+import 'workspace_tab_merge_region.dart';
 import 'remote_file_workspace.dart' show FileTabDropTarget;
 import '../ssh/file_workspace_controller.dart' show FileWorkspaceController;
 import 'visual_platform.dart';
@@ -31,6 +32,7 @@ import '../l10n/l10n.dart';
 import '../mcp/mcp_ui.dart';
 import '../platform/fullscreen.dart';
 import '../platform/window_chrome.dart';
+import '../platform/window_tab_transfer.dart';
 
 @immutable
 class WorkspaceTab {
@@ -44,6 +46,7 @@ class WorkspaceTab {
     this.isFile = false,
     this.fileController,
     this.canDetach = true,
+    this.canMergeBack = false,
     this.canOpenFiles = true,
     this.canDisconnect = false,
     this.canEndCloudSsh = false,
@@ -63,6 +66,7 @@ class WorkspaceTab {
   final bool needsAttention;
   final String? status;
   final bool isFile, canDetach, canOpenFiles;
+  final bool canMergeBack;
   final FileWorkspaceController? fileController;
   final bool canDisconnect;
   final bool canEndCloudSsh;
@@ -188,6 +192,7 @@ enum _TabCommand {
   splitHorizontal,
   splitVertical,
   detach,
+  mergeBack,
   copyLogin,
   properties,
   sftp,
@@ -209,6 +214,9 @@ class WorkspaceTabBar extends StatelessWidget {
     this.onReorder,
     this.onSplit,
     this.onDetach,
+    this.onMergeBack,
+    this.onMergeHover,
+    this.windowOwner,
     this.onCopyLogin,
     this.onProperties,
     this.onCloseOthers,
@@ -248,6 +256,9 @@ class WorkspaceTabBar extends StatelessWidget {
 
   /// `dropPosition` is in physical pixels relative to the Flutter view.
   final void Function(String tabId, {Offset? dropPosition})? onDetach;
+  final void Function(String tabId, {Offset? dropPosition})? onMergeBack;
+  final void Function(String tabId, Offset? position)? onMergeHover;
+  final Object? windowOwner;
   final ValueChanged<String>? onProperties, onCloseOthers;
 
   /// Copies the sign-in details of the tab's Host. Offered on tabs that are
@@ -508,7 +519,8 @@ class WorkspaceTabBar extends StatelessWidget {
           ),
         ),
         if (onEndCloudSsh != null &&
-            tab.members.any((member) => member.id == activeId && member.canEndCloudSsh))
+            tab.members.any((member) => member.id == activeId && member.canEndCloudSsh,
+            ))
           _endCloudSshMenuItem(context, 'endCloudSsh'),
       ],
     );
@@ -648,6 +660,12 @@ class WorkspaceTabBar extends StatelessWidget {
               context.l10n.moveToNewWindow,
             ),
           ),
+        if (tab.canMergeBack && onMergeBack != null)
+          appMenuItem(
+            context,
+            value: _TabCommand.mergeBack,
+            child: AppMenuLabel(Icons.tab, context.l10n.mergeTabBackToWindow),
+          ),
         if (onProperties != null || (onCopyLogin != null && tab.host != null))
           const PopupMenuDivider(height: 8),
         if (onCopyLogin != null && tab.host != null)
@@ -699,6 +717,8 @@ class WorkspaceTabBar extends StatelessWidget {
         onSplit?.call(tab.id, Axis.vertical);
       case _TabCommand.detach:
         onDetach?.call(tab.id);
+      case _TabCommand.mergeBack:
+        onMergeBack?.call(tab.id);
       case _TabCommand.copyLogin:
         onCopyLogin?.call(tab.id);
       case _TabCommand.properties:
@@ -867,7 +887,10 @@ class WorkspaceTabBar extends StatelessWidget {
     }
     if (tab.isHome) return content;
     // Where the tab is thrown from when it moves to a window of its own.
-    content = TabThrowAnchor(id: tab.id, child: content);
+    content = WorkspaceTabMergeAnchor(
+      id: tab.id,
+      child: TabThrowAnchor(id: tab.id, child: content),
+    );
     final data = WorkspaceTabDragData(
       tabId: _selectionFor(tab),
       scope: dragScope,
@@ -929,8 +952,17 @@ class WorkspaceTabBar extends StatelessWidget {
         : _WorkspaceTabDesktopDraggable(
             data: data,
             feedback: feedback,
-            onDropOutside: supportsNewWindow && tab.canDetach && onDetach != null
+            onDropOutside: tab.canMergeBack && onMergeBack != null
+                ? (position) => onMergeBack!(tab.id, dropPosition: position)
+                : supportsNewWindow && tab.canDetach && onDetach != null
                 ? (position) => onDetach!(tab.id, dropPosition: position)
+                : null,
+            onDragPosition: tab.canMergeBack && onMergeHover != null
+                ? (position) => onMergeHover!(tab.id, position)
+                : windowOwner != null && tab.canDetach
+                ? (position) => unawaited(
+                    WindowTabTransfer.instance.hover(windowOwner!, position),
+                  )
                 : null,
             childWhenDragging: Opacity(opacity: .35, child: content),
             child: content,
@@ -1096,8 +1128,14 @@ class WorkspaceTabBar extends StatelessWidget {
                       metrics: bar,
                     ),
                   Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, tabConstraints) {
+                    child: WorkspaceTabMergeRegion(
+                        owner: windowOwner,
+                        tabs: [
+                          for (final tab in visibleTabs)
+                            if (!tab.isHome) tab.id,
+                        ],
+                        onReorder: onReorder,
+                        builder: (context, tabConstraints) {
                         // Use logical display width after toolbar actions and
                         // system insets, so Android density and split-screen
                         // changes follow the same four-tab threshold. The
@@ -1117,7 +1155,8 @@ class WorkspaceTabBar extends StatelessWidget {
                             tabConstraints.maxWidth + menuWidth <
                             homeSlot + 3 * 152;
                         if (platform == TargetPlatform.android && compact) {
-                          return _CompactWorkspaceTabs(bar: this, metrics: bar);
+                          return _CompactWorkspaceTabs(bar: this, metrics: bar,
+                            );
                         }
                         if (platform == TargetPlatform.iOS && compact) {
                           return _CompactWorkspaceTabs(
@@ -1139,7 +1178,8 @@ class WorkspaceTabBar extends StatelessWidget {
                           );
                         }
                         final windows = platform == TargetPlatform.windows;
-                        final homeTabs = visibleTabs.where((tab) => tab.isHome);
+                        final homeTabs = visibleTabs.where((tab) => tab.isHome,
+                          );
                         final sessionTabs = visibleTabs
                             .where((tab) => !tab.isHome)
                             .toList();
@@ -1364,8 +1404,7 @@ class WorkspaceTabBar extends StatelessWidget {
                   ),
                   FullscreenToolsMenu(
                     iconColor: _BarChrome.of(
-                      context,
-                    ).theme.colorScheme.onSurfaceVariant,
+                      context).theme.colorScheme.onSurfaceVariant,
                   ),
                   if (onSearch != null)
                     _InBarChrome(
@@ -1634,8 +1673,7 @@ class _CompactWorkspaceTabsState extends State<_CompactWorkspaceTabs> {
                             if (widget.strip != null)
                               IconButton(
                                 key: const ValueKey(
-                                  'workspace-show-tab-strip',
-                                ),
+                                  'workspace-show-tab-strip'),
                                 tooltip: context.l10n.showWorkspaceTabStrip,
                                 onPressed: () => _hide(showStrip: true),
                                 icon: const Icon(Icons.view_week_outlined),
@@ -1844,7 +1882,8 @@ class _CompactWorkspaceTabsState extends State<_CompactWorkspaceTabs> {
                                 if (constraints.maxWidth < 64)
                                   const Flexible(
                                     child: FittedBox(
-                                      child: Icon(Icons.filter_none, size: 18),
+                                      child: Icon(Icons.filter_none, size: 18,
+                                        ),
                                     ),
                                   )
                                 else
@@ -2230,11 +2269,13 @@ class _WorkspaceTabDesktopDraggable extends StatefulWidget {
     required this.childWhenDragging,
     required this.child,
     this.onDropOutside,
+    this.onDragPosition,
   });
 
   final WorkspaceTabDragData data;
   final Widget feedback, childWhenDragging, child;
   final ValueChanged<Offset>? onDropOutside;
+  final ValueChanged<Offset?>? onDragPosition;
 
   @override
   State<_WorkspaceTabDesktopDraggable> createState() =>
@@ -2258,18 +2299,30 @@ class _WorkspaceTabDesktopDraggableState
       maxSimultaneousDrags: 1,
       allowedButtonsFilter: (buttons) => buttons == kPrimaryMouseButton,
       dragAnchorStrategy: pointerDragAnchorStrategy,
+      onDragUpdate: (details) {
+        final view = View.of(context);
+        final position = details.globalPosition * view.devicePixelRatio;
+        widget.onDragPosition?.call(
+          (Offset.zero & view.physicalSize).contains(position)
+              ? null
+              : position,
+        );
+      },
       onDragEnd: (details) {
         final release = _release;
         _release = null;
         if (details.wasAccepted ||
             release == null ||
             release.kind != PointerDeviceKind.mouse) {
+          widget.onDragPosition?.call(null);
           return;
         }
         final view = View.of(context);
         final position = release.position * view.devicePixelRatio;
         if (!(Offset.zero & view.physicalSize).contains(position)) {
           widget.onDropOutside?.call(position);
+        } else {
+          widget.onDragPosition?.call(null);
         }
       },
       childWhenDragging: widget.childWhenDragging,

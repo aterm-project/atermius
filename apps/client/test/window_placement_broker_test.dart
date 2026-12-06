@@ -202,6 +202,7 @@ void main() {
             onOpenFiles,
             workspace,
             hostId,
+            receiver,
           }) async {
             final child = _Child();
             children.add(child);
@@ -248,7 +249,7 @@ void main() {
     final manager = ApplicationWindows(
       windowChrome: _Chrome(),
       liveWindowsSupported: true,
-      desktopOpener: ({required session, required spec, onReady}) async {
+      desktopOpener: ({required session, required spec, onReady, receiver}) async {
         onReady?.call();
         return child.handle;
       },
@@ -311,6 +312,7 @@ void main() {
             onOpenFiles,
             workspace,
             hostId,
+            receiver,
           }) async {
             onReady?.call();
             return child.handle;
@@ -351,6 +353,7 @@ void main() {
             onOpenFiles,
             workspace,
             hostId,
+            receiver,
           }) async {
             onReady?.call();
             return child.handle;

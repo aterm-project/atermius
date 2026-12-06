@@ -54,6 +54,7 @@ class WindowChrome {
   // Cleared by GObject when the window is finalized.
   GtkWindow* window_;
   FlMethodChannel* channel_ = nullptr;
+  FlMethodChannel* geometry_channel_ = nullptr;
   std::unique_ptr<TrayIcon> tray_icon_;
   // Dart asked for the bridge; before that it is told nothing.
   bool enabled_ = false;

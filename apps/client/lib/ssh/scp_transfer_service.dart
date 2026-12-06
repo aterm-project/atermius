@@ -1,12 +1,14 @@
 import 'dart:async';
-import 'dart:math';
 import 'dart:typed_data';
+
 import 'package:dartssh2/dartssh2.dart';
 import 'package:uuid/uuid.dart';
+
 import '../attachments/attachment_file_saver_model.dart';
 import '../domain/sftp_transfer.dart';
 import 'scp_protocol.dart';
 import 'scp_transfer_types.dart';
+import 'sftp_transfer_pipeline.dart';
 export 'scp_transfer_types.dart';
 
 /// Shared by cloud and LocalVault sessions. The existing authenticated SSH client
@@ -76,39 +78,23 @@ class SshFileTransferService {
           .timeout(const Duration(seconds: 30));
       created = true;
       cancellation.check();
+      await cancellation.wait(
+        file.setStat(SftpFileAttrs(mode: const SftpFileMode.value(0x180))),
+      );
       var sent = 0;
       onProgress?.call(
         SshTransferProgress(0, size, SshTransferPhase.transferring),
       );
-      final iterator = StreamIterator(source);
-      try {
-        while (await cancellation.wait(iterator.moveNext())) {
-          final chunk = iterator.current;
-          if (sent + chunk.length > size) {
-            throw const FormatException('Local file changed length.');
-          }
-          for (
-            var offset = 0;
-            offset < chunk.length;
-            offset += sshTransferChunkBytes
-          ) {
-            final part = Uint8List.sublistView(
-              chunk,
-              offset,
-              min(chunk.length, offset + sshTransferChunkBytes),
-            );
-            await cancellation.wait(
-              file.writeBytes(part, offset: sent, maxPendingRequests: 1),
-            );
-            sent += part.length;
-            onProgress?.call(
-              SshTransferProgress(sent, size, SshTransferPhase.transferring),
-            );
-          }
-        }
-      } finally {
-        await iterator.cancel();
-      }
+      sent = await writePipelinedSftpFile(
+        file,
+        source,
+        maximumBytes: size,
+        checkCancelled: cancellation.check,
+        cancelled: cancellation.whenCancelled,
+        onProgress: (bytes) => onProgress?.call(
+          SshTransferProgress(bytes, size, SshTransferPhase.transferring),
+        ),
+      );
       if (sent != size) {
         throw const FormatException('Local file changed length.');
       }
@@ -192,8 +178,8 @@ class SshFileTransferService {
         final iterator = StreamIterator(
           file.read(
             length: total + 1,
-            chunkSize: sshTransferChunkBytes,
-            maxPendingRequests: 1,
+            chunkSize: sftpTransferChunkBytes,
+            maxPendingRequests: sftpTransferPendingRequests,
           ),
         );
         try {

@@ -1,6 +1,6 @@
 # 外部 AI 的 MCP 接入
 
-Linux 无图形界面的独立工具包支持无参数启动、YAML Bearer Token、HTTP 或 stdio MCP，以及 agent 通过 MCP 登录和退出 SSH。[atermius-mcp-linux 使用说明](../tools/atermius-mcp-linux/README.md)
+Linux 独立二进制提供 HTTP 或 stdio MCP、SSH 会话和 SFTP 文件操作。通过它的 `bridge` 命令或 `/desktop/mcp` 端点，可以调用已解锁桌面工作区提供的全部 MCP 工具、资源和提示词。[atermius-mcp-linux 使用说明](../tools/atermius-mcp-linux/README.md)
 
 在桌面、Android 或 iOS 客户端解锁工作区，打开 **设置 → AI / MCP**，选择端口后打开「外部 AI 接入」右边的开关，再复制连接配置到外部 AI 的 MCP 配置中。在“机器访问权限”中设置默认权限，以及每台机器的“禁止访问 / 只读 / 读写”覆盖项。新工作区默认只读；读写权限允许连接、输入、执行命令和写文件。默认禁止、单台读写可建立允许列表。权限收紧立即生效并取消受影响的在途调用；提升权限须成功保存。开关独立于机器权限；关掉后任何请求都不被接受，令牌本身保留。打开后 MCP 会一直保持开启，见下文「后台常驻」。
 

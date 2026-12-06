@@ -14,6 +14,22 @@ class SshTransferProgress {
       : transferred / total;
 }
 
+/// A prepared transfer owned by its file tab after the picker closes.
+class SshTransferTask {
+  SshTransferTask({
+    required this.path,
+    required this.upload,
+    required this.cancellation,
+    required this.run,
+    required this.abort,
+  });
+  final String path;
+  final bool upload;
+  final SshTransferCancellation cancellation;
+  final Future<void> Function(void Function(SshTransferProgress) progress) run;
+  final Future<void> Function() abort;
+}
+
 class SshTransferCancelled implements Exception {
   const SshTransferCancelled();
   @override

@@ -57,6 +57,17 @@ typedef RemoteFileCopier = Future<int> Function(
   void Function(int bytes)? onBytes,
 });
 
+/// Optional metadata and atomic-publication capabilities of a live SFTP channel.
+abstract interface class RemoteFilePermissions {
+  Future<int> permissions(String path);
+  Future<void> setPermissions(String path, int permissions);
+}
+
+abstract interface class RemoteFileAtomicReplace {
+  bool get supportsAtomicReplace;
+  Future<void> replaceFile(String from, String to);
+}
+
 /// Hard limits for recursive folder work so an operation can't expand an
 /// unbounded remote tree or stream an unbounded number of bytes.
 class RemoteFileOperationLimits {
@@ -113,10 +124,13 @@ class RemoteFileOperationException implements Exception {
 /// Cooperative cancellation for copy/delete work.
 class RemoteFileCancellation {
   bool _cancelled = false;
+  final _cancellation = Completer<void>();
   bool get isCancelled => _cancelled;
+  Future<void> get whenCancelled => _cancellation.future;
   void Function()? onCancel;
   void cancel() {
     _cancelled = true;
+    if (!_cancellation.isCompleted) _cancellation.complete();
     onCancel?.call();
   }
 
@@ -218,19 +232,118 @@ class RemoteFileOperations {
   Future<String> move(
     String sourcePath,
     String destinationDirectory,
-    String name,
-  ) async {
+    String name, {
+    bool overwrite = false,
+  }) async {
     _requireName(name);
     final to = sftpChildPath(destinationDirectory, name);
     if (to == sourcePath) return to;
+    if (overwrite && isSameOrDescendantPath(sourcePath, to)) {
+      throw RemoteFileOperationException(
+        RemoteFileOperationError.intoItself,
+        name: name,
+      );
+    }
     if (isSameOrDescendantPath(destinationDirectory, sourcePath)) {
       throw RemoteFileOperationException(
         RemoteFileOperationError.intoItself,
         name: name,
       );
     }
-    await _renameNoReplace(sourcePath, to, name);
+    await _publish(sourcePath, to, name, overwrite: overwrite);
     return to;
+  }
+
+  Future<void> _publish(
+    String from,
+    String to,
+    String name, {
+    required bool overwrite,
+  }) async {
+    if (!overwrite) return _renameNoReplace(from, to, name);
+    _ensureOpen();
+    final existing = await _fs.lstat(to);
+    if (existing == null) return _renameNoReplace(from, to, name);
+    final incoming = await _fs.lstat(from);
+    if (incoming == null) {
+      throw const RemoteFileOperationException(
+        RemoteFileOperationError.sourceChanged,
+      );
+    }
+    if (incoming.mode?.type == SftpFileType.regularFile &&
+        existing.mode?.type == SftpFileType.regularFile &&
+        _fs is RemoteFileAtomicReplace &&
+        (_fs as RemoteFileAtomicReplace).supportsAtomicReplace) {
+      _ensureOpen();
+      await (_fs as RemoteFileAtomicReplace).replaceFile(from, to);
+      return;
+    }
+    // Servers without atomic replace, and nonempty directories, need a
+    // reversible swap. Keep the old tree until the new name is published.
+    final previous = await planDelete(to);
+    final backup = sftpChildPath(
+      to.substring(0, to.lastIndexOf('/')).isEmpty
+          ? '/'
+          : to.substring(0, to.lastIndexOf('/')),
+      _stagingName(),
+    );
+    _ensureOpen();
+    await _fs.renameNoReplace(to, backup);
+    try {
+      _ensureOpen();
+      await _fs.renameNoReplace(from, to);
+    } catch (_) {
+      // Never remove a competing writer's destination to restore our backup.
+      try {
+        await _fs.renameNoReplace(backup, to);
+      } catch (_) {}
+      rethrow;
+    }
+    try {
+      await delete(previous, backup, cancellation: RemoteFileCancellation());
+    } catch (_) {
+      // Publication succeeded. A failed cleanup retains the previous data
+      // under the operation-owned backup rather than undoing the new copy.
+    }
+  }
+
+  /// Upload completely before replacing an explicitly approved destination.
+  Future<void> uploadReplacing(
+    String directory,
+    String name, {
+    required Future<void> Function(String stagedPath) upload,
+    required RemoteFileCancellation cancellation,
+  }) async {
+    _requireName(name);
+    final staged = sftpChildPath(directory, _stagingName());
+    final previous = await _fs.lstat(sftpChildPath(directory, name));
+    var uploaded = false, published = false;
+    try {
+      await upload(staged);
+      uploaded = true;
+      cancellation.check();
+      _ensureOpen();
+      if (previous?.mode?.type == SftpFileType.regularFile &&
+          _fs is RemoteFilePermissions) {
+        await (_fs as RemoteFilePermissions).setPermissions(
+          staged,
+          previous!.mode!.value & 0xfff,
+        );
+      }
+      await _publish(
+        staged,
+        sftpChildPath(directory, name),
+        name,
+        overwrite: true,
+      );
+      published = true;
+    } finally {
+      if (uploaded && !published) {
+        try {
+          await _fs.removeFile(staged);
+        } catch (_) {}
+      }
+    }
   }
 
   Future<void> _renameNoReplace(String from, String to, String name) async {
@@ -359,6 +472,7 @@ class RemoteFileOperations {
     RemoteFileOperations? source,
     RemoteFileCopier? copyFile,
     bool sameFilesystem = true,
+    bool overwrite = false,
   }) async {
     _requireName(name);
     final rootDirectory = plan.rootKind == RemoteTreeEntryKind.directory;
@@ -372,6 +486,14 @@ class RemoteFileOperations {
       );
     }
     final target = sftpChildPath(destinationDirectory, name);
+    if (sameFilesystem &&
+        (sourcePath == target ||
+            (overwrite && isSameOrDescendantPath(sourcePath, target)))) {
+      throw RemoteFileOperationException(
+        RemoteFileOperationError.intoItself,
+        name: name,
+      );
+    }
     final staging = sftpChildPath(destinationDirectory, _stagingName());
     final created = <(String, bool)>[];
     final total = plan.totalBytes;
@@ -437,7 +559,7 @@ class RemoteFileOperations {
       cancellation.check();
       _ensureOpen();
       try {
-        await _fs.renameNoReplace(staging, target);
+        await _publish(staging, target, name, overwrite: overwrite);
       } catch (_) {
         if (await _existsQuietly(target)) {
           throw RemoteFileOperationException(

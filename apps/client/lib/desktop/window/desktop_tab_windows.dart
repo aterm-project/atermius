@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../domain/window_placement.dart';
 import '../../platform/application_windows.dart';
+import '../../platform/window_tab_transfer_contract.dart';
 import '../desktop_session.dart';
 import 'desktop_window_contract.dart';
 import 'monitor_windows.dart';
@@ -36,9 +37,11 @@ class DesktopTabWindows {
     SavedWindowPlacement? initialPlacement,
     String? workspace,
     String? hostId,
+    WindowTabReceiver? receiver,
   }) {
     if (session.state != 'connected') return Future.value(false);
     return windows.detachDesktop(
+      receiver: receiver,
       owner: owner,
       windowId: tabId,
       session: session,

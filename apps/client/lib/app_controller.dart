@@ -78,6 +78,7 @@ import 'telnet/telnet_errors.dart';
 import 'telnet/telnet_session.dart';
 import 'telnet/telnet_transport.dart';
 import 'platform/application_windows.dart';
+import 'platform/window_tab_merge.dart';
 import 'platform/device_name.dart';
 import 'platform/server_hosted.dart';
 import 'terminal/encrypted_shell_history_repository.dart';
@@ -380,6 +381,12 @@ class TerminalTabSession {
   /// Shown here for another window, which keeps the session (a terminal
   /// through [moved], a desktop through its mirror).
   bool get isMoved => moved != null || desktop is MirroredDesktopSession;
+
+  WindowTabMergeClient? get tabMerge {
+    final remoteDesktop = desktop;
+    return moved?.tabMerge ??
+        (remoteDesktop is MirroredDesktopSession ? remoteDesktop.tabMerge : null);
+  }
 
   /// Plaintext Telnet session for a [HostProtocol.telnet] tab. Never set for
   /// SSH or Console tabs; SSH-only features check [connection] instead.

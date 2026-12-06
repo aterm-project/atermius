@@ -118,6 +118,83 @@ void main() {
 
   tearDown(() => model.close());
 
+  test(
+    'closing a file tab cancels and drains its background transfer',
+    () async {
+      final cancellation = SshTransferCancellation();
+      final started = Completer<void>();
+      final pending = model.runTransfer(
+        SshTransferTask(
+          path: '/srv/a.txt',
+          upload: false,
+          cancellation: cancellation,
+          abort: () async {},
+          run: (_) async {
+            started.complete();
+            await cancellation.whenCancelled;
+            cancellation.check();
+          },
+        ),
+      );
+      final completed = expectLater(
+        pending,
+        throwsA(isA<SshTransferCancelled>()),
+      );
+      await started.future;
+      await model.close();
+      await completed;
+      expect(cancellation.isCancelled, isTrue);
+      expect(model.busy, isFalse);
+    },
+  );
+
+  test(
+    'copy and cut offer explicit replacement and clear only a successful cut',
+    () async {
+      fs.addFile('/srv/dir/a.txt', 'OLD');
+      model.copyToClipboard(_entry(model, 'a.txt'));
+      await model.paste(
+        '/srv/dir',
+        onConflict: (_) async => RemoteFileConflictChoice.replace,
+      );
+      expect(fs.text('/srv/dir/a.txt'), 'A');
+      expect(fs.text('/srv/a.txt'), 'A');
+      expect(model.clipboard, isNotNull);
+      model.cutToClipboard(_entry(model, 'a.txt'));
+      await model.paste(
+        '/srv/dir',
+        onConflict: (_) async => RemoteFileConflictChoice.replace,
+      );
+      expect(fs.text('/srv/dir/a.txt'), 'A');
+      expect(fs.nodes.containsKey('/srv/a.txt'), isFalse);
+      expect(model.clipboard, isNull);
+    },
+  );
+
+  test(
+    'upload replacement keeps the existing file until the upload is complete',
+    () async {
+      uploadGate = Completer<void>();
+      final pending = model.uploadLocalFiles(
+        [_local('a.txt', 'NEW')],
+        '/srv',
+        onConflict: (_) async => UploadConflictChoice.replace,
+      );
+      while (uploads.isEmpty) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(fs.text('/srv/a.txt'), 'A');
+      uploadGate!.complete();
+      final summary = await pending;
+      expect(summary.uploaded, 1);
+      expect(fs.text('/srv/a.txt'), 'NEW');
+      expect(
+        fs.nodes.keys.where((path) => path.contains('.atermius-')),
+        isEmpty,
+      );
+    },
+  );
+
   test('copy/paste keeps both names and never replaces', () async {
     model.copyToClipboard(_entry(model, 'a.txt'));
     expect(model.canPasteInto('/srv'), isTrue);

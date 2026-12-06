@@ -12,6 +12,7 @@ import '../sftp/remote_file_operations.dart';
 import '../sftp/sftp_text_editor_service.dart';
 import 'ssh_service.dart';
 import 'peer_file_copy.dart';
+import 'sftp_transfer_pipeline.dart';
 import '../domain/models.dart' show HostRecord;
 import '../l10n/l10n.dart';
 
@@ -239,18 +240,50 @@ final class LocalProfileSftpController {
     );
   }
 
-  /// Binds both ends before copying. A failed peer connection switches the
-  /// remainder of this copy to streaming over the two existing SFTP channels.
+  Future<int> permissions(String path) async {
+    final transport = await _requireTransport();
+    if (transport is! RemoteFilePermissions) {
+      throw UnsupportedError(currentL10n.fileManagerOperationUnsupported);
+    }
+    final result = await (transport as RemoteFilePermissions).permissions(
+      _validateRemotePath(path),
+    );
+    _ensureOpen();
+    return result;
+  }
+
+  Future<void> setPermissions(String path, int permissions) async {
+    if (permissions < 0 || permissions > 0xfff) {
+      throw const FormatException('Invalid permission mode.');
+    }
+    final transport = await _requireTransport();
+    if (transport is! RemoteFilePermissions) {
+      throw UnsupportedError(currentL10n.fileManagerOperationUnsupported);
+    }
+    _ensureOpen();
+    await (transport as RemoteFilePermissions).setPermissions(
+      _validateRemotePath(path),
+      permissions,
+    );
+    _ensureOpen();
+  }
+
+  /// Binds both ends before copying. Explicit direct copies never fall back
+  /// to this device. Same-filesystem copies prefer a server-side operation.
   Future<RemoteFileCopier> copierFrom(
     LocalProfileSftpController source, {
     required FileCopyRoute route,
     required HostRecord? destinationHost,
     required void Function() onFallback,
+    bool sameFilesystem = false,
   }) async {
     final reader = await source._requireTransport();
     final writer = await _requireTransport();
     if (reader is! _DartLocalProfileSftpTransport ||
         writer is! _DartLocalProfileSftpTransport) {
+      if (identical(reader, writer) && reader is RemoteFileSystemOperations) {
+        return (reader as RemoteFileSystemOperations).copyRegularFileExclusive;
+      }
       throw UnsupportedError(currentL10n.fileManagerOperationUnsupported);
     }
     var direct = route == FileCopyRoute.direct;
@@ -261,7 +294,7 @@ final class LocalProfileSftpController {
       required cancellation,
       onBytes,
     }) async {
-      if (direct) {
+      if (direct || sameFilesystem) {
         try {
           final bytes = await writer.receiveDirect(
             reader,
@@ -272,6 +305,7 @@ final class LocalProfileSftpController {
             to,
             maxBytes,
             cancellation,
+            sameFilesystem: sameFilesystem,
           );
           onBytes?.call(bytes);
           return bytes;
@@ -281,7 +315,10 @@ final class LocalProfileSftpController {
           cancellation.check();
           source._ensureOpen();
           _ensureOpen();
-          direct = false;
+          if (direct) {
+            throw FormatException(currentL10n.fileCopyDirectFailed);
+          }
+          sameFilesystem = false;
           onFallback();
         }
       }
@@ -355,7 +392,11 @@ final class LocalProfileSftpController {
 }
 
 final class _DartLocalProfileSftpTransport
-    implements LocalProfileSftpTransport, RemoteFileSystemOperations {
+    implements
+        LocalProfileSftpTransport,
+        RemoteFileSystemOperations,
+        RemoteFilePermissions,
+        RemoteFileAtomicReplace {
   _DartLocalProfileSftpTransport(this._client, this._handshake);
 
   final SftpClient _client;
@@ -446,7 +487,11 @@ final class _DartLocalProfileSftpTransport
         throw FormatException(currentL10n.theRemotePathIsNoLonger);
       }
       var total = 0;
-      await for (final chunk in file.read()) {
+      await for (final chunk in file.read(
+        length: maxBytes + 1,
+        chunkSize: sftpTransferChunkBytes,
+        maxPendingRequests: sftpTransferPendingRequests,
+      )) {
         total += chunk.length;
         try {
           if (total > maxBytes) {
@@ -488,6 +533,34 @@ final class _DartLocalProfileSftpTransport
   Future<void> renameNoReplace(String from, String to) =>
       // Never the posix-rename extension: it would replace [to].
       _client.renameNoReplace(from, to);
+
+  @override
+  bool get supportsAtomicReplace =>
+      _handshake.extensions['posix-rename@openssh.com'] == '1';
+
+  @override
+  Future<void> replaceFile(String from, String to) => _client.rename(from, to);
+
+  @override
+  Future<int> permissions(String path) async {
+    final attrs = await _client.stat(path, followLink: false);
+    if (attrs.mode == null ||
+        !(attrs.isDirectory || attrs.mode?.type == SftpFileType.regularFile)) {
+      throw const RemoteFileOperationException(
+        RemoteFileOperationError.unsupportedEntry,
+      );
+    }
+    return attrs.mode!.value & 0xfff;
+  }
+
+  @override
+  Future<void> setPermissions(String path, int permissions) async {
+    await this.permissions(path);
+    await _client.setStat(
+      path,
+      SftpFileAttrs(mode: SftpFileMode.value(permissions)),
+    );
+  }
 
   @override
   Future<int> copyRegularFileExclusive(
@@ -556,21 +629,26 @@ final class _DartLocalProfileSftpTransport
         await destination.setStat(
           SftpFileAttrs(mode: const SftpFileMode.value(0x8000 | 0x180)),
         );
-        var offset = 0;
-        await for (final chunk in source.read()) {
-          try {
-            cancellation.check();
-            if (offset + chunk.length > maxBytes) {
-              throw const RemoteFileOperationException(
-                RemoteFileOperationError.fileTooLarge,
-              );
-            }
-            await destination.writeBytes(chunk, offset: offset);
-            offset += chunk.length;
-            onBytes?.call(chunk.length);
-          } finally {
-            chunk.fillRange(0, chunk.length, 0);
-          }
+        var acknowledged = 0;
+        final offset = await writePipelinedSftpFile(
+          destination,
+          source.read(
+            length: maxBytes + 1,
+            chunkSize: sftpTransferChunkBytes,
+            maxPendingRequests: sftpTransferPendingRequests,
+          ),
+          maximumBytes: maxBytes,
+          checkCancelled: cancellation.check,
+          cancelled: cancellation.whenCancelled,
+          onProgress: (bytes) {
+            onBytes?.call(bytes - acknowledged);
+            acknowledged = bytes;
+          },
+        );
+        if (handle.size != null && offset != handle.size) {
+          throw const RemoteFileOperationException(
+            RemoteFileOperationError.sourceChanged,
+          );
         }
         cancellation.check();
         final permissions = (handle.mode?.value ?? 0x180) & 0x1ff;
@@ -613,10 +691,11 @@ final class _DartLocalProfileSftpTransport
     String from,
     String to,
     int maxBytes,
-    RemoteFileCancellation cancellation,
-  ) async {
+    RemoteFileCancellation cancellation, {
+    bool sameFilesystem = false,
+  }) async {
     final key = receiver.client.verifiedHostKey;
-    if (host == null || key == null) {
+    if (!sameFilesystem && (host == null || key == null)) {
       throw const FormatException('Missing peer endpoint');
     }
     final attrs = await source.lstat(from);
@@ -639,15 +718,17 @@ final class _DartLocalProfileSftpTransport
       '.atermius-peer-${const Uuid().v4()}',
     );
     final payload = sftpChildPath(stage, 'payload');
-    final command = peerFileCopyCommand(
-      from: from,
-      stage: stage,
-      address: host.address,
-      port: host.port,
-      username: receiver.client.username,
-      hostKey: key,
-      size: size,
-    );
+    final command = sameFilesystem
+        ? remoteFileCopyCommand(from: from, stage: stage, size: size)
+        : peerFileCopyCommand(
+            from: from,
+            stage: stage,
+            address: host!.address,
+            port: host.port,
+            username: receiver.client.username,
+            hostKey: key!,
+            size: size,
+          );
     cancellation.check();
     await _client.mkdir(
       stage,

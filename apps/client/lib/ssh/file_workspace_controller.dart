@@ -69,6 +69,8 @@ class RemoteFileActivity extends ChangeNotifier {
   int done = 0;
   int total = 0;
   final _cancellation = RemoteFileCancellation();
+  final _progressClock = Stopwatch()..start();
+  int _lastProgressMs = -50;
   SshTransferCancellation? _transfer;
   bool get isCancelled => _cancellation.isCancelled;
   bool get canCancel =>
@@ -85,7 +87,11 @@ class RemoteFileActivity extends ChangeNotifier {
   void _progress(int done, int total) {
     this.done = done;
     this.total = total;
-    notifyListeners();
+    final now = _progressClock.elapsedMilliseconds;
+    if (done == 0 || done >= total || now - _lastProgressMs >= 50) {
+      _lastProgressMs = now;
+      notifyListeners();
+    }
   }
 }
 
@@ -103,7 +109,9 @@ class LocalUploadSource {
   final Stream<Uint8List> Function() open;
 }
 
-enum UploadConflictChoice { keepBoth, skip, cancel }
+enum UploadConflictChoice { keepBoth, replace, skip, cancel }
+
+enum RemoteFileConflictChoice { keepBoth, replace, skip, cancel }
 
 class UploadSummary {
   const UploadSummary(this.uploaded, this.skipped, this.failed);
@@ -176,6 +184,7 @@ final class FileWorkspaceController extends ChangeNotifier {
   int _generation = 0;
   bool get isClosed => _closed;
   Future<void>? _peerCopyDone;
+  Future<void>? _backgroundTransferDone;
 
   bool sharesFilesystem(FileWorkspaceController other) {
     if (identical(connection, other.connection)) return true;
@@ -320,12 +329,13 @@ final class FileWorkspaceController extends ChangeNotifier {
   }
 
   /// Pastes the clipboard into [directory] (captured by the caller before any
-  /// awaited UI). On a name collision [keepBoth] decides whether to use a free
-  /// "(copy)" name; nothing is ever replaced. Cut clears the clipboard only
-  /// after the move succeeded.
+  /// awaited UI). A collision is replaced only after [onConflict] explicitly
+  /// chooses replacement; [keepBoth] remains a compatibility callback.
+  /// Cut clears the clipboard only after the move succeeded.
   Future<String?> paste(
     String directory, {
-    required Future<bool> Function(String name) keepBoth,
+    Future<bool> Function(String name)? keepBoth,
+    Future<RemoteFileConflictChoice> Function(String name)? onConflict,
   }) async {
     final clip = clipboard;
     if (clip == null || clip.owner != this || !canPasteInto(directory)) {
@@ -333,9 +343,17 @@ final class FileWorkspaceController extends ChangeNotifier {
     }
     final operations = await sftp.fileOperations();
     var name = clip.name;
+    var overwrite = false;
     if (await operations.exists(sftpChildPath(directory, name))) {
-      if (_closed || !await keepBoth(name) || _closed) return null;
-      name = await operations.availableName(directory, name);
+      if (_closed) return null;
+      final choice = await _conflict(name, keepBoth, onConflict);
+      if (_closed ||
+          choice == RemoteFileConflictChoice.cancel ||
+          choice == RemoteFileConflictChoice.skip) {
+        return null;
+      }
+      overwrite = choice == RemoteFileConflictChoice.replace;
+      if (!overwrite) name = await operations.availableName(directory, name);
     }
     if (!identical(clipboard, clip)) return null;
     final String result;
@@ -343,11 +361,19 @@ final class FileWorkspaceController extends ChangeNotifier {
       result = await _runActivity(
         RemoteFileActivityKind.move,
         clip.name,
-        (_) => operations.move(clip.path, directory, name),
+        (_) =>
+            operations.move(clip.path, directory, name, overwrite: overwrite),
       );
       if (identical(clipboard, clip)) clearClipboard();
     } else {
       final plan = await operations.planCopy(clip.path);
+      final copier = await sftp.copierFrom(
+        sftp,
+        route: FileCopyRoute.local,
+        destinationHost: host,
+        sameFilesystem: true,
+        onFallback: () {},
+      );
       result = await _runActivity(
         RemoteFileActivityKind.copy,
         clip.name,
@@ -356,6 +382,8 @@ final class FileWorkspaceController extends ChangeNotifier {
           clip.path,
           directory,
           name,
+          overwrite: overwrite,
+          copyFile: copier,
           cancellation: activity._cancellation,
           onProgress: (p) => activity._progress(p.done, p.total),
         ),
@@ -367,6 +395,28 @@ final class FileWorkspaceController extends ChangeNotifier {
     return result;
   }
 
+  static Future<RemoteFileConflictChoice> _conflict(
+    String name,
+    Future<bool> Function(String)? keepBoth,
+    Future<RemoteFileConflictChoice> Function(String)? onConflict,
+  ) async => onConflict != null
+      ? onConflict(name)
+      : await keepBoth?.call(name) == true
+      ? RemoteFileConflictChoice.keepBoth
+      : RemoteFileConflictChoice.cancel;
+
+  Future<int> entryPermissions(String parent, SftpName entry) =>
+      sftp.permissions(sftpChildPath(parent, entry.filename));
+
+  Future<void> setEntryPermissions(
+    String parent,
+    SftpName entry,
+    int mode,
+  ) async {
+    await sftp.setPermissions(sftpChildPath(parent, entry.filename), mode);
+    if (!_closed && parent == _path) await refresh(selectName: entry.filename);
+  }
+
   /// Copies from a captured peer path. The destination owns publication and
   /// both tabs can cancel the same job, including when either session closes.
   Future<void> copyFrom(
@@ -374,7 +424,8 @@ final class FileWorkspaceController extends ChangeNotifier {
     String sourcePath,
     String directory, {
     required FileCopyRoute route,
-    required Future<bool> Function(String name) keepBoth,
+    Future<bool> Function(String name)? keepBoth,
+    Future<RemoteFileConflictChoice> Function(String name)? onConflict,
     required void Function() onFallback,
   }) async {
     if (!identical(exchange, source.exchange) ||
@@ -388,9 +439,18 @@ final class FileWorkspaceController extends ChangeNotifier {
     final originalName = paths.posix.basename(sourcePath);
     final writer = await sftp.fileOperations();
     var name = originalName;
+    var overwrite = false;
     if (await writer.exists(sftpChildPath(directory, name))) {
-      if (_closed || source.isClosed || !await keepBoth(name)) return;
-      name = await writer.availableName(directory, name);
+      if (_closed || source.isClosed) return;
+      final choice = await _conflict(name, keepBoth, onConflict);
+      if (_closed ||
+          source.isClosed ||
+          choice == RemoteFileConflictChoice.cancel ||
+          choice == RemoteFileConflictChoice.skip) {
+        return;
+      }
+      overwrite = choice == RemoteFileConflictChoice.replace;
+      if (!overwrite) name = await writer.availableName(directory, name);
     }
     if (_closed || busy || source.isClosed || source.busy) return;
     final result = await _runActivity(
@@ -405,14 +465,13 @@ final class FileWorkspaceController extends ChangeNotifier {
           final reader = await source.sftp.fileOperations();
           final plan = await reader.planCopy(sourcePath);
           final same = sharesFilesystem(source);
-          final copier = identical(source.connection, connection)
-              ? null
-              : await sftp.copierFrom(
-                  source.sftp,
-                  route: same ? FileCopyRoute.local : route,
-                  destinationHost: host,
-                  onFallback: onFallback,
-                );
+          final copier = await sftp.copierFrom(
+            source.sftp,
+            route: same ? FileCopyRoute.local : route,
+            sameFilesystem: same,
+            destinationHost: host,
+            onFallback: onFallback,
+          );
           return await writer.copy(
             plan,
             sourcePath,
@@ -421,6 +480,7 @@ final class FileWorkspaceController extends ChangeNotifier {
             source: reader,
             sameFilesystem: same,
             copyFile: copier,
+            overwrite: overwrite,
             cancellation: activity._cancellation,
             onProgress: (p) => activity._progress(p.done, p.total),
           );
@@ -438,19 +498,33 @@ final class FileWorkspaceController extends ChangeNotifier {
 
   /// Moves [entry] of [parent] (default: the current folder) into [directory]
   /// (internal drag; the drag may have opened other folders on the way).
-  /// Never replaces an existing entry.
+  /// Replaces an existing entry only after an explicit conflict choice.
   Future<void> moveEntry(
     SftpName entry,
     String directory, {
     String? parent,
+    Future<RemoteFileConflictChoice> Function(String name)? onConflict,
   }) async {
     final source = sftpChildPath(parent ?? _path, entry.filename);
     if (source == sftpChildPath(directory, entry.filename)) return;
     final operations = await sftp.fileOperations();
+    var name = entry.filename;
+    var overwrite = false;
+    if (onConflict != null &&
+        await operations.exists(sftpChildPath(directory, name))) {
+      final choice = await onConflict(name);
+      if (_closed ||
+          choice == RemoteFileConflictChoice.cancel ||
+          choice == RemoteFileConflictChoice.skip) {
+        return;
+      }
+      overwrite = choice == RemoteFileConflictChoice.replace;
+      if (!overwrite) name = await operations.availableName(directory, name);
+    }
     await _runActivity(
       RemoteFileActivityKind.move,
       entry.filename,
-      (_) => operations.move(source, directory, entry.filename),
+      (_) => operations.move(source, directory, name, overwrite: overwrite),
     );
     if (!_closed) await refresh();
   }
@@ -518,7 +592,7 @@ final class FileWorkspaceController extends ChangeNotifier {
   /// Uploads dropped local files into [directory] with exclusive create.
   ///
   /// [directory] and this controller's connection are captured before any
-  /// await. Collisions ask [onConflict]; there is no overwrite choice.
+  /// await. Replacement uploads finish in staging before publication.
   Future<UploadSummary> uploadLocalFiles(
     List<LocalUploadSource> files,
     String directory, {
@@ -542,11 +616,12 @@ final class FileWorkspaceController extends ChangeNotifier {
       }
     }
     final operations = await sftp.fileOperations();
-    final targets = <(LocalUploadSource, String)>[];
+    final targets = <(LocalUploadSource, String, bool)>[];
     var skipped = 0;
     final reserved = <String>{};
     for (final file in files) {
       var name = file.name;
+      var replace = false;
       if (reserved.contains(name) ||
           await operations.exists(sftpChildPath(directory, name))) {
         if (_closed) return UploadSummary(0, skipped, 0);
@@ -558,14 +633,17 @@ final class FileWorkspaceController extends ChangeNotifier {
           skipped++;
           continue;
         }
-        name = await operations.availableName(
-          directory,
-          name,
-          reserved: reserved,
-        );
+        replace = choice == UploadConflictChoice.replace;
+        if (!replace) {
+          name = await operations.availableName(
+            directory,
+            name,
+            reserved: reserved,
+          );
+        }
       }
       reserved.add(name);
-      targets.add((file, name));
+      targets.add((file, name, replace));
     }
     if (targets.isEmpty || _closed || busy) {
       return UploadSummary(0, skipped, 0);
@@ -581,7 +659,7 @@ final class FileWorkspaceController extends ChangeNotifier {
     _activity = activity;
     notifyListeners();
     try {
-      for (final (file, name) in targets) {
+      for (final (file, name, replace) in targets) {
         if (_closed || activity.isCancelled) break;
         activity
           ..name = name
@@ -590,8 +668,8 @@ final class FileWorkspaceController extends ChangeNotifier {
         activity._transfer = cancellation;
         final job = sshTransferActivity.begin(cancellation);
         try {
-          await upload(
-            remotePath: sftpChildPath(directory, name),
+          Future<void> send(String destination) => upload(
+            remotePath: destination,
             source: file.open(),
             size: file.length,
             cancellation: cancellation,
@@ -600,6 +678,16 @@ final class FileWorkspaceController extends ChangeNotifier {
               activity._progress(p.transferred, p.total);
             },
           );
+          if (replace) {
+            await operations.uploadReplacing(
+              directory,
+              name,
+              upload: send,
+              cancellation: activity._cancellation,
+            );
+          } else {
+            await send(sftpChildPath(directory, name));
+          }
           uploaded++;
         } on SshTransferCancelled {
           break;
@@ -750,6 +838,42 @@ final class FileWorkspaceController extends ChangeNotifier {
     );
   }
 
+  Future<void> runTransfer(SshTransferTask task) async {
+    if (_closed || busy) {
+      await task.abort();
+      throw StateError(currentL10n.fileManagerBusy);
+    }
+    final done = Completer<void>();
+    _backgroundTransferDone = done.future;
+    try {
+      await _runActivity(
+        task.upload
+            ? RemoteFileActivityKind.upload
+            : RemoteFileActivityKind.download,
+        paths.posix.basename(task.path),
+        (activity) async {
+          activity._transfer = task.cancellation;
+          final job = sshTransferActivity.begin(task.cancellation);
+          try {
+            await task.run((progress) {
+              sshTransferActivity.update(job, progress);
+              activity._progress(progress.transferred, progress.total);
+            });
+          } finally {
+            sshTransferActivity.end(job);
+            activity._transfer = null;
+          }
+        },
+      );
+      if (!_closed && task.upload && paths.posix.dirname(task.path) == _path) {
+        await refresh(selectName: paths.posix.basename(task.path));
+      }
+    } finally {
+      _backgroundTransferDone = null;
+      done.complete();
+    }
+  }
+
   Future<T> _runActivity<T>(
     RemoteFileActivityKind kind,
     String name,
@@ -783,6 +907,10 @@ final class FileWorkspaceController extends ChangeNotifier {
     _activity?.cancel();
     try {
       await _externalEdits?.close();
+      await _backgroundTransferDone?.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () {},
+      );
       // Give a cancelled transfer its SFTP handles for staging cleanup.
       await _peerCopyDone?.timeout(
         const Duration(seconds: 5),

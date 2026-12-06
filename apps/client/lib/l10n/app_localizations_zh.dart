@@ -17205,7 +17205,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fileCopyDirect => '通过 SSH 远端直连复制';
 
   @override
-  String get fileCopyDirectFallback => '直连失败时将自动通过本机传输。';
+  String get fileCopyDirectFallback =>
+      '源主机需要具备访问目标主机的 SSH 权限。文件数据不经过本机，失败时停止传输。';
 
   @override
   String fileCopyCountdown(int seconds) {
@@ -19752,4 +19753,40 @@ class AppLocalizationsZh extends AppLocalizations {
   String hostWindowOnDevice(String device) {
     return '在 $device 上';
   }
+
+  @override
+  String get fileManagerPermissions => '文件权限';
+
+  @override
+  String get filePermissionRead => '读取';
+
+  @override
+  String get filePermissionWrite => '写入';
+
+  @override
+  String get filePermissionExecute => '执行';
+
+  @override
+  String get filePermissionOwner => '所有者';
+
+  @override
+  String get filePermissionGroup => '用户组';
+
+  @override
+  String get filePermissionOthers => '其他用户';
+
+  @override
+  String get filePermissionOctal => '八进制权限（0000–7777）';
+
+  @override
+  String get fileManagerReplace => '覆盖';
+
+  @override
+  String fileManagerReplaceConflict(String name) {
+    return '“$name”已存在。可选择覆盖、保留两者或跳过。覆盖文件夹会替换其中的全部内容。';
+  }
+
+  @override
+  String get fileCopyDirectFailed =>
+      '远端 SSH 直传失败。请检查源主机能否连接并通过目标主机的 SSH 认证；未改用本机中转。';
 }

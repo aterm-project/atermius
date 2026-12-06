@@ -5107,7 +5107,7 @@
   "fileCopyFromTo": "从 {source}\n到 {destination}",
   "fileCopyViaLocal": "通过本机复制",
   "fileCopyDirect": "通过 SSH 远端直连复制",
-  "fileCopyDirectFallback": "直连失败时将自动通过本机传输。",
+  "fileCopyDirectFallback": "源主机需要具备访问目标主机的 SSH 权限。文件数据不经过本机，失败时停止传输。",
   "fileCopyCountdown": "将在 {seconds} 秒后开始复制。",
   "fileCopyFallingBack": "SSH 直连失败，已切换为通过本机传输。",
   "teamVaultNameWithOrg": "{name} · 团队 {org}",
@@ -5825,5 +5825,16 @@
   "icloudSyncSummaryCounts": "已管理 {records} 条记录 · {knownHosts} 条 SSH 主机指纹",
   "hostChooseWindow": "选择窗口",
   "hostNewConnection": "新建连接",
-  "hostWindowOnDevice": "在 {device} 上"
+  "hostWindowOnDevice": "在 {device} 上",
+  "fileManagerPermissions": "文件权限",
+  "filePermissionRead": "读取",
+  "filePermissionWrite": "写入",
+  "filePermissionExecute": "执行",
+  "filePermissionOwner": "所有者",
+  "filePermissionGroup": "用户组",
+  "filePermissionOthers": "其他用户",
+  "filePermissionOctal": "八进制权限（0000–7777）",
+  "fileManagerReplace": "覆盖",
+  "fileManagerReplaceConflict": "“{name}”已存在。可选择覆盖、保留两者或跳过。覆盖文件夹会替换其中的全部内容。",
+  "fileCopyDirectFailed": "远端 SSH 直传失败。请检查源主机能否连接并通过目标主机的 SSH 认证；未改用本机中转。"
 }

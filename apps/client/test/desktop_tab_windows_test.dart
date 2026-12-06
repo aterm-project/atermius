@@ -112,7 +112,7 @@ void main() {
     windows = ApplicationWindows(
       windowChrome: _Chrome(),
       liveWindowsSupported: true,
-      desktopOpener: ({required session, required spec, onReady}) async {
+      desktopOpener: ({required session, required spec, onReady, receiver}) async {
         final child = _Child('w${children.length}', spec, onReady);
         children.add(child);
         final fail = shouldFail(spec.title);

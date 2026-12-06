@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+
 import 'package:dartssh2/dartssh2.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -7,14 +8,70 @@ import 'package:aterm_client/ui/transfer_dialog.dart';
 
 void main() {
   testWidgets(
+    'a prepared background upload closes the modal before transferring',
+    (tester) async {
+      FilePicker? original;
+      try {
+        original = FilePicker.platform;
+      } catch (_) {}
+      FilePicker.platform = _Picker('upload.txt');
+      SshTransferTask? task;
+      var clicks = 0;
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Column(
+                  children: [
+                    TextButton(
+                      onPressed: () => showSshTransferDialog(
+                        context: context,
+                        client: _UnusedClient(),
+                        direction: SshTransferDirection.upload,
+                        remotePath: '/chosen',
+                        uploadIntoDirectory: true,
+                        onBackgroundTransfer: (value) => task = value,
+                      ),
+                      child: const Text('Prepare upload'),
+                    ),
+                    TextButton(
+                      onPressed: () => clicks++,
+                      child: const Text('Other file'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Prepare upload'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Choose local file'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Upload'));
+        await tester.pumpAndSettle();
+        expect(task?.path, '/chosen/upload.txt');
+        expect(find.byType(AlertDialog), findsNothing);
+        await tester.tap(find.text('Other file'));
+        await tester.pump();
+        expect(clicks, 1);
+        await task!.abort();
+      } finally {
+        if (original != null) FilePicker.platform = original;
+      }
+    },
+  );
+
+  testWidgets(
     'valid selection then malicious provider invalidates prior upload source',
     (tester) async {
       FilePicker? original;
       try {
         original = FilePicker.platform;
       } on Object {
-      // No native plugin is registered in this standalone widget test.
-    }
+        // No native plugin is registered in this standalone widget test.
+      }
       FilePicker.platform = _Picker('initial.txt');
       try {
         await tester.pumpWidget(
