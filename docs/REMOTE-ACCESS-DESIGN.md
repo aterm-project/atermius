@@ -149,6 +149,7 @@ These decisions were made without asking, so each is recorded here.
   - The local user on A can always type. No lease ever blocks A's keyboard, also in a tab A opened for C (§7.7a) while C holds control.
   - At most one *remote* controller lease exists per session. Other remote viewers are view-only, and taking over requires an explicit choice.
   - The PTY size follows A's visible tab. While that tab is hidden, it follows the remote controller.
+  - The remote controller can take the size, also from A's visible tab: **Fit to this window** or typing on C sends CTRL `resize` with `take: true`. From then on its sizes apply, and A's tab keeps that grid scaled down (TerminalSizeFrame) instead of resizing it back. A decides again when A's user types in the tab or chooses **Fit to this window** there, or when C releases the lease, loses it to a takeover or detaches. Every viewer always keeps the PTY's exact grid, scaled, and never reflows it.
 - **I17 — Ending sessions, and focus.**
   - Detaching never ends a session on A.
   - A console or serial session that C *spawned* on A (§7.7) ends when C explicitly closes its tab ("End on <device>"). If the link drops, it survives 30 min for reattachment. If A's user focuses it, it becomes an ordinary local tab.
@@ -642,7 +643,10 @@ C: Remote devices › A › session S (from state) › View | Control
  control: C ─ CTRL {t:control, action:request, takeover:false}; A grants if no remote controller, else denied
           (C may ask takeover:true after user confirmation; the previous controller gets {state:revoked})
  input:   C ─ DATA bytes (only while holding the lease) → A sendTerminalInputFor(S, text)
- resize:  authoritative size = A's visible tab; while hidden, the remote controller's CTRL resize applies
+ resize:  authoritative size = A's visible tab; while hidden, the remote controller's CTRL resize applies.
+          The controller's CTRL {t:resize, columns, rows, take:true} takes the size also from the visible tab
+          (A's tab then shows it scaled) until A's user types or takes it back, or C stops holding the lease.
+          A sends every PTY size to every viewer as CTRL {t:size, columns, rows}.
  detach:  C closes the attached tab → CLOSE ch → A unsubscribes. A's session is NEVER closed by detach,
           link loss, revocation or Remote Access off. Asserted by tests (§23).
  S ends on A → CTRL {t:ended} + CLOSE to every viewer; C shows "Session ended on <A>"
@@ -883,7 +887,7 @@ A keeps one record per requester device it has seen, in `settings.json.requester
 
 - `output` decodes DATA as UTF-8 (`allowMalformed`), or keeps the raw bytes for serial.
 - `input` sends DATA, but only while C holds the lease. Otherwise input is dropped and the pane shows "View only".
-- `resize` sends CTRL.
+- `resize` sends CTRL, and `takeSize` sends it with `take: true` (only while holding the lease).
 - `close()` only **detaches**, unlike `MovedTerminalConsole.close` (`requestUserClose`).
 
 A normal tab hosts it, with `TerminalTabSession.remote = RemoteTabBinding{deviceId, instanceId, sessionId, mode, spawned}` (§21.4), a remote badge in the tab bar, and a menu with "Take control", "Release control" and "Detach", plus "End on <device>" when spawned.

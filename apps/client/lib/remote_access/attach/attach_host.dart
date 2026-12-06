@@ -38,6 +38,16 @@ abstract interface class RemoteAttachableTerminal {
 
   /// Resizes the session and its terminal (only while A's tab is hidden).
   void resize(int columns, int rows);
+
+  /// The remote controller took the size (protocol §14.2 `resize` with
+  /// `take`): the session and its terminal take [columns]×[rows], also while
+  /// A's tab is shown, and A's tab shows that grid scaled until A's user
+  /// types in it or takes the size back.
+  void followViewer(int columns, int rows);
+
+  /// A's tab decides its own size again: the viewer that took it lost the
+  /// lease or left.
+  void endFollowViewer();
 }
 
 /// Requested by `spawn.console` (protocol §14.5).
