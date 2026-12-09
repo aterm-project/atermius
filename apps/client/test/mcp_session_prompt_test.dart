@@ -143,7 +143,7 @@ void main() {
   test('host_connect returns a waiting session instead of blocking', () async {
     final f = _Fixture();
     final watch = Stopwatch()..start();
-    final opened = await f.call('host_connect', {'host_id': 'h1'});
+    final opened = await f.call('host_connect', {'host_id': 'h1', 'host_key': 'ask'});
     // Nobody answered: without this the call would run into its deadline.
     expect(watch.elapsed, lessThan(const Duration(seconds: 3)));
     final session = _session(opened);
@@ -207,7 +207,7 @@ void main() {
           access: (id) => McpAccessMode.readWrite,
         ).call(name, args, McpCallContext(() {}));
 
-    final opened = await call('host_connect', {'host_id': 'h1', 'wait_seconds': 0});
+    final opened = await call('host_connect', {'host_id': 'h1', 'wait_seconds': 0, 'host_key': 'ask'});
     expect(opened['pending'], isTrue);
     expect(_session(opened)['state'], 'connecting');
     expect(summarizeResult('host_connect', opened), 'connecting');
@@ -227,7 +227,7 @@ void main() {
 
   test('an answer may arrive while host_connect is still waiting', () async {
     final f = _Fixture();
-    final connecting = f.call('host_connect', {'host_id': 'h1', 'wait_seconds': 30});
+    final connecting = f.call('host_connect', {'host_id': 'h1', 'wait_seconds': 30, 'host_key': 'ask'});
     // The first call returns at the question; a client that had not waited
     // for it could answer just the same.
     final opened = await connecting;
@@ -244,7 +244,7 @@ void main() {
 
   test('rejecting ends the attempt; the reason is reported', () async {
     final f = _Fixture();
-    final opened = await f.call('host_connect', {'host_id': 'h1'});
+    final opened = await f.call('host_connect', {'host_id': 'h1', 'host_key': 'ask'});
     final id = (_session(opened)['prompt'] as Map)['id'];
     final answered = await f.call('session_answer_prompt', {
       'session_id': 't1',
@@ -265,7 +265,7 @@ void main() {
     final f = _Fixture(
       keys: const [_KeyRequest('SHA256:jump'), _KeyRequest('SHA256:target')],
     );
-    final opened = await f.call('host_connect', {'host_id': 'h1'});
+    final opened = await f.call('host_connect', {'host_id': 'h1', 'host_key': 'ask'});
     final first = (_session(opened)['prompt'] as Map)['id'] as String;
 
     // The jump host's key is approved; the target's key is asked next.
@@ -314,7 +314,7 @@ void main() {
 
   test('a question the user answered first is not answered again', () async {
     final f = _Fixture();
-    final opened = await f.call('host_connect', {'host_id': 'h1'});
+    final opened = await f.call('host_connect', {'host_id': 'h1', 'host_key': 'ask'});
     final id = (_session(opened)['prompt'] as Map)['id'];
     // The user clicks Reject in the pane.
     final tab = f.tabs.single;
@@ -335,7 +335,7 @@ void main() {
 
   test('answering needs read_write; seeing the prompt needs read', () async {
     final f = _Fixture();
-    final opened = await f.call('host_connect', {'host_id': 'h1'});
+    final opened = await f.call('host_connect', {'host_id': 'h1', 'host_key': 'ask'});
     final id = (_session(opened)['prompt'] as Map)['id'];
 
     f.access = {'h1': McpAccessMode.readOnly};
@@ -377,17 +377,17 @@ void main() {
     expect(f.tabs.single.progress.question, isNotNull);
     // Opening a tab on a read-only or denied machine is refused as before.
     f.access = {'h1': McpAccessMode.readOnly};
-    expect(await _code(f.call('host_connect', {'host_id': 'h1'})), 'read_only');
+    expect(await _code(f.call('host_connect', {'host_id': 'h1', 'host_key': 'ask'})), 'read_only');
     f.access = {};
     expect(
-      await _code(f.call('host_connect', {'host_id': 'h1'})),
+      await _code(f.call('host_connect', {'host_id': 'h1', 'host_key': 'ask'})),
       'host_unavailable',
     );
   });
 
   test('a revoked key is dangerous and needs an explicit confirmation', () async {
     final f = _Fixture(keys: const [_KeyRequest('SHA256:old', revoked: true)]);
-    final opened = await f.call('host_connect', {'host_id': 'h1'});
+    final opened = await f.call('host_connect', {'host_id': 'h1', 'host_key': 'ask'});
     final prompt = _session(opened)['prompt'] as Map;
     expect(prompt['key_status'], 'revoked');
     expect(prompt['dangerous'], isTrue);

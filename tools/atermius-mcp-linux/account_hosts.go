@@ -301,7 +301,7 @@ func (records cloudRecords) hosts() []string {
 	return result
 }
 
-func (records cloudRecords) target(ctx context.Context, hostName string) (settings, string, error) {
+func (records cloudRecords) target(ctx context.Context, hostName string, policy hostKeyPolicy) (settings, string, error) {
 	var host map[string]any
 	var scope string
 	for key, record := range records {
@@ -375,36 +375,106 @@ func (records cloudRecords) target(ctx context.Context, hostName string) (settin
 		}
 		return scanHostKeys(ctx, target.Host, port, types)
 	}
+	address := net.JoinHostPort(target.Host, strconv.Itoa(port))
+	// The keys of an earlier login on this machine: verified then, or
+	// accepted on first use while nobody had decided on the host.
+	cached := parseKnownHostLines(func() []byte { data, _ := os.ReadFile(target.KnownHosts); return data }())
+	decided := records.hostKeyDecided(scope, target.Host, port)
+	firstUse := map[string]bool{}
+	for _, line := range cached {
+		if !decided && !localHostKeyConflict(localTrust, target.Host, port, line.key) {
+			firstUse[ssh.FingerprintSHA256(line.key)] = true
+		}
+	}
+	accepted := func(lines []knownHostLine) (trusted []string) {
+		for _, line := range lines {
+			if records.hostKeyTrusted(scope, target.Host, port, line.key, localTrust) ||
+				firstUse[ssh.FingerprintSHA256(line.key)] {
+				trusted = append(trusted, line.line)
+			}
+		}
+		return trusted
+	}
 	// Every scanned key type costs the host one more connection before the
 	// login itself, and devices that rate-limit SSH (Junos rate-limit and
 	// connection-limit, for example) then refuse the login. Ask only for the
-	// types Atermius already holds a decision for, and for all types only when
-	// there is none or the host no longer offers them.
+	// types Atermius already holds a decision for, else those of an earlier
+	// login, and for all types only when there are none or the host no
+	// longer offers them.
 	types := records.knownHostKeyTypes(scope, target.Host, port)
+	if types == nil {
+		types = keyTypes(cached)
+	}
 	scanned, scanErr := scan(types)
-	trusted, offered := records.trustedKeyLines(scope, target.Host, port, scanned, localTrust)
+	offered := parseKnownHostLines(scanned)
 	if scanErr == nil && len(offered) == 0 && len(types) > 0 {
 		scanned, scanErr = scan(nil)
-		trusted, offered = records.trustedKeyLines(scope, target.Host, port, scanned, localTrust)
+		offered = parseKnownHostLines(scanned)
 	}
-	if len(offered) == 0 {
+	trusted := accepted(offered)
+	const kept = "It is kept for this machine only, not saved to the Atermius Vault; confirming it in an Atermius app saves it there."
+	notice := func() string { return "" }
+	switch {
+	case len(offered) == 0:
 		// The scan failed, for instance because the host is rate-limiting
-		// connections. Keys verified on an earlier login still identify it,
-		// re-checked against the current decisions so a revocation applies.
-		cached, _ := os.ReadFile(target.KnownHosts)
-		trusted, _ = records.trustedKeyLines(scope, target.Host, port, cached, localTrust)
+		// connections or refuses ssh-keyscan. Keys verified on an earlier
+		// login, else those ~/.ssh/known_hosts holds for it, still identify
+		// it, re-checked against the current decisions so a revocation
+		// applies; OpenSSH then checks the host against them.
+		trusted = accepted(cached)
 		if len(trusted) == 0 {
-			if scanErr == nil {
-				scanErr = errors.New("the host offered no public key")
-			}
-			return settings{}, "", fmt.Errorf("could not obtain the host public key of %s: %w",
-				net.JoinHostPort(target.Host, strconv.Itoa(port)), scanErr)
+			trusted = accepted(localHostKeys(localTrust, target.Host, port))
 		}
-	} else if len(trusted) == 0 {
-		return settings{}, "", records.untrustedHostKey(scope, target.Host, port, offered)
+		if len(trusted) > 0 {
+			break
+		}
+		if scanErr == nil {
+			scanErr = errors.New("the host offered no public key")
+		}
+		if !policy.acceptNew || decided || len(cached) > 0 {
+			return settings{}, "", fmt.Errorf("could not obtain the host public key of %s: %w", address, scanErr)
+		}
+		// A first connection to a host that refuses ssh-keyscan (some reject
+		// its client banner): OpenSSH accepts the key the login itself is
+		// shown, into this host's cache, and still refuses one that differs
+		// from a key in ~/.ssh/known_hosts.
+		if err = os.WriteFile(target.KnownHosts, nil, 0600); err != nil {
+			return settings{}, "", err
+		}
+		target.FirstUseKnownHosts, target.KnownHosts = target.KnownHosts, ""
+		target.AcceptNewHostKeys = true
+		notice = addedHostKeys(target.FirstUseKnownHosts, nil, address, kept)
+	case len(trusted) == 0:
+		// Nobody decided on this host and this machine never connected to
+		// it: a first connection, which the policy may accept.
+		var keys []ssh.PublicKey
+		first := !decided && len(cached) == 0
+		for _, line := range offered {
+			keys = append(keys, line.key)
+			first = first && !localHostKeyConflict(localTrust, target.Host, port, line.key)
+		}
+		var acceptedKeys []ssh.PublicKey
+		for _, line := range offered {
+			if first && policy.accepts(line.key) {
+				trusted = append(trusted, line.line)
+				acceptedKeys = append(acceptedKeys, line.key)
+			}
+		}
+		if len(trusted) == 0 {
+			var before []ssh.PublicKey
+			for _, line := range cached {
+				before = append(before, line.key)
+			}
+			return settings{}, "", records.untrustedHostKey(scope, target.Host, port, keys, before, localTrust, policy)
+		}
+		text := hostKeyNotice(address, acceptedKeys, kept)
+		notice = func() string { return text }
 	}
-	if err = os.WriteFile(target.KnownHosts, []byte(strings.Join(trusted, "\n")+"\n"), 0600); err != nil {
-		return settings{}, "", err
+	if !target.AcceptNewHostKeys {
+		if err = os.WriteFile(target.KnownHosts, []byte(strings.Join(trusted, "\n")+"\n"), 0600); err != nil {
+			return settings{}, "", err
+		}
+		target.LegacyRSA = onlyRSA(parseKnownHostLines([]byte(strings.Join(trusted, "\n"))))
 	}
 	password := stringField(login, "password")
 	if password == "" {
@@ -418,7 +488,7 @@ func (records cloudRecords) target(ctx context.Context, hostName string) (settin
 		}
 		password = stringField(login, "passphrase")
 	}
-	return settings{target: target, vaultID: strings.TrimSuffix(scope, "/"), hostID: stringField(host, "id")}, password, nil
+	return settings{target: target, vaultID: strings.TrimSuffix(scope, "/"), hostID: stringField(host, "id"), hostKeyNotice: notice}, password, nil
 }
 
 // Account-backed destinations inherit the account's host access directly.
@@ -564,41 +634,54 @@ func (records cloudRecords) knownHostKeyTypes(scope, host string, port int) []st
 	return types
 }
 
-// trustedKeyLines parses known_hosts lines (ssh-keyscan output or the cached
-// file of an earlier login) and keeps those hostKeyTrusted accepts. offered
-// returns every key found.
-func (records cloudRecords) trustedKeyLines(scope, host string, port int, data []byte,
-	localTrust ssh.HostKeyCallback) (trusted []string, offered []ssh.PublicKey) {
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		fields := strings.Fields(line)
-		if len(fields) < 3 || strings.HasPrefix(line, "#") {
-			continue
-		}
-		public, _, _, _, err := ssh.ParseAuthorizedKey([]byte(strings.Join(fields[1:], " ")))
-		if err != nil {
-			continue
-		}
-		offered = append(offered, public)
-		if records.hostKeyTrusted(scope, host, port, public, localTrust) {
-			trusted = append(trusted, line)
-		}
-	}
-	return trusted, offered
+// hostKeyDecided reports whether Atermius holds a trusted or revoked
+// decision for any key of host and port (in the host's Vault, or one this
+// account wrote in another of its Vaults).
+func (records cloudRecords) hostKeyDecided(scope, host string, port int) bool {
+	decided := false
+	records.knownHosts(scope, host, port, func(known map[string]any, _ bool) {
+		state := stringField(known, "state")
+		decided = decided || state == "trusted" || state == "revoked"
+	})
+	return decided
 }
 
-// untrustedHostKey says why none of the keys the host offered is trusted, and
-// names their fingerprints so they can be checked before confirming one.
-func (records cloudRecords) untrustedHostKey(scope, host string, port int, offered []ssh.PublicKey) error {
+// onlyRSA reports whether every key is RSA: such a host may sign only with
+// ssh-rsa, which OpenSSH no longer offers unless asked to.
+func onlyRSA(lines []knownHostLine) bool {
+	for _, line := range lines {
+		if line.key.Type() != ssh.KeyAlgoRSA {
+			return false
+		}
+	}
+	return len(lines) > 0
+}
+
+// keyTypes lists the ssh-keyscan types of known_hosts lines, or nil.
+func keyTypes(lines []knownHostLine) []string {
+	var types []string
+	for _, line := range lines {
+		if kind := keyScanType(line.key.Type()); kind == "" {
+			return nil
+		} else if !slices.Contains(types, kind) {
+			types = append(types, kind)
+		}
+	}
+	sort.Strings(types)
+	return types
+}
+
+// untrustedHostKey says why none of the keys the host offered is trusted,
+// and names their fingerprints so they can be checked before trusting one.
+// before lists the keys an earlier login on this machine used.
+func (records cloudRecords) untrustedHostKey(scope, host string, port int, offered, before []ssh.PublicKey,
+	localTrust ssh.HostKeyCallback, policy hostKeyPolicy) error {
 	address := net.JoinHostPort(host, strconv.Itoa(port))
 	offers := map[string]bool{}
-	var names []string
 	for _, key := range offered {
-		fingerprint := ssh.FingerprintSHA256(key)
-		offers[fingerprint] = true
-		names = append(names, key.Type()+" "+fingerprint)
+		offers[ssh.FingerprintSHA256(key)] = true
 	}
-	offer := strings.Join(names, ", ")
+	offer := describeKeys(offered)
 	var revoked string
 	pinned := map[string]bool{}
 	records.knownHosts(scope, host, port, func(known map[string]any, _ bool) {
@@ -613,7 +696,7 @@ func (records cloudRecords) untrustedHostKey(scope, host string, port int, offer
 		}
 	})
 	if revoked != "" {
-		return fmt.Errorf("the host key %s of %s is revoked in Atermius", revoked, address)
+		return fmt.Errorf("the host key %s of %s is revoked in Atermius; it is never trusted on its own, ask the user", revoked, address)
 	}
 	if len(pinned) > 0 {
 		var trusted []string
@@ -622,10 +705,21 @@ func (records cloudRecords) untrustedHostKey(scope, host string, port int, offer
 		}
 		sort.Strings(trusted)
 		return fmt.Errorf("host key mismatch for %s: Atermius trusts %s but the host offers %s; "+
-			"if the host was reinstalled, confirm its new key in Atermius", address, strings.Join(trusted, ", "), offer)
+			"this may be an attack, so nothing was trusted; if the host was reinstalled, the user confirms its new key in Atermius",
+			address, strings.Join(trusted, ", "), offer)
 	}
-	return fmt.Errorf("no trusted host key for %s in this host's Vault or ~/.ssh/known_hosts; the host offers %s; "+
-		"after checking the fingerprint, confirm it once in an Atermius app or add it to ~/.ssh/known_hosts", address, offer)
+	for _, key := range offered {
+		if localHostKeyConflict(localTrust, host, port, key) {
+			return fmt.Errorf("host key mismatch for %s: ~/.ssh/known_hosts holds a different or revoked key, and the host offers %s; "+
+				"this may be an attack, so nothing was trusted; ask the user", address, offer)
+		}
+	}
+	if len(before) > 0 {
+		return fmt.Errorf("the host key of %s changed since this machine last connected (it had %s; the host offers %s); "+
+			"this may be an attack, so nothing was trusted; if the host was reinstalled, the user confirms its new key in Atermius",
+			address, describeKeys(before), offer)
+	}
+	return fmt.Errorf("no trusted host key for %s; the host offers %s; %s", address, offer, policy.hostKeyRetry(offered))
 }
 
 // scanHostKeys runs ssh-keyscan for the given types (all when empty).

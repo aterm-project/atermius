@@ -152,6 +152,7 @@ void main() {
     const fields = {
       'host_id',
       'host_key',
+      'host_key_notice',
       'host_keys_trusted',
       'session_id',
       'ssh_exec_available',

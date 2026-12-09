@@ -27,6 +27,18 @@ type Target struct {
 	// Via names another device of the signed-in account: OpenSSH reaches
 	// the host through that device's egress (its Connection Source).
 	Via string
+	// FirstUseKnownHosts is a known_hosts file of keys accepted on first use,
+	// consulted before KnownHosts (or OpenSSH's default files). With
+	// AcceptNewHostKeys, OpenSSH adds a host's key to it when the host has
+	// no key in any of them (StrictHostKeyChecking=accept-new); a key that
+	// differs from a known one still fails.
+	FirstUseKnownHosts string
+	AcceptNewHostKeys  bool
+	// LegacyRSA allows the ssh-rsa (SHA-1) signature that OpenSSH 8.8 and
+	// later refuse by default, for hosts whose only trusted keys are RSA
+	// (older network operating systems offer nothing else). The host key
+	// itself is still checked against the trusted one.
+	LegacyRSA bool
 }
 
 var hostPattern = regexp.MustCompile(`^[A-Za-z0-9_:][A-Za-z0-9_.:%-]*$`)
@@ -65,7 +77,7 @@ func (t Target) Normalize() (Target, error) {
 			}
 		}
 	}
-	for _, path := range []*string{&t.Identity, &t.Config, &t.KnownHosts} {
+	for _, path := range []*string{&t.Identity, &t.Config, &t.KnownHosts, &t.FirstUseKnownHosts} {
 		if *path == "" {
 			continue
 		}
@@ -86,6 +98,30 @@ func (t Target) Normalize() (Target, error) {
 		*path = absolute
 	}
 	return t, nil
+}
+
+// knownHostsFiles lists the UserKnownHostsFile entries, the file keys
+// accepted on first use are written to first; empty leaves OpenSSH's default.
+func (t Target) knownHostsFiles() []string {
+	if t.FirstUseKnownHosts == "" {
+		if t.KnownHosts == "" {
+			return nil
+		}
+		return []string{t.KnownHosts}
+	}
+	if t.KnownHosts != "" {
+		return []string{t.FirstUseKnownHosts, t.KnownHosts}
+	}
+	return []string{t.FirstUseKnownHosts, "~/.ssh/known_hosts", "~/.ssh/known_hosts2"}
+}
+
+// strictHostKeyChecking is the StrictHostKeyChecking value of a new
+// connection.
+func (t Target) strictHostKeyChecking() string {
+	if t.AcceptNewHostKeys && t.FirstUseKnownHosts != "" {
+		return "accept-new"
+	}
+	return "yes"
 }
 
 func (t Target) sshArgs(options ...string) ([]string, error) {
@@ -138,9 +174,16 @@ func (t Target) sshArgs(options ...string) ([]string, error) {
 		}
 		args = append(args, "-o", "ProxyCommand="+proxy)
 	}
-	if t.KnownHosts != "" {
-		path := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "%", "%%").Replace(t.KnownHosts)
-		args = append(args, "-o", `UserKnownHostsFile="`+path+`"`)
+	if t.LegacyRSA {
+		args = append(args, "-o", "HostKeyAlgorithms=+ssh-rsa", "-o", "PubkeyAcceptedKeyTypes=+ssh-rsa")
+	}
+	if files := t.knownHostsFiles(); len(files) > 0 {
+		quote := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "%", "%%")
+		var list []string
+		for _, file := range files {
+			list = append(list, `"`+quote.Replace(file)+`"`)
+		}
+		args = append(args, "-o", "UserKnownHostsFile="+strings.Join(list, " "))
 	}
 	args = append(args, options...)
 	return append(args, "--", t.Host), nil

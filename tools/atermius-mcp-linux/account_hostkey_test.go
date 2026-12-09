@@ -112,7 +112,7 @@ func TestUntrustedHostKeySaysWhy(t *testing.T) {
 		{cloudRecords{"v/k": knownHostRecord(offered, "revoked", false)}, []string{"revoked", offer}},
 	}
 	for _, c := range cases {
-		err := c.records.untrustedHostKey("v/", "db.lan", 2222, []ssh.PublicKey{offered})
+		err := c.records.untrustedHostKey("v/", "db.lan", 2222, []ssh.PublicKey{offered}, nil, nil, hostKeyPolicy{})
 		for _, want := range c.want {
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("error %v does not say %q", err, want)
@@ -152,7 +152,7 @@ func TestTargetFallsBackToVerifiedKeysWhenScanFails(t *testing.T) {
 	if err := os.WriteFile(cache, []byte("# earlier login\n"+line+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	saved, password, err := records.target(context.Background(), "srv")
+	saved, password, err := records.target(context.Background(), "srv", hostKeyPolicy{acceptNew: true})
 	if err != nil {
 		t.Fatalf("verified keys must carry a failed scan: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestTargetFallsBackToVerifiedKeysWhenScanFails(t *testing.T) {
 		t.Fatalf("cache rewritten as %q", data)
 	}
 	known["state"] = "revoked"
-	if _, _, err := records.target(context.Background(), "srv"); err == nil ||
+	if _, _, err := records.target(context.Background(), "srv", hostKeyPolicy{acceptNew: true}); err == nil ||
 		!strings.Contains(err.Error(), "could not obtain the host public key") {
 		t.Fatalf("a revoked cached key must not be used: %v", err)
 	}

@@ -23,7 +23,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const version = "0.5.1"
+const version = "0.6.0"
 const name = "atermius-mcp-linux"
 const usage = `atermius-mcp-linux                                  Start the authenticated HTTP MCP service
 atermius-mcp-linux start [--config path]             Start with an optional YAML file
@@ -52,6 +52,9 @@ type settings struct {
 	name, format, output string
 	// vaultID and hostID name the account Host record (Session Sync).
 	vaultID, hostID string
+	// hostKeyNotice names the host keys a login trusted on first use.
+	// It is read after the login, since OpenSSH may accept the key itself.
+	hostKeyNotice func() string
 }
 
 func parse(action string, args []string) (settings, error) {
