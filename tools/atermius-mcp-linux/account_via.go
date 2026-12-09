@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -89,11 +90,23 @@ func (c streamConn) SetWriteDeadline(time.Time) error { return nil }
 
 var errKeyCaptured = errors.New("host key captured")
 
+// scanFamilies keeps the key families whose ssh-keyscan type is in types.
+func scanFamilies(families [][]string, types []string) [][]string {
+	var wanted [][]string
+	for _, family := range families {
+		if slices.Contains(types, keyScanType(family[0])) {
+			wanted = append(wanted, family)
+		}
+	}
+	return wanted
+}
+
 // scanHostKeysVia reads the host's public keys through the device, like
 // ssh-keyscan: one SSH key exchange per key family, stopped before any
-// authentication. It never prompts: without a grant or the allow list the
+// authentication. types limits the families as ssh-keyscan -t does (all
+// when empty). It never prompts: without a grant or the allow list the
 // device refuses and the error says what to run.
-func scanHostKeysVia(ctx context.Context, device, host string, port int) ([]byte, error) {
+func scanHostKeysVia(ctx context.Context, device, host string, port int, types []string) ([]byte, error) {
 	dialer, err := remoteAccessDialer(nil)
 	if err != nil {
 		return nil, err
@@ -109,6 +122,9 @@ func scanHostKeysVia(ctx context.Context, device, host string, port int) ([]byte
 		{ssh.KeyAlgoED25519},
 		{ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521},
 		{ssh.KeyAlgoRSASHA512, ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSA},
+	}
+	if wanted := scanFamilies(families, types); len(wanted) > 0 {
+		families = wanted
 	}
 	var firstErr error
 	for _, algorithms := range families {

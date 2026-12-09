@@ -42,10 +42,20 @@ func (s *Session) Close() {
 
 const askpassEnv = "ATERMIUS_INTERNAL_ASKPASS_SOCKET"
 
+// answersPrompt reports whether the stored secret is the answer to prompt.
+// OpenSSH asks "user@host's password:" for the password method, while a
+// keyboard-interactive server words its own prompt, for example Arista EOS's
+// "(user@host) Password:". Any other prompt, such as a one-time code, gets no
+// answer.
+func answersPrompt(prompt string) bool {
+	prompt = strings.TrimSpace(prompt)
+	return strings.HasSuffix(strings.ToLower(prompt), "password:") ||
+		strings.HasPrefix(prompt, "Enter passphrase for key ")
+}
+
 // AnswerPasswordPrompt is the SSH_ASKPASS entry point of this same binary.
 func AnswerPasswordPrompt(prompt string) error {
-	if !strings.HasSuffix(strings.TrimSpace(prompt), "password:") &&
-		!strings.HasPrefix(strings.TrimSpace(prompt), "Enter passphrase for key ") {
+	if !answersPrompt(prompt) {
 		return errors.New("unexpected SSH prompt")
 	}
 	conn, err := net.DialTimeout("unix", os.Getenv(askpassEnv), 2*time.Second)
@@ -59,6 +69,17 @@ func AnswerPasswordPrompt(prompt string) error {
 }
 
 func IsPasswordHelper() bool { return os.Getenv(askpassEnv) != "" }
+
+// secretAuthentications lists the OpenSSH methods a login with a secret may
+// use. The secret is a key passphrase for a saved key, otherwise a password,
+// which network OSes such as Arista EOS accept only through
+// keyboard-interactive; the helper answers its single password prompt.
+func (t Target) secretAuthentications() string {
+	if t.KeyAuthentication && t.Identity != "" {
+		return "publickey"
+	}
+	return "password,keyboard-interactive"
+}
 
 // The private, one-shot socket is removed as soon as authentication finishes.
 // The child receives a socket path in its environment, never the password.
@@ -120,11 +141,7 @@ func OpenSession(ctx context.Context, target Target, password string) (*Session,
 		}
 		defer stop()
 		env = append(os.Environ(), "LC_ALL=C", "SSH_ASKPASS_REQUIRE=force", "SSH_ASKPASS="+binary, askpassEnv+"="+sock)
-		auth := "password"
-		if t.KeyAuthentication && t.Identity != "" {
-			auth = "publickey"
-		}
-		opts = append(opts, "-o", "BatchMode=no", "-o", "PreferredAuthentications="+auth, "-o", "NumberOfPasswordPrompts=1")
+		opts = append(opts, "-o", "BatchMode=no", "-o", "PreferredAuthentications="+t.secretAuthentications(), "-o", "NumberOfPasswordPrompts=1")
 	} else {
 		opts = append(opts, "-o", "BatchMode=yes")
 	}
@@ -155,7 +172,11 @@ func OpenSession(ctx context.Context, target Target, password string) (*Session,
 			return nil, ctx.Err()
 		case <-s.done:
 			if password != "" {
-				return nil, errors.New("SSH password login failed; check host key, username and credentials")
+				msg := "SSH password login failed; check host key, username and credentials"
+				if detail := strings.TrimSpace(diagnostic.buf.String()); detail != "" {
+					msg += ": " + detail
+				}
+				return nil, errors.New(msg)
 			}
 			return nil, fmt.Errorf("SSH login failed: %s", strings.TrimSpace(diagnostic.buf.String()))
 		case <-tick.C:
