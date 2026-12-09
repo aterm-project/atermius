@@ -109,16 +109,16 @@ func TestAccountHostFirstUse(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !strings.Contains(saved.hostKeyNotice, fingerprint) || !strings.Contains(saved.hostKeyNotice, "not saved to the Atermius Vault") {
-			t.Fatalf("notice %q", saved.hostKeyNotice)
+		if !strings.Contains(saved.hostKeyNotice(), fingerprint) || !strings.Contains(saved.hostKeyNotice(), "not saved to the Atermius Vault") {
+			t.Fatalf("notice %q", saved.hostKeyNotice())
 		}
 		if data, _ := os.ReadFile(cache); !strings.Contains(string(data), served.Type()) {
 			t.Fatalf("first-use key not kept: %q", data)
 		}
 		// Known now: the next login does not report it again, even with ask.
 		saved, _, err = host().target(ctx, "srv", hostKeyPolicy{})
-		if err != nil || saved.hostKeyNotice != "" {
-			t.Fatalf("second login: %v %q", err, saved.hostKeyNotice)
+		if err != nil || saved.hostKeyNotice() != "" {
+			t.Fatalf("second login: %v %q", err, saved.hostKeyNotice())
 		}
 	})
 	t.Run("ask refuses and names the fingerprint to pass", func(t *testing.T) {
@@ -135,8 +135,8 @@ func TestAccountHostFirstUse(t *testing.T) {
 			t.Fatalf("got %v", err)
 		}
 		saved, _, err := host().target(ctx, "srv", hostKeyPolicy{fingerprints: []string{fingerprint}})
-		if err != nil || !strings.Contains(saved.hostKeyNotice, fingerprint) {
-			t.Fatalf("got %v %q", err, saved.hostKeyNotice)
+		if err != nil || !strings.Contains(saved.hostKeyNotice(), fingerprint) {
+			t.Fatalf("got %v %q", err, saved.hostKeyNotice())
 		}
 	})
 	t.Run("a key that changed since the last login is refused", func(t *testing.T) {
@@ -165,6 +165,88 @@ func TestAccountHostFirstUse(t *testing.T) {
 		records["v/k"] = decision(served, "revoked")
 		if _, _, err := records.target(ctx, "srv", acceptNew); err == nil || !strings.Contains(err.Error(), "revoked") {
 			t.Fatalf("got %v", err)
+		}
+	})
+	t.Run("a host refusing ssh-keyscan is left to OpenSSH accept-new on first use", func(t *testing.T) {
+		cache := fresh(t)
+		closed, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		closedPort := closed.Addr().(*net.TCPAddr).Port
+		closed.Close()
+		records := host()
+		records["v/h"]["port"] = float64(closedPort)
+		saved, _, err := records.target(ctx, "srv", acceptNew)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !saved.target.AcceptNewHostKeys || saved.target.FirstUseKnownHosts != cache || saved.target.KnownHosts != "" {
+			t.Fatalf("target %+v", saved.target)
+		}
+		if saved.hostKeyNotice() != "" {
+			t.Fatalf("nothing was added yet: %q", saved.hostKeyNotice())
+		}
+		// What OpenSSH appends during the login.
+		if err := os.WriteFile(cache, []byte(line(other)+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if text := saved.hostKeyNotice(); !strings.Contains(text, ssh.FingerprintSHA256(other)) {
+			t.Fatalf("notice %q", text)
+		}
+		// The key is known now: still no scan, and no notice.
+		saved, _, err = records.target(ctx, "srv", acceptNew)
+		if err != nil || saved.target.AcceptNewHostKeys || saved.hostKeyNotice() != "" {
+			t.Fatalf("second login: %v %+v", err, saved.target)
+		}
+		// "ask", or a host somebody decided on, is not connected to blind.
+		fresh(t)
+		if _, _, err := records.target(ctx, "srv", hostKeyPolicy{}); err == nil || !strings.Contains(err.Error(), "could not obtain") {
+			t.Fatalf("ask: %v", err)
+		}
+		records["v/k"] = decision(other, "trusted")
+		records["v/k"]["port"] = float64(closedPort)
+		if _, _, err := records.target(ctx, "srv", acceptNew); err == nil || !strings.Contains(err.Error(), "could not obtain") {
+			t.Fatalf("decided: %v", err)
+		}
+	})
+	t.Run("without a scan, a key in ~/.ssh/known_hosts is used if the Vault agrees", func(t *testing.T) {
+		writeLocal := func(key ssh.PublicKey, port int) {
+			home := os.Getenv("HOME")
+			if err := os.MkdirAll(filepath.Join(home, ".ssh"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			text := "[127.0.0.1]:" + strconv.Itoa(port) + " " + strings.TrimSpace(string(ssh.MarshalAuthorizedKey(key))) + "\n"
+			if err := os.WriteFile(filepath.Join(home, ".ssh", "known_hosts"), []byte(text), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		closed, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		closedPort := closed.Addr().(*net.TCPAddr).Port
+		closed.Close()
+		records := host()
+		records["v/h"]["port"] = float64(closedPort)
+		records["v/k"] = decision(other, "trusted")
+		records["v/k"]["port"] = float64(closedPort)
+		cache := fresh(t)
+		writeLocal(other, closedPort)
+		saved, _, err := records.target(ctx, "srv", acceptNew)
+		if err != nil || saved.target.AcceptNewHostKeys || saved.hostKeyNotice() != "" {
+			t.Fatalf("got %v %+v", err, saved.target)
+		}
+		if data, _ := os.ReadFile(cache); !strings.Contains(string(data), strings.Fields(string(ssh.MarshalAuthorizedKey(other)))[1]) {
+			t.Fatalf("cache %q", data)
+		}
+		// The Vault revoked it: ~/.ssh/known_hosts does not bring it back.
+		fresh(t)
+		writeLocal(other, closedPort)
+		records["v/k"] = decision(other, "revoked")
+		records["v/k"]["port"] = float64(closedPort)
+		if _, _, err := records.target(ctx, "srv", acceptNew); err == nil {
+			t.Fatal("a revoked key was used")
 		}
 	})
 	t.Run("a different key in ~/.ssh/known_hosts is a mismatch", func(t *testing.T) {

@@ -53,7 +53,8 @@ type settings struct {
 	// vaultID and hostID name the account Host record (Session Sync).
 	vaultID, hostID string
 	// hostKeyNotice names the host keys a login trusted on first use.
-	hostKeyNotice string
+	// It is read after the login, since OpenSSH may accept the key itself.
+	hostKeyNotice func() string
 }
 
 func parse(action string, args []string) (settings, error) {

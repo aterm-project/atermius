@@ -412,19 +412,38 @@ func (records cloudRecords) target(ctx context.Context, hostName string, policy 
 		offered = parseKnownHostLines(scanned)
 	}
 	trusted := accepted(offered)
-	notice := ""
+	const kept = "It is kept for this machine only, not saved to the Atermius Vault; confirming it in an Atermius app saves it there."
+	notice := func() string { return "" }
 	switch {
 	case len(offered) == 0:
 		// The scan failed, for instance because the host is rate-limiting
-		// connections. Keys verified on an earlier login still identify it,
-		// re-checked against the current decisions so a revocation applies.
+		// connections or refuses ssh-keyscan. Keys verified on an earlier
+		// login, else those ~/.ssh/known_hosts holds for it, still identify
+		// it, re-checked against the current decisions so a revocation
+		// applies; OpenSSH then checks the host against them.
 		trusted = accepted(cached)
 		if len(trusted) == 0 {
-			if scanErr == nil {
-				scanErr = errors.New("the host offered no public key")
-			}
+			trusted = accepted(localHostKeys(localTrust, target.Host, port))
+		}
+		if len(trusted) > 0 {
+			break
+		}
+		if scanErr == nil {
+			scanErr = errors.New("the host offered no public key")
+		}
+		if !policy.acceptNew || decided || len(cached) > 0 {
 			return settings{}, "", fmt.Errorf("could not obtain the host public key of %s: %w", address, scanErr)
 		}
+		// A first connection to a host that refuses ssh-keyscan (some reject
+		// its client banner): OpenSSH accepts the key the login itself is
+		// shown, into this host's cache, and still refuses one that differs
+		// from a key in ~/.ssh/known_hosts.
+		if err = os.WriteFile(target.KnownHosts, nil, 0600); err != nil {
+			return settings{}, "", err
+		}
+		target.FirstUseKnownHosts, target.KnownHosts = target.KnownHosts, ""
+		target.AcceptNewHostKeys = true
+		notice = addedHostKeys(target.FirstUseKnownHosts, nil, address, kept)
 	case len(trusted) == 0:
 		// Nobody decided on this host and this machine never connected to
 		// it: a first connection, which the policy may accept.
@@ -448,13 +467,15 @@ func (records cloudRecords) target(ctx context.Context, hostName string, policy 
 			}
 			return settings{}, "", records.untrustedHostKey(scope, target.Host, port, keys, before, localTrust, policy)
 		}
-		notice = hostKeyNotice(address, acceptedKeys,
-			"It is kept for this machine only, not saved to the Atermius Vault; confirming it in an Atermius app saves it there.")
+		text := hostKeyNotice(address, acceptedKeys, kept)
+		notice = func() string { return text }
 	}
-	if err = os.WriteFile(target.KnownHosts, []byte(strings.Join(trusted, "\n")+"\n"), 0600); err != nil {
-		return settings{}, "", err
+	if !target.AcceptNewHostKeys {
+		if err = os.WriteFile(target.KnownHosts, []byte(strings.Join(trusted, "\n")+"\n"), 0600); err != nil {
+			return settings{}, "", err
+		}
+		target.LegacyRSA = onlyRSA(parseKnownHostLines([]byte(strings.Join(trusted, "\n"))))
 	}
-	target.LegacyRSA = onlyRSA(parseKnownHostLines([]byte(strings.Join(trusted, "\n"))))
 	password := stringField(login, "password")
 	if password == "" {
 		password = stringField(login, "secret")

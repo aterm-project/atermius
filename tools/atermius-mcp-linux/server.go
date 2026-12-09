@@ -160,7 +160,10 @@ func newServer(fixed *settings, profiles map[string]sshProfile, pool *sessionPoo
 		default:
 			s.target = sshcore.Target{Host: in.Host, User: in.User, Port: in.Port}
 		}
-		notice := func() string { return s.hostKeyNotice }
+		notice := s.hostKeyNotice
+		if notice == nil {
+			notice = func() string { return "" }
+		}
 		if loginMode != "account" {
 			// OpenSSH verifies these hosts with known_hosts files.
 			prepared, added, err := prepareDirectHostKey(ctx, s.target, policy)

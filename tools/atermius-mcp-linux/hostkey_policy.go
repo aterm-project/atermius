@@ -141,6 +141,43 @@ func localHostKeyConflict(localTrust ssh.HostKeyCallback, host string, port int,
 	return errors.As(err, &revoked) || (errors.As(err, &keyErr) && len(keyErr.Want) > 0)
 }
 
+// localHostKeys lists the keys ~/.ssh/known_hosts holds for the host, as
+// known_hosts lines, without connecting to it.
+func localHostKeys(localTrust ssh.HostKeyCallback, host string, port int) []knownHostLine {
+	if localTrust == nil {
+		return nil
+	}
+	address := net.JoinHostPort(host, strconv.Itoa(port))
+	var keyErr *knownhosts.KeyError
+	if !errors.As(localTrust(address, &net.TCPAddr{IP: net.ParseIP(host), Port: port}, probeKey), &keyErr) {
+		return nil
+	}
+	var lines []knownHostLine
+	for _, known := range keyErr.Want {
+		lines = append(lines, knownHostLine{knownhosts.Line([]string{knownhosts.Normalize(address)}, known.Key), known.Key})
+	}
+	return lines
+}
+
+// addedHostKeys returns the notice for the keys OpenSSH's accept-new added to
+// file during a login, given its contents before.
+func addedHostKeys(file string, before []byte, address, kept string) func() string {
+	return func() string {
+		after, _ := os.ReadFile(file)
+		var added []ssh.PublicKey
+		old := map[string]bool{}
+		for _, line := range parseKnownHostLines(before) {
+			old[line.line] = true
+		}
+		for _, line := range parseKnownHostLines(after) {
+			if !old[line.line] {
+				added = append(added, line.key)
+			}
+		}
+		return hostKeyNotice(address, added, kept)
+	}
+}
+
 // prepareDirectHostKey applies policy to a host OpenSSH verifies itself
 // (direct, profile and fixed destinations). Keys accepted on first use go to
 // a known_hosts file of this tool, never to ~/.ssh/known_hosts, and the
@@ -174,20 +211,7 @@ func prepareDirectHostKey(ctx context.Context, t sshcore.Target, policy hostKeyP
 	switch {
 	case policy.acceptNew:
 		t.AcceptNewHostKeys = true
-		return t, func() string {
-			after, _ := os.ReadFile(file)
-			var added []ssh.PublicKey
-			old := map[string]bool{}
-			for _, line := range parseKnownHostLines(before) {
-				old[line.line] = true
-			}
-			for _, line := range parseKnownHostLines(after) {
-				if !old[line.line] {
-					added = append(added, line.key)
-				}
-			}
-			return hostKeyNotice(address, added, kept)
-		}, nil
+		return t, addedHostKeys(file, before, address, kept), nil
 	case len(policy.fingerprints) > 0:
 		if directHostKnown(t, port) {
 			return t, none, nil
