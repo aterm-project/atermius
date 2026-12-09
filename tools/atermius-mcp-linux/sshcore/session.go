@@ -125,7 +125,7 @@ func OpenSession(ctx context.Context, target Target, password string) (*Session,
 		}
 	}()
 	t.socket = filepath.Join(dir, "master")
-	opts := []string{"-M", "-N", "-T", "-a", "-x", "-o", "ControlPersist=no", "-o", "ForkAfterAuthentication=no", "-o", "StrictHostKeyChecking=yes", "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no", "-o", "RemoteCommand=none", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3"}
+	opts := []string{"-M", "-N", "-T", "-a", "-x", "-o", "ControlPersist=no", "-o", "ForkAfterAuthentication=no", "-o", "StrictHostKeyChecking=" + t.strictHostKeyChecking(), "-o", "ClearAllForwardings=yes", "-o", "PermitLocalCommand=no", "-o", "RemoteCommand=none", "-o", "ServerAliveInterval=30", "-o", "ServerAliveCountMax=3"}
 	var env []string
 	if password != "" {
 		// Keep password delivery on the requested destination. In particular,

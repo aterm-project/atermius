@@ -192,7 +192,7 @@ void main() {
   test('ssh_run says what the connection asks, then trusts and runs', () async {
     final f = _Fixture();
     final watch = Stopwatch()..start();
-    final asked = await f.call('ssh_run', {'host': 'web-1', 'command': 'id'});
+    final asked = await f.call('ssh_run', {'host': 'web-1', 'command': 'id', 'host_key': 'ask'});
     // At once: the question does not go away by waiting.
     expect(watch.elapsed, lessThan(const Duration(seconds: 1)));
     expect(asked['error'], 'answer_required');
@@ -335,7 +335,7 @@ void main() {
   test('asking again while a tab waits never opens the host twice', () async {
     final f = _Fixture();
     for (var i = 0; i < 3; i++) {
-      final asked = await f.call('ssh_run', {'host': 'web-1', 'command': 'id'});
+      final asked = await f.call('ssh_run', {'host': 'web-1', 'command': 'id', 'host_key': 'ask'});
       expect(asked['error'], 'answer_required');
       expect(asked['session_id'], 't1');
     }
@@ -368,7 +368,7 @@ void main() {
 
   test('the user may still click first; the call then just runs', () async {
     final f = _Fixture();
-    final asked = await f.call('ssh_run', {'host': 'web-1', 'command': 'id'});
+    final asked = await f.call('ssh_run', {'host': 'web-1', 'command': 'id', 'host_key': 'ask'});
     expect(asked['error'], 'answer_required');
     f.click(true);
     final result = await f.call('ssh_run', {
@@ -385,7 +385,7 @@ void main() {
   test('a rejected key ends the attempt; the next call starts a new one',
       () async {
     final f = _Fixture();
-    final asked = await f.call('ssh_run', {'host': 'web-1', 'command': 'id'});
+    final asked = await f.call('ssh_run', {'host': 'web-1', 'command': 'id', 'host_key': 'ask'});
     final rejected = await f.call('session_answer_prompt', {
       'session_id': asked['session_id'],
       'prompt_id': (asked['prompt'] as Map)['id'],
@@ -408,7 +408,7 @@ void main() {
     // The connection stops at a dialog (a password) instead of connecting.
     final tab = _Tab('t9')..dialog = true;
     f.tabs.add(tab);
-    final result = await f.call('ssh_run', {'host': 'web-1', 'command': 'id'});
+    final result = await f.call('ssh_run', {'host': 'web-1', 'command': 'id', 'host_key': 'ask'});
     expect(result['error'], 'connecting');
     expect(result['session_id'], 't9');
     expect(result['#text'], contains('ui_snapshot session_id=t9'));
@@ -481,12 +481,47 @@ void main() {
     expect((opened['host_keys_trusted'] as List).single, containsPair('fingerprint', _jumpKey));
   });
 
-  test('without host_key host_connect answers nothing', () async {
+  test('host_key ask: host_connect answers nothing', () async {
     final f = _Fixture();
-    final opened = await f.call('host_connect', {'host_id': 'h1'});
+    final opened = await f.call('host_connect', {'host_id': 'h1', 'host_key': 'ask'});
     expect(((opened['sessions'] as List).single as Map)['state'], 'waiting');
     expect(opened.containsKey('host_keys_trusted'), isFalse);
+    expect(opened.containsKey('host_key_notice'), isFalse);
     expect(f.tabs.single.progress.question, isNotNull);
+  });
+
+  test('without host_key a new key is trusted and the result says so', () async {
+    final f = _Fixture(
+      keys: const [_Key(_jumpKey, host: 'jump.example'), _Key(_targetKey)],
+    );
+    final opened = await f.call('host_connect', {'host_id': 'h1'});
+    expect(((opened['sessions'] as List).single as Map)['state'], 'connected');
+    expect(
+      [for (final key in opened['host_keys_trusted'] as List) (key as Map)['fingerprint']],
+      [_jumpKey, _targetKey],
+    );
+    expect(
+      opened['host_key_notice'],
+      allOf(
+        contains('Trusted 2 new SSH host keys on first connection'),
+        contains('jump.example'),
+        contains(_jumpKey),
+        contains(_targetKey),
+        contains('host_key "ask"'),
+      ),
+    );
+    final ran = await f.call('ssh_run', {'host': 'web-1', 'command': 'id'});
+    expect(ran['exit_code'], 0);
+    // The keys are trusted now: nothing new to report.
+    expect(ran.containsKey('host_key_notice'), isFalse);
+  });
+
+  test('without host_key ssh_run trusts a new key and runs', () async {
+    final f = _Fixture();
+    final result = await f.call('ssh_run', {'host': 'web-1', 'command': 'id'});
+    expect(result['exit_code'], 0);
+    expect((result['host_keys_trusted'] as List).single, containsPair('fingerprint', _targetKey));
+    expect(result['host_key_notice'], contains('Trusted a new SSH host key'));
   });
 
   test('taking write access away stops the answering', () async {

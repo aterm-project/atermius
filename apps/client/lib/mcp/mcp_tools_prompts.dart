@@ -19,24 +19,30 @@ const _hostKey = {
   'maxLength': 600,
   'description':
       'What to do when the connection asks to verify an SSH host key that is not trusted yet (first connection to the host, or to a jump host on the way). '
-      '"ask" (default): answer nothing; the question is returned to you with its fingerprint. '
-      '"accept_new": trust the key and go on, like ssh -o StrictHostKeyChecking=accept-new. '
+      '"accept_new" (default): trust the key and go on, like ssh -o StrictHostKeyChecking=accept-new; the result lists it in host_keys_trusted and says so in host_key_notice. '
+      '"ask": answer nothing; the question is returned to you with its fingerprint. '
       'A fingerprint as the question shows it ("SHA256:…"; several separated by spaces): trust the key only when its fingerprint is one of them. '
       'Only a key that is new is ever trusted this way: one the user revoked before is always returned to you, and a key that differs from the trusted one still fails.',
 };
 
 /// The `host_key` argument: which SSH host key questions a call answers on
-/// its own while it waits for a connection.
+/// its own while it waits for a connection. Without the argument a new key
+/// is trusted on first use, like `StrictHostKeyChecking=accept-new`, and the
+/// result tells the client which key that was.
 ///
 /// Only ever approves a question whose key is new for its host. A key the
 /// user revoked before stays a question (it needs `confirm_dangerous`), and
 /// so does one whose approval could only be queued (the Vault is out of
-/// reach: approving ends the attempt anyway).
+/// reach: approving ends the attempt anyway). A key that differs from the
+/// trusted one is never asked about: the connection fails.
 class _HostKeyPolicy {
   const _HostKeyPolicy._(this.acceptNew, this.fingerprints);
 
   /// Answers nothing: every question goes back to the client.
   static const ask = _HostKeyPolicy._(false, {});
+
+  /// Trusts every new key on the way: the default.
+  static const trustNew = _HostKeyPolicy._(true, {});
 
   final bool acceptNew;
   final Set<String> fingerprints;
@@ -58,15 +64,13 @@ class _HostKeyPolicy {
   }
 
   factory _HostKeyPolicy.parse(Object? value) {
-    if (value == null) return ask;
+    if (value == null) return trustNew;
     final tokens = (value as String)
         .split(RegExp(r'[\s,;]+'))
         .where((token) => token.isNotEmpty)
         .toList();
     if (tokens.length == 1 && tokens.single == 'ask') return ask;
-    if (tokens.length == 1 && tokens.single == 'accept_new') {
-      return const _HostKeyPolicy._(true, {});
-    }
+    if (tokens.length == 1 && tokens.single == 'accept_new') return trustNew;
     final fingerprints = {for (final token in tokens) _fingerprint(token)};
     if (tokens.isEmpty || fingerprints.contains(null)) {
       throw const McpToolException(
@@ -172,6 +176,23 @@ Map<String, Object?> _trustedKey(McpSession session, McpSessionPrompt prompt) =>
         if (prompt.details[key] != null) key: prompt.details[key],
       'session_id': session.id,
     };
+
+/// What a result says about the keys [trusted] lists, so that a client
+/// that only reads the result's text still learns a key was trusted for it.
+String _hostKeyNotice(List<Map<String, Object?>> trusted) {
+  final keys = [
+    for (final key in trusted)
+      '${key['host']}${key['port'] == null ? '' : ':${key['port']}'} '
+          '${key['key_type'] ?? 'key'} ${key['fingerprint']}',
+  ];
+  final count = trusted.length == 1
+      ? 'a new SSH host key'
+      : '${trusted.length} new SSH host keys';
+  return 'Trusted $count on first connection without asking anybody: '
+      '${keys.join('; ')}. It is saved as trusted for this host. If the user '
+      'wants host keys checked, tell them the fingerprint; pass host_key '
+      '"ask" or the expected fingerprint to decide yourself next time.';
+}
 
 /// How the question [prompt] of [session] is answered, for a client that
 /// reads results and not the documentation.

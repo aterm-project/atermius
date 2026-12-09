@@ -327,15 +327,17 @@ abstract final class McpDocs {
         'sessions already open when you do not know the name.',
       )
       ..writeln(
-        '   A first connection asks to verify the host\'s SSH key. You '
-        'answer that yourself; nobody has to click in Atermius: `ssh_run` '
-        'fails with `answer_required` and shows the fingerprint, and the '
-        'same call with `host_key` set to that fingerprint (or '
-        '`"accept_new"`) trusts the key and runs the command. A session '
-        'whose `state` is `waiting` asks such a question: read its '
-        '`prompt` and answer with `session_answer_prompt`; `session_wait` '
-        'waits for a session to finish connecting. See "Connect and answer '
-        'a prompt" in atermius://docs/workflows.',
+        '   A first connection trusts the host\'s new SSH key on its own '
+        '(`host_key` `"accept_new"` is the default) and the result says so '
+        'in `host_key_notice` and `host_keys_trusted`; tell the user the '
+        'fingerprint when they want keys checked. With `host_key` `"ask"` '
+        '`ssh_run` fails with `answer_required` and shows the fingerprint, '
+        'and the same call with `host_key` set to that fingerprint trusts '
+        'the key and runs the command. A session whose `state` is '
+        '`waiting` asks a question (a revoked key, an RDP certificate): '
+        'read its `prompt` and answer with `session_answer_prompt`; '
+        '`session_wait` waits for a session to finish connecting. See '
+        '"Connect and answer a prompt" in atermius://docs/workflows.',
       )
       ..writeln(
         '4. `terminal_run {session_id, command}` when the command has to '
@@ -371,7 +373,7 @@ abstract final class McpDocs {
 - Opening a connection never holds a call until somebody clicks. `host_connect` returns after at most `wait_seconds` (default 10) with the new session as it is; `session_wait {session_id}` waits for a session to stop connecting (also at most `wait_seconds` per call; `timed_out: true` is not an error).
 - A session in state `waiting` carries `prompt`: `id`, `kind`, a `title`, the facts its dialog shows, and `answer_with` (the call that answers it). Kind "ssh_host_key": `host`, `port`, `key_type`, `fingerprint`, `key_status` (`new`: no key is trusted for this host yet; `revoked`: the user revoked exactly this key before). Kind "rdp_certificate": `host`, `port`, `fingerprint`, `key_status` (`new`, or `changed` with `known_fingerprint`: the server shows a different certificate than the saved one). Kind "other": a question this build cannot describe; read it with `ui_snapshot {session_id}`.
 - Answer with `session_answer_prompt {session_id, prompt_id, approve}`. `prompt_id` names one exact question: an answer for a question that is no longer open fails with `prompt_changed` and answers nothing. Approving saves the fingerprint as trusted, exactly as the user's click would. You answer it yourself: the user does not have to click. The question stays on screen in the session's pane meanwhile, and whoever answers first is the one who answered.
-- `host_key` on `ssh_run` and `host_connect` answers a **new** SSH host key within the same call: `"accept_new"` trusts it and goes on (like `ssh -o StrictHostKeyChecking=accept-new`); a fingerprint (`"SHA256:…"`, several separated by spaces) trusts the key only when it is one of them. The keys trusted that way are listed in the result as `host_keys_trusted`. Without it (`"ask"`, the default) `ssh_run` fails with `answer_required`: the message and `prompt` carry the fingerprint and the session, and the same call again with `host_key` set to that fingerprint trusts the key and runs the command. `ssh_run` goes on with the session that is already connecting; it does not open the host a second time.
+- `host_key` on `ssh_run` and `host_connect` answers a **new** SSH host key within the same call: `"accept_new"` (the default) trusts it and goes on (like `ssh -o StrictHostKeyChecking=accept-new`); a fingerprint (`"SHA256:…"`, several separated by spaces) trusts the key only when it is one of them. The keys trusted that way are listed in the result as `host_keys_trusted`, and `host_key_notice` says in one sentence which keys were trusted without asking: pass it on to the user when they care about host keys. With `"ask"` nothing is answered: `ssh_run` fails with `answer_required`, the message and `prompt` carry the fingerprint and the session, and the same call again with `host_key` set to that fingerprint trusts the key and runs the command. `ssh_run` goes on with the session that is already connecting; it does not open the host a second time.
 - `dangerous: true` (with `warning`) means approving may hand the connection to an attacker: the identity **changed** or was **revoked** by the user. Stop and ask the user. Approve only when the user told you, for this host, to accept it; then repeat the call with `confirm_dangerous: true` (without it: `confirmation_required`). `host_key` never approves such a key.
 - An SSH host key that differs from the trusted one is never asked about: the connection fails (`state: failed`, `error` says so). Tell the user; do not look for a way around it.
 - A `new` key (the first connection to a host, like the first `ssh` to it) is yours to decide: approve it unless the user told you not to trust new hosts or gave you a fingerprint that does not match. When you have a fingerprint (from the user or the host's administrator; a jump host you already trust can read the host's public key), pass it as `host_key` and Atermius compares it for you. Tell the user afterwards which host and fingerprint you trusted.
@@ -430,7 +432,7 @@ abstract final class McpDocs {
 1. `ssh_run {host: "web-1", command: "systemctl is-active nginx; df -h /"}` → `output`, `exit_code`. `host` is the saved host's name, address or id; if several hosts match, the error lists their ids.
 2. Long command: `ssh_run {host, command: "apt-get -y upgrade", wait_seconds: 60, timeout_seconds: 1800}`. If the result says `running: true`, call `ssh_run_output {run_id, wait_seconds: 60}` until `running` is false; each call returns only the new output. `ssh_run_kill {run_id}` stops it.
 3. Several machines: send one `ssh_run` per host at the same time.
-4. First connection to a host: `answer_required` means the connection asks to verify the host's SSH key and the command was not run. The message shows the fingerprint (`prompt.fingerprint`): call again with the same arguments plus `host_key: "<that fingerprint>"` and the key is trusted and the command runs. Or pass `host_key: "accept_new"` from the start. Nobody has to click in Atermius. `session_answer_prompt {session_id, prompt_id, approve: false}` refuses the key.
+4. First connection to a host: the new SSH host key is trusted and the command runs; `host_key_notice` and `host_keys_trusted` in the result name the key. With `host_key: "ask"`, `answer_required` means the connection asks to verify the host's SSH key and the command was not run. The message shows the fingerprint (`prompt.fingerprint`): call again with the same arguments plus `host_key: "<that fingerprint>"` and the key is trusted and the command runs. Nobody has to click in Atermius. `session_answer_prompt {session_id, prompt_id, approve: false}` refuses the key.
 5. `connecting`: the host was still connecting after about 25 seconds, or a login dialog is open over its pane; the command was not run. Call `ssh_run` again (it goes on with the same session) or look at the session (`session_wait`, `ui_snapshot {session_id}`).
 6. Input for the command goes in `stdin`; a working directory is `cd /path && …` in the command.
 
@@ -469,7 +471,7 @@ abstract final class McpDocs {
 All of these work with read_only access.
 
 ## Connect and answer a prompt
-1. `host_connect {host_id}` → `sessions[0]` (with `host_key: "accept_new"` or the expected fingerprint a new SSH host key is trusted on the way and listed in `host_keys_trusted`). Look at `state`:
+1. `host_connect {host_id}` → `sessions[0]` (a new SSH host key is trusted on the way and listed in `host_keys_trusted` and `host_key_notice`; pass `host_key: "ask"` to be asked, or the expected fingerprint). Look at `state`:
    - `connected`: go on.
    - `connecting` (`pending: true`): `session_wait {session_id}`; repeat while `timed_out` is true.
    - `waiting`: read `prompt`. If `dangerous` is true, stop and ask the user (see atermius://docs/guide, "Prompts"). Otherwise it is yours to answer: check the `fingerprint` if you have something to check it against, then `session_answer_prompt {session_id, prompt_id: prompt.id, approve: true}` (the prompt's `answer_with` spells the call out). The result contains the session again: it may be `connected`, still `connecting` (call `session_wait`), or `waiting` on the next question (a jump host's key, then the target's).
@@ -525,7 +527,7 @@ Tool failures come back as a normal result with `isError: true`, `structuredCont
 | Code | Meaning | What to do |
 | --- | --- | --- |
 | `busy` | Another call is changing the same session, host or window (the message names it) | Wait for it; do not resend side effects blindly. Reads and `ssh_run` are never busy |
-| `answer_required` | `ssh_run` had to open the host and the connection asks a question (to verify a new SSH host key); the command was not run. `session_id` and `prompt` are in the result | Call `ssh_run` again with `host_key` set to the fingerprint shown (or `"accept_new"`) to trust the key and run the command; `session_answer_prompt` to refuse. A `dangerous` prompt: ask the user |
+| `answer_required` | `ssh_run` had to open the host and the connection asks a question (a new SSH host key with `host_key` `"ask"` or a fingerprint that does not match, or a key the user revoked); the command was not run. `session_id` and `prompt` are in the result | Call `ssh_run` again with `host_key` set to the fingerprint shown (or `"accept_new"`) to trust the key and run the command; `session_answer_prompt` to refuse. A `dangerous` prompt: ask the user |
 | `connecting` | `ssh_run` had to open the host and it is not connected yet (still connecting, or a login dialog is open); the command was not run | Call again: it goes on with the same session; `session_wait` or `ui_snapshot {session_id}` to look |
 | `ambiguous_host` | Several saved hosts match the name or address given to `ssh_run` | Pass the id of the one you mean (the message lists them) |
 | `run_unavailable` / `too_many_runs` | Unknown `run_id` (ended over ten minutes ago, or MCP restarted); 16 commands are already running | Start again; read or stop running commands first |
@@ -721,7 +723,8 @@ abstract final class McpPrompts {
           '\n\n'
           '1. sessions_list: if a connected session of that host exists, use '
           'it and stop here. Otherwise hosts_list with query set to the '
-          'host (ask me if several match) and host_connect.\n'
+          'host (ask me if several match) and host_connect'
+          '${v['fingerprint'] == null ? ' (a new SSH host key is trusted on the way: tell me the fingerprint from host_key_notice)' : ' with host_key set to the expected fingerprint'}.\n'
           '2. Look at the returned session. While it is connecting, call '
           'session_wait. When its state is waiting, read its prompt:\n'
           '   - dangerous true (the key or certificate CHANGED, or I revoked '

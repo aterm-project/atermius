@@ -321,7 +321,7 @@ void main() {
         await fixture.call(tester, 'ssh_run', {
           'host': 'Progress host',
           'command': 'true',
-          'host_key': ?hostKey,
+          'host_key': hostKey ?? 'ask',
         });
       } on McpToolException catch (error) {
         return error;

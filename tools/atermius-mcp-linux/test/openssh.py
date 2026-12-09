@@ -50,6 +50,8 @@ def tty_login(argv):
 
 
 def run(binary, root):
+    # The tool keeps state (keys accepted on first use) in the configuration directory.
+    os.environ["XDG_CONFIG_HOME"] = str(root / "config")
     for key in ("server", "client"):
         check(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", root / key])
     user = pwd.getpwuid(os.getuid()).pw_name

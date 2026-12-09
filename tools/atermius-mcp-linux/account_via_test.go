@@ -65,7 +65,7 @@ func TestServerSourceIsNotLocal(t *testing.T) {
 		"type": "host", "id": "h", "name": "srv", "address": "db.lan",
 		"_manifest": map[string]any{"connection_source": "server"},
 	}}
-	if _, _, err := records.target(context.Background(), "srv"); err == nil ||
+	if _, _, err := records.target(context.Background(), "srv", hostKeyPolicy{acceptNew: true}); err == nil ||
 		!strings.Contains(err.Error(), "Server") {
 		t.Fatalf("a Server-source host must be refused, not connected directly: %v", err)
 	}

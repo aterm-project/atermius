@@ -116,7 +116,10 @@ def test(binary, root):
         # Keep the existing custom listener and profiles when adding a missing token.
         envfile.write_text(f"listen: 127.0.0.1:{port}\nhosts:\n  test:\n    host: 127.0.0.1\n"
                            f"    port: {ssh_port}\n    user: fixture\n    identity: identity\n    known_hosts: hosts\n")
-        service = subprocess.Popen([str(binary)], cwd="/", stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        # Keys accepted on first use go to the configuration directory: keep it in the fixture.
+        config = root / "config"
+        service = subprocess.Popen([str(binary)], cwd="/", stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                   env={**os.environ, "XDG_CONFIG_HOME": str(config)})
         try:
             for _ in range(150):
                 try:
@@ -163,6 +166,20 @@ def test(binary, root):
                 assert call("ssh_logout", session_id=session)["structuredContent"]["closed"]
                 assert call("ssh_check", session_id=session)["isError"]
             (root / "hosts").write_text("")
+            # A host nobody trusted yet: "ask" refuses and names its key; the default trusts it on first use.
+            refused = call("ssh_login", host="test", password=password, host_key="ask")
+            assert refused["isError"] and "SHA256:" in refused["content"][0]["text"]
+            first = call("ssh_login", host="test", password=password)["structuredContent"]
+            assert "Trusted a new SSH host key" in first["host_key_notice"]
+            assert call("ssh_logout", session_id=first["session_id"])["structuredContent"]["closed"]
+            # Remembered on this machine: no notice, and "ask" connects as well.
+            again = call("ssh_login", host="test", password=password, host_key="ask")["structuredContent"]
+            assert "host_key_notice" not in again
+            assert call("ssh_logout", session_id=again["session_id"])["structuredContent"]["closed"]
+            # A key that changed since then is refused, whatever host_key says.
+            other = paramiko.RSAKey.from_private_key_file(str(root / "identity"))
+            (config / "atermius-mcp-linux" / "first_use_known_hosts").write_text(
+                f"[127.0.0.1]:{ssh_port} {other.get_name()} {other.get_base64()}\n")
             assert call("ssh_login", host="test", password=password)["isError"]
             assert password not in envfile.read_text()
             toml = subprocess.check_output([*command, "--format", "toml"], text=True)
