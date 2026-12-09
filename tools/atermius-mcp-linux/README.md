@@ -24,7 +24,7 @@
 ## 由 agent 登录 SSH
 
 1. 调用 `hosts_list`。默认 `hosts: {}` 时，agent 可以在 `ssh_login` 中指定已受本机 OpenSSH 信任的主机、用户名和端口。配置了具名主机时，工具列出允许使用的配置名。
-2. 调用 `ssh_login`，例如 `{"host":"staging"}`。默认使用本机 SSH 密钥或 ssh-agent；直接连接也支持一次性 `password` 参数。密码不写入 YAML、命令行或进程环境。密码模式使用明确的目标地址和端口，跳板机或自定义 OpenSSH 配置请使用密钥认证。两种模式都核验主机公钥，首次接入的主机需先将核实过的公钥加入 known_hosts。
+2. 调用 `ssh_login`，例如 `{"host":"staging"}`。默认使用本机 SSH 密钥或 ssh-agent；直接连接也支持一次性 `password` 参数。密码不写入 YAML、命令行或进程环境。密码通过 OpenSSH 的 password 或 keyboard-interactive 方式提交（Arista EOS 等网络设备只接受后者），只回答以 `password:` 结尾的提示（不区分大小写），验证码等其他提示不作答。密码模式使用明确的目标地址和端口，跳板机或自定义 OpenSSH 配置请使用密钥认证。两种模式都核验主机公钥，首次接入的主机需先将核实过的公钥加入 known_hosts。登录失败时，错误信息附带 OpenSSH 的原始提示。
 3. 使用返回的 `session_id` 调用 `ssh_check`、`ssh_system_overview`、`ssh_process_snapshot` 或已配置的 `ssh_service_logs`。HTTP 模式下这些工具均要求会话 ID。同一主机上的多个登录拥有独立连接。
 4. 调用 `ssh_logout` 并传入相同的 `session_id` 关闭连接。服务每分钟回收已断开或空闲超过 10 分钟的会话。
 
@@ -77,7 +77,9 @@ atermius-mcp-linux account logout
 
 `--server` 也可通过 `ATERMIUS_SERVER_URL` 设置，支持 HTTPS 和本机回环 HTTP。终端显示设备码和验证网址后，在任意浏览器打开该网址，登录同一个 Atermius 实例。也可以在已登录的桌面、移动或 Web 客户端打开 **设置 → 设备码登录**。输入终端显示的八位码，核对终端名称与账户后批准。终端自动完成登录。可用 `--name` 指定待批准的终端名称。
 
-设备码默认有效 10 分钟，兑换一次后失效。实例管理员可在 **Admin → 安全** 中调整有效期或关闭设备码登录。CLI 会话有效期为 30 天，可以在 GUI 的 **终端登录会话** 中撤销，也可以从终端运行 `account logout`。CLI 凭据存放在配置目录 `atermius-mcp-linux/account/session.json` 的仅限当前用户访问的文件内。批准时会通过终端的公钥加密交接新设备身份和 Vault 密钥。登录后，独立 MCP 的 `hosts_list` 会列出账户主机，`ssh_login` 会使用已保存的凭据和主机公钥。`ssh_exec` 和 SFTP 工具直接提供读写操作。可运行 `account hosts` 查看已同步的主机名称。旧版身份会话需要通过新版 `account login` 升级一次。
+设备码默认有效 10 分钟，兑换一次后失效。实例管理员可在 **Admin → 安全** 中调整有效期或关闭设备码登录。CLI 会话有效期为 30 天，可以在 GUI 的 **终端登录会话** 中撤销，也可以从终端运行 `account logout`。CLI 凭据存放在配置目录 `atermius-mcp-linux/account/session.json` 的仅限当前用户访问的文件内。批准时会通过终端的公钥加密交接新设备身份和 Vault 密钥。登录后，独立 MCP 的 `hosts_list` 会列出账户主机，`ssh_login` 会使用已保存的凭据和主机公钥。已保存的密码过期时，可在 `ssh_login` 中传入 `password` 临时替换（使用已保存私钥的主机仍用其口令）。`ssh_exec` 和 SFTP 工具直接提供读写操作。
+
+主机公钥按以下顺序判定：主机所在 Vault 中针对该地址、端口和指纹的决定优先（吊销优先于信任）；该 Vault 没有决定时，采用本账户自己的设备在其他 Vault 中写下的信任或吊销决定（同样吊销优先），共享 Vault 中其他成员的决定不会跨 Vault 生效；两者都没有时才参考 `~/.ssh/known_hosts`。为减少连接次数，扫描公钥时只请求已有信任记录的密钥类型（通常一次连接，而不是每种类型一次），以免触发 Junos `rate-limit`、`connection-limit` 等 SSH 限速；主机不再提供这些类型时才扫描全部类型。扫描失败（例如被限速）时，沿用上次登录核验过、且按当前决定仍受信任的公钥。公钥不受信任时，错误信息会区分"未确认""指纹不符""已吊销"，并列出主机提供的指纹，核对后在 Atermius 客户端确认一次即可。可运行 `account hosts` 查看已同步的主机名称。旧版身份会话需要通过新版 `account login` 升级一次。
 
 ## 作为远程访问设备（无界面）
 

@@ -103,7 +103,7 @@ func newServer(fixed *settings, profiles map[string]sshProfile, pool *sessionPoo
 	if len(hosts) > 0 {
 		hostParam["enum"] = hosts
 	}
-	loginProps := map[string]any{"host": hostParam, "password": map[string]any{"type": "string", "writeOnly": true, "description": "Optional password for direct SSH. Omit to use the service account's SSH key or agent."}}
+	loginProps := map[string]any{"host": hostParam, "password": map[string]any{"type": "string", "writeOnly": true, "description": "Optional password. For a direct host, omit it to use the service account's SSH key or agent; for an account host, omit it to use the saved credential, or give it to replace a saved password that no longer works."}}
 	if mode == "known_hosts" {
 		loginProps["user"] = map[string]any{"type": "string", "minLength": 1, "maxLength": 128}
 		loginProps["port"] = map[string]any{"type": "integer", "minimum": 1, "maximum": 65535}
@@ -133,7 +133,11 @@ func newServer(fixed *settings, profiles map[string]sshProfile, pool *sessionPoo
 				return nil, loginResult{}, err
 			}
 			s = saved
-			in.Password = password
+			// A password given with the call replaces a saved one that is
+			// out of date; a key login keeps the saved key's passphrase.
+			if in.Password == "" || saved.target.KeyAuthentication {
+				in.Password = password
+			}
 		case "profiles":
 			p, ok := profiles[in.Host]
 			if !ok {
