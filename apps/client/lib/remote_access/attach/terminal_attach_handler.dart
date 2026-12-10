@@ -2,7 +2,8 @@
 // §8.4): history then live output through TerminalAttachFeed (subscribe
 // first, then snapshot: no gap, no duplicate), at most 4 viewers per session,
 // duplicate-attach replacement, the controller lease with takeover, the
-// resize policy (A's visible tab is authoritative), input caps and a 512 KiB
+// resize policy (A's visible tab is authoritative unless the controller took
+// the size), input caps and a 512 KiB
 // per-viewer backlog (SLOW_CONSUMER). Detaching, a lost link, revocation or
 // Remote Access off only end the channel: the session on A is never closed
 // here. Spawned sessions (spawn.console) are kept 30 min while detached.
@@ -88,10 +89,31 @@ class RemoteTerminalAttachments extends ChangeNotifier
   final Map<String, List<_Viewer>> _viewers = {};
   final Map<String, RemoteControlLease> _leases = {};
   final Map<String, _Spawned> _spawned = {};
+
+  /// The viewer whose size a session has: it holds the lease and took the
+  /// size (`resize` with `take`). Without one, A's shown tab decides.
+  final Map<String, _Viewer> _sizeTakers = {};
   bool _disposed = false;
 
   @override
   int viewerCount(String sessionId) => _viewers[sessionId]?.length ?? 0;
+
+  /// Whether a viewer has taken [sessionId]'s size.
+  @visibleForTesting
+  bool sizeTaken(String sessionId) => _sizeTakers.containsKey(sessionId);
+
+  /// A's user took [sessionId]'s size back (typed in its tab, or chose Fit
+  /// to this window there). The viewer that had it follows A's size again,
+  /// until it takes the size once more.
+  void localTookSize(String sessionId) => _sizeTakers.remove(sessionId);
+
+  /// [viewer] no longer decides the size (it lost the lease or left).
+  void _dropSizeTaker(_Viewer viewer) {
+    final sessionId = viewer.session.sessionId;
+    if (!identical(_sizeTakers[sessionId], viewer)) return;
+    _sizeTakers.remove(sessionId);
+    viewer.session.endFollowViewer();
+  }
 
   /// The devices attached to [sessionId] now.
   Set<String> viewerDevices(String sessionId) => {
@@ -255,6 +277,7 @@ class RemoteTerminalAttachments extends ChangeNotifier
 
   void _viewerGone(_Viewer viewer) {
     final sessionId = viewer.session.sessionId;
+    _dropSizeTaker(viewer);
     final viewers = _viewers[sessionId];
     viewers?.remove(viewer);
     if (viewers != null && viewers.isEmpty) _viewers.remove(sessionId);
@@ -602,9 +625,16 @@ class _Viewer {
         final size = remoteTerminalSize(message['columns'], message['rows']);
         if (size == null) return;
         _requestedSize = size;
+        if (!_lease.isHeldBy(this)) return;
         // A's visible tab owns the size; while hidden the controller's
-        // size applies (I16).
-        if (_lease.isHeldBy(this) && !session.visible) {
+        // size applies (I16). The controller that took the size ("Fit to
+        // this window", or typing there) has it also while A's tab is shown:
+        // A's tab then keeps that grid scaled until A's user takes it back.
+        final sessionId = session.sessionId;
+        if (message['take'] == true) owner._sizeTakers[sessionId] = this;
+        if (identical(owner._sizeTakers[sessionId], this)) {
+          session.followViewer(size.columns, size.rows);
+        } else if (!session.visible) {
           session.resize(size.columns, size.rows);
         }
       case 'control':
@@ -613,6 +643,7 @@ class _Viewer {
             _requestControl(takeover: message['takeover'] == true);
           case 'release':
             if (_lease.release(this)) {
+              owner._dropSizeTaker(this);
               _sendHolder(state: 'none');
               _broadcastHolder(except: this);
               owner._notify();
@@ -637,7 +668,10 @@ class _Viewer {
         return;
       case RemoteLeaseOutcome.takenOver:
         final previous = result.previous;
-        if (previous is _Viewer) previous._sendHolder(state: 'revoked');
+        if (previous is _Viewer) {
+          owner._dropSizeTaker(previous);
+          previous._sendHolder(state: 'revoked');
+        }
       case RemoteLeaseOutcome.granted:
         break;
     }

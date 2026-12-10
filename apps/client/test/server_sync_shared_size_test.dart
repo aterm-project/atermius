@@ -4,14 +4,20 @@ import 'dart:io';
 
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
+import 'package:aterm_client/crypto/vault_crypto.dart';
 import 'package:aterm_client/domain/models.dart';
 import 'package:aterm_client/platform/server_hosted.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
 import 'package:aterm_client/terminal/terminal_size_follow.dart';
+import 'package:aterm_client/ui/app_shell.dart';
+import 'package:aterm_client/ui/app_theme.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium_sumo.dart';
+
+import 'support/l10n_fixture.dart';
 
 const _room = '22222222-2222-4222-8222-222222222222';
 const _host = HostRecord(
@@ -153,6 +159,7 @@ Future<void> _settle() =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  useAppLocaleFixture('en');
   late _Server server;
 
   setUp(() async {
@@ -385,4 +392,115 @@ void main() {
       expect(server.resizes, hasLength(3));
     });
   }
+
+  testWidgets('in the app: the badge on a following window takes the size; '
+      'the PTY, this window and the other device keep it', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(900, 600));
+    final devices = <(AppController, ClientDatabase)>[];
+    Future<AppController> device() async {
+      final sodium = await SodiumSumoInit.init();
+      final database = ClientDatabase.forTesting(NativeDatabase.memory());
+      final identity = DeviceIdentity.create(sodium);
+      final app =
+          AppController(
+              sodium: sodium,
+              database: database,
+              secureStore: ClientSecureStore(),
+            )
+            ..stage = ClientStage.workspace
+            ..identity = identity
+            ..api = (ApiClient(
+              baseUrl: 'http://127.0.0.1:${server.server.port}',
+            )..accessToken = 'test')
+            ..session = AuthSession(
+              accountId: 'account',
+              deviceId: identity.deviceId,
+              accessToken: 'test',
+              refreshToken: 'refresh',
+              expiresIn: 600,
+              vaults: const [],
+            )
+            ..instance = const InstanceInfo(
+              instanceId: 'instance',
+              serverSpaceId: 'space',
+              generation: '1',
+              protocolVersion: 1,
+              setupRequired: false,
+              capabilities: ['cloud_ssh'],
+            )
+            ..activeVault = const VaultDescriptor(
+              id: '11111111-1111-4111-8111-111111111111',
+              role: 'owner',
+              activeKeyEpoch: '1',
+              membershipVersion: '1',
+            );
+      app.hosts.add(_host);
+      devices.add((app, database));
+      return app;
+    }
+
+    // Real sockets: let them run, then build what changed.
+    Future<void> flow([int rounds = 15]) async {
+      for (var i = 0; i < rounds; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 40));
+      }
+    }
+
+    late AppController phone;
+    late TerminalTabSession a;
+    await tester.runAsync(() async {
+      final desktop = await device();
+      await desktop.openTerminalTab(_host);
+      a = desktop.activeTerminalTab!;
+      desktop.terminalViewGridChanged(a.id, 200, 60);
+      await _until(() => server.columns == 200, 'the owner size');
+      phone = await device();
+      await phone.openTerminalTab(_host);
+    });
+    try {
+      final b = phone.activeTerminalTab!;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: AppShell(controller: phone),
+        ),
+      );
+      await flow();
+      expect(
+        b.sizeFollow.value,
+        const TerminalSizeFollow(200, 60, canTake: true),
+      );
+      final grid = b.viewGrid!;
+      expect(grid, isNot((200, 60)));
+      final badge = find.byKey(const ValueKey('terminal-size-take'));
+      expect(badge, findsOneWidget);
+
+      await tester.tap(badge);
+      await flow(30);
+      expect((server.columns, server.rows), grid);
+      expect(server.resizes.last, grid);
+      expect(b.cloudSizeOwner, isTrue);
+      expect(b.sizeFollow.value, isNull);
+      expect((b.terminal.viewWidth, b.terminal.viewHeight), grid);
+      expect(badge, findsNothing);
+      expect(a.cloudSizeOwner, isFalse);
+      expect(
+        a.sizeFollow.value,
+        TerminalSizeFollow(grid.$1, grid.$2, canTake: true),
+      );
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(() async {
+        for (final (app, database) in devices) {
+          await app.disconnectAllTerminalTabs();
+          app.dispose();
+          await database.close();
+        }
+      });
+      await tester.binding.setSurfaceSize(null);
+    }
+  });
 }

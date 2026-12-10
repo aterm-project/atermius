@@ -301,6 +301,20 @@ class FakeSession implements RemoteAttachableTerminal {
     resizes.add((columns, rows));
     terminal.resize(columns, rows);
   }
+
+  /// Sizes a viewer applied after taking the size (A's tab followed them).
+  final followed = <(int, int)>[];
+  bool followingViewer = false;
+
+  @override
+  void followViewer(int columns, int rows) {
+    followingViewer = true;
+    followed.add((columns, rows));
+    terminal.resize(columns, rows);
+  }
+
+  @override
+  void endFollowViewer() => followingViewer = false;
 }
 
 class FakeAttachHost extends ChangeNotifier implements RemoteAttachHost {
