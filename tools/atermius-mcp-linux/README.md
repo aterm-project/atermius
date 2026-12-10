@@ -77,9 +77,43 @@ atermius-mcp-linux account logout
 
 `--server` 也可通过 `ATERMIUS_SERVER_URL` 设置，支持 HTTPS 和本机回环 HTTP。终端显示设备码和验证网址后，在任意浏览器打开该网址，登录同一个 Atermius 实例。也可以在已登录的桌面、移动或 Web 客户端打开 **设置 → 设备码登录**。输入终端显示的八位码，核对终端名称与账户后批准。终端自动完成登录。可用 `--name` 指定待批准的终端名称。
 
-设备码默认有效 10 分钟，兑换一次后失效。实例管理员可在 **Admin → 安全** 中调整有效期或关闭设备码登录。CLI 会话有效期为 30 天，可以在 GUI 的 **终端登录会话** 中撤销，也可以从终端运行 `account logout`。CLI 凭据存放在配置目录 `atermius-mcp-linux/account/session.json` 的仅限当前用户访问的文件内。批准时会通过终端的公钥加密交接新设备身份和 Vault 密钥。登录后，独立 MCP 的 `hosts_list` 会列出账户主机，`ssh_login` 会使用已保存的凭据和主机公钥。已保存的密码过期时，可在 `ssh_login` 中传入 `password` 临时替换（使用已保存私钥的主机仍用其口令）。`ssh_exec` 和 SFTP 工具直接提供读写操作。
+设备码默认有效 10 分钟，兑换一次后失效。实例管理员可在 **Admin → 安全** 中调整有效期或关闭设备码登录。CLI 会话有效期为 30 天，可以在 GUI 的 **终端登录会话** 中撤销，也可以从终端运行 `account logout`。CLI 凭据存放在配置目录 `atermius-mcp-linux/account/session.json` 的仅限当前用户访问的文件内。批准时会通过终端的公钥加密交接新设备身份和 Vault 密钥。登录后，独立 MCP 的 `hosts_list` 会列出账户主机，`ssh_login` 会使用已保存的凭据和主机公钥。已保存的密码过期时，可在 `ssh_login` 中传入 `password` 只为这一次登录替换（使用已保存私钥的主机仍用其口令）；要把新密码保存下来，用 `host_update`，见下文「编辑账户保险库」。`ssh_exec` 和 SFTP 工具直接提供读写操作。
 
 主机公钥按以下顺序判定：主机所在 Vault 中针对该地址、端口和指纹的决定优先（吊销优先于信任）；该 Vault 没有决定时，采用本账户自己的设备在其他 Vault 中写下的信任或吊销决定（同样吊销优先），共享 Vault 中其他成员的决定不会跨 Vault 生效；两者都没有时才参考 `~/.ssh/known_hosts`。为减少连接次数，扫描公钥时只请求已有信任记录的密钥类型（通常一次连接，而不是每种类型一次），以免触发 Junos `rate-limit`、`connection-limit` 等 SSH 限速；主机不再提供这些类型时才扫描全部类型。扫描失败（例如被限速，或主机拒绝 ssh-keyscan 的客户端标识）时，沿用上次登录核验过的公钥，没有则取 `~/.ssh/known_hosts` 中该主机的公钥，两者都按当前决定复核（吊销优先），再由 OpenSSH 严格校验；对没有任何决定、本机也从未连接过的主机，默认交给 OpenSSH 的 accept-new 在登录时记录主机出示的公钥，并同样在 `host_key_notice` 中说明。公钥不受信任时，错误信息会区分"未确认""指纹不符""与上次连接不同""已吊销"，并列出主机提供的指纹。没有任何决定的主机按 `host_key` 处理（默认首次即信任，见上文）；在 Atermius 客户端确认一次可把公钥写入 Vault，供所有设备使用。可运行 `account hosts` 查看已同步的主机名称。旧版身份会话需要通过新版 `account login` 升级一次。
+
+## 查询帮助
+
+每个 MCP 工具和每个子命令都能查到说明，内容直接取自服务自己声明的工具和参数：
+
+- **Agent**：调用 MCP 工具 `help`。不带参数时按分组（`sessions`、`commands`、`files`、`vault`）列出当前服务提供的全部工具和一句话说明；`topic` 填工具名返回完整说明和每个参数的类型、是否必填、取值范围；填分组名返回该组全部工具的完整说明。每个工具标明它只读取（`reads`）、会修改（`changes`）还是可能删除（`changes or deletes`）。
+- **命令行**：`atermius-mcp-linux help tools` 列出工具，`atermius-mcp-linux help host_update`、`atermius-mcp-linux help vault` 查看工具或分组，`atermius-mcp-linux help account` 等查看子命令。命令行列出的是登录账户并配置了本地传输目录时的完整工具集。
+
+## 编辑账户保险库
+
+登录账户后，独立 MCP 还提供一组读写 Vault 的工具，改动对账户的所有设备生效，和在 Atermius 客户端里编辑一样：记录在本机加密、用这台终端的设备密钥签名后提交，服务器只见密文。只绑定一台主机（`serve`）或在 YAML 里固定了 `hosts` 的服务不提供这些工具。
+
+| 工具 | 用途 |
+| --- | --- |
+| `vault_list` | 列出账户的 Vault：名称、角色、本终端能否写入、各类记录和回收站的数量 |
+| `vault_records` | 按类型（`host`、`group`、`credential`、`snippet`、`knownHost`）列出记录及其设置，可用 `query`、`vault_id` 筛选并分页 |
+| `host_create` / `host_update` / `host_delete` | 新建、修改、删除主机：名称、地址、端口、协议（SSH、RDP、VNC、Telnet，创建后不能改）、用户名、分组、跳板机、标签、收藏、颜色、登录方式、端口转发、连接来源、旧版 SSH 算法 |
+| `group_create` / `group_update` / `group_delete` | 分组：名称、颜色、上级分组、默认凭据 |
+| `credential_create` / `credential_update` / `credential_delete` | 共享凭据：用户名加密码，或私钥（可带口令和 OpenSSH 证书） |
+| `snippet_create` / `snippet_update` / `snippet_delete` | 脚本片段：标题、正文、Shell、标签 |
+| `known_host_trust` / `known_host_revoke` | 把某台主机的 SSH 公钥在其 Vault 中标为受信任 / 吊销 |
+| `recycle_bin_list` / `record_restore` | 查看回收站、恢复被删除的记录 |
+
+- **指定记录**：`host`、`group`、`credential`、`snippet` 参数接受记录 ID（`vault_records` 和 `hosts_list` 给出的 `Vault ID/记录 ID`）或完全一致的名称；重名时报错并列出候选 ID。账户有多个可写 Vault 时，新建需要带 `vault_id`。
+- **只改给出的字段**：`*_update` 不提到的字段保持原样，这个版本不认识的字段也原样保留。`group_id`、`jump_host_id`、`credential_id` 等引用传 `null` 表示清除。
+- **登录方式**：`host_create` / `host_update` 的 `password`、`private_key`（可带 `passphrase`）把登录信息保存在主机里；`credential_id` 改用共享凭据；`clear_login: true` 不保存登录信息。四者一次只能给一个。
+- **不返回密钥**：任何结果都不包含密码、私钥和口令，只说明是否保存了（`has_password` 等）。传入的密钥只用于加密写入。
+- **删除进回收站**：删除写入的是与客户端相同的删除标记，记录可在服务器的保留期内（默认 30 天）用 `record_restore` 或在客户端的回收站里恢复。删除主机时，本机缓存的该主机公钥和私钥副本一并删除。
+- **与客户端相同的检查**：SSH 主机必须有用户名；Telnet、RDP、VNC 主机不能带跳板机、端口转发或共享凭据；跳板机链不能成环、最多 8 跳，仍被用作跳板机的主机不能删除；还有主机或下级分组的分组、仍被主机或分组引用的凭据不能删除；被引用的凭据不能在密码和私钥之间切换。监听回环地址以外的端口转发、指向其他机器的远程转发需要 `expose_to_network: true`，应先征得用户同意。
+- **主机公钥**：`known_host_trust` 需要主机引用和用户确认过的指纹（`SHA256:…`），并且只接受主机此刻出示的、或本机上次登录记录的公钥；被用户吊销过的公钥不能在这里重新信任。连接来源为其他设备或服务器的主机只使用本机上次登录记录的公钥。
+- **并发修改**：每次调用都重新读取 Vault。别的设备在这期间改了同一条记录时，服务器拒绝这次写入，工具返回「已在其他设备上修改」，重新读取后再试。
+- **权限**：只读成员（viewer）和正在删除的 Vault 不能写。Vault 密钥轮换或成员变更后，需要重新 `account login` 取得新密钥。应用自己的记录（偏好设置、保存的工作区、Shell 历史、壁纸）和主机附件不在这些工具的范围内；带附件的主机可以修改其他字段，附件保持不变。
+
+写入使用的设备序号保存在配置目录 `atermius-mcp-linux/account/device-seq`。
 
 ## 作为远程访问设备（无界面）
 

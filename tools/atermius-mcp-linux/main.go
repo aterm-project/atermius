@@ -23,7 +23,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const version = "0.6.0"
+const version = "0.7.0"
 const name = "atermius-mcp-linux"
 const usage = `atermius-mcp-linux                                  Start the authenticated HTTP MCP service
 atermius-mcp-linux start [--config path]             Start with an optional YAML file
@@ -37,8 +37,10 @@ atermius-mcp-linux serve [options] [user@]host       Serve MCP on stdin/stdout
 atermius-mcp-linux bridge [--url URL] [--token-file path]
                                                    Serve the GUI MCP over stdin/stdout
 atermius-mcp-linux logout [options] [user@]host      Close the shared SSH connection
+atermius-mcp-linux help [subcommand|tools|tool|group]
+                                                   Explain a subcommand, or the MCP tools and their parameters
 
-Run a subcommand with --help to list its connection parameters.`
+Agents get the same tool reference from the MCP tool "help".`
 
 type entry struct {
 	Command string   `json:"command"`
@@ -215,9 +217,11 @@ func run(args []string) error {
 		return daemonCommand("start", args)
 	}
 	switch args[0] {
-	case "-h", "--help", "help":
+	case "-h", "--help":
 		fmt.Println(usage)
 		return nil
+	case "help":
+		return helpCommand(args[1:], os.Stdout)
 	case "--version", "version":
 		fmt.Println(version)
 		return nil

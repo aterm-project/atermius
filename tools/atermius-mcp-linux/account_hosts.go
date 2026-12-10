@@ -45,11 +45,11 @@ type cloudAccess struct {
 }
 
 func storedCloudAccount() (accountSession, error) {
-	dir, err := os.UserConfigDir()
+	dir, err := accountDir()
 	if err != nil {
 		return accountSession{}, err
 	}
-	return loadAccountSession(filepath.Join(dir, name, "account", "session.json"))
+	return loadAccountSession(filepath.Join(dir, "session.json"))
 }
 
 func cloudJSON(ctx context.Context, session accountSession, method, path string, body, result any) error {
@@ -75,7 +75,17 @@ func cloudJSON(ctx context.Context, session accountSession, method, path string,
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return fmt.Errorf("Atermius account request failed (HTTP %d)", response.StatusCode)
+		failure := &cloudError{Status: response.StatusCode}
+		var body struct {
+			Error struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if json.NewDecoder(io.LimitReader(response.Body, 64*1024)).Decode(&body) == nil {
+			failure.Code, failure.Message = body.Error.Code, body.Error.Message
+		}
+		return failure
 	}
 	if result == nil {
 		return nil
@@ -112,7 +122,66 @@ func decodeCloud(value string) ([]byte, error) {
 	return base64.RawURLEncoding.DecodeString(value)
 }
 
+// cloudError is a refused account request, with the server's error code.
+type cloudError struct {
+	Status        int
+	Code, Message string
+}
+
+func (e *cloudError) Error() string {
+	text := fmt.Sprintf("Atermius account request failed (HTTP %d)", e.Status)
+	if e.Code != "" {
+		text += ": " + e.Code
+	}
+	if e.Message != "" {
+		text += " (" + e.Message + ")"
+	}
+	return text
+}
+
+// vaultKey returns the key of a Vault epoch. The key belongs to the epoch;
+// the membership version only says under which member list it was handed out.
+func (access *cloudAccess) vaultKey(vaultID, epoch, membership string) []byte {
+	var fallback []byte
+	for _, vault := range access.Vaults {
+		if vault.ID != vaultID {
+			continue
+		}
+		for _, held := range vault.Keys {
+			if held.Epoch != epoch {
+				continue
+			}
+			key, err := decodeCloud(held.Key)
+			if err != nil || len(key) != 32 {
+				continue
+			}
+			if held.Membership == membership {
+				return key
+			}
+			if fallback == nil {
+				fallback = key
+			}
+		}
+	}
+	return fallback
+}
+
 func decryptCloudRecord(access *cloudAccess, vaultKey []byte, envelope map[string]any, authorKey string) (map[string]any, error) {
+	plaintext, err := decryptCloudPlaintext(access, vaultKey, envelope, authorKey)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(plaintext)
+	var record map[string]any
+	if err := json.Unmarshal(plaintext, &record); err != nil {
+		return nil, err
+	}
+	return record, nil
+}
+
+// decryptCloudPlaintext verifies the author's signature of a record envelope
+// and returns its decrypted JSON, whose id is the record the header names.
+func decryptCloudPlaintext(access *cloudAccess, vaultKey []byte, envelope map[string]any, authorKey string) ([]byte, error) {
 	header, ok := envelope["header"].(map[string]any)
 	if !ok || stringField(header, "server_space_id") != access.ServerSpaceID {
 		return nil, errors.New("invalid encrypted record context")
@@ -163,20 +232,40 @@ func decryptCloudRecord(access *cloudAccess, vaultKey []byte, envelope map[strin
 	if err != nil {
 		return nil, errors.New("record authentication failed")
 	}
-	defer clear(plaintext)
-	var record map[string]any
-	if err := json.Unmarshal(plaintext, &record); err != nil {
-		return nil, err
+	var identity struct {
+		ID string `json:"id"`
 	}
-	if record["id"] != header["record_id"] {
+	if err := json.Unmarshal(plaintext, &identity); err != nil || identity.ID == "" || identity.ID != header["record_id"] {
+		clear(plaintext)
 		return nil, errors.New("record identity mismatch")
 	}
-	return record, nil
+	return plaintext, nil
 }
 
-func readCloudRecords(ctx context.Context, session accountSession) (cloudRecords, error) {
+// vaultItem is the current head of one record in a Vault snapshot.
+type vaultItem struct {
+	vaultID string
+	header  map[string]any
+	// deleted marks a tombstone: the record is in the recycle bin.
+	deleted bool
+	// plain is the decrypted record JSON; nil for a tombstone that could not
+	// be read.
+	plain []byte
+	// own says one of this account's own devices signed this revision.
+	own bool
+}
+
+// vaultSnapshot is what one read of the account's Vaults returned.
+type vaultSnapshot struct {
+	items []vaultItem
+	// authors maps a device ID to its signing public key.
+	authors map[string]string
+}
+
+func readVaultItems(ctx context.Context, session accountSession, includeDeleted bool) (vaultSnapshot, error) {
+	result := vaultSnapshot{authors: map[string]string{}}
 	if session.Access == nil {
-		return nil, errors.New("sign in again with the updated CLI to receive approved workspace access")
+		return result, errors.New("sign in again with the updated CLI to receive approved workspace access")
 	}
 	var devices struct {
 		Devices []struct {
@@ -185,9 +274,9 @@ func readCloudRecords(ctx context.Context, session accountSession) (cloudRecords
 		} `json:"devices"`
 	}
 	if err := cloudJSON(ctx, session, "GET", "/api/v1/devices", nil, &devices); err != nil {
-		return nil, err
+		return result, err
 	}
-	authors := map[string]string{}
+	authors := result.authors
 	// GET /api/v1/devices lists only this account's devices; Vault device
 	// lists below may add other members' devices of a shared Vault.
 	own := map[string]bool{}
@@ -195,7 +284,6 @@ func readCloudRecords(ctx context.Context, session accountSession) (cloudRecords
 		authors[device.ID] = device.Key
 		own[device.ID] = true
 	}
-	records := cloudRecords{}
 	for _, vault := range session.Access.Vaults {
 		var vaultDevices struct {
 			Devices []struct {
@@ -204,7 +292,7 @@ func readCloudRecords(ctx context.Context, session accountSession) (cloudRecords
 			} `json:"devices"`
 		}
 		if err := cloudJSON(ctx, session, "GET", "/api/v1/vaults/"+url.PathEscape(vault.ID)+"/devices", nil, &vaultDevices); err != nil {
-			return nil, err
+			return result, err
 		}
 		for _, device := range vaultDevices.Devices {
 			authors[device.ID] = device.Key
@@ -213,7 +301,7 @@ func readCloudRecords(ctx context.Context, session accountSession) (cloudRecords
 			ID string `json:"snapshot_id"`
 		}
 		if err := cloudJSON(ctx, session, "POST", "/api/v1/vaults/"+url.PathEscape(vault.ID)+"/snapshots", map[string]any{}, &snapshot); err != nil {
-			return nil, err
+			return result, err
 		}
 		cursor := ""
 		for {
@@ -230,49 +318,74 @@ func readCloudRecords(ctx context.Context, session accountSession) (cloudRecords
 				path += "&page_cursor=" + url.QueryEscape(cursor)
 			}
 			if err := cloudJSON(ctx, session, "GET", path, nil, &page); err != nil {
-				return nil, err
+				return result, err
 			}
 			for _, item := range page.Manifest {
 				if item.Envelope == nil {
 					continue
 				}
 				header, _ := item.Envelope["header"].(map[string]any)
-				if stringField(header, "operation") == "delete" || item.Deleted {
+				deleted := stringField(header, "operation") == "delete" || item.Deleted
+				if deleted && !includeDeleted {
 					continue
 				}
 				if stringField(header, "vault_id") != vault.ID {
-					return nil, errors.New("record belongs to a different vault")
+					return result, errors.New("record belongs to a different vault")
 				}
-				var key []byte
-				for _, epoch := range vault.Keys {
-					if epoch.Epoch == fmt.Sprint(header["key_epoch"]) && epoch.Membership == fmt.Sprint(header["membership_version"]) {
-						key, _ = decodeCloud(epoch.Key)
-						break
-					}
-				}
+				entry := vaultItem{vaultID: vault.ID, header: header, deleted: deleted,
+					own: own[stringField(header, "device_id")]}
+				key := session.Access.vaultKey(vault.ID, fmt.Sprint(header["key_epoch"]), fmt.Sprint(header["membership_version"]))
 				if len(key) != 32 {
-					return nil, errors.New("the terminal is missing a vault epoch key")
+					if deleted {
+						// The recycle bin still lists it, without its type.
+						result.items = append(result.items, entry)
+						continue
+					}
+					return result, errors.New("the terminal is missing a vault epoch key")
 				}
-				record, err := decryptCloudRecord(session.Access, key, item.Envelope, authors[stringField(header, "device_id")])
+				plain, err := decryptCloudPlaintext(session.Access, key, item.Envelope, authors[stringField(header, "device_id")])
 				clear(key)
 				if err != nil {
-					return nil, err
+					if deleted {
+						result.items = append(result.items, entry)
+						continue
+					}
+					return result, err
 				}
-				// The signature above proves which device wrote the record.
-				delete(record, ownAuthorField)
-				if own[stringField(header, "device_id")] {
-					record[ownAuthorField] = true
-				}
-				records[vault.ID+"/"+stringField(record, "id")] = record
+				entry.plain = plain
+				result.items = append(result.items, entry)
 			}
 			if !page.More {
 				break
 			}
 			if page.Cursor == "" || page.Cursor == cursor {
-				return nil, errors.New("invalid snapshot continuation")
+				return result, errors.New("invalid snapshot continuation")
 			}
 			cursor = page.Cursor
 		}
+	}
+	return result, nil
+}
+
+func readCloudRecords(ctx context.Context, session accountSession) (cloudRecords, error) {
+	snapshot, err := readVaultItems(ctx, session, false)
+	if err != nil {
+		return nil, err
+	}
+	records := cloudRecords{}
+	for _, item := range snapshot.items {
+		var record map[string]any
+		err := json.Unmarshal(item.plain, &record)
+		clear(item.plain)
+		if err != nil {
+			return nil, err
+		}
+		// The verified signature proves which device wrote the record.
+		delete(record, ownAuthorField)
+		if item.own {
+			record[ownAuthorField] = true
+		}
+		records[item.vaultID+"/"+stringField(record, "id")] = record
 	}
 	return records, nil
 }
