@@ -15167,6 +15167,15 @@ class AppLocalizationsJa extends AppLocalizations {
       'テーマはこのセッションで切り替わりましたが、このデバイスに保存できませんでした。';
 
   @override
+  String get appAnimationsTitle => 'アニメーション';
+
+  @override
+  String get appAnimationsDescription => 'ページ、ダイアログ、メニューを開閉するときの動き。';
+
+  @override
+  String get appAnimationsLowMemory => 'このコンピューターのメモリは 16 GB 未満のため、既定でオフです。';
+
+  @override
   String get syncSettingsPreferenceSaveFailed =>
       'この設定をこのデバイスに保存できませんでした。アプリを再起動するまで有効です。';
 

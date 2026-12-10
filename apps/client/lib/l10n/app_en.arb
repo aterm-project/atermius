@@ -12580,6 +12580,12 @@
   "themeOptionLight": "Light",
   "themeOptionDark": "Dark",
   "themeSettingSaveFailed": "The theme changed for this session but couldn't be saved on this device.",
+  "appAnimationsTitle": "Animations",
+  "@appAnimationsTitle": {"description": "Settings \u203a Appearance (Windows, macOS): switch for the app's animations."},
+  "appAnimationsDescription": "Motion when pages, dialogs and menus open and close.",
+  "@appAnimationsDescription": {"description": "Settings \u203a Appearance: what the Animations switch covers."},
+  "appAnimationsLowMemory": "Off by default: this computer has less than 16 GB of memory.",
+  "@appAnimationsLowMemory": {"description": "Settings \u203a Appearance: shown under the Animations switch while it is off because of the memory default."},
   "@themeSettingSystemResolved": {
     "description": "App-owned UI text.",
     "placeholders": {

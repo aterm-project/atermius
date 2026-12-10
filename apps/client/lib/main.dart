@@ -75,6 +75,7 @@ import 'ui/locked_workspace_screen.dart';
 import 'l10n/l10n.dart';
 import 'storage/app_language_store.dart';
 import 'storage/app_theme_store.dart';
+import 'ui/app_animations.dart';
 import 'ui/app_theme_mode.dart';
 import 'storage/wallpaper_store.dart';
 import 'ui/wallpaper.dart';
@@ -86,6 +87,7 @@ import 'terminal/keyword_highlighter.dart';
 import 'ui/terminal_palette.dart';
 import 'storage/paste_safety_store.dart';
 import 'storage/tab_duplicate_store.dart';
+import 'storage/app_animations_store.dart';
 import 'storage/session_reconnect_store.dart';
 import 'storage/ssh_keepalive_store.dart';
 import 'ssh/ssh_keepalive_policy.dart';
@@ -321,6 +323,7 @@ Future<void> main(List<String> arguments) async {
     RdpLocalDrivesController.instance.load(createRdpLocalDrivesStore()),
     AppLanguageController.instance.load(createAppLanguageStore()),
     AppThemeController.instance.load(createAppThemeStore()),
+    AppAnimationsController.instance.load(createAppAnimationsStore()),
     WallpaperController.instance.load(
       createWallpaperStore(),
       cleanupStale:

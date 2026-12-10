@@ -25414,6 +25414,24 @@ abstract class AppLocalizations {
   /// **'The theme changed for this session but couldn\'t be saved on this device.'**
   String get themeSettingSaveFailed;
 
+  /// Settings › Appearance (Windows, macOS): switch for the app's animations.
+  ///
+  /// In en, this message translates to:
+  /// **'Animations'**
+  String get appAnimationsTitle;
+
+  /// Settings › Appearance: what the Animations switch covers.
+  ///
+  /// In en, this message translates to:
+  /// **'Motion when pages, dialogs and menus open and close.'**
+  String get appAnimationsDescription;
+
+  /// Settings › Appearance: shown under the Animations switch while it is off because of the memory default.
+  ///
+  /// In en, this message translates to:
+  /// **'Off by default: this computer has less than 16 GB of memory.'**
+  String get appAnimationsLowMemory;
+
   /// Sync settings UI text.
   ///
   /// In en, this message translates to:

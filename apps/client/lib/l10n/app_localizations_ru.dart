@@ -16165,6 +16165,17 @@ class AppLocalizationsRu extends AppLocalizations {
       'Тема изменена для этого сеанса, но её не удалось сохранить на этом устройстве.';
 
   @override
+  String get appAnimationsTitle => 'Анимация';
+
+  @override
+  String get appAnimationsDescription =>
+      'Движение при открытии и закрытии страниц, диалогов и меню.';
+
+  @override
+  String get appAnimationsLowMemory =>
+      'По умолчанию выключена: на этом компьютере меньше 16 ГБ памяти.';
+
+  @override
   String get syncSettingsPreferenceSaveFailed =>
       'Не удалось сохранить эту настройку на устройстве. Она действует до перезапуска приложения.';
 

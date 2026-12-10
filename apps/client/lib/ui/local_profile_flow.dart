@@ -149,6 +149,7 @@ import 'workspace_tab_preview.dart';
 import 'new_window.dart';
 import '../l10n/l10n.dart';
 import 'app_language_settings.dart';
+import 'app_animations.dart';
 import 'app_theme_mode.dart';
 import 'wallpaper.dart';
 import 'wallpaper_settings.dart';
@@ -7792,10 +7793,12 @@ _showMessage(
         id: settingsThemeSectionId,
         title: context.l10n.settingsThemeTitle,
         icon: Icons.palette_outlined,
-        builder: (_) => const SettingsCards(
+        builder: (_) => SettingsCards(
           children: [
-            SettingsCard(child: AppThemeSettings()),
-            SettingsCard(child: WallpaperSettings()),
+            const SettingsCard(child: AppThemeSettings()),
+            if (appAnimationsOffered)
+              const SettingsCard(child: AppAnimationsSetting()),
+            const SettingsCard(child: WallpaperSettings()),
           ],
         ),
       ),
