@@ -4,6 +4,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:aterm_client/app_controller.dart' show TerminalTabSession;
 import 'package:aterm_client/remote_access/attach/terminal_attach_client.dart';
 import 'package:aterm_client/remote_access/attach/terminal_attach_handler.dart';
 import 'package:aterm_client/remote_access/contracts.dart';
@@ -27,6 +28,16 @@ TestChannel _channel({String controller = 'none', String protocol = 'ssh'}) =>
     );
 
 void main() {
+  test('a tab attached to a terminal of another device takes the touch key '
+      'bar; a plain console tab does not', () async {
+    final tab = TerminalTabSession(id: 'attached', host: null);
+    expect(tab.takesTerminalKeybar, isFalse);
+    final console = RemoteAttachedConsole(_channel(), raw: false);
+    tab.console = console;
+    expect(tab.takesTerminalKeybar, isTrue);
+    await console.close();
+  });
+
   test('view only: input goes nowhere until the lease is granted', () async {
     final channel = _channel();
     final console = RemoteAttachedConsole(channel, raw: false);
