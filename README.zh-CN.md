@@ -55,7 +55,7 @@ flowchart TD
 - **远程桌面**可以看到另一台机器的屏幕，也能用键盘和鼠标操作。用 RDP 或 VNC，具体连接方式取决于设备和服务端设置。[远程桌面指南](docs/REMOTE-DESKTOP.md)
 - **已有主机列表**可以从 OpenSSH 或 Termius 导入。[导入和导出](docs/IMPORT_EXPORT.md)
 - **本机终端和串口**也能从主页打开。桌面版支持本机终端，Windows、macOS、Linux 和带 USB 转串口适配器的 Android 支持串口。[本机终端](docs/LOCAL-SHELL.md) · [串口](docs/QUICK-CONNECT.md#android-usb-串口)
-- **想接 AI 工具**时，可以在桌面和手机 App 里打开 MCP。它在终端里做的操作可以当场看到。[MCP 指南](docs/MCP.md)
+- **想接 AI 工具**时，可以在桌面和手机 App 里打开 MCP。它在终端里做的操作可以当场看到。没有桌面的 Linux 服务器可以用独立的 `atermius-mcp-linux`，AI 还能通过它增删改账户里保存的主机。[MCP 指南](docs/MCP.md)
 
 ## 什么时候需要 Atermius 服务端？
 

@@ -2,6 +2,25 @@
 
 供 AI agent 使用的 Linux 工具包。一个可执行文件提供 Bearer 认证的 HTTP MCP 服务、stdio MCP 服务和交互式 SSH CLI。独立 SSH 模式使用本机的 OpenSSH 客户端，桌面模式连接本机 Atermius 的 MCP。
 
+登录 Atermius 账户后，agent 能做的事和你在客户端里做的差不多：
+
+- 连接账户里保存的主机，执行命令、读写和传输文件。
+- 新建、修改、删除主机、分组、共享凭据和脚本片段，信任或吊销主机公钥。改动同步到账户的所有设备，删除的内容进回收站，可以恢复。
+- 用 `help` 工具查到每个工具的说明和参数。
+
+## 下载
+
+在 [GitHub Releases](https://github.com/aterm-project/atermius/releases) 下载 `atermius-mcp-linux-<版本>-amd64.tar.gz`（x64）或 `-arm64.tar.gz`（ARM64）。独立发布的版本标签为 `mcp-linux-<版本>`，Atermius 的完整版本里也带有当时最新的一份。
+
+```sh
+sha256sum -c atermius-mcp-linux-0.7.0-amd64.tar.gz.sha256
+tar -xzf atermius-mcp-linux-0.7.0-amd64.tar.gz
+cd atermius-mcp-linux
+./atermius-mcp-linux version
+```
+
+升级时替换可执行文件并重启服务即可，配置文件、令牌和账户登录状态都保留。
+
 ## 启动 MCP
 
 在解压目录运行以下命令。服务在前台运行，按 Ctrl+C 会关闭监听和本进程建立的 MCP SSH 连接。
@@ -206,6 +225,10 @@ JSON 输出使用 `mcpServers`，TOML 输出使用 `mcp_servers`。省略输出�
 
 | MCP 工具 | 功能和参数 |
 | --- | --- |
+| `help` | 列出当前服务的全部工具；`topic` 填工具名或分组名查看参数，见「查询帮助」 |
+| `hosts_list` | 列出可以登录的主机 |
+| `ssh_login` / `ssh_logout` | 登录主机并得到 `session_id`，用完后关闭 |
+| `ssh_exec` | 在已登录的主机上执行一条 Shell 命令 |
 | `host_get` | 查看配置的主机、显式指定的用户名和端口，以及可用日志源 |
 | `ssh_check` | 实际建立或复用 SSH 会话，检查认证是否成功 |
 | `ssh_system_overview` | 读取 Linux 主机名、系统、内核、架构、在线 CPU、运行时间、负载、总内存和根分区可用空间 |
@@ -217,6 +240,8 @@ JSON 输出使用 `mcpServers`，TOML 输出使用 `mcp_servers`。省略输出�
 | `sftp_list` / `sftp_stat` | 分页列目录或查看路径属性 |
 | `sftp_read_text` / `sftp_write_text` | 读取 UTF-8 与 SHA-256，或独占创建、按摘要核对后替换文件，文本上限 64 KiB |
 | `sftp_mkdir` / `sftp_rename` / `sftp_remove` | 创建目录、移动路径、删除单个文件或空目录 |
+
+读写账户 Vault 的工具（`vault_*`、`host_*`、`group_*`、`credential_*`、`snippet_*`、`known_host_*`、`recycle_bin_list`、`record_restore`）见「编辑账户保险库」。
 
 SSH 工具接受 `timeout_seconds`（1–30，默认 15），以结构化数据返回结果。调用失败时返回 MCP 工具错误。一个返回最多采集 64 KiB 远程标准输出；日志和进程结果带有 `truncated` 字段。stdio 模式由 agent 启动配置中的 `serve` 命令，旧版单主机调用仍可省略 `session_id`。[MCP 工具协议](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 

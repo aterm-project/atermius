@@ -18,6 +18,7 @@
 | [Remote access between your devices](REMOTE-ACCESS.md) / [设备间远程访问](REMOTE-ACCESS.zh-CN.md) | Requester everywhere; target on Windows, Linux and macOS, on Android while running, on iOS only in the foreground; needs the server's `remote_access` / 处处可作请求方；Windows、Linux、macOS 可作目标设备，Android 需在运行，iOS 仅前台；需服务端 `remote_access` 能力 | Requester only, limited unless allowed on the target / 只能作请求方，未经目标设备允许时为受限权限 |
 | Background and start at login / 后台运行与开机启动 | Windows, Linux, macOS and Android, in Settings › Remote access & security › Startup (Settings › Background & startup in a local-only profile) / Windows、Linux、macOS、Android，位于 设置 › 远程访问与安全 › 启动（仅本地配置为 设置 › 后台与启动） | Unavailable / 不支持 |
 | External MCP / 外部 MCP | Opt-in listener on desktop, Android and iOS. iOS revokes the token on backgrounding. / 桌面、Android 和 iOS 可显式启用监听。iOS 进入后台时撤销令牌。 | No OS listener / 不监听系统端口 |
+| Headless Linux MCP / 无界面 Linux MCP | `atermius-mcp-linux` (amd64, arm64): SSH and SFTP tools, and, signed in to an account, editing of saved hosts, groups, credentials, snippets and trusted host keys with a recycle bin. See [MCP](MCP.md). / `atermius-mcp-linux`（amd64、arm64）：SSH 和 SFTP 工具；登录账户后可增删改保存的主机、分组、凭据、脚本片段和受信任的主机公钥，删除进回收站。见 [MCP](MCP.md)。 | Not available / 不提供 |
 
 
 ## Offline SSH trust / 离线 SSH 信任
