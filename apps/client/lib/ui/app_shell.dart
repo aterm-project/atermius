@@ -12957,7 +12957,10 @@ class _TerminalPageState extends State<_TerminalPage> {
                   )
                 : _TerminalWelcome(errorMessage: activeTab?.errorMessage),
           ),
-          if ((connected || activeTab?.cloudSsh != null) && activeTab != null)
+          // A terminal of another device (Remote Access) is typed into like
+          // an SSH tab; on a phone the bar's keyboard button is also the
+          // only way to the soft keyboard.
+          if (activeTab != null && activeTab.takesTerminalKeybar)
             // The key bar types into this tab's session: for the MCP ui_*
             // tools it belongs to that session's machine, like the pane.
             McpUiScope.frame(

@@ -11,6 +11,7 @@ import 'keyboard_capture.dart';
 import 'keyboard_capture_settings.dart';
 import '../ui/ios_native/ios_native.dart';
 import '../ui/settings_scaffold.dart';
+import '../ui/visual_platform.dart';
 
 enum DesktopKeyboardMode { overlay, resize }
 
@@ -125,9 +126,7 @@ class _DesktopKeyboardViewportState extends State<DesktopKeyboardViewport> {
     child: widget.child,
     builder: (context, child) {
       final data = MediaQuery.of(context);
-      final mobile =
-          Theme.of(context).platform == TargetPlatform.android ||
-          Theme.of(context).platform == TargetPlatform.iOS;
+      final mobile = desktopTouchControlsOn(Theme.of(context).platform);
       final fullscreen = mobile && FullscreenController.instance.enabled;
       // Capture the actual safe area before IME owns the navigation bar.
       // In fullscreen it starts at zero; while typing Android may add a
@@ -171,12 +170,20 @@ class _DesktopKeyboardViewportState extends State<DesktopKeyboardViewport> {
   );
 }
 
+/// Whether a remote desktop gets its touch controls on [platform]: the edge
+/// dock, the soft keyboard with its key bar, and touch/mouse pointer modes.
+/// Phones and tablets, native or in a browser. The device decides, as for the
+/// terminal keybar: a tablet browser in "desktop site" mode reports a desktop
+/// system and needs them all the same.
+bool desktopTouchControlsOn(TargetPlatform platform) =>
+    platform == TargetPlatform.android ||
+    platform == TargetPlatform.iOS ||
+    isTouchFirstBrowser;
+
 /// The remote-desktop settings section: the soft keyboard mode on phones and
 /// tablets, and full keyboard mapping wherever the runner can capture keys.
 bool remoteDesktopSettingsAvailable(TargetPlatform platform) =>
-    platform == TargetPlatform.android ||
-    platform == TargetPlatform.iOS ||
-    keyboardCaptureAvailable(platform);
+    desktopTouchControlsOn(platform) || keyboardCaptureAvailable(platform);
 
 class DesktopKeyboardSettings extends StatelessWidget
     with IosFlushSettingsChild {
@@ -184,8 +191,7 @@ class DesktopKeyboardSettings extends StatelessWidget
   @override
   Widget build(BuildContext context) {
     final platform = Theme.of(context).platform;
-    final mobile =
-        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
+    final mobile = desktopTouchControlsOn(platform);
     final capture = keyboardCaptureAvailable(platform);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

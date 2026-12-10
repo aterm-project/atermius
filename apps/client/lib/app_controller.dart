@@ -322,6 +322,13 @@ class TerminalTabSession {
   final String id;
   final String? shellHistoryVaultId;
   HostRecord? host;
+
+  /// Whether the touch key bar belongs under this tab: an SSH session, here,
+  /// through the server, or on another device (Remote Access).
+  bool get takesTerminalKeybar =>
+      connection != null ||
+      cloudSsh != null ||
+      console is RemoteAttachedConsole;
   final MirroredTerminal terminal;
   SshConnection? connection;
   CloudSshSession? cloudSession;
