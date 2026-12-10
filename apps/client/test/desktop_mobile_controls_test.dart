@@ -13,6 +13,7 @@ import 'package:aterm_client/desktop/desktop_pan_handle.dart';
 import 'package:aterm_client/platform/local_clipboard.dart';
 import 'package:aterm_client/ui/app_motion.dart';
 import 'package:aterm_client/ui/touch_keybar.dart';
+import 'package:aterm_client/ui/visual_platform.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -952,6 +953,31 @@ void main() {
       expect(find.byType(DesktopMobileControls), findsNothing);
     },
   );
+
+  testWidgets('a touch-first browser that reports a desktop system gets the '
+      'dock, the keyboard and its key bar, in touch and in mouse mode', (
+    tester,
+  ) async {
+    debugVisualPlatformWeb = true;
+    debugTouchFirstBrowser = true;
+    addTearDown(() {
+      debugVisualPlatformWeb = null;
+      debugTouchFirstBrowser = null;
+    });
+    final session = await _mount(tester, platform: TargetPlatform.linux);
+    expect(find.byType(DesktopMobileControls), findsOneWidget);
+    // Touch mode is the default.
+    await _open(tester);
+    await tester.tap(find.byKey(const ValueKey('desktop_key_${0xff1b}')));
+    await tester.pump();
+    expect(session.keys, _strokes([0xff1b]));
+    await tester.tap(find.byKey(const ValueKey('desktop_pointer_mode_toggle')));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('desktop_special_keybar')),
+      findsOneWidget,
+    );
+  });
 
   testWidgets(
     'disconnection closes keyboard and prevents subsequent IME sends',

@@ -85,8 +85,7 @@ class DesktopViewState extends State<DesktopView>
   late final DesktopTouchInput _touch;
   final _directTouch = DesktopDirectTouch();
   bool get _mobilePlatform =>
-      Theme.of(context).platform == TargetPlatform.android ||
-      Theme.of(context).platform == TargetPlatform.iOS;
+      desktopTouchControlsOn(Theme.of(context).platform);
   void _sendMouse(Offset point, int buttons) {
     session.display.movePointer(point);
     session.send(['mouse', point.dx.round(), point.dy.round(), buttons]);
