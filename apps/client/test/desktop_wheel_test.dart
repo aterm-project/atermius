@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:aterm_client/desktop/desktop_session.dart';
 import 'package:aterm_client/desktop/desktop_view.dart';
@@ -65,6 +66,22 @@ class _Reader {
     bytes.removeRange(0, n);
     return result;
   }
+}
+
+/// Closes [socket] with a reset rather than an orderly close: SO_LINGER on,
+/// with a time of 0.
+void _reset(Socket socket) {
+  final linger = Platform.isWindows
+      ? (ByteData(4)..setUint16(0, 1, Endian.host))
+      : (ByteData(8)..setInt32(0, 1, Endian.host));
+  socket.setRawOption(
+    RawSocketOption(
+      RawSocketOption.levelSocket,
+      Platform.isLinux || Platform.isAndroid ? 13 : 0x80, // SO_LINGER
+      linger.buffer.asUint8List(),
+    ),
+  );
+  socket.destroy();
 }
 
 Future<void> _until(bool Function() condition, {required String what}) async {
@@ -1046,6 +1063,57 @@ void main() {
       );
       // No instruction the gateway does not know ever leaves the client.
       expect(received.toString(), isNot(contains('wheel')));
+    });
+
+    // A reset reaches both the socket's stream and its done future. Nothing
+    // read the done future, so a gateway that went first in a teardown failed
+    // a test now and then with "Connection reset by peer" or "Broken pipe".
+    test('a gateway that resets the connection is no unhandled error', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = server.first;
+      final session = DesktopSession();
+      addTearDown(() async {
+        await server.close();
+        await session.close();
+      });
+      await session.connectLocal(
+        const HostRecord(
+          id: 'v',
+          name: 'V',
+          address: 'v',
+          protocol: HostProtocol.vnc,
+        ),
+        guacdPort: server.port,
+      );
+      _reset(await accepted);
+      await _until(
+        () => session.state == 'disconnected',
+        what: 'the failure',
+      );
+      // The error shows only once the event loop has turned a few times.
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+
+    test('a gateway reset while the session closes is no error', () async {
+      final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      final accepted = server.first;
+      final session = DesktopSession();
+      addTearDown(server.close);
+      await session.connectLocal(
+        const HostRecord(
+          id: 'v',
+          name: 'V',
+          address: 'v',
+          protocol: HostProtocol.vnc,
+        ),
+        guacdPort: server.port,
+      );
+      final peer = await accepted;
+      // Closing waits on the gateway's next event; a reset fails that wait.
+      // The close still finishes, and quietly.
+      final closing = session.close();
+      _reset(peer);
+      await closing.timeout(const Duration(seconds: 5));
     });
 
     Future<(DesktopSession, _Fake)> connected() async {

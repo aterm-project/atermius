@@ -1454,14 +1454,14 @@ class DesktopSession extends ChangeNotifier {
     final cancellation = _tunnelCancellation;
     _tunnel = null;
     _tunnelCancellation = null;
-    await tunnel?.close();
-    await cancellation?.cancel();
-    await _directSubscription?.cancel();
-    await _direct?.close();
+    await _settle(tunnel?.close());
+    await _settle(cancellation?.cancel());
+    await _settle(_directSubscription?.cancel());
+    await _settle(_direct?.close());
     _setupTimeout?.cancel();
     display.send = null;
     display.resetCursor();
-    await _subscription?.cancel();
+    await _settle(_subscription?.cancel());
     try {
       await _closeTransport?.call().timeout(const Duration(seconds: 2));
       await _channel?.sink.close().timeout(const Duration(seconds: 2));
@@ -1483,4 +1483,13 @@ class DesktopSession extends ChangeNotifier {
     display.dispose();
     super.dispose();
   }
+}
+
+/// Waits for [step] of a close and drops its error. A stream cancelled while
+/// its connection resets completes the cancel with that reset; a close must
+/// not stop there and leave the rest open.
+Future<void> _settle(Future<void>? step) async {
+  try {
+    await step;
+  } catch (_) {}
 }
