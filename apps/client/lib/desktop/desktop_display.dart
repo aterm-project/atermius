@@ -170,6 +170,9 @@ class DesktopDisplay extends ChangeNotifier {
     } finally {
       image.dispose();
     }
+    // The update shows at once; the next one waits until the layer no longer
+    // keeps this one's recording (see DesktopLayer.settle).
+    await base.settle();
   }
 
   Future<void> instruction(List<String> v) async {
@@ -438,6 +441,9 @@ class DesktopDisplay extends ChangeNotifier {
         }
         notifyListeners();
         send?.call(['sync', v[1]]);
+        // A frame of the gateway ends here: no layer keeps its recordings
+        // into the next one (see DesktopLayer.settle).
+        await Future.wait([for (final l in layers.values.toList()) l.settle()]);
       case 'name':
       case 'ready':
       case 'nop':
@@ -731,6 +737,17 @@ class DesktopLayer {
   ui.PictureRecorder? _recorder;
   ui.Canvas? _canvas;
   final List<void Function(ui.Canvas)> _context = [];
+
+  /// Whether [image] came from [snapshot] and keeps its recording.
+  bool _deferred = false;
+
+  /// Counts the images [image] has been; [settle] replaces only the one it
+  /// started from.
+  int _revision = 0;
+
+  /// Whether [image] keeps no recording, or there is none.
+  @visibleForTesting
+  bool get settled => !_deferred;
   ui.Path get pathForDrawing {
     if (pathConsumed) {
       path = ui.Path();
@@ -771,10 +788,53 @@ class DesktopLayer {
       picture.dispose();
       image?.dispose();
       image = next;
+      _deferred = true;
+      _revision++;
       _recorder = null;
       _canvas = null;
     }
     return image;
+  }
+
+  /// Replaces the image of the last [snapshot] with a rasterized copy that
+  /// keeps no recording.
+  ///
+  /// [snapshot] uses toImageSync, so that its image is there at once. Under
+  /// Skia (Android, Windows, Linux) such an image keeps the picture it came
+  /// from for as long as it lives, and that picture holds the image the
+  /// layer had before, which the next snapshot draws first. Every snapshot so
+  /// kept all earlier ones alive: a desktop that changed all the time grew by
+  /// a full screen per update until the session closed. Settled after each
+  /// update or gateway frame, a layer holds one image.
+  ///
+  /// When the layer changes before the copy is ready, the copy is dropped and
+  /// the next settle replaces the newer image.
+  Future<void> settle() async {
+    final current = snapshot();
+    if (current == null || !_deferred) return;
+    final revision = _revision;
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawImage(
+      current,
+      ui.Offset.zero,
+      ui.Paint()..blendMode = ui.BlendMode.src,
+    );
+    final picture = recorder.endRecording();
+    final ui.Image copy;
+    try {
+      copy = await picture.toImage(current.width, current.height);
+    } finally {
+      picture.dispose();
+    }
+    if (revision != _revision ||
+        _recorder != null ||
+        !identical(image, current)) {
+      copy.dispose();
+      return;
+    }
+    image = copy;
+    _deferred = false;
+    current.dispose();
   }
 
   void resize(int w, int h) {
@@ -801,6 +861,8 @@ class DesktopLayer {
     if (_recorder != null) _recorder!.endRecording().dispose();
     image?.dispose();
     image = null;
+    _deferred = false;
+    _revision++;
     _recorder = null;
     _canvas = null;
   }

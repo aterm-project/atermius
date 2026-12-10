@@ -425,6 +425,83 @@ void main() {
       65,
     );
   });
+
+  // Under Skia an image from toImageSync keeps the picture it came from, and
+  // every snapshot drew the one before it: a desktop that kept changing grew
+  // by a screen per update until the session closed. Updates and gateway
+  // frames now leave layer images that keep no picture.
+  group('snapshot settling', () {
+    Future<int> pixel(ui.Image image, int x, int y) async {
+      final data = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      return data.getUint32((y * image.width + x) * 4);
+    }
+
+    Uint8List bgra(int pixels, int b, int g, int r) => Uint8List.fromList([
+      for (var i = 0; i < pixels; i++) ...[b, g, r, 255],
+    ]);
+
+    test('a direct frame leaves layer 0 settled and painted', () async {
+      final display = DesktopDisplay();
+      addTearDown(display.dispose);
+      await display.frame(4, 4, bgra(16, 0, 0, 255));
+      expect(display.layer(0).settled, isTrue);
+      expect(await pixel(display.layer(0).image!, 3, 3), 0xff0000ff);
+      await display.frame(
+        4,
+        4,
+        bgra(4, 255, 0, 0),
+        x: 2,
+        y: 2,
+        regionWidth: 2,
+        regionHeight: 2,
+      );
+      final image = display.layer(0).image!;
+      expect(display.layer(0).settled, isTrue);
+      expect(await pixel(image, 0, 0), 0xff0000ff);
+      expect(await pixel(image, 3, 3), 0x0000ffff);
+    });
+
+    test('a gateway sync settles every layer', () async {
+      final display = DesktopDisplay();
+      addTearDown(display.dispose);
+      display.send = (_) {};
+      Future<void> op(List<Object> values) =>
+          display.instruction(values.map((e) => '$e').toList());
+      await op(['size', 0, 4, 4]);
+      await op(['size', -1, 4, 4]);
+      await op(['rect', -1, 0, 0, 4, 4]);
+      await op(['cfill', 12, -1, 0, 255, 0, 255]);
+      await op(['copy', -1, 0, 0, 4, 4, 12, 0, 0, 0]);
+      expect(display.layer(-1).settled, isFalse);
+      await op(['sync', 1]);
+      expect(display.layer(0).settled, isTrue);
+      expect(display.layer(-1).settled, isTrue);
+      expect(await pixel(display.layer(0).image!, 2, 2), 0x00ff00ff);
+    });
+
+    test('a layer that changes while it settles keeps the change', () async {
+      final layer = DesktopLayer(1)..resize(2, 2);
+      addTearDown(layer.dispose);
+      layer.canvas.drawRect(
+        const Rect.fromLTWH(0, 0, 2, 2),
+        Paint()..color = const Color(0xffff0000),
+      );
+      final settling = layer.settle();
+      layer.canvas.drawRect(
+        const Rect.fromLTWH(0, 0, 2, 2),
+        Paint()..color = const Color(0xff0000ff),
+      );
+      layer.snapshot();
+      await settling;
+      expect(layer.settled, isFalse);
+      expect(await pixel(layer.image!, 1, 1), 0x0000ffff);
+      await layer.settle();
+      expect(layer.settled, isTrue);
+      expect(await pixel(layer.image!, 1, 1), 0x0000ffff);
+    });
+  });
 }
 
 class _RecordingDesktopSession extends DesktopSession {
