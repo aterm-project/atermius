@@ -261,3 +261,29 @@ AI 的操作在终端里和用户自己操作时一样，不再插入 `[MCP]` �
 参考：[MCP Streamable HTTP 传输](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)。
 
 > 合并说明：2026-11-14 合并前，Desktop、iOS、Web 仓库中的本文仍是较早版本，只描述桌面端监听（Web 与移动端只显示能力说明），权限为单一的“允许外部 AI 执行操作”开关，修改权限会停止服务并使旧令牌失效；该版本还称拆分仓库不附带 stdio 桥接脚本。四个客户端仓库当时的代码均已包含“机器访问权限”设置与 `integration/mcp/stdio_bridge.py`，因此本文以 Android 仓库的较新版本为准。
+
+## 没有图形界面的 Linux：独立 MCP
+
+服务器、容器这类没有桌面的 Linux 机器上，可以用独立程序 `atermius-mcp-linux` 代替客户端里的 MCP 开关。它不显示界面，AI 的操作不会出现在终端标签里，其余用法相同：在 AI 客户端里配置它的地址和令牌即可。
+
+1. 在 [GitHub Releases](https://github.com/aterm-project/atermius/releases) 下载 `atermius-mcp-linux-<版本>-amd64.tar.gz` 或 `-arm64.tar.gz`，解压后运行 `./atermius-mcp-linux`。
+2. 运行 `./atermius-mcp-linux account login --server <你的 Atermius 服务器地址>`，按提示在浏览器或已登录的 Atermius 里确认，这台机器就能用账户里保存的主机。
+3. 运行 `./atermius-mcp-linux http-config`，把输出的配置交给 AI 客户端。
+
+登录账户后，可以直接让 AI 做这些事：
+
+| 你可以这样说 | AI 会做什么 |
+| --- | --- |
+| “登录 web-01 看看磁盘” | 用保存的凭据登录主机并执行命令 |
+| “web-01 的密码改了，新密码是……，帮我存上” | 把新密码保存到这台主机，所有设备生效 |
+| “加一台主机 db-02，地址 10.0.0.8，放进 Database 分组” | 新建主机并归入分组 |
+| “把指向旧 IP 的那条 web-01 删掉” | 删除主机，放进回收站 |
+| “刚才删错了，恢复回来” | 从回收站恢复 |
+| “你能做什么？” | 用 `help` 工具列出全部功能 |
+
+- **密码和私钥不会被读出来。** AI 可以保存新的密码或私钥，但查询结果里只显示“已保存”，不显示内容。
+- **删除可以撤销。** 删除的记录进回收站，服务器保留期内（默认 30 天）可以让 AI 恢复，或在任意客户端的回收站里恢复。
+- **不会覆盖别的设备刚做的修改。** 同一条记录在别处刚改过时，AI 的这次修改会被拒绝，需要重新读取后再改。
+- **做不了的事。** 偏好设置、保存的工作区、Shell 历史、壁纸和主机附件不能通过它修改；只读成员不能写入共享的 Vault。
+
+完整的工具列表、参数和服务配置见 [atermius-mcp-linux 说明](../tools/atermius-mcp-linux/README.md)，也可以运行 `atermius-mcp-linux help tools`。

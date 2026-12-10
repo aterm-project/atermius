@@ -55,7 +55,7 @@ You can also enter `ssh alice@192.0.2.10` in the Home search box and press Enter
 - **Remote desktop** lets you see another machine’s screen and control it with your keyboard and mouse. Atermius supports RDP and VNC. The connection options depend on your device and server setup. [Remote desktop guide](docs/REMOTE-DESKTOP.md)
 - **Already have a host list?** Bring it over from OpenSSH or Termius. [Import and export](docs/IMPORT_EXPORT.md)
 - **Local terminals and serial consoles** are available from Home. Desktop apps support a local shell. Windows, macOS, Linux, and Android with a USB-to-serial adapter support serial consoles. [Local shell](docs/LOCAL-SHELL.md) · [Serial console](docs/QUICK-CONNECT.md#android-usb-串口)
-- **AI tools** can use MCP when you turn it on in the desktop or mobile app. You can see their actions in the terminal as they happen. [MCP guide](docs/MCP.md)
+- **AI tools** can use MCP when you turn it on in the desktop or mobile app. You can see their actions in the terminal as they happen. On a Linux server without a desktop, the standalone `atermius-mcp-linux` does the same and also lets the AI add, change and delete the hosts saved in your account. [MCP guide](docs/MCP.md)
 
 ## When do you need an Atermius server?
 
