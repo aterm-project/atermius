@@ -418,8 +418,13 @@ class RfbConnection implements DirectDesktopConnection {
     if (_closed) return;
     _closed = true;
     if (_frameConsumed?.isCompleted == false) _frameConsumed!.complete();
-    await _closeSocket?.call();
-    await _reader?.close();
+    try {
+      // A reset fails the socket's close; the rest must close all the same.
+      await _closeSocket?.call();
+    } catch (_) {}
+    try {
+      await _reader?.close();
+    } catch (_) {}
     _pixels = Uint8List(0);
     _write = null;
     unawaited(_events.close());
