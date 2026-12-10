@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../storage/app_theme_store.dart';
+import 'app_animations.dart';
 import 'app_density.dart';
 import 'app_theme.dart';
 import 'apple_hig.dart';
@@ -193,23 +194,31 @@ void selectAppTheme(
     unawaited((using ?? AppThemeController.instance).setPreference(preference));
 
 /// Rebuilds an app root (normally a `MaterialApp`) with the current
-/// [ThemeMode]. The root widget is updated in place, never recreated.
+/// [ThemeMode], under the app's Animations setting. The root widget is
+/// updated in place, never recreated.
 class AppThemeModeBuilder extends StatelessWidget {
   const AppThemeModeBuilder({
     required this.builder,
     this.controller,
+    this.animations,
     super.key,
   });
 
   final Widget Function(BuildContext context, ThemeMode mode) builder;
   final AppThemeController? controller;
 
+  /// Defaults to [AppAnimationsController.instance].
+  final AppAnimationsController? animations;
+
   @override
   Widget build(BuildContext context) {
     final themes = controller ?? AppThemeController.instance;
-    return ListenableBuilder(
-      listenable: themes,
-      builder: (context, _) => builder(context, themes.themeMode),
+    return AppAnimationsGate(
+      controller: animations,
+      child: ListenableBuilder(
+        listenable: themes,
+        builder: (context, _) => builder(context, themes.themeMode),
+      ),
     );
   }
 }

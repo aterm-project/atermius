@@ -16147,6 +16147,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'The theme changed for this session but couldn\'t be saved on this device.';
 
   @override
+  String get appAnimationsTitle => 'Animations';
+
+  @override
+  String get appAnimationsDescription =>
+      'Motion when pages, dialogs and menus open and close.';
+
+  @override
+  String get appAnimationsLowMemory =>
+      'Off by default: this computer has less than 16 GB of memory.';
+
+  @override
   String get syncSettingsPreferenceSaveFailed =>
       'Couldn\'t save this choice on this device. It applies until the app restarts.';
 

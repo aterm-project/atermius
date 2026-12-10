@@ -181,6 +181,7 @@ import 'credential_visibility/database_encryption_status.dart';
 import '../credential_visibility/credential_visibility_models.dart';
 import '../credential_visibility/credential_visibility_service.dart';
 import '../credential_visibility/sensitive_clipboard.dart';
+import 'app_animations.dart';
 import 'app_theme_mode.dart';
 import 'wallpaper.dart';
 import 'wallpaper_settings.dart';
@@ -20053,10 +20054,12 @@ class _SettingsPage extends StatelessWidget {
           id: settingsThemeSectionId,
           title: context.l10n.settingsThemeTitle,
           icon: Icons.palette_outlined,
-          builder: (_) => const SettingsCards(
+          builder: (_) => SettingsCards(
             children: [
-              SettingsCard(child: AppThemeSettings()),
-              SettingsCard(child: WallpaperSettings()),
+              const SettingsCard(child: AppThemeSettings()),
+              if (appAnimationsOffered)
+                const SettingsCard(child: AppAnimationsSetting()),
+              const SettingsCard(child: WallpaperSettings()),
             ],
           ),
         ),

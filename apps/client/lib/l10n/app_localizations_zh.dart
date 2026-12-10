@@ -14352,6 +14352,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get themeSettingSaveFailed => '主题已在本次运行中切换，但无法保存到此设备。';
 
   @override
+  String get appAnimationsTitle => '动画';
+
+  @override
+  String get appAnimationsDescription => '页面、对话框和菜单打开或关闭时的动画效果。';
+
+  @override
+  String get appAnimationsLowMemory => '此电脑内存小于 16 GB，默认关闭。';
+
+  @override
   String get syncSettingsPreferenceSaveFailed => '无法在此设备上保存此选项。它将在应用重启前有效。';
 
   @override
