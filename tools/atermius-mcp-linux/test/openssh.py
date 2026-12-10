@@ -121,7 +121,7 @@ def run(binary, root):
         assert init["serverInfo"]["name"] == "atermius-mcp-linux"
         send("notifications/initialized", {}, notification=True)
         tools = {tool["name"]: tool for tool in send("tools/list", {})["tools"]}
-        assert set(tools) == {"hosts_list", "ssh_login", "ssh_logout", "host_get", "ssh_check", "ssh_exec",
+        assert set(tools) == {"help", "hosts_list", "ssh_login", "ssh_logout", "host_get", "ssh_check", "ssh_exec",
                               "ssh_system_overview", "ssh_process_snapshot", "ssh_service_logs",
                               "sftp_upload", "sftp_download", "sftp_copy", "sftp_list", "sftp_stat",
                               "sftp_read_text", "sftp_write_text", "sftp_mkdir", "sftp_rename", "sftp_remove"}

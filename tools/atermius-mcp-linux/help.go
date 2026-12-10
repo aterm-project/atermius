@@ -1,0 +1,307 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+// helpGroups orders the tools the way an agent meets them. A tool belongs
+// to the first group that claims its name.
+var helpGroups = []struct {
+	key, about string
+	names      []string // exact tool names
+	prefixes   []string
+}{
+	{key: "help", about: "Look up what this server can do.", names: []string{"help"}},
+	{key: "sessions", about: "Find a host, log in, check and close the SSH session. The other SSH and SFTP tools take the session_id that ssh_login returns.",
+		names: []string{"hosts_list", "host_get", "ssh_login", "ssh_logout", "ssh_check"}},
+	{key: "commands", about: "Run commands and read system state over an SSH session.", prefixes: []string{"ssh_"}},
+	{key: "files", about: "Read, write and move files over an SSH session.", prefixes: []string{"sftp_"}},
+	{key: "vault", about: "Read and edit what the Atermius account saves for all its devices: hosts, groups, credentials, snippets, trusted host keys and the recycle bin.",
+		prefixes: []string{"vault_", "host_", "group_", "credential_", "snippet_", "known_host_", "recycle_bin_", "record_"}},
+	{key: "other", about: "Other tools."},
+}
+
+func helpGroupOf(tool string) string {
+	for _, group := range helpGroups {
+		for _, exact := range group.names {
+			if tool == exact {
+				return group.key
+			}
+		}
+	}
+	for _, group := range helpGroups {
+		for _, prefix := range group.prefixes {
+			if strings.HasPrefix(tool, prefix) {
+				return group.key
+			}
+		}
+	}
+	return "other"
+}
+
+// listServerTools returns the tools srv offers, read the way a client reads
+// them, so help never describes a tool or parameter the server lacks.
+func listServerTools(ctx context.Context, srv *mcp.Server) ([]*mcp.Tool, error) {
+	clientSide, serverSide := mcp.NewInMemoryTransports()
+	serving, err := srv.Connect(ctx, serverSide, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer serving.Close()
+	client, err := mcp.NewClient(&mcp.Implementation{Name: name + "-help", Version: version}, nil).Connect(ctx, clientSide, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	var tools []*mcp.Tool
+	for tool, err := range client.Tools(ctx, nil) {
+		if err != nil {
+			return nil, err
+		}
+		tools = append(tools, tool)
+	}
+	sort.Slice(tools, func(i, j int) bool { return tools[i].Name < tools[j].Name })
+	return tools, nil
+}
+
+// firstSentence shortens a description for the overview.
+func firstSentence(text string) string {
+	if end := strings.Index(text, ". "); end >= 0 {
+		return text[:end+1]
+	}
+	return text
+}
+
+// toolEffect says what calling the tool can change.
+func toolEffect(tool *mcp.Tool) string {
+	switch notes := tool.Annotations; {
+	case notes != nil && notes.ReadOnlyHint:
+		return "reads"
+	case notes != nil && notes.DestructiveHint != nil && !*notes.DestructiveHint:
+		return "changes"
+	default:
+		return "changes or deletes"
+	}
+}
+
+// schemaParameters lists the properties of a JSON Schema object, required
+// ones first.
+func schemaParameters(schema any) []map[string]any {
+	object, _ := schema.(map[string]any)
+	properties, _ := object["properties"].(map[string]any)
+	required := map[string]bool{}
+	if names, ok := object["required"].([]any); ok {
+		for _, each := range names {
+			required[fmt.Sprint(each)] = true
+		}
+	}
+	parameters := []map[string]any{}
+	for _, key := range sortedKeys(properties) {
+		property, _ := properties[key].(map[string]any)
+		parameter := map[string]any{"name": key, "required": required[key]}
+		switch kind := property["type"].(type) {
+		case string:
+			parameter["type"] = kind
+		case []any:
+			names := make([]string, len(kind))
+			for i, each := range kind {
+				names[i] = fmt.Sprint(each)
+			}
+			parameter["type"] = strings.Join(names, " or ")
+		}
+		for _, field := range []string{"description", "enum", "default", "minimum", "maximum", "maxLength", "maxItems"} {
+			if value, ok := property[field]; ok {
+				parameter[field] = value
+			}
+		}
+		if property["writeOnly"] == true {
+			parameter["secret"] = true
+		}
+		if items, ok := property["items"].(map[string]any); ok {
+			if fields := schemaParameters(items); len(fields) > 0 {
+				parameter["item_fields"] = fields
+			} else if kind, ok := items["type"].(string); ok {
+				parameter["item_type"] = kind
+			}
+		}
+		parameters = append(parameters, parameter)
+	}
+	sort.SliceStable(parameters, func(i, j int) bool {
+		return parameters[i]["required"] == true && parameters[j]["required"] != true
+	})
+	return parameters
+}
+
+func toolHelp(tool *mcp.Tool) map[string]any {
+	return map[string]any{"tool": tool.Name, "group": helpGroupOf(tool.Name), "effect": toolEffect(tool),
+		"description": tool.Description, "parameters": schemaParameters(tool.InputSchema)}
+}
+
+// helpAnswer answers one help query: the overview for an empty topic, one
+// tool, or the tools of one group.
+func helpAnswer(tools []*mcp.Tool, guide, topic string) (map[string]any, error) {
+	topic = strings.ToLower(strings.TrimSpace(topic))
+	if topic == "" || topic == "tools" {
+		groups := []map[string]any{}
+		for _, group := range helpGroups {
+			rows := []map[string]any{}
+			for _, tool := range tools {
+				if helpGroupOf(tool.Name) == group.key {
+					rows = append(rows, map[string]any{"tool": tool.Name, "effect": toolEffect(tool), "summary": firstSentence(tool.Description)})
+				}
+			}
+			if len(rows) > 0 {
+				groups = append(groups, map[string]any{"group": group.key, "about": group.about, "tools": rows})
+			}
+		}
+		return map[string]any{"server": name, "version": version, "guide": guide, "groups": groups,
+			"more": "Call help with topic set to a tool name for its parameters, or to a group name for all tools of that group."}, nil
+	}
+	for _, tool := range tools {
+		if tool.Name == topic {
+			return toolHelp(tool), nil
+		}
+	}
+	for _, group := range helpGroups {
+		if group.key != topic {
+			continue
+		}
+		rows := []map[string]any{}
+		for _, tool := range tools {
+			if helpGroupOf(tool.Name) == topic {
+				rows = append(rows, toolHelp(tool))
+			}
+		}
+		if len(rows) > 0 {
+			return map[string]any{"group": group.key, "about": group.about, "tools": rows}, nil
+		}
+	}
+	// Not an exact name: offer the tools whose name contains the topic.
+	var near []string
+	for _, tool := range tools {
+		if strings.Contains(tool.Name, topic) {
+			near = append(near, tool.Name)
+		}
+	}
+	if len(near) > 0 {
+		return nil, fmt.Errorf("no tool or group is named %q; tools with that in their name: %s", topic, strings.Join(near, ", "))
+	}
+	return nil, fmt.Errorf("no tool or group is named %q; call help without a topic for the list", topic)
+}
+
+// registerHelp adds the help tool. Register it after every other tool.
+func registerHelp(srv *mcp.Server, guide string) {
+	var once sync.Once
+	var tools []*mcp.Tool
+	var listErr error
+	call := tool("help", "Describe this server's tools. Without topic: every tool by group with a one-line summary. "+
+		"With topic set to a tool name: its full description and parameters. With topic set to a group name "+
+		"(sessions, commands, files, vault): all tools of that group in full.",
+		map[string]any{"topic": map[string]any{"type": "string", "maxLength": 64, "description": "A tool name or a group name. Omit for the overview."}})
+	mcp.AddTool(srv, call, func(_ context.Context, _ *mcp.CallToolRequest, in struct {
+		Topic string `json:"topic,omitempty"`
+	}) (*mcp.CallToolResult, map[string]any, error) {
+		// The tool set is fixed once the server is built. The listing must
+		// outlive the request that happens to ask first.
+		once.Do(func() { tools, listErr = listServerTools(context.Background(), srv) })
+		if listErr != nil {
+			return nil, nil, listErr
+		}
+		answer, err := helpAnswer(tools, guide, in.Topic)
+		return nil, answer, err
+	})
+}
+
+// printHelp writes a help answer as plain text for the command line.
+func printHelp(out io.Writer, answer map[string]any) {
+	parameterLines := func(indent string, parameters []map[string]any) {}
+	parameterLines = func(indent string, parameters []map[string]any) {
+		for _, parameter := range parameters {
+			line := fmt.Sprintf("%s%s (%v", indent, parameter["name"], parameter["type"])
+			if parameter["required"] == true {
+				line += ", required"
+			}
+			if parameter["secret"] == true {
+				line += ", secret"
+			}
+			for _, field := range []string{"enum", "default", "minimum", "maximum"} {
+				if value, ok := parameter[field]; ok {
+					encoded, _ := json.Marshal(value)
+					line += fmt.Sprintf(", %s %s", field, encoded)
+				}
+			}
+			line += ")"
+			if description, ok := parameter["description"].(string); ok {
+				line += "  " + description
+			}
+			fmt.Fprintln(out, line)
+			if fields, ok := parameter["item_fields"].([]map[string]any); ok {
+				parameterLines(indent+"    ", fields)
+			}
+		}
+	}
+	one := func(tool map[string]any) {
+		fmt.Fprintf(out, "%s  [%s, %s]\n  %s\n", tool["tool"], tool["group"], tool["effect"], tool["description"])
+		if parameters := tool["parameters"].([]map[string]any); len(parameters) > 0 {
+			fmt.Fprintln(out, "  Parameters:")
+			parameterLines("    ", parameters)
+		}
+	}
+	switch {
+	case answer["groups"] != nil:
+		for _, group := range answer["groups"].([]map[string]any) {
+			fmt.Fprintf(out, "%s: %s\n", group["group"], group["about"])
+			for _, row := range group["tools"].([]map[string]any) {
+				fmt.Fprintf(out, "  %-22s %s\n", row["tool"], row["summary"])
+			}
+			fmt.Fprintln(out)
+		}
+		fmt.Fprintf(out, "Run %s help <tool or group> for parameters.\n", name)
+	case answer["tools"] != nil:
+		fmt.Fprintf(out, "%s: %s\n\n", answer["group"], answer["about"])
+		for _, tool := range answer["tools"].([]map[string]any) {
+			one(tool)
+			fmt.Fprintln(out)
+		}
+	default:
+		one(answer)
+	}
+}
+
+// helpCommand answers "help [topic]" on the command line: a subcommand's own
+// help, or the MCP tools of the account service.
+func helpCommand(args []string, out io.Writer) error {
+	if len(args) == 0 {
+		fmt.Fprintln(out, usage)
+		return nil
+	}
+	if len(args) > 1 {
+		return fmt.Errorf("help takes one topic\n%s", usage)
+	}
+	switch topic := args[0]; topic {
+	case "account", "remote-access", "bridge", "start", "http-config", "serve", "login", "logout", "mcp-config":
+		return run([]string{topic, "--help"})
+	}
+	pool := newSessionPool()
+	defer pool.close()
+	// The tools of the HTTP service signed in to an account, with local
+	// transfers configured: the full set.
+	tools, err := listServerTools(context.Background(), newServer(nil, nil, pool, "/"))
+	if err != nil {
+		return err
+	}
+	answer, err := helpAnswer(tools, "", args[0])
+	if err != nil {
+		return err
+	}
+	printHelp(out, answer)
+	return nil
+}
