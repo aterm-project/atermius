@@ -11,7 +11,7 @@ import 'app_density.dart';
 import 'app_motion.dart';
 import 'app_theme.dart';
 import 'apple_hig.dart';
-import 'session_workspace.dart';
+import 'workspace_tab_drag.dart';
 import 'tab_throw.dart';
 import 'workspace_tab_merge_region.dart';
 import 'remote_file_workspace.dart' show FileTabDropTarget;
@@ -744,6 +744,81 @@ class WorkspaceTabBar extends StatelessWidget {
 
   bool _isLiveTab(String id) => tabs.any((tab) => tab.id == id && !tab.isHome);
 
+  void _returnPane(String id, WorkspaceTab? before) {
+    // A group occupies its earliest member's slot in the tab order. If that
+    // member leaves, keep the rest of the group from jumping past other tabs.
+    final group = groups.firstWhere((ids) => ids.contains(id));
+    final source = tabs.indexWhere((tab) => tab.id == id);
+    final sibling = tabs.indexWhere(
+      (tab) => !tab.isHome && tab.id != id && group.contains(tab.id),
+    );
+    var destination = before?.id;
+    if (before != null && before.members.isNotEmpty) {
+      // The pane naming the group can itself land in front of the group.
+      final ids = before.members.map((tab) => tab.id).toSet()..remove(id);
+      destination = tabs.firstWhere((tab) => ids.contains(tab.id)).id;
+    }
+    onUnsplit!(id);
+    if (sibling > source + 1) onReorder?.call(tabs[sibling].id, id);
+    onReorder?.call(id, destination);
+  }
+
+  /// A tab drag only reorders. A handle drag first releases the live pane
+  /// from its group, just like Unsplit. The compact switcher has no slots.
+  Widget _stripDropTarget(
+    Widget child,
+    ColorScheme colors, {
+    WorkspaceTab? before,
+    bool panesOnly = false,
+  }) {
+    bool accepts(WorkspaceTabDragData data) {
+      if (data.scope != dragScope || !_isLiveTab(data.tabId)) return false;
+      if (!data.fromPaneHandle) {
+        return !panesOnly && onReorder != null && data.tabId != before?.id;
+      }
+      return onUnsplit != null &&
+          groups.any(
+            (ids) =>
+                ids.contains(data.tabId) &&
+                ids.any((id) => id != data.tabId && _isLiveTab(id)),
+          );
+    }
+
+    return DragTarget<WorkspaceTabDragData>(
+      onWillAcceptWithDetails: (details) => accepts(details.data),
+      onAcceptWithDetails: (details) {
+        // The session may have closed or left the split during the drag.
+        final data = details.data;
+        if (!accepts(data)) return;
+        if (data.fromPaneHandle) {
+          _returnPane(data.tabId, before);
+        } else {
+          onReorder?.call(data.tabId, before?.id);
+        }
+      },
+      builder: (context, candidates, _) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: before == null
+            ? BoxDecoration(
+                color: candidates.isEmpty
+                    ? null
+                    : colors.primary.withValues(alpha: .2),
+              )
+            : BoxDecoration(
+                border: Border(
+                  left: BorderSide(
+                    color: candidates.isEmpty
+                        ? Colors.transparent
+                        : colors.primary,
+                    width: 2,
+                  ),
+                ),
+              ),
+        child: child,
+      ),
+    );
+  }
+
   /// Whether the SSH tab strip around [strip] currently overflows, i.e. a
   /// horizontal finger swipe has somewhere to scroll.
   static bool _stripScrolls(BuildContext strip) {
@@ -949,7 +1024,7 @@ class WorkspaceTabBar extends StatelessWidget {
               child: content,
             ),
           )
-        : _WorkspaceTabDesktopDraggable(
+        : WorkspaceTabDraggable(
             data: data,
             feedback: feedback,
             onDropOutside: tab.canMergeBack && onMergeBack != null
@@ -967,30 +1042,7 @@ class WorkspaceTabBar extends StatelessWidget {
             childWhenDragging: Opacity(opacity: .35, child: content),
             child: content,
           );
-    return DragTarget<WorkspaceTabDragData>(
-      onWillAcceptWithDetails: (details) =>
-          onReorder != null &&
-          details.data.scope == dragScope &&
-          details.data.tabId != tab.id &&
-          _isLiveTab(details.data.tabId),
-      // Re-checked at drop: a tab closed mid-gesture is never re-inserted.
-      onAcceptWithDetails: (details) {
-        if (_isLiveTab(details.data.tabId)) {
-          onReorder?.call(details.data.tabId, tab.id);
-        }
-      },
-      builder: (context, candidates, _) => DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            left: BorderSide(
-              color: candidates.isEmpty ? Colors.transparent : colors.primary,
-              width: 2,
-            ),
-          ),
-        ),
-        child: draggable,
-      ),
-    );
+    return _stripDropTarget(draggable, colors, before: tab);
   }
 
   @override
@@ -1154,12 +1206,15 @@ class WorkspaceTabBar extends StatelessWidget {
                         final compact =
                             tabConstraints.maxWidth + menuWidth <
                             homeSlot + 3 * 152;
+                        Widget switcher(Widget child) =>
+                            _stripDropTarget(child, colors, panesOnly: true);
                         if (platform == TargetPlatform.android && compact) {
-                          return _CompactWorkspaceTabs(bar: this, metrics: bar,
-                            );
+                          return switcher(
+                            _CompactWorkspaceTabs(bar: this, metrics: bar),
+                          );
                         }
                         if (platform == TargetPlatform.iOS && compact) {
-                          return _CompactWorkspaceTabs(
+                          return switcher(_CompactWorkspaceTabs(
                             bar: this,
                             metrics: bar,
                             strip: _HorizontalTabStrip(
@@ -1175,7 +1230,7 @@ class WorkspaceTabBar extends StatelessWidget {
                                 ],
                               ),
                             ),
-                          );
+                          ));
                         }
                         final windows = platform == TargetPlatform.windows;
                         final homeTabs = visibleTabs.where((tab) => tab.isHome,
@@ -1215,12 +1270,12 @@ class WorkspaceTabBar extends StatelessWidget {
                             visibleTabs,
                           );
                           if (!mergedTitlebar) {
-                            return Align(
+                            return switcher(Align(
                               alignment: Alignment.centerRight,
                               child: more,
-                            );
+                            ));
                           }
-                          return Row(
+                          return switcher(Row(
                             children: [
                               Expanded(
                                 child: WindowDragArea(
@@ -1230,7 +1285,7 @@ class WorkspaceTabBar extends StatelessWidget {
                               ),
                               more,
                             ],
-                          );
+                          ));
                         }
                         return Row(
                           children: [
@@ -1295,39 +1350,21 @@ class WorkspaceTabBar extends StatelessWidget {
                                   final viewportWidth = overflow
                                       ? room
                                       : contentWidth;
-                                  Widget endGap(double? width) =>
-                                      DragTarget<WorkspaceTabDragData>(
-                                        onWillAcceptWithDetails: (details) =>
-                                            onReorder != null &&
-                                            details.data.scope == dragScope &&
-                                            _isLiveTab(details.data.tabId),
-                                        onAcceptWithDetails: (details) {
-                                          if (_isLiveTab(details.data.tabId)) {
-                                            onReorder?.call(
-                                              details.data.tabId,
-                                              null,
-                                            );
-                                          }
-                                        },
-                                        builder: (context, candidates, _) {
-                                          final gap = SizedBox(
-                                            width: width,
-                                            height: bar.height,
-                                            child: candidates.isEmpty
-                                                ? null
-                                                : ColoredBox(
-                                                    color: colors.primary
-                                                        .withValues(alpha: .2),
-                                                  ),
-                                          );
-                                          return mergedTitlebar
-                                              ? WindowDragArea(
-                                                  controller: chrome,
-                                                  child: gap,
-                                                )
-                                              : gap;
-                                        },
-                                      );
+                                  Widget endGap(double? width) {
+                                    final gap = SizedBox(
+                                      width: width,
+                                      height: bar.height,
+                                    );
+                                    return _stripDropTarget(
+                                      mergedTitlebar
+                                          ? WindowDragArea(
+                                              controller: chrome,
+                                              child: gap,
+                                            )
+                                          : gap,
+                                      colors,
+                                    );
+                                  }
                                   final strip = _HorizontalTabStrip(
                                     showScrollbar: windows && overflow,
                                     selectedId: selectedId,
@@ -2260,75 +2297,6 @@ class _WorkspaceMenuButton extends StatelessWidget {
       ),
     );
   }
-}
-
-class _WorkspaceTabDesktopDraggable extends StatefulWidget {
-  const _WorkspaceTabDesktopDraggable({
-    required this.data,
-    required this.feedback,
-    required this.childWhenDragging,
-    required this.child,
-    this.onDropOutside,
-    this.onDragPosition,
-  });
-
-  final WorkspaceTabDragData data;
-  final Widget feedback, childWhenDragging, child;
-  final ValueChanged<Offset>? onDropOutside;
-  final ValueChanged<Offset?>? onDragPosition;
-
-  @override
-  State<_WorkspaceTabDesktopDraggable> createState() =>
-      _WorkspaceTabDesktopDraggableState();
-}
-
-class _WorkspaceTabDesktopDraggableState
-    extends State<_WorkspaceTabDesktopDraggable> {
-  PointerUpEvent? _release;
-
-  @override
-  Widget build(BuildContext context) => Listener(
-    // Hit-test listeners see the up event before Flutter ends the drag. An OS
-    // pointer cancellation also ends a Draggable, but has no release.
-    onPointerDown: (_) => _release = null,
-    onPointerUp: (event) => _release = event,
-    onPointerCancel: (_) => _release = null,
-    child: Draggable<WorkspaceTabDragData>(
-      data: widget.data,
-      feedback: widget.feedback,
-      maxSimultaneousDrags: 1,
-      allowedButtonsFilter: (buttons) => buttons == kPrimaryMouseButton,
-      dragAnchorStrategy: pointerDragAnchorStrategy,
-      onDragUpdate: (details) {
-        final view = View.of(context);
-        final position = details.globalPosition * view.devicePixelRatio;
-        widget.onDragPosition?.call(
-          (Offset.zero & view.physicalSize).contains(position)
-              ? null
-              : position,
-        );
-      },
-      onDragEnd: (details) {
-        final release = _release;
-        _release = null;
-        if (details.wasAccepted ||
-            release == null ||
-            release.kind != PointerDeviceKind.mouse) {
-          widget.onDragPosition?.call(null);
-          return;
-        }
-        final view = View.of(context);
-        final position = release.position * view.devicePixelRatio;
-        if (!(Offset.zero & view.physicalSize).contains(position)) {
-          widget.onDropOutside?.call(position);
-        } else {
-          widget.onDragPosition?.call(null);
-        }
-      },
-      childWhenDragging: widget.childWhenDragging,
-      child: widget.child,
-    ),
-  );
 }
 
 /// Touch-platform tab drag. Unlike [LongPressDraggable] it starts as soon as

@@ -17,7 +17,9 @@ import 'package:aterm_client/ui/app_theme.dart';
 import 'package:aterm_client/ui/tab_throw.dart';
 import 'package:aterm_client/ui/workspace_tab_bar.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium_sumo.dart';
 import 'package:xterm/xterm.dart';
@@ -173,6 +175,75 @@ void main() {
     }
     await tester.pump(const Duration(milliseconds: 400));
   }
+
+  testWidgets(
+    'the white handle returns a moved session only on an accepted drop',
+    (tester) async {
+      const channel = MethodChannel('atermius/window_geometry');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async =>
+            call.method == 'tabDropPosition' ? call.arguments : null,
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final drops = <Offset>[];
+      final client = _FakeMovedClient();
+      client.tabMerge = WindowTabMergeClient((request) {
+        final drop = request['action'] == 'drop';
+        if (drop) {
+          drops.add(
+            Offset(
+              (request['x'] as int).toDouble(),
+              (request['y'] as int).toDouble(),
+            ),
+          );
+        }
+        final accepted = drop && drops.length == 2;
+        client.tabMerge!.receive({
+          'type': 'tab_merge_reply',
+          'request': request['request'],
+          'accepted': accepted,
+        });
+        if (accepted) client.endMirror();
+      });
+      final fixture = await open(tester, movedTabOf(client));
+      try {
+        final id = sessionTabs(tester).single.id;
+        final handle = find.byKey(ValueKey('pane-handle-$id'));
+        Future<void> drag(Offset point, {bool cancel = false}) async {
+          final mouse = await tester.startGesture(
+            tester.getCenter(handle),
+            kind: PointerDeviceKind.mouse,
+          );
+          await mouse.moveBy(const Offset(0, 25));
+          await tester.pump();
+          await mouse.moveTo(point);
+          await tester.pump();
+          await (cancel ? mouse.cancel() : mouse.up());
+          await tester.pump();
+        }
+
+        const outside = Offset(300, -60);
+        await drag(outside, cancel: true);
+        await drag(const Offset(200, 240));
+        expect(drops, isEmpty);
+        await drag(outside);
+        expect(drops, [outside * tester.view.devicePixelRatio]);
+        expect(sessionTabs(tester).single.id, id);
+        expect(client.connected, isTrue);
+        await drag(outside);
+        await pumpUntil(tester, () => sessionTabs(tester).isEmpty);
+        expect(drops, hasLength(2));
+        expect(client.tabMerge!.merged, isTrue);
+        expect(sessionTabs(tester), isEmpty);
+        expect(client.sessionEndRequests, 0);
+      } finally {
+        await fixture.cleanup(tester);
+      }
+    },
+  );
 
   testWidgets('merging a moved tab preserves the other cloud workspace tabs', (
     tester,

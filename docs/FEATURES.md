@@ -83,6 +83,16 @@ While the pointer is in the tab bar, session tabs keep their width. Close a tab 
 
 鼠标在标签栏内时，会话标签保持原宽。关闭一个标签后，右侧标签的关闭按钮会补到原位，便于连续点击。鼠标移出标签栏后，剩余标签才会重新分配宽度。
 
+## Return a pane to the tab bar / 把窗格拖回标签栏
+
+Drag the white handle at the top of a split pane to the tab bar. Drop it on a tab to insert it just before that tab, or in the empty space to add it at the end. The remaining panes stay in view and the session keeps running. On a narrow screen, drop the handle on the tab switcher. In phone fullscreen, tap the handle first to show the switcher.
+
+拖住分屏窗格顶部的小白条，移到标签栏松手，窗格就会恢复成独立标签。放在某个标签上会插到它前面，放在空白处会排到末尾。其余窗格继续显示，会话保持连接。窄屏上可以拖到标签切换器，手机全屏时先轻点小白条展开切换器。
+
+On Windows and macOS, you can also drag a detached terminal or remote desktop back to the original window’s tab bar by its white handle.
+
+在 Windows 和 macOS 上，已经移到独立窗口的终端或远程桌面，也可以拖住小白条放回原窗口的标签栏。
+
 ## Duplicate tab / 复制标签
 
 Duplicate tab (in a tab's right-click or long-press menu, a pane's menu or duplicate button, and the compact tab switcher on narrow screens) only adds the copy to the tab bar: the tab or page you are on, Home included, stays in front. This applies to SSH, Telnet, RDP/VNC, Console (local shell and serial) and SFTP/SCP file tabs, in the account workspace and the local profile. Right-clicking a tab selects it before its menu opens, so duplicating a background tab from its own menu brings that tab to the front, not the copy. Turn on Settings → Workspace → Tabs → **Switch to a duplicated tab** (off by default) to select the copy instead. The choice is stored on this device only; it is not synced or exported.
