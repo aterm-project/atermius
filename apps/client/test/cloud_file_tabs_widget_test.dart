@@ -543,6 +543,30 @@ void main() {
         expect(model.isClosed, isFalse);
         expect(fixture.connections.single.closed, isFalse);
         expect(find.byKey(ValueKey('workspace-tab-$fileId')), findsOneWidget);
+        // Dragging the handle back onto the group keeps this directory and
+        // its SSH connection, with the surviving terminal in front.
+        layout.split(fileId, owner, SessionSplitEdge.right);
+        bar().onSelect(fileId);
+        await tester.pumpAndSettle();
+        await pointer.down(
+          tester.getCenter(find.byKey(ValueKey('pane-handle-$fileId'))),
+        );
+        await pointer.moveBy(const Offset(16, 0));
+        await tester.pump();
+        await pointer.moveTo(
+          tester.getCenter(find.byKey(ValueKey('workspace-tab-$owner'))),
+        );
+        await tester.pump();
+        await pointer.up();
+        await tester.pumpAndSettle();
+        expect(layout.sessionIds, [owner]);
+        expect(bar().selectedId, owner);
+        expect(
+          bar().tabs.firstWhere((tab) => tab.id == fileId).fileController,
+          same(model),
+        );
+        expect(model.path, '/srv/source');
+        expect(fixture.connections.single.closed, isFalse);
         // Restore the group, then an independent tab must not erase it.
         layout.split(fileId, owner, SessionSplitEdge.right);
         bar().onSelect(fileId);

@@ -6145,6 +6145,10 @@ _showMessage(
                       controller: _layout,
                       previewId: previewId,
                       dragScope: _dragScope,
+                      tabMergeFor: (id) => _visibleSessions
+                          .where((session) => session.id == id)
+                          .firstOrNull
+                          ?.tabMerge,
                       acceptsSession: (id) =>
                           _files.find(id) != null ||
                           _visibleSessions.any((session) => session.id == id),

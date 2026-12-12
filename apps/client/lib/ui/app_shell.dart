@@ -13224,6 +13224,7 @@ class _TerminalPageState extends State<_TerminalPage> {
     previewId: widget.previewId,
     controller: widget.sessionWorkspace,
     dragScope: widget.dragScope,
+    tabMergeFor: (id) => app.terminalTabFor(id)?.tabMerge,
     acceptsSession: (id) =>
         widget.fileTabs.find(id) != null ||
         app.visibleTerminalTabs.any((tab) => tab.id == id && !tab.closed),

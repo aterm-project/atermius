@@ -1,4 +1,5 @@
 import 'package:aterm_client/domain/models.dart';
+import 'package:aterm_client/ui/file_workspace_tabs.dart';
 import 'package:aterm_client/ui/session_workspace.dart';
 import 'package:aterm_client/ui/workspace_tab_bar.dart';
 import 'package:flutter/gestures.dart';
@@ -111,6 +112,195 @@ Future<SessionWorkspaceController> _mobileWorkspace(
 }
 
 void main() {
+  group('dragging a split pane back to the tab strip', () {
+    late SessionWorkspaceController layout;
+    late WorkspaceTabOrder order;
+    final closed = <String>[];
+    const tabs = [..._tabs, WorkspaceTab(id: 'c', title: 'gamma')];
+    Finder tab(String id) => find.byKey(ValueKey('workspace-tab-$id'));
+    Finder handle(String id) => find.byKey(ValueKey('pane-handle-$id'));
+
+    setUp(() {
+      closed.clear();
+      order = WorkspaceTabOrder();
+      layout = SessionWorkspaceController()
+        ..activate('a')
+        ..split('b', 'a', SessionSplitEdge.right);
+    });
+    tearDown(() => layout.dispose());
+
+    Future<void> pumpSplit(
+      WidgetTester tester, {
+      TargetPlatform platform = TargetPlatform.windows,
+      String scope = 'workspace',
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: platform),
+          home: Scaffold(
+            body: ListenableBuilder(
+              listenable: layout,
+              builder: (context, _) => Column(
+                children: [
+                  WorkspaceTabBar(
+                    tabs: order.arrange(tabs, (tab) => tab.id),
+                    groups: layout.groupedSessionIds,
+                    selectedId: layout.selectedId!,
+                    onSelect: layout.activate,
+                    onClose: closed.add,
+                    onUnsplit: layout.unsplit,
+                    onReorder: order.move,
+                    dragScope: scope,
+                  ),
+                  Expanded(
+                    child: SessionWorkspaceView(
+                      controller: layout,
+                      terminalBuilder: (_, id) => Text('live:$id'),
+                      onUnsplit: layout.unsplit,
+                      onClose: closed.add,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the first pane can drop onto its own group', (tester) async {
+      await pumpSplit(tester);
+      await _drag(
+        tester,
+        tester.getCenter(handle('a')),
+        tester.getCenter(tab('a')),
+      );
+      expect(layout.groupedSessionIds, isEmpty);
+      expect(layout.sessionIds, ['b']);
+      expect(
+        tester.getCenter(tab('a')).dx,
+        lessThan(tester.getCenter(tab('b')).dx),
+      );
+      expect(closed, isEmpty);
+      await tester.tap(tab('a'));
+      await tester.pumpAndSettle();
+      expect(find.text('live:a'), findsOneWidget);
+    });
+
+    testWidgets('the empty end appends only the dragged pane', (tester) async {
+      await pumpSplit(tester);
+      final gap = tester.getRect(tab('c')).centerRight + const Offset(36, 0);
+      await _drag(tester, tester.getCenter(handle('b')), gap);
+      expect(layout.sessionIds, ['a']);
+      expect(order.ordered(['a', 'b', 'c']), ['a', 'c', 'b']);
+      expect(
+        tester.getCenter(tab('b')).dx,
+        greaterThan(tester.getCenter(tab('c')).dx),
+      );
+      expect(closed, isEmpty);
+    });
+
+    testWidgets('the remaining pane keeps its slot across unrelated tabs', (
+      tester,
+    ) async {
+      layout.unsplit('b');
+      layout.split('c', 'a', SessionSplitEdge.right);
+      await pumpSplit(tester);
+      await _drag(
+        tester,
+        tester.getCenter(handle('a')),
+        tester.getCenter(tab('b')),
+      );
+      expect(layout.sessionIds, ['c']);
+      expect(order.ordered(['a', 'b', 'c']), ['c', 'a', 'b']);
+      expect(closed, isEmpty);
+    });
+
+    testWidgets('a finger can insert before a tab and keep a nested split', (
+      tester,
+    ) async {
+      layout.resize(layout.root as SessionWorkspaceSplit, .38);
+      layout.split('c', 'b', SessionSplitEdge.bottom);
+      await pumpSplit(tester, platform: TargetPlatform.android);
+      final drag = await tester.startGesture(tester.getCenter(handle('c')));
+      await drag.moveBy(const Offset(0, -30));
+      await tester.pump();
+      await drag.moveTo(tester.getCenter(tab('a')));
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(layout.groupedSessionIds, [
+        ['a', 'b'],
+      ]);
+      expect((layout.root as SessionWorkspaceSplit).ratio, .38);
+      expect(order.ordered(['a', 'b', 'c']), ['c', 'a', 'b']);
+      expect(closed, isEmpty);
+    });
+
+    testWidgets('a compact phone switcher also accepts the handle', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 820);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpSplit(tester, platform: TargetPlatform.android);
+      final drag = await tester.startGesture(tester.getCenter(handle('b')));
+      await drag.moveBy(const Offset(-25, 0));
+      await tester.pump();
+      await drag.moveTo(
+        tester.getCenter(
+          find.byKey(const ValueKey('workspace-tab-list-button')),
+        ),
+      );
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(layout.sessionIds, ['a']);
+      expect(order.ordered(['a', 'b', 'c']), ['a', 'c', 'b']);
+      expect(closed, isEmpty);
+    });
+
+    testWidgets('a regular group tab drag never separates its selected pane', (
+      tester,
+    ) async {
+      await pumpSplit(tester);
+      final gap = tester.getRect(tab('c')).centerRight + const Offset(36, 0);
+      await _drag(tester, tester.getCenter(tab('a')), gap);
+      expect(layout.sessionIds, ['a', 'b']);
+      expect(layout.selectedId, 'b');
+      expect(closed, isEmpty);
+    });
+
+    testWidgets('a different workspace rejects the pane', (tester) async {
+      await pumpSplit(tester, scope: 'other');
+      await _drag(
+        tester,
+        tester.getCenter(handle('b')),
+        tester.getCenter(tab('a')),
+      );
+      expect(layout.sessionIds, ['a', 'b']);
+      expect(order.ordered(['a', 'b', 'c']), ['a', 'b', 'c']);
+    });
+
+    testWidgets('a pane already unsplit during the drag is not moved', (
+      tester,
+    ) async {
+      await pumpSplit(tester);
+      final drag = await tester.startGesture(tester.getCenter(handle('b')));
+      await drag.moveBy(const Offset(-30, 0));
+      await tester.pump();
+      await drag.moveTo(tester.getCenter(tab('a')));
+      await tester.pump();
+      layout.unsplit('b');
+      await tester.pump();
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(order.ordered(['a', 'b', 'c']), ['a', 'b', 'c']);
+      expect(closed, isEmpty);
+    });
+  });
+
   for (final grouped in [false, true]) {
     testWidgets(
       'Android long-press disconnect keeps close separate (grouped=$grouped)',

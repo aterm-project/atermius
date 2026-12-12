@@ -74,6 +74,10 @@ class _HarnessState extends State<_Harness> {
     if (id != 'home') widget.layout.activate(id);
   }
 
+  void unsplit(String id) {
+    if (widget.layout.unsplit(id)) select(widget.layout.selectedId!);
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     children: [
@@ -88,6 +92,7 @@ class _HarnessState extends State<_Harness> {
         selectedId: selected,
         onSelect: select,
         onClose: widget.closed.add,
+        onUnsplit: unsplit,
       ),
       Expanded(
         child: selected == 'home'
@@ -96,6 +101,7 @@ class _HarnessState extends State<_Harness> {
                 controller: widget.layout,
                 onSelect: (id) => setState(() => selected = id),
                 onClose: widget.closed.add,
+                onUnsplit: unsplit,
                 onSplit: (id, axis) => widget.splits.add((id, axis)),
                 splitTargets: () => titles.keys,
                 paneLabel: (id) => titles[id] ?? id,
@@ -587,6 +593,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('term-c').hitTestable(), findsOneWidget);
     expect(fullscreen.enabled, isTrue);
+    await cleanUp(tester);
+  });
+
+  testWidgets('Windows fullscreen reveals the strip during a pane drag', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(platform: TargetPlatform.windows),
+        home: Scaffold(
+          body: _Harness(layout: layout, closed: closed, splits: splits),
+        ),
+      ),
+    );
+    await fullscreen.toggle();
+    await tester.pumpAndSettle();
+    expect(navBar, findsNothing);
+    final mouse = await tester.startGesture(
+      tester.getCenter(handle('a')),
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.moveBy(const Offset(0, 42));
+    await tester.pumpAndSettle();
+    expect(navBar, findsOneWidget);
+    await tester.pump(peek.autoHide + const Duration(milliseconds: 100));
+    expect(navBar, findsOneWidget);
+    await mouse.moveTo(tester.getCenter(find.text('gamma')));
+    await tester.pump();
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(layout.sessionIds, ['b']);
+    expect(layout.groupedSessionIds, isEmpty);
+    expect(fullscreen.enabled, isTrue);
+    expect(closed, isEmpty);
+    await mouse.removePointer();
+    await tester.pump(peek.autoHide + const Duration(milliseconds: 100));
+    expect(peek.held, isFalse);
+    expect(peek.visible, isFalse);
+    await cleanUp(tester);
+  });
+
+  testWidgets('a fullscreen phone can return a pane to the open switcher', (
+    tester,
+  ) async {
+    await pumpHarness(tester, size: const Size(390, 820));
+    await tester.tap(handle('b'));
+    await tester.pumpAndSettle();
+    final drag = await tester.startGesture(tester.getCenter(handle('b')));
+    await drag.moveBy(const Offset(-25, 0));
+    await tester.pump();
+    await drag.moveTo(tester.getCenter(navBar));
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(layout.sessionIds, ['a']);
+    expect(closed, isEmpty);
+    expect(fullscreen.enabled, isTrue);
+    expect(_Term.inits, {'a': 1, 'b': 1});
     await cleanUp(tester);
   });
 

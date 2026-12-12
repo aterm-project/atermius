@@ -18,17 +18,14 @@ import '../remote_access/core/remote_access_l10n.dart';
 import 'wallpaper.dart';
 import '../l10n/l10n.dart';
 import '../platform/fullscreen.dart';
+import '../platform/window_tab_merge.dart';
 import 'fullscreen_menu.dart';
 import 'fullscreen_tabs_peek.dart';
 import 'visual_platform.dart';
 import 'window_caption.dart';
+import 'workspace_tab_drag.dart';
 
-@immutable
-class WorkspaceTabDragData {
-  const WorkspaceTabDragData({required this.tabId, required this.scope});
-  final String tabId;
-  final String scope;
-}
+export 'workspace_tab_drag.dart' show WorkspaceTabDragData;
 
 enum SessionSplitEdge { left, right, top, bottom }
 
@@ -304,6 +301,7 @@ class SessionWorkspaceView extends StatefulWidget {
     this.paneStatus,
     this.dragScope = 'workspace',
     this.acceptsSession,
+    this.tabMergeFor,
   });
   final SessionWorkspaceController controller;
   final String? previewId;
@@ -321,6 +319,10 @@ class SessionWorkspaceView extends StatefulWidget {
   final String Function(String)? paneLabel, paneStatus;
   final String dragScope;
   final bool Function(String)? acceptsSession;
+
+  /// A session shown on behalf of another window can return there by its
+  /// pane handle, even if it is the only pane in this window.
+  final WindowTabMergeClient? Function(String)? tabMergeFor;
   @override
   State<SessionWorkspaceView> createState() => _SessionWorkspaceViewState();
 }
@@ -458,7 +460,10 @@ class _SessionWorkspaceViewState extends State<SessionWorkspaceView> {
                       acceptsSession: widget.acceptsSession,
                       selected: selectedId == pane.id,
                       grouped: grouped,
-                      movable: grouped && !immersive,
+                      movable: grouped && (!immersive || peekVisible),
+                      tabMerge: previewId == null
+                          ? widget.tabMergeFor?.call(pane.id)
+                          : null,
                       // Split does not count here: on a narrow pane the action
                       // row wraps instead of hiding Close behind a menu.
                       compactActions:
@@ -755,12 +760,14 @@ class _SessionPaneDropTarget extends StatefulWidget {
     this.splitTargets,
     this.onSplitWith,
     this.movable = false,
+    this.tabMerge,
   });
   final String label;
 
-  /// The white handle can be dragged onto another pane's edge to move this
-  /// pane there (same drop as a workspace tab).
+  /// The white handle moves this pane to another pane's edge or back to
+  /// the tab strip.
   final bool movable;
+  final WindowTabMergeClient? tabMerge;
   final bool compactActions;
   final String? status;
   final VoidCallback? onUnsplit, onClose, onDuplicate;
@@ -1014,24 +1021,39 @@ class _SessionPaneDropTargetState extends State<_SessionPaneDropTarget> {
     return true;
   }
 
-  /// Dragging the handle carries this pane to another pane's edge; a plain
-  /// tap still toggles the actions.
+  /// A plain tap still toggles the actions.
   Widget _movable(Widget handle) {
-    if (!widget.movable) return handle;
-    final colors = Theme.of(context).colorScheme;
+    final merge = widget.tabMerge;
+    if (!widget.movable && merge == null) return handle;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    // A drag starts outside the floating strip, so its own pointer listener
+    // cannot keep it open.
+    final peek = FullscreenTabsPeek.instance;
     return MouseRegion(
       cursor: SystemMouseCursors.grab,
-      child: Draggable<WorkspaceTabDragData>(
+      child: WorkspaceTabDraggable(
         data: WorkspaceTabDragData(
           tabId: widget.sessionId,
           scope: widget.scope,
+          fromPaneHandle: true,
         ),
-        allowedButtonsFilter: (buttons) => buttons == kPrimaryMouseButton,
-        dragAnchorStrategy: pointerDragAnchorStrategy,
+        onDragPosition: merge?.hover,
+        onDropOutside: merge == null
+            ? null
+            : (position) => merge.mergeBack(viewPosition: position),
         onDragStarted: () {
           _controlsPinned = false;
           _showControls(false);
+          if (widget.fullscreen &&
+              widget.onUnsplit != null &&
+              (theme.platform == TargetPlatform.windows ||
+                  theme.platform == TargetPlatform.linux)) {
+            peek.block(this);
+            peek.show();
+          }
         },
+        onDragFinished: () => peek.unblock(this),
         feedback: Transform.translate(
           offset: const Offset(12, 12),
           child: Material(
