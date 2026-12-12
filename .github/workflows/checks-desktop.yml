@@ -57,6 +57,22 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  windows-frame:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check native frame painting, activation and hit testing
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          set "RUNNER=apps\client\windows\runner"
+          rem The only Flutter dependency of Win32Window is the initial monitor DPI.
+          echo inline UINT FlutterDesktopGetDpiForMonitor(HMONITOR) { return 96; } > "%RUNNER_TEMP%\flutter_windows.h"
+          cl /nologo /std:c++17 /EHsc /DUNICODE /D_UNICODE /DNOMINMAX /I"%RUNNER_TEMP%" /I"%RUNNER%" ^
+            integration\native\windows_frame_probe.cpp "%RUNNER%\win32_window.cpp" ^
+            dwmapi.lib comctl32.lib user32.lib gdi32.lib advapi32.lib || exit /b 1
+          windows_frame_probe.exe
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 25

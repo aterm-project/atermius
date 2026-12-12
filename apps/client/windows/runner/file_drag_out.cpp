@@ -43,10 +43,10 @@ const EncodableValue *Lookup(const EncodableMap &map, const char *name) {
 std::optional<int64_t> IntOf(const EncodableValue *value) {
   if (!value)
     return std::nullopt;
-  if (const auto small = std::get_if<int32_t>(value))
-    return *small;
-  if (const auto large = std::get_if<int64_t>(value))
-    return *large;
+  if (const auto value32 = std::get_if<int32_t>(value))
+    return *value32;
+  if (const auto value64 = std::get_if<int64_t>(value))
+    return *value64;
   return std::nullopt;
 }
 

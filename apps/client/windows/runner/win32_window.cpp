@@ -23,6 +23,11 @@ namespace {
 
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
 
+// Windows can issue these undocumented themed caption/frame draws separately
+// from WM_NCPAINT, including while switching between windows.
+constexpr UINT kWmNcUahDrawCaption = 0x00AE;
+constexpr UINT kWmNcUahDrawFrame = 0x00AF;
+
 /// Registry key for app theme preference.
 ///
 /// A value of 0 indicates apps should use dark mode. A non-zero or missing
@@ -171,6 +176,14 @@ LRESULT CALLBACK Win32Window::WndProc(HWND const window, UINT const message,
     EnableFullDpiSupportIfAvailable(window);
     that->window_handle_ = window;
   } else if (Win32Window *that = GetThisFromHandle(window)) {
+    // Flutter owns the entire visible frame, even when maximized or while
+    // SetWindowRgn is changing the corners. Stop native drawing before any
+    // plugin or DefWindowProc can paint over the tab strip.
+    if (that->custom_chrome_enabled_ &&
+        (message == WM_NCPAINT || message == kWmNcUahDrawCaption ||
+         message == kWmNcUahDrawFrame)) {
+      return 0;
+    }
     return that->MessageHandler(window, message, wparam, lparam);
   }
 
@@ -210,11 +223,6 @@ Win32Window::MessageHandler(HWND hwnd, UINT const message, WPARAM const wparam,
     if (custom_chrome_enabled_) {
       return DefWindowProc(hwnd, WM_NCACTIVATE, wparam,
                            static_cast<LPARAM>(-1));
-    }
-    break;
-  case WM_NCPAINT:
-    if (custom_chrome_enabled_ && corner_region_applied_) {
-      return 0;
     }
     break;
   case WM_NCHITTEST:
@@ -270,7 +278,8 @@ Win32Window::MessageHandler(HWND hwnd, UINT const message, WPARAM const wparam,
   }
 
   case WM_ACTIVATE:
-    if (child_content_ != nullptr) {
+    // Do not reclaim focus while switching away or minimizing.
+    if (LOWORD(wparam) != WA_INACTIVE && !HIWORD(wparam) && child_content_) {
       SetFocus(child_content_);
     }
     return 0;

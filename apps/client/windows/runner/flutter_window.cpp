@@ -277,8 +277,7 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // Frame layout must be resolved before plugin handlers consume NC messages.
   if (custom_chrome_enabled() &&
       (message == WM_NCCALCSIZE || message == WM_NCACTIVATE ||
-       message == WM_NCPAINT || message == WM_GETMINMAXINFO ||
-       message == WM_NCHITTEST)) {
+       message == WM_GETMINMAXINFO || message == WM_NCHITTEST)) {
     return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
   }
   if (message == WM_NCMOUSEMOVE || message == WM_NCMOUSELEAVE ||
