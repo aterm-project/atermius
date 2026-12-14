@@ -184,6 +184,25 @@ LRESULT CALLBACK Win32Window::WndProc(HWND const window, UINT const message,
          message == kWmNcUahDrawFrame)) {
       return 0;
     }
+    // DefWindowProc repaints the classic caption straight to the screen for
+    // these, without WM_NCPAINT, whenever the window has no composited frame
+    // (the rounded-corner region, remote sessions, a busy compositor). A
+    // window that is not WS_VISIBLE is not painted; the style is restored
+    // directly so that nothing is hidden, shown or reported to the shell.
+    if (that->custom_chrome_enabled_ &&
+        (message == WM_SETTEXT || message == WM_SETICON)) {
+      const LONG_PTR style = GetWindowLongPtr(window, GWL_STYLE);
+      if (style & WS_VISIBLE) {
+        SetWindowLongPtr(window, GWL_STYLE, style & ~WS_VISIBLE);
+        const LRESULT result =
+            that->MessageHandler(window, message, wparam, lparam);
+        if (IsWindow(window)) {
+          SetWindowLongPtr(window, GWL_STYLE,
+                           GetWindowLongPtr(window, GWL_STYLE) | WS_VISIBLE);
+        }
+        return result;
+      }
+    }
     return that->MessageHandler(window, message, wparam, lparam);
   }
 
@@ -232,6 +251,38 @@ Win32Window::MessageHandler(HWND hwnd, UINT const message, WPARAM const wparam,
       if (border == HTCLIENT && InMaximizeButton(lparam))
         return HTMAXBUTTON;
       return border;
+    }
+    break;
+  case WM_SETCURSOR:
+    // The default handler may draw the native frame while it picks a cursor
+    // for a non-client hit code; set the same cursors here instead.
+    if (custom_chrome_enabled_ && reinterpret_cast<HWND>(wparam) == hwnd) {
+      LPCWSTR cursor = nullptr;
+      switch (LOWORD(lparam)) {
+      case HTLEFT:
+      case HTRIGHT:
+        cursor = IDC_SIZEWE;
+        break;
+      case HTTOP:
+      case HTBOTTOM:
+        cursor = IDC_SIZENS;
+        break;
+      case HTTOPLEFT:
+      case HTBOTTOMRIGHT:
+        cursor = IDC_SIZENWSE;
+        break;
+      case HTTOPRIGHT:
+      case HTBOTTOMLEFT:
+        cursor = IDC_SIZENESW;
+        break;
+      case HTMAXBUTTON:
+        cursor = IDC_ARROW;
+        break;
+      }
+      if (cursor != nullptr) {
+        SetCursor(LoadCursor(nullptr, cursor));
+        return TRUE;
+      }
     }
     break;
   case WM_GETMINMAXINFO:

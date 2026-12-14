@@ -11,11 +11,16 @@ namespace {
 class ProbeWindow final : public Win32Window {
  public:
   UINT watch = 0;
+  // Whether a title or icon change reached the default handler while the
+  // window could still be painted.
+  bool painted_visible = false;
   static constexpr LRESULT kForwarded = 42;
 
  protected:
   LRESULT MessageHandler(HWND hwnd, UINT message, WPARAM wparam,
                          LPARAM lparam) noexcept override {
+    if (message == WM_SETTEXT || message == WM_SETICON)
+      painted_visible = painted_visible || IsWindowVisible(hwnd);
     if (watch && message == watch) return kForwarded;
     return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
   }
@@ -62,6 +67,20 @@ int main() {
     SendMessage(hwnd, WM_NCACTIVATE, TRUE, 0);
     CheckPaint(window, true);
   }
+  // Title and icon changes must not let the default handler draw a caption.
+  if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+  Check(IsWindowVisible(hwnd), "window visible before title change");
+  window.painted_visible = false;
+  SetWindowTextW(hwnd, L"Frame probe 2");
+  SendMessage(hwnd, WM_SETICON, ICON_SMALL, 0);
+  Check(!window.painted_visible, "title or icon change painted natively");
+  Check(IsWindowVisible(hwnd), "window visible after title change");
+  wchar_t title[32]{};
+  GetWindowTextW(hwnd, title, 32);
+  Check(lstrcmpW(title, L"Frame probe 2") == 0, "title updated");
+  Check(SendMessage(hwnd, WM_SETCURSOR, reinterpret_cast<WPARAM>(hwnd),
+                    MAKELPARAM(HTTOPLEFT, WM_MOUSEMOVE)) == TRUE,
+        "resize cursor set without the default handler");
   // Restoring a minimized maximized window brings it back maximized.
   if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
   SetFocus(nullptr);
@@ -83,6 +102,9 @@ int main() {
   Check(GetSystemMenu(hwnd, FALSE) != nullptr, "system menu");
   window.SetCustomChrome(false);
   CheckPaint(window, false);
+  window.painted_visible = false;
+  SetWindowTextW(hwnd, L"Frame probe");
+  Check(window.painted_visible, "native frame keeps default title paint");
   std::printf("Windows frame probe: %d failures\n", failures);
   return failures ? 1 : 0;
 }
