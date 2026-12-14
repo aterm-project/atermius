@@ -16,6 +16,12 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   ::SetErrorMode(::GetErrorMode() | SEM_FAILCRITICALERRORS |
                  SEM_NOOPENFILEERRORBOX);
 
+  // A window whose thread stalls for a few seconds is otherwise replaced by
+  // a system "ghost" copy with the native title bar and border, which shows
+  // over the Flutter-drawn frame when the machine is busy or the session
+  // switches. Keep the real window on screen instead.
+  ::DisableProcessWindowsGhosting();
+
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
