@@ -22124,4 +22124,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String terminalSizeSetByOtherDevice(String size) {
     return 'Размер сеанса $size задаёт устройство, на котором он запущен. Здесь он показан в уменьшенном виде, без переноса строк.';
   }
+
+  @override
+  String hostProtocolListedTwice(String protocol) {
+    return 'Протокол $protocol указан для этого хоста дважды.';
+  }
 }

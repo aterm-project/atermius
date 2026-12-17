@@ -19811,4 +19811,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String terminalSizeSetByOtherDevice(String size) {
     return '此会话为 $size，由运行它的设备决定；这里按比例缩放显示，不重新排版。';
   }
+
+  @override
+  String hostProtocolListedTwice(String protocol) {
+    return '此主机重复添加了 $protocol。';
+  }
 }

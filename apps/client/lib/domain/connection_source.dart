@@ -79,7 +79,7 @@ final class HostConnectionSource {
   static HostConnectionSource? ofHost(HostRecord host) {
     final manifest = host.manifest;
     final stored = parse(manifest?[manifestKey]);
-    if (host.protocol != HostProtocol.ssh) return stored;
+    if (!host.supports(HostProtocol.ssh)) return stored;
     final legacy = manifest?[legacySshKey];
     if (legacy != null && legacy != stored?.legacyValue) {
       return _fromLegacy(legacy) ?? stored;
@@ -94,7 +94,7 @@ final class HostConnectionSource {
     settings.remove(legacySshKey);
     if (source != null) {
       settings[manifestKey] = source.storageValue;
-      if (host.protocol == HostProtocol.ssh) {
+      if (host.supports(HostProtocol.ssh)) {
         settings[legacySshKey] = source.legacyValue;
       }
     }

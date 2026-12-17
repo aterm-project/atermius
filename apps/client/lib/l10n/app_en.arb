@@ -17837,5 +17837,7 @@
   "terminalSizeSharedTakeHint": "This session is {size}, set by another device. Type here or fit it to this window to change it for every device.",
   "@terminalSizeSharedTakeHint": {"placeholders": {"size": {"type": "String"}}},
   "terminalSizeSetByOtherDevice": "This session is {size}, set on the device that runs it. It is shown scaled, not reflowed.",
-  "@terminalSizeSetByOtherDevice": {"placeholders": {"size": {"type": "String"}}}
+  "@terminalSizeSetByOtherDevice": {"placeholders": {"size": {"type": "String"}}},
+  "hostProtocolListedTwice": "{protocol} is listed twice on this host.",
+  "@hostProtocolListedTwice": {"description": "App-owned UI text.", "placeholders": {"protocol": {"type": "String"}}}
 }

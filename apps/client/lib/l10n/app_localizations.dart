@@ -34749,6 +34749,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This session is {size}, set on the device that runs it. It is shown scaled, not reflowed.'**
   String terminalSizeSetByOtherDevice(String size);
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'{protocol} is listed twice on this host.'**
+  String hostProtocolListedTwice(String protocol);
 }
 
 class _AppLocalizationsDelegate

@@ -415,6 +415,188 @@ class HostLogin {
   int get hashCode => Object.hash(kind, password, privateKey, passphrase);
 }
 
+/// One protocol a multi-protocol Host is reached by at its address.
+///
+/// A Host is one machine (one address, port ignored for identity) that may
+/// offer several protocols at once, for example SSH, RDP and VNC. Each
+/// protocol keeps its own port and login; everything about the machine
+/// itself (name, address, group, tags, colour, Jump Host, connection source,
+/// manifest settings) is shared. A Host has at most one endpoint per
+/// [HostProtocol].
+///
+/// [HostRecord]'s own top-level connection fields are always one endpoint,
+/// the *active* one ([HostRecord.protocol]); the others are kept in
+/// [HostRecord.otherEndpoints]. See `docs/MULTI-PROTOCOL-HOSTS.md`.
+class HostEndpoint {
+  const HostEndpoint({
+    required this.protocol,
+    int? port,
+    this.username = '',
+    this.credentialId,
+    this.login,
+    this.authKind = AuthKind.password,
+    this.rdpCertificateSha256,
+    this.portForwardProfiles = const [],
+  }) : port =
+           port ??
+           (protocol == HostProtocol.rdp
+               ? 3389
+               : protocol == HostProtocol.vnc
+               ? 5900
+               : protocol == HostProtocol.telnet
+               ? 23
+               : 22);
+
+  final HostProtocol protocol;
+  final int port;
+  final String username;
+  final String? credentialId;
+  final HostLogin? login;
+  final AuthKind authKind;
+  final String? rdpCertificateSha256;
+
+  /// SSH only.
+  final List<SshPortForwardProfile> portForwardProfiles;
+
+  static const _jsonKeys = {
+    'protocol',
+    'port',
+    'username',
+    'credential_id',
+    'login',
+    'auth_kind',
+    'rdp_cert_sha256',
+    'port_forward_profiles',
+  };
+
+  HostEndpoint copyWith({
+    int? port,
+    String? username,
+    String? credentialId,
+    bool clearCredential = false,
+    HostLogin? login,
+    bool clearLogin = false,
+    AuthKind? authKind,
+    String? rdpCertificateSha256,
+    bool clearRdpCertificate = false,
+    List<SshPortForwardProfile>? portForwardProfiles,
+  }) => HostEndpoint(
+    protocol: protocol,
+    port: port ?? this.port,
+    username: username ?? this.username,
+    credentialId: clearCredential ? null : credentialId ?? this.credentialId,
+    login: clearLogin ? null : login ?? this.login,
+    authKind: authKind ?? login?.kind ?? this.authKind,
+    rdpCertificateSha256: clearRdpCertificate
+        ? null
+        : rdpCertificateSha256 ?? this.rdpCertificateSha256,
+    portForwardProfiles: portForwardProfiles ?? this.portForwardProfiles,
+  );
+
+  Map<String, Object?> toJson() => {
+    'protocol': protocol.name,
+    'port': port,
+    'username': username,
+    if (credentialId != null) 'credential_id': credentialId,
+    if (login != null) 'login': login!.toJson(),
+    'auth_kind': authKind.name,
+    if (rdpCertificateSha256 != null) 'rdp_cert_sha256': rdpCertificateSha256,
+    if (portForwardProfiles.isNotEmpty)
+      'port_forward_profiles': portForwardProfiles
+          .map((profile) => profile.toJson())
+          .toList(growable: false),
+  };
+
+  factory HostEndpoint.fromJson(Object? raw) {
+    if (raw is! Map ||
+        raw.keys.any((key) => !_jsonKeys.contains(key)) ||
+        raw['protocol'] is! String) {
+      throw const FormatException('Host endpoint is invalid');
+    }
+    final json = Map<String, dynamic>.from(raw);
+    final protocol = HostProtocol.parse(json['protocol']);
+    final port = json['port'];
+    final username = json['username'];
+    final credentialId = json['credential_id'];
+    final authKind = json['auth_kind'];
+    final certificate = json['rdp_cert_sha256'];
+    if ((port != null && port is! int) ||
+        (username != null && username is! String) ||
+        (credentialId != null && credentialId is! String) ||
+        (authKind != null &&
+            !AuthKind.values.any((kind) => kind.name == authKind)) ||
+        (certificate != null && certificate is! String)) {
+      throw const FormatException('Host endpoint is invalid');
+    }
+    return HostEndpoint(
+      protocol: protocol,
+      port: port as int?,
+      username: username as String? ?? '',
+      credentialId: credentialId as String?,
+      login: json.containsKey('login')
+          ? HostLogin.fromJson(json['login'])
+          : null,
+      authKind: authKind == null
+          ? AuthKind.password
+          : AuthKind.values.byName(authKind as String),
+      rdpCertificateSha256: certificate as String?,
+      portForwardProfiles: _portForwardProfilesFromJson(
+        json['port_forward_profiles'],
+      ),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is HostEndpoint &&
+      other.protocol == protocol &&
+      other.port == port &&
+      other.username == username &&
+      other.credentialId == credentialId &&
+      other.login == login &&
+      other.authKind == authKind &&
+      other.rdpCertificateSha256 == rdpCertificateSha256 &&
+      _sameProfiles(other.portForwardProfiles, portForwardProfiles);
+
+  @override
+  int get hashCode => Object.hash(
+    protocol,
+    port,
+    username,
+    credentialId,
+    login,
+    authKind,
+    rdpCertificateSha256,
+    Object.hashAll(portForwardProfiles),
+  );
+
+  static bool _sameProfiles(
+    List<SshPortForwardProfile> a,
+    List<SshPortForwardProfile> b,
+  ) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+}
+
+/// Normalized address used to tell whether two Hosts are the same machine.
+/// Ports are ignored on purpose: one machine offers SSH, RDP and VNC on
+/// different ports. Case, surrounding whitespace, IPv6 brackets and a
+/// trailing DNS root dot do not matter.
+String hostAddressIdentity(String address) {
+  var value = address.trim().toLowerCase();
+  if (value.startsWith('[') && value.endsWith(']')) {
+    value = value.substring(1, value.length - 1);
+  }
+  while (value.endsWith('.') && value.length > 1) {
+    value = value.substring(0, value.length - 1);
+  }
+  return value;
+}
+
 class HostRecord {
   const HostRecord({
     required this.id,
@@ -438,6 +620,8 @@ class HostRecord {
     this.baseRevisionId,
     this.online = false,
     this.manifest,
+    this.otherEndpoints = const [],
+    HostProtocol? defaultProtocol,
   }) : port =
            port ??
            (protocol == HostProtocol.rdp
@@ -446,7 +630,17 @@ class HostRecord {
                ? 5900
                : protocol == HostProtocol.telnet
                ? 23
-               : 22);
+               : 22),
+       _defaultProtocol = defaultProtocol;
+
+  /// The protocols besides the active one ([protocol]) this Host offers at
+  /// the same address, in [HostProtocol] order. Never contains [protocol].
+  /// Empty for an ordinary single-protocol Host.
+  final List<HostEndpoint> otherEndpoints;
+
+  /// Stored default when this record is a view for another protocol (see
+  /// [forProtocol]); null when the active protocol is the default.
+  final HostProtocol? _defaultProtocol;
 
   final String id;
   final String name;
@@ -472,6 +666,188 @@ class HostRecord {
   final String? baseRevisionId;
   final bool online;
   final Map<String, Object?>? manifest;
+
+  // ---------------------------------------------------------------------
+  // Multi-protocol Hosts (docs/MULTI-PROTOCOL-HOSTS.md)
+  //
+  // The top-level connection fields (protocol, port, username, credentialId,
+  // login, authKind, rdpCertificateSha256, portForwardProfiles) always
+  // describe the *active* endpoint. A record read from storage is active on
+  // its default protocol. [forProtocol] returns a view of the same Host,
+  // active on another of its protocols, with the same id. Every connection
+  // path takes such a view, so code that reads `host.protocol`, `host.port`
+  // or `host.login` keeps working unchanged. Saving a view stores the whole
+  // Host again with its default unchanged: [toJson] is canonical.
+  // ---------------------------------------------------------------------
+
+  /// The protocol this Host connects with when none is chosen (shown first,
+  /// used by a plain click).
+  HostProtocol get defaultProtocol => _defaultProtocol ?? protocol;
+
+  /// True when this record is a view for a protocol other than the default.
+  bool get isProtocolView =>
+      _defaultProtocol != null && _defaultProtocol != protocol;
+
+  /// The active endpoint, from the top-level fields.
+  HostEndpoint get activeEndpoint => HostEndpoint(
+    protocol: protocol,
+    port: port,
+    username: username,
+    credentialId: credentialId,
+    login: login,
+    authKind: authKind,
+    rdpCertificateSha256: rdpCertificateSha256,
+    portForwardProfiles: portForwardProfiles,
+  );
+
+  /// Every endpoint: the default first, then the others in [HostProtocol]
+  /// order.
+  List<HostEndpoint> get endpoints {
+    final all = [activeEndpoint, ...otherEndpoints]
+      ..sort((a, b) => a.protocol.index.compareTo(b.protocol.index));
+    final primary = defaultProtocol;
+    final index = all.indexWhere((e) => e.protocol == primary);
+    if (index > 0) all.insert(0, all.removeAt(index));
+    return List.unmodifiable(all);
+  }
+
+  /// The protocols this Host offers, default first.
+  List<HostProtocol> get protocols =>
+      endpoints.map((e) => e.protocol).toList(growable: false);
+
+  bool get isMultiProtocol => otherEndpoints.isNotEmpty;
+
+  bool supports(HostProtocol value) =>
+      protocol == value || otherEndpoints.any((e) => e.protocol == value);
+
+  HostEndpoint? endpointFor(HostProtocol value) {
+    if (protocol == value) return activeEndpoint;
+    for (final endpoint in otherEndpoints) {
+      if (endpoint.protocol == value) return endpoint;
+    }
+    return null;
+  }
+
+  /// A view of this Host active on [value] (same id, same shared fields).
+  /// Throws [StateError] when the Host does not offer [value].
+  HostRecord forProtocol(HostProtocol value) {
+    if (value == protocol) return this;
+    final target = endpointFor(value);
+    if (target == null) {
+      throw StateError('Host $id does not offer ${value.label}.');
+    }
+    final others =
+        [
+          activeEndpoint,
+          ...otherEndpoints.where((e) => e.protocol != value),
+        ]..sort((a, b) => a.protocol.index.compareTo(b.protocol.index));
+    final primary = defaultProtocol;
+    return _withActive(
+      target,
+      others,
+      defaultProtocol: primary == value ? null : primary,
+    );
+  }
+
+  /// [forProtocol], or null when the Host does not offer [value].
+  HostRecord? tryForProtocol(HostProtocol? value) =>
+      value == null || !supports(value) ? null : forProtocol(value);
+
+  /// This Host active on its default protocol (what [toJson] stores).
+  HostRecord get canonical {
+    if (!isProtocolView) {
+      return _defaultProtocol == null ? this : _clearDefaultMarker();
+    }
+    return forProtocol(_defaultProtocol!);
+  }
+
+  /// Adds [endpoint], or replaces this Host's endpoint for its protocol. The
+  /// active protocol and the default stay as they are.
+  HostRecord withEndpoint(HostEndpoint endpoint) {
+    if (endpoint.protocol == protocol) {
+      return _withActive(
+        endpoint,
+        otherEndpoints,
+        defaultProtocol: _defaultProtocol,
+      );
+    }
+    final others = [
+      ...otherEndpoints.where((e) => e.protocol != endpoint.protocol),
+      endpoint,
+    ]..sort((a, b) => a.protocol.index.compareTo(b.protocol.index));
+    return _withActive(
+      activeEndpoint,
+      others,
+      defaultProtocol: _defaultProtocol,
+    );
+  }
+
+  /// Removes [value]. Removing the active protocol makes the default (or,
+  /// when [value] is the default, the first remaining protocol) active and
+  /// default. Throws [StateError] when [value] is the only protocol.
+  HostRecord withoutProtocol(HostProtocol value) {
+    if (!supports(value)) return this;
+    if (!isMultiProtocol) {
+      throw StateError('A Host needs at least one protocol.');
+    }
+    if (value != protocol) {
+      return _withActive(
+        activeEndpoint,
+        otherEndpoints.where((e) => e.protocol != value).toList(),
+        defaultProtocol: _defaultProtocol == value ? null : _defaultProtocol,
+      );
+    }
+    final remaining = endpoints.where((e) => e.protocol != value).toList();
+    final next = remaining.first;
+    return _withActive(next, remaining.skip(1).toList(), defaultProtocol: null);
+  }
+
+  /// Makes [value] the default protocol (and the active one).
+  HostRecord withDefaultProtocol(HostProtocol value) =>
+      forProtocol(value)._clearDefaultMarker();
+
+  HostRecord _clearDefaultMarker() => _withActive(
+    activeEndpoint,
+    otherEndpoints,
+    defaultProtocol: null,
+  );
+
+  HostRecord _withActive(
+    HostEndpoint active,
+    List<HostEndpoint> others, {
+    required HostProtocol? defaultProtocol,
+  }) => HostRecord(
+    id: id,
+    name: name,
+    address: address,
+    port: active.port,
+    protocol: active.protocol,
+    rdpCertificateSha256: active.rdpCertificateSha256,
+    username: active.username,
+    groupId: groupId,
+    credentialId: active.credentialId,
+    login: active.login,
+    jumpHostId: jumpHostId,
+    authKind: active.authKind,
+    color: color,
+    tags: tags,
+    portForwardProfiles: active.portForwardProfiles,
+    isFavorite: isFavorite,
+    lastConnected: lastConnected,
+    revisionId: revisionId,
+    baseRevisionId: baseRevisionId,
+    online: online,
+    manifest: manifest,
+    otherEndpoints: List.unmodifiable(others),
+    defaultProtocol: defaultProtocol == active.protocol
+        ? null
+        : defaultProtocol,
+  );
+
+  /// Same machine as [other]: equal [hostAddressIdentity], ports ignored.
+  bool sameAddressAs(HostRecord other) =>
+      hostAddressIdentity(address).isNotEmpty &&
+      hostAddressIdentity(address) == hostAddressIdentity(other.address);
 
   AnsibleInventoryImportMetadata? get ansibleInventoryImport =>
       readAnsibleInventoryMetadata(manifest);
@@ -501,7 +877,7 @@ class HostRecord {
   /// Writes Server (true), Local (false) or unset (null) as this SSH Host's
   /// Connection Source. Other protocols only lose a stale legacy SSH key.
   HostRecord copyWithCloudSshPreference(bool? cloud) {
-    if (protocol != HostProtocol.ssh) {
+    if (!supports(HostProtocol.ssh)) {
       if (manifest?.containsKey(sshConnectionModeKey) != true) return this;
       final settings = {...?manifest}..remove(sshConnectionModeKey);
       return copyWith(manifest: settings, clearManifest: settings.isEmpty);
@@ -517,10 +893,10 @@ class HostRecord {
   }
 
   bool get legacySshEnabled =>
-      protocol == HostProtocol.ssh && manifest?[_legacySshKey] != false;
+      supports(HostProtocol.ssh) && manifest?[_legacySshKey] != false;
 
   HostRecord copyWithLegacySsh(bool enabled) {
-    if (protocol == HostProtocol.ssh) {
+    if (supports(HostProtocol.ssh)) {
       if (legacySshEnabled == enabled) return this;
       return copyWith(manifest: {...?manifest, _legacySshKey: enabled});
     }
@@ -554,6 +930,22 @@ class HostRecord {
   String get endpoint => '$address:$port';
 
   String? validate() {
+    final issue = _validateActive();
+    if (issue != null || otherEndpoints.isEmpty) return issue;
+    final seen = {protocol};
+    for (final endpoint in otherEndpoints) {
+      if (!seen.add(endpoint.protocol)) {
+        return currentL10n.hostProtocolListedTwice(endpoint.protocol.label);
+      }
+    }
+    for (final endpoint in otherEndpoints) {
+      final issue = forProtocol(endpoint.protocol)._validateActive();
+      if (issue != null) return '${endpoint.protocol.label}: $issue';
+    }
+    return null;
+  }
+
+  String? _validateActive() {
     if (rdpCertificateSha256 != null &&
         (protocol != HostProtocol.rdp ||
             !RegExp(r'^[a-f0-9]{64}$').hasMatch(rdpCertificateSha256!)))
@@ -639,6 +1031,7 @@ return currentL10n.usernameIsRequired;
     bool? online,
     Map<String, Object?>? manifest,
     bool clearManifest = false,
+    List<HostEndpoint>? otherEndpoints,
   }) => HostRecord(
     id: id,
     name: name ?? this.name,
@@ -663,6 +1056,8 @@ return currentL10n.usernameIsRequired;
     baseRevisionId: baseRevisionId ?? this.baseRevisionId,
     online: online ?? this.online,
     manifest: clearManifest ? null : manifest ?? this.manifest,
+    otherEndpoints: otherEndpoints ?? this.otherEndpoints,
+    defaultProtocol: _defaultProtocol,
   );
 
   HostRecord copyWithAnsibleInventoryImport(
@@ -675,7 +1070,16 @@ return currentL10n.usernameIsRequired;
     );
   }
 
-  Map<String, Object?> toJson() => {
+  /// Stored form, always canonical: the top-level connection fields are the
+  /// default endpoint (what older clients read as the Host) and `endpoints`
+  /// lists the other protocols. A view from [forProtocol] stores the same
+  /// JSON as the record it came from.
+  Map<String, Object?> toJson() =>
+      isProtocolView || _defaultProtocol != null
+      ? canonical._activeJson()
+      : _activeJson();
+
+  Map<String, Object?> _activeJson() => {
     'id': id,
     'type': RecordKind.host.name,
     'name': name,
@@ -696,6 +1100,10 @@ return currentL10n.usernameIsRequired;
           .map((profile) => profile.toJson())
           .toList(growable: false),
     'is_favorite': isFavorite,
+    if (otherEndpoints.isNotEmpty)
+      'endpoints': otherEndpoints
+          .map((endpoint) => endpoint.toJson())
+          .toList(growable: false),
     if (manifest != null) '_manifest': manifest,
   };
 
@@ -730,6 +1138,10 @@ return currentL10n.usernameIsRequired;
       isFavorite: json['is_favorite'] as bool? ?? false,
       revisionId: json['revision_id'] as String?,
       manifest: manifest,
+      otherEndpoints: hostEndpointsFromJson(
+        json['endpoints'],
+        HostProtocol.parse(json['protocol']),
+      ),
     );
   }
 
@@ -774,6 +1186,27 @@ return currentL10n.usernameIsRequired;
       tags: ['homelab', 'storage'],
     ),
   ];
+}
+
+/// Parses a stored Host's `endpoints` list: at most one entry per protocol,
+/// none for the Host's top-level (default) [primary] protocol. Sorted in
+/// [HostProtocol] order.
+List<HostEndpoint> hostEndpointsFromJson(Object? raw, HostProtocol primary) {
+  if (raw == null) return const [];
+  if (raw is! List || raw.length >= HostProtocol.values.length) {
+    throw const FormatException('Host endpoints are invalid');
+  }
+  final seen = {primary};
+  final endpoints = <HostEndpoint>[];
+  for (final entry in raw) {
+    final endpoint = HostEndpoint.fromJson(entry);
+    if (!seen.add(endpoint.protocol)) {
+      throw const FormatException('Host endpoints repeat a protocol');
+    }
+    endpoints.add(endpoint);
+  }
+  endpoints.sort((a, b) => a.protocol.index.compareTo(b.protocol.index));
+  return List.unmodifiable(endpoints);
 }
 
 List<SshPortForwardProfile> _portForwardProfilesFromJson(Object? raw) {

@@ -20777,4 +20777,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String terminalSizeSetByOtherDevice(String size) {
     return 'このセッションは $size で、実行しているデバイスがサイズを決めています。ここでは折り返さずに縮小表示します。';
   }
+
+  @override
+  String hostProtocolListedTwice(String protocol) {
+    return 'このホストには $protocol が二重に登録されています。';
+  }
 }

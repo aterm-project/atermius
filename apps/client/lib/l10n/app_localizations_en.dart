@@ -22030,4 +22030,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String terminalSizeSetByOtherDevice(String size) {
     return 'This session is $size, set on the device that runs it. It is shown scaled, not reflowed.';
   }
+
+  @override
+  String hostProtocolListedTwice(String protocol) {
+    return '$protocol is listed twice on this host.';
+  }
 }
