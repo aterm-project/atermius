@@ -157,22 +157,37 @@ class DesktopDisplay extends ChangeNotifier {
     final image = await done.future;
     try {
       if (closed) return;
-      if (base.width != width || base.height != height) {
-        base.resize(width, height);
+      if (full) {
+        // Decoded pixels already own a raster image. Keep a handle to it,
+        // without recording and rasterizing another full-screen copy.
+        base._replaceRaster(image.clone(), width, height);
+      } else {
+        // Rasterize the patch and the previous screen once. Unlike
+        // toImageSync, toImage does not retain the previous frame's picture,
+        // so continuous dragging cannot build a chain of old screens.
+        final recorder = ui.PictureRecorder();
+        final canvas = ui.Canvas(recorder);
+        final previous = base.snapshot();
+        final paint = ui.Paint()..blendMode = ui.BlendMode.src;
+        if (previous != null) canvas.drawImage(previous, ui.Offset.zero, paint);
+        canvas.drawImage(image, ui.Offset(x.toDouble(), y.toDouble()), paint);
+        final picture = recorder.endRecording();
+        final ui.Image next;
+        try {
+          next = await picture.toImage(width, height);
+        } finally {
+          picture.dispose();
+        }
+        if (closed) {
+          next.dispose();
+          return;
+        }
+        base._replaceRaster(next, width, height);
       }
-      base.canvas.drawImage(
-        image,
-        ui.Offset(x.toDouble(), y.toDouble()),
-        ui.Paint()..blendMode = ui.BlendMode.src,
-      );
-      base.snapshot();
       notifyListeners();
     } finally {
       image.dispose();
     }
-    // The update shows at once; the next one waits until the layer no longer
-    // keeps this one's recording (see DesktopLayer.settle).
-    await base.settle();
   }
 
   Future<void> instruction(List<String> v) async {
@@ -748,6 +763,23 @@ class DesktopLayer {
   /// Whether [image] keeps no recording, or there is none.
   @visibleForTesting
   bool get settled => !_deferred;
+
+  /// Takes ownership of an already rasterized native desktop frame.
+  void _replaceRaster(ui.Image next, int w, int h) {
+    if (_recorder != null) _recorder!.endRecording().dispose();
+    _recorder = null;
+    _canvas = null;
+    image?.dispose();
+    image = next;
+    _deferred = false;
+    _revision++;
+    if (width != w || height != h) {
+      width = w;
+      height = h;
+      reset();
+    }
+  }
+
   ui.Path get pathForDrawing {
     if (pathConsumed) {
       path = ui.Path();
