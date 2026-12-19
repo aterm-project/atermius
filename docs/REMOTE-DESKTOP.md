@@ -64,9 +64,18 @@ Windows 直接 RDP 构建步骤见[桌面版构建指南](install/desktop.md)。
 
 启动客户端前可设置进程环境变量 `ATERMIUS_RDP_GRAPHICS`。值为 `avc420` 或 `avc444` 时请求 RDPGFX，并让 Media Foundation 优先尝试 D3D11 视频解码。值为 `software` 时请求 AVC 并使用 CPU 解码，供对照。未设置时使用原有图形链路。
 
-日志 `atermius.rdp.graphics` 记录服务端确认的能力、实际收到的编码、三种输出样本计数和 D3D 初始化结果。只有来自 D3D11 解码目标的样本计入 `hardwareSamples`。这一阶段由 FreeRDP 在 CPU 上合成画面，经 BGRA 缓冲区送入 Flutter。D3D 初始化失败时使用 Media Foundation 软件解码。解码器运行失败时，客户端使用原连接参数尝试一次传统图形重连。
+日志 `atermius.rdp.graphics` 记录实际编码、样本计数、D3D11 适配器和初始化失败的调用。只有来自 D3D11 解码目标的样本计入 `hardwareSamples`。D3D11 初始化失败时使用 Media Foundation 软件解码。解码器运行失败时，客户端使用原连接参数尝试一次传统图形重连。
 
-在 Windows 构建目录中构建 `atermius_rdp_mf_test` 可验证样本解码和局部更新。在具备 H.264 视频解码能力的机器上，加 `--require-dxva` 运行同一程序可要求测试确实收到硬件解码样本。
+`ATERMIUS_RDP_TEXTURE` 是单独的 Windows 进程选项，默认关闭。
+
+- `upload` 将 FreeRDP 合成后的 BGRA 更新上传至 D3D11，并通过 DXGI 共享纹理交给 Flutter。日志中的 `Texture path=1` 表示 CPU 像素上传，解码路径由样本计数标明。
+- `dxva` 配合 `ATERMIUS_RDP_GRAPHICS=avc420` 使用。同一适配器上的单个全桌面 AVC420 表面收到完整更新后，可由 D3D11 视频处理器转换 NV12。后续只合成更新矩形，再生成供 Flutter 读取的共享快照，对应 `Texture path=2`。混合图形命令、重新映射或尺寸变化时会回到 BGRA 上传，直到重新收到符合条件的完整帧。
+- Flutter 同时保留 BGRA 图像供桌面预览、跨窗口和远程镜像使用。DXVA 显示链路使用 GPU 颜色转换和 GPU 快照拷贝，现有 BGRA 镜像仍涉及解码表面读回。两种纹理选项均未实现整条链路零拷贝。
+- 无法创建或发布纹理时，本次连接改用 Flutter 图像，对应 `Texture path=0`。纹理显示沿用桌面视口的等比缩放、实际尺寸和裁剪。
+
+`integration/native/prepare_rdp_benchmark.py` 将 FreeRDP 3.33.0 Sample Server 配成 1920×1080 测试端，构建依赖 libx264 开发包和 `WITH_SERVER=ON`、`WITH_SAMPLE=ON`、`WITH_SERVER_CHANNELS=ON`。在隔离网络中用 `ATERMIUS_RDP_BENCH=1` 启动 Sample Server，并指定测试证书。在 Windows 上运行 `python integration/native/rdp_benchmark.py <engine.dll> <fixture-host> <port> <certificate-sha256>`。它交替执行大窗口移动和全屏刷新，输出原生引擎观测帧率、按一个逻辑核计的进程 CPU 占用和从发送输入到相应帧可读的延迟。它不测 Flutter 光栅化或屏幕扫描时间。
+
+在 Windows 构建目录中构建 `atermius_rdp_mf_test` 可验证样本解码和局部更新。在具备 H.264 视频解码能力的机器上，加 `--require-dxva` 运行同一程序可要求测试确实收到硬件解码样本。`integration/native/rdp_shared_texture_test.cpp` 使用 WARP 检查局部更新、跨设备共享、尺寸变化、旧帧寿命和模拟设备丢失。
 
 ## 已知边界与验证
 

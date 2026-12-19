@@ -59,6 +59,7 @@ bool FlutterWindow::OnCreate() {
     return false;
   }
   RegisterPlugins(flutter_controller_->engine());
+  rdp_texture_ = std::make_unique<RdpTextureChannel>(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   geometry_channel_ = std::make_unique<WindowGeometryChannel>(
@@ -221,6 +222,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  rdp_texture_.reset();
   ReleaseWindowResources(GetHandle());
   tray_icon_.reset();
   geometry_channel_.reset();

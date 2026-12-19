@@ -7,6 +7,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
@@ -94,6 +95,25 @@ RdpFeatures rdpEngineFeatures() {
   }
 }
 
+const _textureChannel = MethodChannel('atermius/rdp_texture');
+
+typedef _PresentTexture = int Function(
+  int,
+  Pointer<Void>,
+  Pointer<Uint8>,
+  Pointer<Uint32>,
+);
+
+_PresentTexture? _loadTexturePresenter() {
+  if (!Platform.isWindows) return null;
+  final process = DynamicLibrary.executable();
+  if (!process.providesSymbol('aterm_rdp_texture_present')) return null;
+  return process.lookupFunction<
+    Int32 Function(Int64, Pointer<Void>, Pointer<Uint8>, Pointer<Uint32>),
+    _PresentTexture
+  >('aterm_rdp_texture_present');
+}
+
 class RdpConnection implements DirectDesktopConnection {
   RdpConnection._();
   final _events = StreamController<DesktopEvent>();
@@ -101,6 +121,7 @@ class RdpConnection implements DirectDesktopConnection {
   final _done = Completer<void>();
   SendPort? _commands;
   bool _closed = false;
+  int? _textureId;
   @override
   Stream<DesktopEvent> get events => _events.stream;
 
@@ -127,6 +148,25 @@ class RdpConnection implements DirectDesktopConnection {
           connection._message(null);
           return;
         }
+        List<int>? texture;
+        final textureMode = Platform.environment['ATERMIUS_RDP_TEXTURE'];
+        if (Platform.isWindows &&
+            (textureMode == 'upload' || textureMode == 'dxva')) {
+          try {
+            if (_loadTexturePresenter() != null) {
+              texture = await _textureChannel.invokeListMethod<int>('create');
+              connection._textureId = texture?.firstOrNull;
+            }
+          } on PlatformException catch (error) {
+            developer.log('Texture registration failed', error: error);
+          } on MissingPluginException {
+            // A standalone engine or an older runner still uses BGRA images.
+          }
+        }
+        if (connection._closed) {
+          connection._message(null);
+          return;
+        }
         await Isolate.spawn(
           _rdpWorker,
           [
@@ -139,6 +179,8 @@ class RdpConnection implements DirectDesktopConnection {
             pin,
             config,
             home,
+            texture,
+            textureMode,
           ],
           onExit: connection._messages.sendPort,
           errorsAreFatal: true,
@@ -159,6 +201,21 @@ class RdpConnection implements DirectDesktopConnection {
     return connection;
   }
 
+  void _disposeTexture() {
+    final id = _textureId;
+    _textureId = null;
+    if (id != null) {
+      unawaited(
+        _textureChannel
+            .invokeMethod<void>('dispose', id)
+            .catchError(
+              (Object error) =>
+                  developer.log('Texture teardown failed', error: error),
+            ),
+      );
+    }
+  }
+
   void _message(dynamic value) {
     if (value is SendPort) {
       _commands = value;
@@ -167,6 +224,7 @@ class RdpConnection implements DirectDesktopConnection {
     }
     if (value == null) {
       _messages.close();
+      _disposeTexture();
       if (!_done.isCompleted) _done.complete();
       unawaited(_events.close());
       return;
@@ -186,11 +244,13 @@ class RdpConnection implements DirectDesktopConnection {
           ),
         );
       case 'frame':
+        if (message[8] == null) _disposeTexture();
         _events.add(
           DesktopFrame(
             message[1] as int,
             message[2] as int,
             (message[7] as TransferableTypedData).materialize().asUint8List(),
+            textureId: message[8] as int?,
             x: message[3] as int,
             y: message[4] as int,
             regionWidth: message[5] as int,
@@ -435,6 +495,11 @@ void _rdpWorker(List<dynamic> args) {
     api = _RdpNative(DynamicLibrary.open(args[1] as String));
     final config = args[7] as String;
     final home = args[8] as String;
+    final texture = args[9] as List<int>?;
+    final textureMode = args[10] as String?;
+    final presenter = texture == null ? null : _loadTexturePresenter();
+    int? textureId = texture?.first;
+    int reportedPath = -1;
     if (home.isNotEmpty) {
       final setHome = api.setHome;
       final native = home.toNativeUtf8();
@@ -458,6 +523,9 @@ void _rdpWorker(List<dynamic> args) {
     );
     if (handle == nullptr) {
       throw StateError(currentL10n.theRdpConfigurationIsInvalidOr);
+    }
+    if (textureMode == 'dxva' && texture != null) {
+      api.enableTexture?.call(handle, texture[1]);
     }
     if (requested) graphicsInfo = calloc<Uint32>(_graphicsInfoWords);
     var canRetryGraphics = requested && reportGraphics();
@@ -853,6 +921,27 @@ void _rdpWorker(List<dynamic> args) {
               for (var i = 3; i < bytes.length; i += 4) {
                 bytes[i] = 255;
               }
+              if (textureId != null && presenter != null) {
+                info[4] = x;
+                info[5] = y;
+                info[6] = rw;
+                info[7] = rh;
+                final surface = api.gpuFrame?.call(handle) ?? nullptr;
+                final result = presenter(textureId!, surface, frame, info);
+                if (result != reportedPath) {
+                  developer.log(
+                    'Texture path=$result (0 image, 1 CPU upload, 2 DXVA surface)',
+                    name: 'atermius.rdp.graphics',
+                  );
+                  reportedPath = result;
+                }
+                // Keep producing BGRA for the tab preview, detach and attach
+                // consumers, and for an immediate image fallback.
+                if (result == 0) {
+                  textureId = null;
+                  api.disableTexture?.call(handle);
+                }
+              }
               lastWidth = w;
               lastHeight = h;
               framePending = true;
@@ -865,6 +954,7 @@ void _rdpWorker(List<dynamic> args) {
                 rw,
                 rh,
                 TransferableTypedData.fromList([bytes]),
+                textureId,
               ]);
             }
           }
@@ -1136,6 +1226,24 @@ class _RdpNative {
             Pointer<Uint8> Function(Pointer<Void>, Pointer<Uint32>),
             _Frame
           >('aterm_rdp_frame'),
+      enableTexture = library.providesSymbol('aterm_rdp_enable_texture')
+          ? library.lookupFunction<
+              Void Function(Pointer<Void>, Int64),
+              void Function(Pointer<Void>, int)
+            >('aterm_rdp_enable_texture')
+          : null,
+      disableTexture = library.providesSymbol('aterm_rdp_disable_texture')
+          ? library.lookupFunction<
+              Void Function(Pointer<Void>),
+              void Function(Pointer<Void>)
+            >('aterm_rdp_disable_texture')
+          : null,
+      gpuFrame = library.providesSymbol('aterm_rdp_gpu_frame')
+          ? library.lookupFunction<
+              Pointer<Void> Function(Pointer<Void>),
+              Pointer<Void> Function(Pointer<Void>)
+            >('aterm_rdp_gpu_frame')
+          : null,
       frameEx = library.providesSymbol('aterm_rdp_frame_ex')
           ? library.lookupFunction<
               Pointer<Uint8> Function(Pointer<Void>, Pointer<Uint32>),
@@ -1256,6 +1364,9 @@ class _RdpNative {
   final _Buffer rejectedCertificate, paste;
   final _Frame frame;
   final _Frame? frameEx;
+  final void Function(Pointer<Void>, int)? enableTexture;
+  final void Function(Pointer<Void>)? disableTexture;
+  final Pointer<Void> Function(Pointer<Void>)? gpuFrame;
   final _Frame? pointer;
   final int Function(Pointer<Void>, int, int, int) key, mouse;
   final int Function(Pointer<Void>, int, int) resize;

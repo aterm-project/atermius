@@ -12,6 +12,7 @@
 #include "touchpad_gestures.h"
 #include "clipboard_bridge.h"
 #include "file_drag_out.h"
+#include "rdp_texture.h"
 #include "tray_icon.h"
 #include "win32_window.h"
 #include "window_geometry.h"
@@ -51,6 +52,7 @@ private:
   std::unique_ptr<ClipboardBridge> clipboard_bridge_;
   // Remote files dragged out of the window into other applications.
   std::unique_ptr<FileDragOut> file_drag_out_;
+  std::unique_ptr<RdpTextureChannel> rdp_texture_;
   // Only while the window is hidden with MCP running in the background.
   std::unique_ptr<TrayIcon> tray_icon_;
   TaskbarIdentity taskbar_identity_;

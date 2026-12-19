@@ -389,8 +389,7 @@ class DesktopViewState extends State<DesktopView>
     reviewedSession.addListener(attemptEnded);
     try {
       // Window-level: over this pane only.
-      return await DialogFrames.navigatorNow(context)
-          .push(route);
+      return await DialogFrames.navigatorNow(context).push(route);
     } finally {
       reviewedSession.removeListener(attemptEnded);
       if (identical(_permissionDialog, route)) _permissionDialog = null;
@@ -467,8 +466,7 @@ class DesktopViewState extends State<DesktopView>
       final request = reviewedSession.certificateRequest;
       if (request == null) return;
       // Window-level: over this pane only.
-      final navigator =
-          DialogFrames.navigatorNow(context);
+      final navigator = DialogFrames.navigatorNow(context);
       final route = AppDialogRoute<void>(
         context: context,
         barrierDismissible: false,
@@ -1426,18 +1424,17 @@ class DesktopViewState extends State<DesktopView>
                             _endWheel(session);
                           },
                           child: ClipRect(
-                            child: CustomPaint(
-                              size: area,
-                              painter: _DesktopPainter(
-                                session.display,
-                                scale,
-                                offset - origin * scale,
-                                showCursor: !localVncCursor &&
-                                    (_touch.trackpad || _pointerInside),
-                                clip: viewport == null
-                                    ? null
-                                    : offset & (size * scale),
-                              ),
+                            child: _DesktopSurface(
+                              display: session.display,
+                              area: area,
+                              scale: scale,
+                              offset: offset - origin * scale,
+                              showCursor:
+                                  !localVncCursor &&
+                                  (_touch.trackpad || _pointerInside),
+                              clip: viewport == null
+                                  ? null
+                                  : offset & (size * scale),
                             ),
                           ),
                         ),
@@ -1645,12 +1642,78 @@ class DesktopViewState extends State<DesktopView>
   );
 }
 
+class _DesktopSurface extends StatelessWidget {
+  const _DesktopSurface({
+    required this.display,
+    required this.area,
+    required this.scale,
+    required this.offset,
+    required this.showCursor,
+    this.clip,
+  });
+
+  final DesktopDisplay display;
+  final Size area;
+  final double scale;
+  final Offset offset;
+  final bool showCursor;
+  final Rect? clip;
+
+  @override
+  Widget build(BuildContext context) {
+    final texture = display.textureId;
+    final desktop = CustomPaint(
+      size: area,
+      painter: _DesktopPainter(
+        display,
+        scale,
+        offset,
+        clip: clip,
+        showCursor: texture == null && showCursor,
+      ),
+    );
+    if (texture == null) return desktop;
+    final position = offset & (display.size * scale);
+    final textureArea = Stack(
+      clipBehavior: Clip.hardEdge,
+      children: [
+        Positioned.fromRect(
+          rect: clip == null ? position : position.shift(-clip!.topLeft),
+          child: Texture(textureId: texture),
+        ),
+      ],
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        desktop,
+        if (clip == null)
+          textureArea
+        else
+          Positioned.fromRect(rect: clip!, child: textureArea),
+        if (showCursor)
+          CustomPaint(
+            painter: _DesktopPainter(
+              display,
+              scale,
+              offset,
+              clip: clip,
+              showCursor: true,
+              cursorOnly: true,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _DesktopPainter extends CustomPainter {
   _DesktopPainter(
     this.display,
     this.scale,
     this.offset, {
     this.clip,
+    this.cursorOnly = false,
     required this.showCursor,
   }) : super(repaint: display);
   final DesktopDisplay display;
@@ -1658,15 +1721,18 @@ class _DesktopPainter extends CustomPainter {
   final Offset offset;
   final Rect? clip;
   final bool showCursor;
+  final bool cursorOnly;
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawColor(Colors.black, BlendMode.src);
-    canvas.save();
-    if (clip != null) canvas.clipRect(clip!);
-    canvas.translate(offset.dx, offset.dy);
-    canvas.scale(scale);
-    display.paint(canvas, includeCursor: false);
-    canvas.restore();
+    if (!cursorOnly) {
+      canvas.drawColor(Colors.black, BlendMode.src);
+      canvas.save();
+      if (clip != null) canvas.clipRect(clip!);
+      canvas.translate(offset.dx, offset.dy);
+      canvas.scale(scale);
+      display.paint(canvas, includeCursor: false);
+      canvas.restore();
+    }
     if (showCursor) {
       canvas.save();
       if (clip != null) canvas.clipRect(clip!);
@@ -1681,6 +1747,7 @@ class _DesktopPainter extends CustomPainter {
       old.offset != offset ||
       old.clip != clip ||
       old.showCursor != showCursor ||
+      old.cursorOnly != cursorOnly ||
       old.display != display;
 }
 

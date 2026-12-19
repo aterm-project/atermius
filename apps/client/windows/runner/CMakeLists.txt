@@ -11,6 +11,7 @@ add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "keyboard_capture.cpp"
   "main.cpp"
+  "rdp_texture.cpp"
   "touchpad_gestures.cpp"
   "tray_icon.cpp"
   "clipboard_bridge.cpp"
@@ -40,7 +41,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # Add dependency libraries and include directories. Add any application-specific
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
-target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "comctl32.lib" "imm32.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "comctl32.lib" "imm32.lib" "d3d11.lib")
 # HID report parsing of precision touchpads (touchpad_gestures.cpp).
 target_link_libraries(${BINARY_NAME} PRIVATE "hid.lib")
 # OLE drag of remote files out of the window (file_drag_out.cpp).

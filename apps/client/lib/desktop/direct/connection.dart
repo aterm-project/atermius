@@ -12,6 +12,7 @@ class DesktopFrame extends DesktopEvent {
     this.height,
     this.bgra, {
     this.onConsumed,
+    this.textureId,
     this.x = 0,
     this.y = 0,
     int? regionWidth,
@@ -19,6 +20,7 @@ class DesktopFrame extends DesktopEvent {
   }) : regionWidth = regionWidth ?? width,
        regionHeight = regionHeight ?? height;
   final void Function()? onConsumed;
+  final int? textureId;
   final int width, height;
   final int x, y, regionWidth, regionHeight;
   final Uint8List bgra;

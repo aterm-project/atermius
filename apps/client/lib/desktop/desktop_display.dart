@@ -23,6 +23,7 @@ class DesktopDisplay extends ChangeNotifier {
   bool _decodingCursor = false;
   ui.Offset pointer = ui.Offset.zero;
   bool closed = false;
+  int? textureId;
   ui.Size get size =>
       ui.Size(layer(0).width.toDouble(), layer(0).height.toDouble());
   void Function(List<Object>)? send;
@@ -124,6 +125,7 @@ class DesktopDisplay extends ChangeNotifier {
     int y = 0,
     int? regionWidth,
     int? regionHeight,
+    int? texture,
   }) async {
     if (closed) return;
     final rw = regionWidth ?? width, rh = regionHeight ?? height;
@@ -184,6 +186,7 @@ class DesktopDisplay extends ChangeNotifier {
         }
         base._replaceRaster(next, width, height);
       }
+      textureId = texture;
       notifyListeners();
     } finally {
       image.dispose();

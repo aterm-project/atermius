@@ -224,6 +224,14 @@ typedef struct {
   pcRdpgfxCreateSurface gfx_create_surface;
   UINT32 graphics_requested, graphics_active, gfx_caps, gfx_flags, gfx_codec, gfx_failure;
   AtermDecoderStats decoder;
+  AtermGpuDesktop* gpu_desktop;
+  BOOL gpu_command, gfx_paint;
+  pcRdpgfxUpdateSurfaces gfx_update_surfaces;
+  pcRdpgfxUpdateSurfaceArea gfx_update_area;
+  pcRdpgfxResetGraphics gfx_reset;
+  pcRdpgfxDeleteSurface gfx_delete_surface;
+  pcRdpgfxMapSurfaceToOutput gfx_map;
+  pcRdpgfxMapSurfaceToScaledOutput gfx_scaled_map;
 #endif
   CliprdrClientContext* clip;
   CRITICAL_SECTION lock;
@@ -332,6 +340,9 @@ static BOOL end_paint(rdpContext* c) {
   HGDI_RGN invalid = c->gdi->primary->hdc->hwnd->invalid;
   if (!invalid->null) {
     AtermContext* a = (AtermContext*)c;
+#if defined(ATERMIUS_RDP_WINDOWS_AVC)
+    if (!a->gfx_paint) aterm_gpu_desktop_invalidate(a->gpu_desktop);
+#endif
     a->revision++;
     mark_dirty(a, invalid->x, invalid->y, invalid->w, invalid->h);
   }
@@ -347,6 +358,9 @@ static BOOL resize_desktop(rdpContext* c) {
   if (!desktop_size_valid(w, h)) return FALSE;
   AtermContext* a = (AtermContext*)c;
   a->revision++;
+#if defined(ATERMIUS_RDP_WINDOWS_AVC)
+  aterm_gpu_desktop_invalidate(a->gpu_desktop);
+#endif
   if (!gdi_resize(c->gdi, w, h)) return FALSE;
   a->dirty_x0 = 0; a->dirty_y0 = 0; a->dirty_x1 = (INT32)w; a->dirty_y1 = (INT32)h;
   return TRUE;
@@ -652,7 +666,66 @@ static UINT gfx_create_surface(RdpgfxClientContext* gfx, const RDPGFX_CREATE_SUR
   // FreeRDP pads both axes to 16 before allocating the surface.
   if (!desktop_size_valid((pdu->width + 15u) & ~15u, (pdu->height + 15u) & ~15u))
     return ERROR_INVALID_DATA;
-  return gfx_session(gfx)->gfx_create_surface(gfx, pdu);
+  AtermContext* c = gfx_session(gfx);
+  aterm_gpu_desktop_invalidate(c->gpu_desktop);
+  return c->gfx_create_surface(gfx, pdu);
+}
+
+static UINT gfx_delete_surface(RdpgfxClientContext* gfx, const RDPGFX_DELETE_SURFACE_PDU* pdu) {
+  AtermContext* c = gfx_session(gfx);
+  aterm_gpu_desktop_invalidate(c->gpu_desktop);
+  return c->gfx_delete_surface(gfx, pdu);
+}
+
+static UINT gfx_reset(RdpgfxClientContext* gfx, const RDPGFX_RESET_GRAPHICS_PDU* pdu) {
+  AtermContext* c = gfx_session(gfx);
+  aterm_gpu_desktop_invalidate(c->gpu_desktop);
+  return c->gfx_reset(gfx, pdu);
+}
+
+static UINT gfx_map(RdpgfxClientContext* gfx, const RDPGFX_MAP_SURFACE_TO_OUTPUT_PDU* pdu) {
+  AtermContext* c = gfx_session(gfx);
+  aterm_gpu_desktop_invalidate(c->gpu_desktop);
+  return c->gfx_map(gfx, pdu);
+}
+
+static UINT gfx_scaled_map(RdpgfxClientContext* gfx, const RDPGFX_MAP_SURFACE_TO_SCALED_OUTPUT_PDU* pdu) {
+  AtermContext* c = gfx_session(gfx);
+  aterm_gpu_desktop_invalidate(c->gpu_desktop);
+  return c->gfx_scaled_map(gfx, pdu);
+}
+
+static UINT gfx_update_area(RdpgfxClientContext* gfx, UINT16 surface, UINT32 count,
+                            const RECTANGLE_16* rects) {
+  AtermContext* c = gfx_session(gfx);
+  if (!c->gpu_command) aterm_gpu_desktop_invalidate(c->gpu_desktop);
+  return c->gfx_update_area ? c->gfx_update_area(gfx, surface, count, rects) : CHANNEL_RC_OK;
+}
+
+static UINT gfx_update_surfaces(RdpgfxClientContext* gfx) {
+  AtermContext* c = gfx_session(gfx);
+  c->gfx_paint = TRUE;
+  const UINT status = c->gfx_update_surfaces(gfx);
+  c->gfx_paint = FALSE;
+  if (status != CHANNEL_RC_OK) aterm_gpu_desktop_invalidate(c->gpu_desktop);
+  return status;
+}
+
+static BOOL gfx_texture_eligible(AtermContext* c, const RDPGFX_SURFACE_COMMAND* cmd) {
+  if (!c->gpu_desktop || cmd->codecId != RDPGFX_CODECID_AVC420 || !cmd->extra ||
+      cmd->surfaceId > UINT16_MAX) return FALSE;
+  RdpgfxClientContext* gfx = c->gfx;
+  UINT16 *ids = NULL, count = 0;
+  const UINT result = gfx->GetSurfaceIds(gfx, &ids, &count);
+  free(ids);
+  if (result != CHANNEL_RC_OK || count != 1) return FALSE;
+  const gdiGfxSurface* surface = gfx->GetSurfaceData(gfx, (UINT16)cmd->surfaceId);
+  const rdpGdi* gdi = c->context.gdi;
+  return surface && surface->outputMapped && !surface->windowMapped &&
+      !surface->outputOriginX && !surface->outputOriginY &&
+      surface->mappedWidth == (UINT32)gdi->width && surface->mappedHeight == (UINT32)gdi->height &&
+      surface->outputTargetWidth == surface->mappedWidth &&
+      surface->outputTargetHeight == surface->mappedHeight;
 }
 
 static UINT gfx_surface_command(RdpgfxClientContext* gfx, const RDPGFX_SURFACE_COMMAND* cmd) {
@@ -664,7 +737,21 @@ static UINT gfx_surface_command(RdpgfxClientContext* gfx, const RDPGFX_SURFACE_C
   const UINT32 previous_codec = c->gfx_codec;
   c->gfx_codec = cmd->codecId;
   if (avc) aterm_mf_decode_scope(c->graphics_active, &c->decoder);
+  c->gpu_command = gfx_texture_eligible(c, cmd);
+  if (c->gpu_command) {
+    const RDPGFX_AVC420_BITMAP_STREAM* stream = cmd->extra;
+    aterm_mf_texture_scope(c->gpu_desktop, (UINT32)c->context.gdi->width,
+        (UINT32)c->context.gdi->height, stream->meta.regionRects, stream->meta.numRegionRects);
+  } else {
+    aterm_gpu_desktop_invalidate(c->gpu_desktop);
+  }
   const UINT status = c->gfx_surface_command(gfx, cmd);
+  if (c->gpu_command) {
+    c->gpu_command = FALSE;
+    aterm_mf_texture_scope(NULL, 0, 0, NULL, 0);
+  }
+  if (status != CHANNEL_RC_OK || c->decoder.error)
+    aterm_gpu_desktop_invalidate(c->gpu_desktop);
   if (avc) {
     aterm_mf_decode_scope(ATERM_GRAPHICS_LEGACY, NULL);
     // FreeRDP ignores decoder errors so a bad update can be dropped. A failed
@@ -712,6 +799,20 @@ static void channel_connected(void* ctx, const ChannelConnectedEventArgs* event)
     gfx->CapsConfirm = gfx_caps_confirm;
     gfx->CreateSurface = gfx_create_surface;
     gfx->SurfaceCommand = gfx_surface_command;
+    if (c->gpu_desktop) {
+      c->gfx_reset = gfx->ResetGraphics;
+      c->gfx_delete_surface = gfx->DeleteSurface;
+      c->gfx_map = gfx->MapSurfaceToOutput;
+      c->gfx_scaled_map = gfx->MapSurfaceToScaledOutput;
+      c->gfx_update_area = gfx->UpdateSurfaceArea;
+      c->gfx_update_surfaces = gfx->UpdateSurfaces;
+      gfx->ResetGraphics = gfx_reset;
+      gfx->DeleteSurface = gfx_delete_surface;
+      gfx->MapSurfaceToOutput = gfx_map;
+      gfx->MapSurfaceToScaledOutput = gfx_scaled_map;
+      gfx->UpdateSurfaceArea = gfx_update_area;
+      gfx->UpdateSurfaces = gfx_update_surfaces;
+    }
     return;
   }
 #endif
@@ -750,6 +851,7 @@ static void channel_disconnected(void* ctx, const ChannelDisconnectedEventArgs* 
     if (c->gfx) {
       gdi_graphics_pipeline_uninit(c->context.gdi, c->gfx);
       c->gfx = NULL;
+      aterm_gpu_desktop_invalidate(c->gpu_desktop);
       if (c->connected && c->gfx_caps && !c->gfx_failure)
         c->gfx_failure = HRESULT_FROM_WIN32(ERROR_CONNECTION_ABORTED);
     }
@@ -1300,6 +1402,28 @@ API int aterm_rdp_poll(void* handle) {
   return freerdp_check_event_handles(&c->context) ? 1 : 0;
 }
 #if defined(ATERMIUS_RDP_WINDOWS_AVC)
+API void aterm_rdp_enable_texture(void* handle, UINT64 luid) {
+  AtermContext* c = handle;
+  if (c && !c->connected && !c->gpu_desktop && c->graphics_active == ATERM_GRAPHICS_AVC420)
+    c->gpu_desktop = aterm_gpu_desktop_new(luid);
+}
+
+API void aterm_rdp_disable_texture(void* handle) {
+  AtermContext* c = handle;
+  if (!c) return;
+  aterm_gpu_desktop_free(c->gpu_desktop);
+  c->gpu_desktop = NULL;
+}
+
+// The pointer is borrowed by the caller until the next poll or free. The
+// Windows runner retains its own COM reference before returning to Dart.
+API void* aterm_rdp_gpu_frame(void* handle) {
+  AtermContext* c = handle;
+  if (!c || !c->connected || !c->gfx || c->gfx_failure ||
+      c->context.gdi->inGfxFrame || c->context.gdi->suppressOutput) return NULL;
+  return aterm_gpu_desktop_snapshot(c->gpu_desktop);
+}
+
 // requested mode, advertised mode, confirmed version and flags, last codec,
 // last output backend, DXVA/CPU/other DXGI sample counts, output path, probe or
 // decode HRESULT, D3D setup HRESULT, retry reason, primary buffer revision.
@@ -1596,6 +1720,10 @@ API void aterm_rdp_free(void* handle) {
   AtermContext* c = (AtermContext*)handle;
   freerdp* instance = c->context.instance;
   freerdp_disconnect(instance);
+#if defined(ATERMIUS_RDP_WINDOWS_AVC)
+  aterm_gpu_desktop_free(c->gpu_desktop);
+  c->gpu_desktop = NULL;
+#endif
   if (c->local_clipboard) { SecureZeroMemory(c->local_clipboard, c->local_clipboard_len); free(c->local_clipboard); }
   if (c->remote_clipboard) { SecureZeroMemory(c->remote_clipboard, c->remote_clipboard_len); free(c->remote_clipboard); }
   free(c->local_files); free(c->remote_files);
