@@ -18,6 +18,7 @@ import '../rdp_storage_io.dart';
 import '../rdp_file_clipboard.dart';
 import 'connection.dart';
 import 'rdp_file_transfer_io.dart';
+import 'rdp_graphics.dart';
 import '../../l10n/l10n.dart';
 
 // Windows packages ship the engine beside the executable. Android APKs, macOS
@@ -149,9 +150,11 @@ class RdpConnection implements DirectDesktopConnection {
           return;
         }
         List<int>? texture;
-        final textureMode = Platform.environment['ATERMIUS_RDP_TEXTURE'];
-        if (Platform.isWindows &&
-            (textureMode == 'upload' || textureMode == 'dxva')) {
+        final options = rdpGraphicsOptions(
+          Platform.environment,
+          isWindows: Platform.isWindows,
+        );
+        if (options.texture != null) {
           try {
             if (_loadTexturePresenter() != null) {
               texture = await _textureChannel.invokeListMethod<int>('create');
@@ -180,7 +183,8 @@ class RdpConnection implements DirectDesktopConnection {
             config,
             home,
             texture,
-            textureMode,
+            options.texture,
+            options.graphics,
           ],
           onExit: connection._messages.sendPort,
           errorsAreFatal: true,
@@ -511,15 +515,13 @@ void _rdpWorker(List<dynamic> args) {
         calloc.free(native);
       }
     }
-    final experimental = Platform.environment['ATERMIUS_RDP_GRAPHICS'];
-    final requested =
-        api.graphics != null &&
-        const {'avc420', 'avc444', 'software'}.contains(experimental);
+    final graphics = args[11] as String?;
+    final requested = api.graphics != null && graphics != null;
     final baseConfig = config.isEmpty
         ? 'version=1\naudio=2\nclipboard=1\n'
         : config;
     handle = createHandle(
-      requested ? '$baseConfig\ngraphics=$experimental\n' : config,
+      requested ? '$baseConfig\ngraphics=$graphics\n' : config,
     );
     if (handle == nullptr) {
       throw StateError(currentL10n.theRdpConfigurationIsInvalidOr);

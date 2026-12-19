@@ -60,13 +60,13 @@ Android 运行时权限只在用户发起 RDP 连接（打开连接、重试或�
 
 Windows 直接 RDP 构建步骤见[桌面版构建指南](install/desktop.md)。使用配套 FreeRDP 源码摘要与许可证，不引用历史测试机器的构建目录，也不单独替换 Dart 程序或 DLL。
 
-### Windows RDP 图形试验
+### Windows RDP 硬件加速
 
-启动客户端前可设置进程环境变量 `ATERMIUS_RDP_GRAPHICS`。值为 `avc420` 或 `avc444` 时请求 RDPGFX，并让 Media Foundation 优先尝试 D3D11 视频解码。值为 `software` 时请求 AVC 并使用 CPU 解码，供对照。未设置时使用原有图形链路。
+启动客户端前可设置进程环境变量 `ATERMIUS_RDP_GRAPHICS`。值为 `avc420` 或 `avc444` 时请求 RDPGFX，并让 Media Foundation 优先尝试 D3D11 视频解码。值为 `software` 时请求 AVC 并使用 CPU 解码，供对照。Windows 默认请求 `avc420`，优先使用硬件解码。设置为 `legacy` 可恢复传统图形链路。
 
 日志 `atermius.rdp.graphics` 记录实际编码、样本计数、D3D11 适配器和初始化失败的调用。只有来自 D3D11 解码目标的样本计入 `hardwareSamples`。D3D11 初始化失败时使用 Media Foundation 软件解码。解码器运行失败时，客户端使用原连接参数尝试一次传统图形重连。
 
-`ATERMIUS_RDP_TEXTURE` 是单独的 Windows 进程选项，默认关闭。
+`ATERMIUS_RDP_TEXTURE` 是单独的 Windows 进程选项。AVC420 默认使用 `dxva`，其他模式默认关闭。设置为 `off` 可关闭外部纹理。要完全恢复旧路径，请同时设置 `ATERMIUS_RDP_GRAPHICS=legacy` 和 `ATERMIUS_RDP_TEXTURE=off`。
 
 - `upload` 将 FreeRDP 合成后的 BGRA 更新上传至 D3D11，并通过 DXGI 共享纹理交给 Flutter。日志中的 `Texture path=1` 表示 CPU 像素上传，解码路径由样本计数标明。
 - `dxva` 配合 `ATERMIUS_RDP_GRAPHICS=avc420` 使用。同一适配器上的单个全桌面 AVC420 表面收到完整更新后，可由 D3D11 视频处理器转换 NV12。后续只合成更新矩形，再生成供 Flutter 读取的共享快照，对应 `Texture path=2`。混合图形命令、重新映射或尺寸变化时会回到 BGRA 上传，直到重新收到符合条件的完整帧。
