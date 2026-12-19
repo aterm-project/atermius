@@ -128,19 +128,26 @@ static UINT bench_caps(RdpgfxServerContext* gfx, const RDPGFX_CAPS_ADVERTISE_PDU
 	testPeerContext* context = (testPeerContext*)gfx->rdpcontext;
 	struct BenchState* b = context->benchmark;
 	const RDPGFX_CAPSET* cap = NULL;
-	b->codec = RDPGFX_CODECID_AVC420;
+	const RDPGFX_CAPSET* avc420 = NULL;
+	const char* mode = getenv("ATERMIUS_RDP_BENCH");
+	const BOOL force_avc420 = mode && strcmp(mode, "avc420") == 0;
 	for (UINT16 i = 0; i < offer->capsSetCount; i++) {
 		const RDPGFX_CAPSET* p = &offer->capsSets[i];
-		if (p->version == RDPGFX_CAPVERSION_10 && !(p->flags & RDPGFX_CAPS_FLAG_AVC_DISABLED)) {
+		if (!force_avc420 && p->version >= RDPGFX_CAPVERSION_102 &&
+		    p->version <= RDPGFX_CAPVERSION_107 &&
+		    !(p->flags & RDPGFX_CAPS_FLAG_AVC_DISABLED) && (!cap || p->version > cap->version))
 			cap = p;
-			b->codec = RDPGFX_CODECID_AVC444v2;
-			break;
-		}
 		if (p->version == RDPGFX_CAPVERSION_81 && (p->flags & RDPGFX_CAPS_FLAG_AVC420_ENABLED))
-			cap = p;
+			avc420 = p;
 	}
+	b->codec = cap ? RDPGFX_CODECID_AVC444v2 : RDPGFX_CODECID_AVC420;
+	if (!cap) cap = avc420;
 	if (!cap)
 		return ERROR_NOT_SUPPORTED;
+	fprintf(stderr, "fixture: 8.1 AVC420=%d selected=0x%x flags=0x%x codec=0x%x autodetect=%d multitransport=%d\n",
+	        avc420 != NULL, cap->version, cap->flags, b->codec,
+	        freerdp_settings_get_bool(gfx->rdpcontext->settings, FreeRDP_NetworkAutoDetect),
+	        freerdp_settings_get_bool(gfx->rdpcontext->settings, FreeRDP_SupportMultitransport));
 	RDPGFX_CAPSET selected = *cap;
 	RDPGFX_CAPS_CONFIRM_PDU confirm = {.capsSet = &selected};
 	MONITOR_DEF monitor = {.right = b->width - 1, .bottom = b->height - 1, .flags = 1};

@@ -7,12 +7,14 @@
 }) {
   if (isWindows && !enabled) return (graphics: null, texture: null);
   final graphics =
-      environment['ATERMIUS_RDP_GRAPHICS'] ?? (isWindows ? 'avc420' : null);
+      environment['ATERMIUS_RDP_GRAPHICS'] ?? (isWindows ? 'auto' : null);
   final texture =
       environment['ATERMIUS_RDP_TEXTURE'] ??
-      (isWindows && graphics == 'avc420' ? 'dxva' : null);
+      (isWindows && (graphics == 'auto' || graphics == 'avc420')
+          ? 'dxva'
+          : null);
   return (
-    graphics: const {'avc420', 'avc444', 'software'}.contains(graphics)
+    graphics: const {'auto', 'avc420', 'avc444', 'software'}.contains(graphics)
         ? graphics
         : null,
     texture: isWindows && const {'upload', 'dxva'}.contains(texture)

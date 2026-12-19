@@ -712,6 +712,8 @@ static UINT gfx_update_surfaces(RdpgfxClientContext* gfx) {
 }
 
 static BOOL gfx_texture_eligible(AtermContext* c, const RDPGFX_SURFACE_COMMAND* cmd) {
+  // AVC444 carries packed chroma. Only AVC420 samples can go straight
+  // through the NV12 video processor. Other updates invalidate this canvas.
   if (!c->gpu_desktop || cmd->codecId != RDPGFX_CODECID_AVC420 || !cmd->extra ||
       cmd->surfaceId > UINT16_MAX) return FALSE;
   RdpgfxClientContext* gfx = c->gfx;
@@ -979,6 +981,7 @@ static BOOL parse_config(const char* text, AtermConfig* cfg) {
 #if defined(ATERMIUS_RDP_WINDOWS_AVC)
     else if (strcmp(k, "graphics") == 0) {
       if (strcmp(v, "legacy") == 0) cfg->graphics = ATERM_GRAPHICS_LEGACY;
+      else if (strcmp(v, "auto") == 0) cfg->graphics = ATERM_GRAPHICS_AUTO;
       else if (strcmp(v, "avc420") == 0) cfg->graphics = ATERM_GRAPHICS_AVC420;
       else if (strcmp(v, "avc444") == 0) cfg->graphics = ATERM_GRAPHICS_AVC444;
       else if (strcmp(v, "software") == 0) cfg->graphics = ATERM_GRAPHICS_AVC444_SOFTWARE;
@@ -1210,14 +1213,20 @@ API void* aterm_rdp_create_ex(const char* host, int port, const char* user,
   BOOLVAL(TlsSecurity, TRUE); BOOLVAL(NlaSecurity, TRUE);
   BOOLVAL(NSCodec, TRUE); BOOLVAL(SurfaceCommandsEnabled, TRUE);
   BOOLVAL(SupportGraphicsPipeline, FALSE); BOOLVAL(SoftwareGdi, TRUE);
+  BOOLVAL(NetworkAutoDetect, FALSE);
 #if defined(ATERMIUS_RDP_WINDOWS_AVC)
   c->graphics_requested = cfg.graphics;
   if (cfg.graphics != ATERM_GRAPHICS_LEGACY) {
     c->decoder.error = aterm_mf_probe();
     if (c->decoder.error == 0) {
       c->graphics_active = cfg.graphics;
+      // FreeRDP sends AVC420 at 8.1 and enables AVC in its supported 10.x
+      // capsets when AVC444 is also enabled.
       const BOOL avc444 = cfg.graphics != ATERM_GRAPHICS_AVC420;
       BOOLVAL(SupportGraphicsPipeline, TRUE);
+      // MS-RDPBCGR 2.2.1.3.2 requires network characteristics detection
+      // when advertising RDPGFX. Its message channel runs on the main TCP connection.
+      BOOLVAL(NetworkAutoDetect, TRUE);
       BOOLVAL(GfxH264, TRUE);
       BOOLVAL(GfxAVC444, avc444);
       BOOLVAL(GfxAVC444v2, avc444);
@@ -1238,9 +1247,8 @@ API void* aterm_rdp_create_ex(const char* host, int port, const char* user,
   // (dynamic_resolution=1). Multi-monitor geometry is fixed at connect time.
   BOOLVAL(SupportDisplayControl, cfg.monitor_count == 0);
   BOOLVAL(DynamicResolutionUpdate, cfg.monitor_count == 0);
-  BOOLVAL(NetworkAutoDetect, FALSE);
   BOOLVAL(SupportHeartbeatPdu, FALSE); BOOLVAL(SupportMultitransport, FALSE);
-  // No message channel is negotiated; never advertise UDP multitransport.
+  // Keep graphics and input on the main TCP connection.
   NUM(MultitransportFlags, 0);
   BOOLVAL(RedirectClipboard, cfg.clipboard);
   BOOLVAL(AutoReconnectionEnabled, FALSE);
@@ -1404,7 +1412,8 @@ API int aterm_rdp_poll(void* handle) {
 #if defined(ATERMIUS_RDP_WINDOWS_AVC)
 API void aterm_rdp_enable_texture(void* handle, UINT64 luid) {
   AtermContext* c = handle;
-  if (c && !c->connected && !c->gpu_desktop && c->graphics_active == ATERM_GRAPHICS_AVC420)
+  if (c && !c->connected && !c->gpu_desktop &&
+      (c->graphics_active == ATERM_GRAPHICS_AUTO || c->graphics_active == ATERM_GRAPHICS_AVC420))
     c->gpu_desktop = aterm_gpu_desktop_new(luid);
 }
 

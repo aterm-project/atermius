@@ -573,7 +573,8 @@ void mf_uninit(H264_CONTEXT* h264) {
 
 HRESULT ensure_decoder(H264_CONTEXT* h264) {
   if (h264->pSystemData) return S_OK;
-  if (current_mode == ATERM_GRAPHICS_AVC420 || current_mode == ATERM_GRAPHICS_AVC444) {
+  if (current_mode == ATERM_GRAPHICS_AUTO || current_mode == ATERM_GRAPHICS_AVC420 ||
+      current_mode == ATERM_GRAPHICS_AVC444) {
     auto* decoder = new (std::nothrow) Decoder();
     if (!decoder) return E_OUTOFMEMORY;
     const HRESULT hr = start_decoder(*decoder, true);

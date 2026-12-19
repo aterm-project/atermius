@@ -113,6 +113,7 @@ def measure(dll, host, port, pin, graphics, work, frames):
             "process_cpu_one_core_percent": round(100 * window_cpu / (frames * interval), 2),
             "input_to_engine_frame_p50_ms": round(1000 * statistics.median(ordered), 2),
             "input_to_engine_frame_p95_ms": round(1000 * ordered[(95 * len(ordered) - 1) // 100], 2),
+            "gfx_version": hex(stats[2]), "gfx_flags": hex(stats[3]),
             "codec": hex(stats[4]), "dxva_samples": stats[6] - before[6],
             "software_samples": stats[7] - before[7], "unclassified_dxgi_samples": stats[8] - before[8],
             "hardware_setup_hresult": hex(stats[11]),
@@ -129,8 +130,8 @@ def main():
     parser.add_argument("pin", help="SHA-256 fingerprint of the fixture certificate")
     parser.add_argument("--frames", type=int, default=240)
     parser.add_argument("--runs", type=int, default=3)
-    parser.add_argument("--graphics", nargs="+", choices=["legacy", "avc420", "software"],
-                        default=["legacy", "avc420", "software"])
+    parser.add_argument("--graphics", nargs="+", choices=["legacy", "auto", "avc420", "avc444", "software"],
+                        default=["legacy", "auto", "avc420", "software"])
     args = parser.parse_args()
     if not 30 <= args.frames <= 1000 or args.runs < 1:
         parser.error("Use 30–1000 frames and at least one run.")

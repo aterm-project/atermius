@@ -2,19 +2,25 @@ import 'package:aterm_client/desktop/direct/rdp_graphics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test(
-    'Windows prefers AVC420 and DXVA, other platforms keep their defaults',
-    () {
-      expect(rdpGraphicsOptions({}, isWindows: true), (
-        graphics: 'avc420',
-        texture: 'dxva',
-      ));
-      expect(rdpGraphicsOptions({}, isWindows: false), (
-        graphics: null,
-        texture: null,
-      ));
-    },
-  );
+  test('Windows defaults to automatic graphics and DXVA', () {
+    expect(rdpGraphicsOptions({}, isWindows: true), (
+      graphics: 'auto',
+      texture: 'dxva',
+    ));
+    expect(rdpGraphicsOptions({}, isWindows: false), (
+      graphics: null,
+      texture: null,
+    ));
+  });
+
+  test('explicit auto and AVC420 allow the DXVA texture path', () {
+    for (final mode in ['auto', 'avc420']) {
+      expect(
+        rdpGraphicsOptions({'ATERMIUS_RDP_GRAPHICS': mode}, isWindows: true),
+        (graphics: mode, texture: 'dxva'),
+      );
+    }
+  });
 
   test(
     'legacy, software and AVC444 do not implicitly enable DXVA textures',
@@ -36,7 +42,7 @@ void main() {
     for (final mode in ['off', 'upload', 'dxva']) {
       expect(
         rdpGraphicsOptions({'ATERMIUS_RDP_TEXTURE': mode}, isWindows: true),
-        (graphics: 'avc420', texture: mode == 'off' ? null : mode),
+        (graphics: 'auto', texture: mode == 'off' ? null : mode),
       );
     }
     expect(

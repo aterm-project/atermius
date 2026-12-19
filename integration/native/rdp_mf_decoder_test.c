@@ -92,5 +92,8 @@ int main(int argc, char** argv) {
   ok &= test_decode(ATERM_GRAPHICS_AVC444_SOFTWARE, RDPGFX_CODECID_AVC444, FALSE);
   ok &= test_decode(ATERM_GRAPHICS_AVC444_SOFTWARE, RDPGFX_CODECID_AVC444v2, FALSE);
   ok &= test_decode(ATERM_GRAPHICS_AVC420, RDPGFX_CODECID_AVC420, require_hardware);
+  ok &= test_decode(ATERM_GRAPHICS_AUTO, RDPGFX_CODECID_AVC420, require_hardware);
+  ok &= test_decode(ATERM_GRAPHICS_AUTO, RDPGFX_CODECID_AVC444, require_hardware);
+  ok &= test_decode(ATERM_GRAPHICS_AUTO, RDPGFX_CODECID_AVC444v2, require_hardware);
   return ok ? 0 : 1;
 }

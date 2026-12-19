@@ -13,6 +13,7 @@ enum AtermGraphicsMode {
   ATERM_GRAPHICS_AVC420,
   ATERM_GRAPHICS_AVC444,
   ATERM_GRAPHICS_AVC444_SOFTWARE,
+  ATERM_GRAPHICS_AUTO,
 };
 
 enum AtermDecoderBackend {
