@@ -10,6 +10,18 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get rdpHardwareAcceleration => 'RDP 硬件加速';
+
+  @override
+  String get rdpAccelerationHint => '优先使用 GPU 解码和显示，无法使用时自动回退。更改后需重启应用。';
+
+  @override
+  String get rdpAccelerationPending => '已保存。请完全退出 Atermius（包括系统托盘）并重新启动以应用更改。';
+
+  @override
+  String get rdpAccelerationSaveError => '无法保存硬件加速设置，请重试。';
+
+  @override
   String get languageSystemDefault => '跟随系统';
 
   @override

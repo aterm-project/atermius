@@ -87,6 +87,7 @@ import 'terminal/keyword_highlighter.dart';
 import 'ui/terminal_palette.dart';
 import 'storage/paste_safety_store.dart';
 import 'storage/tab_duplicate_store.dart';
+import 'desktop/rdp_acceleration.dart';
 import 'storage/app_animations_store.dart';
 import 'storage/session_reconnect_store.dart';
 import 'storage/ssh_keepalive_store.dart';
@@ -115,6 +116,7 @@ Future<void> main(List<String> arguments) async {
   arguments = await appUpdateStartup(arguments);
   WidgetsFlutterBinding.ensureInitialized();
   serializeSecureStorageCalls();
+  if (RdpAcceleration.supported) await RdpAcceleration.instance.initialized;
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     initializeAndroidTrackpad();
   }

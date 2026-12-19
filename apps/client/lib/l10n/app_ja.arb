@@ -1,5 +1,9 @@
 {
   "@@locale": "ja",
+  "rdpHardwareAcceleration": "RDP ハードウェアアクセラレーション",
+  "rdpAccelerationHint": "利用可能な場合は GPU でデコードと表示を行います。変更後はアプリの再起動が必要です。",
+  "rdpAccelerationPending": "保存しました。システムトレイからも Atermius を終了し、再起動して変更を適用してください。",
+  "rdpAccelerationSaveError": "設定を保存できませんでした。もう一度お試しください。",
   "languageSystemDefault": "システムの既定",
   "languageSettingTitle": "言語",
   "languageSettingDescription": "このデバイスの表示言語を選択します。「システムの既定」はデバイスの言語に従い、対応していない場合は英語で表示します。",

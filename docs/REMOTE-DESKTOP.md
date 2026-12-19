@@ -62,7 +62,9 @@ Windows 直接 RDP 构建步骤见[桌面版构建指南](install/desktop.md)。
 
 ### Windows RDP 硬件加速
 
-启动客户端前可设置进程环境变量 `ATERMIUS_RDP_GRAPHICS`。值为 `avc420` 或 `avc444` 时请求 RDPGFX，并让 Media Foundation 优先尝试 D3D11 视频解码。值为 `software` 时请求 AVC 并使用 CPU 解码，供对照。Windows 默认请求 `avc420`，优先使用硬件解码。设置为 `legacy` 可恢复传统图形链路。
+在「设置 → 工作区」中切换「RDP 硬件加速」。此选项默认开启，仅保存在本机。更改后请完全退出应用（包括托盘）并重新启动。关闭时使用传统图形和 BGRA 图像，忽略下列环境变量。
+
+开启时，启动客户端前可设置进程环境变量 `ATERMIUS_RDP_GRAPHICS`。值为 `avc420` 或 `avc444` 时请求 RDPGFX，并让 Media Foundation 优先尝试 D3D11 视频解码。值为 `software` 时请求 AVC 并使用 CPU 解码，供对照。Windows 默认请求 `avc420`，优先使用硬件解码。设置为 `legacy` 可恢复传统图形链路。
 
 日志 `atermius.rdp.graphics` 记录实际编码、样本计数、D3D11 适配器和初始化失败的调用。只有来自 D3D11 解码目标的样本计入 `hardwareSamples`。D3D11 初始化失败时使用 Media Foundation 软件解码。解码器运行失败时，客户端使用原连接参数尝试一次传统图形重连。
 

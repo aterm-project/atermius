@@ -3,7 +3,9 @@
 ({String? graphics, String? texture}) rdpGraphicsOptions(
   Map<String, String> environment, {
   required bool isWindows,
+  bool enabled = true,
 }) {
+  if (isWindows && !enabled) return (graphics: null, texture: null);
   final graphics =
       environment['ATERMIUS_RDP_GRAPHICS'] ?? (isWindows ? 'avc420' : null);
   final texture =

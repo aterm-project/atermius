@@ -115,6 +115,8 @@ import 'session_reconnect_setting.dart';
 import 'ssh_keepalive_setting.dart';
 import 'terminal_scrollback_setting.dart';
 import 'tab_duplicate_setting.dart';
+import '../desktop/rdp_acceleration.dart';
+import 'rdp_acceleration_setting.dart';
 import 'terminal_shortcut_editor.dart';
 import '../domain/snippet_invocation.dart';
 import '../domain/vault_preference.dart';
@@ -20135,6 +20137,8 @@ class _SettingsPage extends StatelessWidget {
               const SettingsCard(child: AppLanguageSettings()),
               const ScopedWorkspaceModeSettings(),
               const SettingsCard(child: TabDuplicateSetting()),
+              if (RdpAcceleration.supported)
+                const SettingsCard(child: RdpAccelerationSetting()),
               if (app.cloudSshAvailable && !serverHostedClient)
                 SettingsCard(
                   child: CloudSshConnectionSetting(

@@ -102,6 +102,30 @@ abstract class AppLocalizations {
     Locale('zh'),
   ];
 
+  /// No description provided for @rdpHardwareAcceleration.
+  ///
+  /// In en, this message translates to:
+  /// **'RDP hardware acceleration'**
+  String get rdpHardwareAcceleration;
+
+  /// No description provided for @rdpAccelerationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefer GPU decoding and display when available. Changes require an app restart.'**
+  String get rdpAccelerationHint;
+
+  /// No description provided for @rdpAccelerationPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved. Quit Atermius completely, including the system tray, then reopen it to apply the change.'**
+  String get rdpAccelerationPending;
+
+  /// No description provided for @rdpAccelerationSaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save hardware acceleration settings. Try again.'**
+  String get rdpAccelerationSaveError;
+
   /// App-owned UI text.
   ///
   /// In en, this message translates to:

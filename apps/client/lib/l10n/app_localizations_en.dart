@@ -10,6 +10,21 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get rdpHardwareAcceleration => 'RDP hardware acceleration';
+
+  @override
+  String get rdpAccelerationHint =>
+      'Prefer GPU decoding and display when available. Changes require an app restart.';
+
+  @override
+  String get rdpAccelerationPending =>
+      'Saved. Quit Atermius completely, including the system tray, then reopen it to apply the change.';
+
+  @override
+  String get rdpAccelerationSaveError =>
+      'Could not save hardware acceleration settings. Try again.';
+
+  @override
   String get languageSystemDefault => 'System default';
 
   @override

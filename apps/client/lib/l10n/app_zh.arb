@@ -1,5 +1,9 @@
 {
   "@@locale": "zh",
+  "rdpHardwareAcceleration": "RDP 硬件加速",
+  "rdpAccelerationHint": "优先使用 GPU 解码和显示，无法使用时自动回退。更改后需重启应用。",
+  "rdpAccelerationPending": "已保存。请完全退出 Atermius（包括系统托盘）并重新启动以应用更改。",
+  "rdpAccelerationSaveError": "无法保存硬件加速设置，请重试。",
   "languageSystemDefault": "跟随系统",
   "languageSettingTitle": "语言",
   "languageSettingDescription": "选择此设备的界面语言。“跟随系统”会使用设备语言；不受支持时显示英文。",

@@ -141,6 +141,8 @@ import 'terminal_palette_picker.dart';
 import 'session_reconnect_setting.dart';
 import 'terminal_scrollback_setting.dart';
 import 'tab_duplicate_setting.dart';
+import '../desktop/rdp_acceleration.dart';
+import 'rdp_acceleration_setting.dart';
 import 'terminal_shortcut_editor.dart';
 import 'terminal_keybar.dart';
 import '../cloud/icloud_sync.dart';
@@ -7964,6 +7966,8 @@ _showMessage(
                 widget.icloudSync != null)
               ICloudSyncSettingsCard(controller: widget.icloudSync!),
             const SettingsCard(child: TabDuplicateSetting()),
+            if (RdpAcceleration.supported)
+              const SettingsCard(child: RdpAccelerationSetting()),
             SettingsCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

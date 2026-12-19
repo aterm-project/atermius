@@ -10,6 +10,20 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
+  String get rdpHardwareAcceleration => 'RDP ハードウェアアクセラレーション';
+
+  @override
+  String get rdpAccelerationHint =>
+      '利用可能な場合は GPU でデコードと表示を行います。変更後はアプリの再起動が必要です。';
+
+  @override
+  String get rdpAccelerationPending =>
+      '保存しました。システムトレイからも Atermius を終了し、再起動して変更を適用してください。';
+
+  @override
+  String get rdpAccelerationSaveError => '設定を保存できませんでした。もう一度お試しください。';
+
+  @override
   String get languageSystemDefault => 'システムの既定';
 
   @override

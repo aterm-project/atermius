@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../desktop_wheel.dart';
 import '../rdp_features.dart';
+import '../rdp_acceleration.dart';
 import '../rdp_storage.dart';
 import '../rdp_storage_io.dart';
 import '../rdp_file_clipboard.dart';
@@ -153,6 +154,7 @@ class RdpConnection implements DirectDesktopConnection {
         final options = rdpGraphicsOptions(
           Platform.environment,
           isWindows: Platform.isWindows,
+          enabled: RdpAcceleration.instance.active,
         );
         if (options.texture != null) {
           try {

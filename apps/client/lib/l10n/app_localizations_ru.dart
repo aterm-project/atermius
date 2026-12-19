@@ -10,6 +10,21 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
+  String get rdpHardwareAcceleration => 'Аппаратное ускорение RDP';
+
+  @override
+  String get rdpAccelerationHint =>
+      'По возможности использовать GPU для декодирования и вывода. Изменения вступят в силу после перезапуска приложения.';
+
+  @override
+  String get rdpAccelerationPending =>
+      'Сохранено. Полностью закройте Atermius, в том числе в системном трее, и запустите снова.';
+
+  @override
+  String get rdpAccelerationSaveError =>
+      'Не удалось сохранить настройки ускорения. Повторите попытку.';
+
+  @override
   String get languageSystemDefault => 'Как в системе';
 
   @override

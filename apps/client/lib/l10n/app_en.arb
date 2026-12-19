@@ -1,5 +1,9 @@
 {
   "@@locale": "en",
+  "rdpHardwareAcceleration": "RDP hardware acceleration",
+  "rdpAccelerationHint": "Prefer GPU decoding and display when available. Changes require an app restart.",
+  "rdpAccelerationPending": "Saved. Quit Atermius completely, including the system tray, then reopen it to apply the change.",
+  "rdpAccelerationSaveError": "Could not save hardware acceleration settings. Try again.",
   "languageSystemDefault": "System default",
   "@languageSystemDefault": {
     "description": "App-owned UI text."
