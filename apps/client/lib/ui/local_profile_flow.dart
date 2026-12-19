@@ -77,6 +77,7 @@ import '../crypto/vault_crypto.dart';
 import '../domain/known_host.dart';
 import 'host_login_copy.dart';
 import 'mcp_password_export.dart';
+import '../domain/host_merge.dart';
 import '../domain/models.dart';
 import '../domain/snippet_invocation.dart';
 import '../domain/vault_preference.dart';
@@ -84,6 +85,7 @@ import '../storage/application_reload.dart';
 import '../storage/database_quarantine.dart';
 import '../storage/local_host_repository.dart';
 import '../storage/local_profile_catalog.dart';
+import '../storage/local_profile_host_merge.dart';
 import '../storage/local_profile_service.dart';
 import '../storage/local_vault_database.dart';
 import '../ssh/local_profile_ssh_controller.dart';
@@ -126,6 +128,7 @@ import 'apple_hig.dart';
 import 'surfaces.dart';
 import 'home_sidebar.dart';
 import 'host_editor_panel.dart';
+import 'multi_protocol_dialogs.dart';
 import 'keychain_page.dart';
 import 'password_field.dart';
 import 'session_logs_page.dart';
@@ -1589,23 +1592,30 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       initialProtocol: protocol,
     );
     // Never save into a Profile other than the one the editor opened for.
-    if (draft == null ||
-        !mounted ||
-        !identical(openedRepository, _repository) ||
-        !identical(openedProfile, _activeProfile)) {
-      return;
-    }
+    bool sameScope() =>
+        mounted &&
+        identical(openedRepository, _repository) &&
+        identical(openedProfile, _activeProfile);
+    if (draft == null || !sameScope()) return;
+    // A machine that is already saved can get the new protocol instead.
+    final placement = await _askSameAddressPlacement(draft);
+    if (placement == null || !sameScope()) return;
     final generation = _beginOperation();
     if (generation < 0) return;
     try {
       final repository = _repository;
-      if (repository == null) throw StateError(context.l10n.noLocalProfile);
-      final saved = await repository.createHost(draft);
-      // The editor kept this device's disk-mapping choice under its draft id.
-      unawaited(RdpLocalDrivesController.instance.moveHost(draft.id, saved.id));
+      if (repository == null) throw StateError(currentL10n.noLocalProfile);
+      final saved = await _storeNewHost(repository, draft, placement.target);
       if (!_isCurrentOperation(generation)) return;
       if (!await _reloadHosts(generation)) {
         _showMessage(currentL10n.theHostWasSavedButThe);
+      } else if (placement.target != null) {
+        _showMessage(_addedProtocolsNotice(draft, placement.target!, saved));
+      }
+    } on LocalHostConflictException {
+      if (_isCurrentOperation(generation)) {
+        _showMessage(currentL10n.theHostWasChangedByAnother);
+        await _reloadHosts(generation);
       }
     } on Object {
       if (_isCurrentOperation(generation)) {
@@ -1616,7 +1626,181 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     }
   }
 
-  /// Returns whether the edited Host was saved.
+  /// Asks whether [draft] joins a saved Host at its address (ports ignored)
+  /// that does not offer all of its protocols yet. Null: cancelled. A null
+  /// target: save [draft] as a Host of its own.
+  Future<({HostRecord? target})?> _askSameAddressPlacement(
+    HostRecord draft,
+  ) async {
+    final existing = [
+      for (final host in hostsAtAddress(_hosts, draft.address))
+        if (host.id != draft.id && !draft.protocols.every(host.supports)) host,
+    ];
+    if (existing.isEmpty) return (target: null);
+    final answer = await showSameAddressHostPrompt(
+      context,
+      draft: draft,
+      existing: existing,
+    );
+    return switch (answer.choice) {
+      SameAddressChoice.cancel => null,
+      SameAddressChoice.separate => (target: null),
+      SameAddressChoice.addToExisting =>
+        answer.target == null ? null : (target: answer.target),
+    };
+  }
+
+  /// Saves [draft] as a new Host, or, with a [target], adds the protocols of
+  /// [draft] that [target] does not offer yet to the saved [target] (its own
+  /// endpoints, name, group and default stay). Returns the saved record.
+  Future<HostRecord> _storeNewHost(
+    LocalHostRepository repository,
+    HostRecord draft,
+    HostRecord? target,
+  ) async {
+    if (target == null) {
+      final saved = await repository.createHost(draft);
+      // The editor kept this device's disk-mapping choice under its draft id.
+      unawaited(RdpLocalDrivesController.instance.moveHost(draft.id, saved.id));
+      return saved;
+    }
+    // The Host as saved now: it may have changed while the prompt was open.
+    final current =
+        _hosts.where((host) => host.id == target.id).firstOrNull ?? target;
+    final baseRevision = current.revisionId;
+    final merged = localHostWithAddedProtocols(current, draft);
+    if (baseRevision == null || merged == null) {
+      throw StateError(currentL10n.theHostWasChangedByAnother);
+    }
+    final saved = await repository.updateHost(
+      host: merged,
+      baseRevisionId: baseRevision,
+    );
+    if (draft.supports(HostProtocol.rdp) &&
+        !current.supports(HostProtocol.rdp)) {
+      unawaited(RdpLocalDrivesController.instance.moveHost(draft.id, saved.id));
+    }
+    return saved;
+  }
+
+  String _addedProtocolsNotice(
+    HostRecord draft,
+    HostRecord target,
+    HostRecord saved,
+  ) {
+    final language = currentL10n.localeName.split('_').first;
+    return currentL10n.mpLocalAddedProtocolsNotice(
+      [
+        for (final protocol in draft.protocols)
+          if (!target.supports(protocol)) protocol.label,
+      ].join(language == 'zh' || language == 'ja' ? '、' : ', '),
+      saved.name,
+    );
+  }
+
+  /// Ids of the saved Hosts that share their address with another saved Host
+  /// they could be merged with; cached per Host list.
+  Set<String> get _mergeableHostIds {
+    if (!identical(_mergeableHostsOf, _hosts)) {
+      _mergeableHostsOf = _hosts;
+      _mergeableHostIdsCache = {
+        for (final group in sameAddressHostGroups(_hosts))
+          if (group.hosts.any(
+            (target) => planHostMerge(
+              target,
+              group.hosts.where((host) => host.id != target.id),
+            ).canMerge,
+          ))
+            for (final host in group.hosts) host.id,
+      };
+    }
+    return _mergeableHostIdsCache;
+  }
+
+  List<HostRecord>? _mergeableHostsOf;
+  Set<String> _mergeableHostIdsCache = const {};
+
+  /// Merges saved Hosts that are the same machine into one multi-protocol
+  /// Host; the dialog picks the Hosts and the one they join ([focus]: the
+  /// Host the action started from). The merged Host is saved first, Hosts
+  /// that jumped through a merged one jump through the result, then the
+  /// merged-away Hosts are deleted. Open tabs of those Hosts continue as tabs
+  /// of the result.
+  Future<void> _mergeHosts([HostRecord? focus]) async {
+    final openedRepository = _repository, openedProfile = _activeProfile;
+    if (openedRepository == null || openedProfile == null || _busy) return;
+    final plan = await showMergeHostsDialog(
+      context,
+      hosts: _hosts,
+      focusHostId: focus?.id,
+    );
+    if (plan == null ||
+        !plan.canMerge ||
+        !mounted ||
+        !identical(openedRepository, _repository) ||
+        !identical(openedProfile, _activeProfile)) {
+      return;
+    }
+    final generation = _beginOperation();
+    if (generation < 0) return;
+    try {
+      final merged = await storeLocalHostMerge(
+        openedRepository,
+        plan,
+        hosts: _hosts,
+      );
+      for (final absorbed in plan.absorbed) {
+        if (absorbed.supports(HostProtocol.rdp)) {
+          unawaited(
+            RdpLocalDrivesController.instance.moveHost(absorbed.id, merged.id),
+          );
+        }
+      }
+      if (!_isCurrentOperation(generation)) return;
+      final reloaded = await _reloadHosts(generation);
+      _adoptMergedTabs(merged, {for (final host in plan.absorbed) host.id});
+      _showMessage(
+        reloaded
+            ? currentL10n.mpLocalMergedNotice(merged.name)
+            : currentL10n.theHostWasUpdatedButThe,
+      );
+    } on LocalHostConflictException {
+      if (_isCurrentOperation(generation)) {
+        _showMessage(currentL10n.theHostWasChangedByAnother);
+        await _reloadHosts(generation);
+      }
+    } on Object {
+      if (_isCurrentOperation(generation)) {
+        _showMessage(currentL10n.mpLocalMergeFailed);
+        await _reloadHosts(generation);
+      }
+    } finally {
+      _finishOperation(generation);
+    }
+  }
+
+  /// Tabs of Hosts that were merged into [merged] keep connecting to the same
+  /// endpoint, now as tabs of [merged].
+  void _adoptMergedTabs(HostRecord merged, Set<String> absorbedIds) {
+    final current =
+        _hosts.where((host) => host.id == merged.id).firstOrNull ??
+        merged.canonical;
+    var changed = false;
+    for (final session in _sessions) {
+      if (session.isConsoleTab || !absorbedIds.contains(session.host.id)) {
+        continue;
+      }
+      final view = current.tryForProtocol(session.host.protocol);
+      if (view == null) continue;
+      session.host = view;
+      changed = true;
+    }
+    if (changed && mounted && !_disposing) setState(() {});
+  }
+
+  /// Returns whether the edited Host was saved. [host] may be a tab's
+  /// protocol view: the editor opens on that protocol (with its sign-in) and
+  /// edits the whole Host.
   Future<bool> _editHost(HostRecord host) async {
     final edited = await _showHostEditor(existing: host, groups: _groups);
     if (edited == null || !mounted) return false;
@@ -1681,10 +1865,12 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     final profileId = _activeProfile?.record.profileId;
     if (repository == null ||
         profileId == null ||
-        host.protocol != HostProtocol.ssh ||
+        !host.supports(HostProtocol.ssh) ||
         _storageRecoveryRequired) {
       return;
     }
+    // Forwarding rules belong to the Host's SSH endpoint, whatever its
+    // default protocol is (see [_updateHostPortForwardProfiles]).
     final hostId = host.id;
     bool inScope() =>
         mounted &&
@@ -1701,6 +1887,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
           ? _hosts
                 .where((candidate) => candidate.id == hostId)
                 .firstOrNull
+                ?.tryForProtocol(HostProtocol.ssh)
                 ?.portForwardProfiles
           : null,
       saveProfiles: (profiles) =>
@@ -1749,9 +1936,12 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       throw StateError(context.l10n.anotherOperationIsRunningRetryWhen);
     }
     try {
+      // The rules are the SSH endpoint's; saving its view stores the whole
+      // Host with its default protocol unchanged.
       final current = _hosts
           .where((candidate) => candidate.id == hostId)
-          .firstOrNull;
+          .firstOrNull
+          ?.tryForProtocol(HostProtocol.ssh);
       final baseRevision = current?.revisionId;
       if (current == null || baseRevision == null) {
         throw StateError(context.l10n.localHostRevisionIsMissing);
@@ -1798,6 +1988,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         // Object identities: a re-unlocked profile or rebuilt repository is a
         // new scope even with the same profile id (A -> B -> A).
         scopeKey: _sshForwardingScopeKey,
+        // The page uses each Host's SSH view: rules and connections belong
+        // to the SSH endpoint whatever the default protocol is.
         hosts: () =>
             _repository == null ||
                 _activeProfile == null ||
@@ -1850,10 +2042,11 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
           );
         },
         connect: (host) async {
-          if (kIsWeb || _storageRecoveryRequired) return null;
+          final ssh = host.tryForProtocol(HostProtocol.ssh);
+          if (kIsWeb || _storageRecoveryRequired || ssh == null) return null;
           _LocalTerminalSession? opened;
           await _connectLocalHost(
-            host,
+            ssh,
             onSessionOpened: (session) => opened = session,
           );
           final session = opened;
@@ -2002,10 +2195,12 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     }
     final profile = _activeProfile, repository = _repository;
     final saved = _hosts.any((h) => h.id == session.host.id);
+    // A saved Host that is gone, or no longer offers the protocol this tab
+    // uses, is not reconnected.
     bool current() => mounted && !_disposing &&
         identical(_activeProfile, profile) && identical(_repository, repository) &&
         _sessions.contains(session) && !session._closed &&
-        (!saved || _hosts.any((h) => h.id == session.host.id));
+        (!saved || _savedView(session.host) != null);
     session.recovery = SessionRecovery(
       automatic: session.host.protocol.isTerminal,
       keepSshAlive: session.host.protocol == HostProtocol.ssh,
@@ -2030,7 +2225,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
           await Future<void>.delayed(const Duration(milliseconds: 50));
         }
         if (!attemptCurrent()) return;
-        final host = _hosts.where((h) => h.id == session.host.id).firstOrNull ?? session.host;
+        // The Host as saved now, for the protocol this tab uses.
+        final host = _savedLocalHost(session.host);
         await _connectLocalHost(host, reuseSession: session,
           shouldContinue: attemptCurrent,
         );
@@ -2251,9 +2447,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       session.progress.fail(waiting, currentL10n.theWorkspaceChanged);
       return;
     }
-    final host =
-        _hosts.where((candidate) => candidate.id == session.host.id).firstOrNull ??
-        session.host;
+    // The Host as saved now, for the protocol this tab uses.
+    final host = _savedLocalHost(session.host);
     await _connectLocalHost(host, reuseSession: session);
     if (session.progress.isCurrent(waiting)) {
       session.progress.fail(waiting, currentL10n.couldntConnectToTheLocalSsh);
@@ -2273,9 +2468,11 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       return null;
     }
     return () => unawaited(() async {
-      final latest = _hosts
-          .where((host) => host.id == session.host.id)
-          .firstOrNull;
+      // The Host as saved now, opened on the protocol this tab uses (or on
+      // its default when it no longer offers that one).
+      final latest =
+          _savedView(session.host) ??
+          _hosts.where((host) => host.id == session.host.id).firstOrNull;
       if (latest == null) return;
       final saved = await _editHost(latest);
       if (!saved || !retry || !mounted) return;
@@ -2294,6 +2491,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     final choice = await showTemporaryJumpHostPicker(
       context,
       target: session.host,
+      // Any Host that offers SSH can be the Jump Host, through its SSH view.
       candidates: temporaryJumpHostCandidates(session.host, _hosts),
       groups: _groups.map((entry) => entry.group),
       currentJumpHostId: session.temporaryJumpHostId,
@@ -2455,7 +2653,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       return;
     }
     final matchingProfile = _activeProfile;
-    final matches = _hosts.where(command.matches).toList();
+    // Any saved Host that offers the command's protocol, as that protocol's
+    // view: `rdp` on a Host that opens SSH by default opens its RDP.
+    final matches = [for (final host in _hosts) ?command.matchingView(host)];
     if (matches.isNotEmpty) {
       final host = await chooseQuickConnectHost(context, matches);
       // Quick connect is busy only until the tab opens, not while it connects.
@@ -2470,29 +2670,31 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       submitLabel: context.l10n.saveAndConnect,
       groups: _groups,
     );
-    if (draft == null ||
-        !mounted ||
-        !identical(repository, _repository) ||
-        !identical(profile, _activeProfile))
-      return;
+    bool sameScope() =>
+        mounted &&
+        identical(repository, _repository) &&
+        identical(profile, _activeProfile);
+    if (draft == null || !sameScope()) return;
+    // The address may be a saved machine that lacks only this protocol.
+    final placement = await _askSameAddressPlacement(draft);
+    if (placement == null || !sameScope()) return;
     final generation = _beginOperation();
     if (generation < 0) return;
     HostRecord? saved;
     try {
-      saved = await repository.createHost(draft);
-      // The editor kept this device's disk-mapping choice under its draft id.
-      unawaited(RdpLocalDrivesController.instance.moveHost(draft.id, saved.id));
+      saved = await _storeNewHost(repository, draft, placement.target);
       if (_isCurrentOperation(generation)) await _reloadHosts(generation);
     } catch (_) {
       if (mounted) _showMessage(context.l10n.couldntSaveTheHostCheckThe);
     } finally {
       _finishOperation(generation);
     }
-    if (saved != null &&
-        mounted &&
-        identical(repository, _repository) &&
-        identical(profile, _activeProfile)) {
-      unawaited(_connectLocalHost(saved));
+    if (saved != null && sameScope()) {
+      // Connects with the protocol the command asked for, also when it was
+      // added to a Host that opens another one by default.
+      unawaited(
+        _connectLocalHost(saved.tryForProtocol(draft.defaultProtocol) ?? saved),
+      );
     }
   }
 
@@ -2562,10 +2764,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       // from the progress surface starts a fresh session in the same tab.
       if (reuseSession != null && !reuseSession.progress.isVisible) {
         // With the Host saved now, so mappings saved since the first connect
-        // apply; the session keeps its in-session display choice.
-        await reuseSession.desktop?.reconnect(
-          host: _hosts.where((h) => h.id == host.id).firstOrNull ?? host,
-        );
+        // apply; the session keeps its in-session display choice. Always the
+        // protocol this tab uses.
+        await reuseSession.desktop?.reconnect(host: _savedLocalHost(host));
         return;
       }
       if (_activeProfile == null || (_busy && reuseSession == null)) return;
@@ -2579,14 +2780,13 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
           identical(_activeProfile, profile) &&
           identical(_repository, repository) &&
           _sessions.contains(tab);
+      // The tab keeps the protocol it connects with; the list keeps the
+      // stored (canonical) Host.
       void adoptSavedHost(HostRecord saved) {
         if (!current()) throw StateError(context.l10n.theWorkspaceChanged);
         setState(() {
-          tab.host = saved;
-          _hosts = [
-            for (final h in _hosts)
-              if (h.id == saved.id) saved else h,
-          ];
+          tab.host = saved.tryForProtocol(tab.host.protocol) ?? saved;
+          _hosts = _withSavedHost(saved);
         });
       }
 
@@ -2632,8 +2832,12 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
             if (stored != null && !stored.isCompleted) stored.complete();
           }
         },
-        // "Restore connection" in the view resolves the Host saved now.
-        latestHost: (id) => _hosts.where((h) => h.id == id).firstOrNull,
+        // "Restore connection" in the view resolves the Host saved now, for
+        // the protocol this tab uses (null when it no longer offers it).
+        latestHost: (id) => _hosts
+            .where((h) => h.id == id)
+            .firstOrNull
+            ?.tryForProtocol(tab.host.protocol),
         saveRdpCertificate: (reviewed, pin) async {
           final saved = await RdpCertificatePersistence.saveLocal(
             repository: repository,
@@ -2932,12 +3136,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         isCurrentConnection: current,
       );
       if (updated != null && current()) {
-        setState(
-          () => _hosts = [
-            for (final host in _hosts)
-              if (host.id == updated.id) updated else host,
-          ],
-        );
+        setState(() => _hosts = _withSavedHost(updated));
       }
     } on Object {
       /* Optional metadata never interrupts the SSH workspace. */
@@ -3532,8 +3731,30 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   /// A new connection started from an open tab (Duplicate tab, a split into
   /// a new session) uses the Host as it is saved now, like Retry and
   /// Reconnect do; the tab itself keeps the record it connected with.
-  HostRecord _savedLocalHost(HostRecord host) =>
-      _hosts.where((candidate) => candidate.id == host.id).firstOrNull ?? host;
+  HostRecord _savedLocalHost(HostRecord host) => _savedView(host) ?? host;
+
+  /// The saved Host behind [host] (a tab's record, often a protocol view) as
+  /// it is saved now, for the protocol [host] connects with. Null when the
+  /// Host is no longer saved or no longer offers that protocol: a tab then
+  /// behaves as if its Host had been deleted.
+  HostRecord? _savedView(HostRecord host) => _hosts
+      .where((candidate) => candidate.id == host.id)
+      .firstOrNull
+      ?.tryForProtocol(host.protocol);
+
+  /// The SSH views of the saved Hosts that offer SSH, whatever their default
+  /// protocol: files, port forwards, Jump Hosts and Group splits use these.
+  List<HostRecord> get _sshHosts => [
+    for (final host in _hosts)
+      if (host.supports(HostProtocol.ssh)) host.forProtocol(HostProtocol.ssh),
+  ];
+
+  /// Puts [saved] (a record or a protocol view the repository returned) into
+  /// the Host list in its stored, canonical form.
+  List<HostRecord> _withSavedHost(HostRecord saved) => [
+    for (final host in _hosts)
+      if (host.id == saved.id) saved.canonical else host,
+  ];
 
   /// Duplicate tab. Unless the user chose to switch to the copy (Settings ›
   /// Workspace › Tabs), the copy is only added to the tab bar: the selected
@@ -3667,13 +3888,15 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     if (session != null) await _openSessionFiles(session, protocol: protocol);
   }
 
+  /// Files go over SSH: any Host that offers SSH, whatever its default
+  /// protocol, opens them through its SSH view.
   Future<void> _openHostFiles(
     HostRecord host, {
     SshTransferProtocol protocol = SshTransferProtocol.sftp,
   }) async {
-    if (_busy || kIsWeb || _disposing || host.protocol != HostProtocol.ssh) {
-      return;
-    }
+    final ssh = host.tryForProtocol(HostProtocol.ssh);
+    if (_busy || kIsWeb || _disposing || ssh == null) return;
+    host = ssh;
     final repository = _repository;
     final session = await resolveHostFileSession<_LocalTerminalSession>(
       hostId: host.id,
@@ -3689,9 +3912,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
 
   /// Home "Files": asks SFTP or SCP for [host], then opens its files.
   Future<void> _chooseHostFiles(HostRecord host) async {
-    if (_busy || kIsWeb || _disposing || host.protocol != HostProtocol.ssh) {
-      return;
-    }
+    final ssh = host.tryForProtocol(HostProtocol.ssh);
+    if (_busy || kIsWeb || _disposing || ssh == null) return;
+    host = ssh;
     final repository = _repository;
     final protocol = await chooseFileEngine(context, host);
     if (protocol == null ||
@@ -3768,9 +3991,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         return;
       }
       _filesLaunchConsumed = true;
-      final host = _hosts
-          .where((host) => host.id == request.hostId)
-          .firstOrNull;
+      // Files are the SSH endpoint's, whatever the Host opens by default.
+      final host = request.sshHostIn(_hosts);
       if (host == null) {
         setState(() => _pageError = context.l10n.theHostRequestedByTheFile);
         return;
@@ -3845,7 +4067,10 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         return null;
       }
       session = _LocalTerminalSession.desktop(
-        _hosts.where((host) => host.id == desktop.hostId).firstOrNull ??
+        _desktopViewOf(
+              _hosts.where((host) => host.id == desktop.hostId).firstOrNull,
+              desktop.hostProtocol,
+            ) ??
             HostRecord(
               id: const Uuid().v4(),
               name: desktop.title,
@@ -3901,8 +4126,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     if (!current() || profile == null || _busy || !launch.matchesScope(
       FilesWindowWorkspace.local, profile.record.profileId,
     )) return null;
-    final host = _hosts.where((host) => host.id == launch.hostId).firstOrNull;
-    if (host == null || host.protocol != HostProtocol.ssh) return null;
+    final host = launch.sshHostIn(_hosts);
+    if (host == null) return null;
     final session = await resolveHostFileSession<_LocalTerminalSession>(
       hostId: host.id,
       sessions: () => _sessions,
@@ -3920,12 +4145,41 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     return _files.find(_selectedTabId)?.id;
   }
 
-  /// The saved Host a moved tab belongs to, when this profile has it.
+  /// The saved Host a moved tab belongs to, when this profile has it, as the
+  /// view of the kind of protocol the tab shows: a remote desktop for a
+  /// desktop tab, SSH (else Telnet) for a terminal tab.
   HostRecord? _movedTabHost(_LocalTerminalSession session) {
     final id = session.movedHostId;
-    return id == null
+    final saved = id == null
         ? null
         : _hosts.where((host) => host.id == id).firstOrNull;
+    if (saved == null) return null;
+    final desktop = session.desktop;
+    if (desktop != null) {
+      return _desktopViewOf(
+            saved,
+            desktop is MirroredDesktopSession
+                ? desktop.hostProtocol
+                : desktop.protocol,
+          ) ??
+          saved;
+    }
+    return saved.tryForProtocol(HostProtocol.ssh) ??
+        saved.tryForProtocol(HostProtocol.telnet) ??
+        saved;
+  }
+
+  /// [host] as the remote desktop view for [protocol] when it offers it,
+  /// else (the protocol is not known) as its first remote desktop protocol,
+  /// default first.
+  HostRecord? _desktopViewOf(HostRecord? host, HostProtocol? protocol) {
+    if (host == null) return null;
+    final known = host.tryForProtocol(protocol);
+    if (known != null && !known.protocol.isTerminal) return known;
+    for (final candidate in host.protocols) {
+      if (!candidate.isTerminal) return host.forProtocol(candidate);
+    }
+    return host;
   }
 
   /// The copy of a tab that flies out of this window while the window that
@@ -4160,10 +4414,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     }
     final result = await copyHostLoginJson(
       l10n: context.l10n,
-      // The current record: its login is the one a reconnect would use.
-      host:
-          _hosts.where((host) => host.id == session.host.id).firstOrNull ??
-          session.host,
+      // The current record for the protocol this tab uses: its login is the
+      // one a reconnect would use.
+      host: _savedLocalHost(session.host),
       credentialFor: repository.resolveCredentialForHost,
       hostById: repository.getHost,
       temporaryJumpHostId: session.temporaryJumpHostId,
@@ -5178,18 +5431,11 @@ _showMessage(error is FileWindowCaptureUnavailable?FileWindowCaptureUnavailable.
             independentPlacementFailures++;
           return true;
         },
-        canResolve: (pane) {
-          if (pane.kind == 'console') return true;
-          final host = _hosts.where((h) => h.id == pane.hostId).firstOrNull;
-          return host != null &&
-              host.protocol.name ==
-                  (pane.kind == 'sftp' || pane.kind == 'scp'
-                      ? 'ssh'
-                      : pane.kind);
-        },
+        canResolve: (pane) =>
+            pane.kind == 'console' || pane.hostViewIn(_hosts) != null,
         openAttachedFile: (pane, ownerId) async {
           if (!current()) return null;
-          final host = _hosts.where((h) => h.id == pane.hostId).firstOrNull;
+          final host = pane.hostViewIn(_hosts);
           if (host == null || host.protocol != HostProtocol.ssh) return null;
           // The owner connects in its own pane; its files follow it.
           final pending = _visibleSessions
@@ -5260,7 +5506,8 @@ _showMessage(error is FileWindowCaptureUnavailable?FileWindowCaptureUnavailable.
                 .firstOrNull
                 ?.id;
           }
-          final host = _hosts.where((h) => h.id == pane.hostId).firstOrNull;
+          // The protocol the pane was saved with, not the Host's default.
+          final host = pane.hostViewIn(_hosts);
           if (host == null) return null;
           _LocalTerminalSession? created;
           final connecting = _connectLocalHost(
@@ -5327,6 +5574,8 @@ _showMessage(
     if (_busy || kIsWeb || _disposing) return;
     final profile = _activeProfile;
     if (profile == null) return;
+    // A Group split is SSH: every member that offers SSH joins with its SSH
+    // view, whatever it opens by default.
     final members = GroupSessionLayout.groupHosts(
       group.group,
       _groups.map((entry) => entry.group).toList(),
@@ -5408,6 +5657,7 @@ _showMessage(
       final mapping = {
         for (final session in _visibleSessions)
           if (session.connected.value &&
+              session.host.protocol == HostProtocol.ssh &&
               members.contains(session.host.id) &&
               _layout.sessionIds.contains(session.id))
             session.id: session.host.id,
@@ -6402,12 +6652,7 @@ _showMessage(
                           icon: hostSessionIcon(session.host.protocol),
                           host: session.console != null
                               ? _movedTabHost(session)
-                              : _hosts
-                                        .where(
-                                          (host) => host.id == session.host.id,
-                                        )
-                                        .firstOrNull ??
-                                    session.host,
+                              : _savedLocalHost(session.host),
                           isConnected: session.connected.value,
                           needsAttention: session.progress.question != null,
                           status: session.progress.question != null
@@ -7009,16 +7254,16 @@ _showMessage(
         // HostSearchField displays syntax guidance while typing.
       }
     }
-    // Files need SSH: the files mode lists nothing else.
-    final candidates = files
-        ? _hosts.where((host) => host.protocol == HostProtocol.ssh).toList()
-        : _hosts;
+    // Files need SSH: the files mode lists the Hosts that offer it, as their
+    // SSH views.
+    final candidates = files ? _sshHosts : _hosts;
     final hosts = HostSortController.instance.sorted(
       candidates
           .where(
+            // A typed command matches a Host by any of its protocols.
             (host) => command != null
                 ? command.matches(host)
-                : '${host.name} ${host.address} ${host.username} ${host.tags.join(' ')} ${groupLabels[host.groupId] ?? ''}'
+                : '${host.name} ${host.address} ${host.endpoints.map((endpoint) => endpoint.username).join(' ')} ${host.tags.join(' ')} ${groupLabels[host.groupId] ?? ''}'
                       .toLowerCase()
                       .contains(query),
           )
@@ -7217,61 +7462,87 @@ _showMessage(
     );
   }
 
-  List<WorkspaceAction> _hostActions(HostRecord host) => [
-    if (!kIsWeb)
+  /// The menu of a Host card. A card of the Files page shows the Host's SSH
+  /// view; its menu is still the whole Host's. [openWith] false leaves out
+  /// "Open with" (the iPhone host row adds those itself).
+  List<WorkspaceAction> _hostActions(HostRecord shown, {bool openWith = true}) {
+    final host = shown.canonical;
+    final ssh = host.tryForProtocol(HostProtocol.ssh);
+    return [
+      if (!kIsWeb) ...[
+        WorkspaceAction(
+          'local_host_connect',
+          context.l10n.connectDirectFromThisDevice,
+          hostSessionIcon(host.protocol),
+          () => _connectLocalHost(host),
+          enabled: !_busy,
+        ),
+        // The Host's other protocols; a plain click opens the default.
+        if (openWith)
+          for (final protocol in host.protocols.skip(1))
+            WorkspaceAction(
+              'local_host_open_${protocol.name}',
+              context.l10n.mpLocalOpenWith(protocol.label),
+              hostSessionIcon(protocol),
+              () => _connectLocalHost(host.forProtocol(protocol)),
+              enabled: !_busy,
+            ),
+      ],
+      if (!kIsWeb && ssh != null) ...[
+        WorkspaceAction(
+          'local_host_sftp',
+          context.l10n.sftpFileManager,
+          Icons.folder_open_outlined,
+          () => _openHostFiles(ssh),
+          enabled: !_busy,
+        ),
+        WorkspaceAction(
+          'local_host_scp_upload',
+          context.l10n.scpFileManager,
+          Icons.upload_file_outlined,
+          () => _openHostFiles(ssh, protocol: SshTransferProtocol.scp),
+          enabled: !_busy,
+        ),
+      ],
+      if (ssh != null)
+        WorkspaceAction(
+          'local_host_port_forwarding',
+          context.l10n.portForwarding,
+          Icons.hub_outlined,
+          () => _openPortForwarding(ssh, session: _uniqueLiveSessionFor(ssh)),
+          enabled: !_busy,
+        ),
+      if (_mergeableHostIds.contains(host.id))
+        WorkspaceAction(
+          'local_host_merge',
+          context.l10n.mpLocalMergeHosts,
+          Icons.merge_type,
+          () => _mergeHosts(host),
+          enabled: !_busy,
+        ),
       WorkspaceAction(
-        'local_host_connect',
-        context.l10n.connectDirectFromThisDevice,
-        hostSessionIcon(host.protocol),
-        () => _connectLocalHost(host),
+        'local_host_edit',
+        context.l10n.edit,
+        Icons.edit_outlined,
+        () => _editHost(host),
         enabled: !_busy,
       ),
-    if (!kIsWeb && host.protocol == HostProtocol.ssh) ...[
       WorkspaceAction(
-        'local_host_sftp',
-        context.l10n.sftpFileManager,
-        Icons.folder_open_outlined,
-        () => _openHostFiles(host),
-        enabled: !_busy,
+        'local_host_properties',
+        context.l10n.properties,
+        Icons.info_outline,
+        () => showHostProperties(context, host),
       ),
       WorkspaceAction(
-        'local_host_scp_upload',
-        context.l10n.scpFileManager,
-        Icons.upload_file_outlined,
-        () => _openHostFiles(host, protocol: SshTransferProtocol.scp),
+        'local_host_delete',
+        context.l10n.delete,
+        Icons.delete_outline,
+        () => _deleteHost(host),
         enabled: !_busy,
+        destructive: true,
       ),
-    ],
-    if (host.protocol == HostProtocol.ssh)
-      WorkspaceAction(
-        'local_host_port_forwarding',
-        context.l10n.portForwarding,
-        Icons.hub_outlined,
-        () => _openPortForwarding(host, session: _uniqueLiveSessionFor(host)),
-        enabled: !_busy,
-      ),
-    WorkspaceAction(
-      'local_host_edit',
-      context.l10n.edit,
-      Icons.edit_outlined,
-      () => _editHost(host),
-      enabled: !_busy,
-    ),
-    WorkspaceAction(
-      'local_host_properties',
-      context.l10n.properties,
-      Icons.info_outline,
-      () => showHostProperties(context, host),
-    ),
-    WorkspaceAction(
-      'local_host_delete',
-      context.l10n.delete,
-      Icons.delete_outline,
-      () => _deleteHost(host),
-      enabled: !_busy,
-      destructive: true,
-    ),
-  ];
+    ];
+  }
 
   /// [onTap] replaces connecting (Home "Files" asks SFTP or SCP instead);
   /// the menus keep their actions.
@@ -7286,6 +7557,46 @@ _showMessage(
     // icon tile's corner is concentric with the card's.
     final cardShape = HostCardMetrics.cardShape(context);
     final cardPadding = HostCardMetrics.padding.copyWith(right: 4);
+    final subtitle = Text(
+      '${host.username}@${host.address}:${host.port}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      strutStyle: metrics.subtitleTextStrut,
+      style: TextStyle(
+        color: palette.muted,
+        fontSize: metrics.subtitleTextSize,
+      ),
+    );
+    // A Host with several protocols lists them, the default first; each
+    // opens the Host with that protocol. Files cards open files instead.
+    final Widget? protocols = host.isMultiProtocol && onTap == null
+        ? FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: HostProtocolBadges(
+              key: ValueKey('local_host_protocols_${host.id}'),
+              host: host,
+              dense: true,
+              onOpen: _busy || kIsWeb
+                  ? null
+                  : (protocol) => unawaited(
+                      _connectLocalHost(host.forProtocol(protocol)),
+                    ),
+            ),
+          )
+        : null;
+    final tags = host.tags.isEmpty
+        ? null
+        : Text(
+            host.tags.join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            strutStyle: metrics.metaTextStrut,
+            style: TextStyle(
+              color: palette.muted,
+              fontSize: metrics.metaTextSize,
+            ),
+          );
     final tileContent = InkWell(
       key: ValueKey('local_host_${host.id}'),
       customBorder: cardShape,
@@ -7348,16 +7659,18 @@ _showMessage(
                         ),
                       ),
                       const SizedBox(height: HostCardMetrics.titleGap),
-                      Text(
-                        '${host.username}@${host.address}:${host.port}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        strutStyle: metrics.subtitleTextStrut,
-                        style: TextStyle(
-                          color: palette.muted,
-                          fontSize: metrics.subtitleTextSize,
-                        ),
-                      ),
+                      // The default protocol's endpoint. A list row has no
+                      // second line: the protocols follow the endpoint.
+                      if (protocols != null && !showMeta)
+                        Row(
+                          children: [
+                            Flexible(child: subtitle),
+                            const SizedBox(width: 6),
+                            Flexible(child: protocols),
+                          ],
+                        )
+                      else
+                        subtitle,
                     ],
                   ),
                 ),
@@ -7374,19 +7687,21 @@ _showMessage(
                 ),
               ],
             ),
-            // The tags row exists only for a Host that has tags.
-            meta: !showMeta || host.tags.isEmpty
+            // The second row exists only for a Host that has tags or
+            // several protocols (shown first).
+            meta: !showMeta
                 ? null
-                : Text(
-                  host.tags.join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  strutStyle: metrics.metaTextStrut,
-                  style: TextStyle(
-                    color: palette.muted,
-                    fontSize: metrics.metaTextSize,
+                : protocols == null
+                ? tags
+                : Row(
+                    children: [
+                      Flexible(child: protocols),
+                      if (tags != null) ...[
+                        const SizedBox(width: 8),
+                        Expanded(child: tags),
+                      ],
+                    ],
                   ),
-                ),
         ),
       ),
     );

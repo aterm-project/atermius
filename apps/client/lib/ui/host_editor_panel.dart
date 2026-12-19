@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart'
     show CupertinoTextField, OverlayVisibilityMode;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
@@ -18,12 +18,14 @@ import '../desktop/rdp_settings_editor.dart';
 import '../domain/connection_source.dart';
 import '../domain/models.dart';
 import 'app_density.dart';
+import 'app_menu.dart';
 import 'app_motion.dart';
 import 'app_theme.dart';
 import 'connection_source_field.dart';
 import 'ios_native/ios_native.dart';
 import 'jump_host_picker.dart';
 import 'password_field.dart';
+import 'workspace_controls.dart' show WorkspaceAction;
 import '../l10n/l10n.dart';
 import '../telnet/telnet_ui.dart';
 
@@ -153,31 +155,117 @@ class HostEditorPanel extends StatefulWidget {
   State<HostEditorPanel> createState() => _HostEditorPanelState();
 }
 
+/// The fields of one protocol of the Host being edited (one endpoint, see
+/// docs/MULTI-PROTOCOL-HOSTS.md). The shared fields (name, address, group,
+/// tags, Jump Host, connection source) live in the editor state itself.
+class _EndpointForm {
+  _EndpointForm({
+    required this.protocol,
+    required this.original,
+    required String port,
+    required String username,
+    required String password,
+    required String privateKey,
+    required String passphrase,
+    required String rdpFingerprint,
+    required this.kind,
+    required this.source,
+  }) : initialProtocol = protocol,
+       initialKind = kind,
+       initialSource = source,
+       port = TextEditingController(text: port),
+       username = TextEditingController(text: username),
+       password = TextEditingController(text: password),
+       privateKey = TextEditingController(text: privateKey),
+       passphrase = TextEditingController(text: passphrase),
+       rdpFingerprint = TextEditingController(text: rdpFingerprint) {
+    _initialTexts = [for (final c in controllers) c.text];
+  }
+
+  /// Changes only while it is the Host's only protocol (the Protocol field).
+  HostProtocol protocol;
+  final HostProtocol initialProtocol;
+
+  /// The saved endpoint this form started from; null for a new protocol.
+  final HostEndpoint? original;
+  final TextEditingController port;
+  final TextEditingController username;
+  final TextEditingController password;
+  final TextEditingController privateKey;
+  final TextEditingController passphrase;
+  final TextEditingController rdpFingerprint;
+  AuthKind kind;
+  final AuthKind initialKind;
+
+  /// Sign-in source of an SSH endpoint: own, inherited or a Keychain item.
+  String source;
+  final String initialSource;
+  bool editingPrivateKey = false;
+  late final List<String> _initialTexts;
+
+  List<TextEditingController> get controllers => [
+    port,
+    username,
+    password,
+    privateKey,
+    passphrase,
+    rdpFingerprint,
+  ];
+
+  bool get dirty {
+    if (protocol != initialProtocol ||
+        kind != initialKind ||
+        source != initialSource) {
+      return true;
+    }
+    final now = controllers;
+    for (var i = 0; i < now.length; i++) {
+      if (now[i].text != _initialTexts[i]) return true;
+    }
+    return false;
+  }
+
+  void dispose() {
+    for (final controller in controllers) {
+      controller.dispose();
+    }
+  }
+}
+
 class _HostEditorPanelState extends State<HostEditorPanel> {
-  late final TextEditingController _rdpFingerprint;
   late final TextEditingController _name;
   late final TextEditingController _address;
-  late final TextEditingController _username;
-  late final TextEditingController _port;
   late final TextEditingController _tags;
-  late final TextEditingController _password;
-  late final TextEditingController _privateKey;
-  late final TextEditingController _passphrase;
-  late AuthKind _kind;
-  late HostProtocol _protocol;
+
+  /// One form per protocol the Host offers, in [HostProtocol] order.
+  final _forms = <_EndpointForm>[];
+
+  /// Forms of removed protocols, disposed with the editor (a field of one
+  /// may still be in the tree for the frame it is removed in).
+  final _retiredForms = <_EndpointForm>[];
+
+  /// The protocol whose fields are shown.
+  late _EndpointForm _form;
+
+  /// The chosen default protocol; see [_defaultProtocol].
+  HostProtocol? _defaultChoice;
+
+  /// The Host as it was opened (canonical), or null for a new Host.
+  HostRecord? _item;
+
+  /// The protocol the editor was opened for; the resolved
+  /// [HostEditorPanel.initialCredential] belongs to it.
+  late final HostProtocol _openedProtocol;
+
+  /// The protocols the Host started with, default first.
+  late final List<HostProtocol> _initialProtocols;
   late String? _groupId;
   late String? _jumpHostId;
   late bool _legacySshEnabled;
   late HostConnectionSource? _connectionSource;
   late final HostConnectionSource? _initialConnectionSource;
   String? _formError;
-  bool _editingPrivateKey = false;
 
-  /// Sign-in source: own inline login, inherited group default, or a
-  /// referenced Keychain item. Referenced/inherited credentials are never
-  /// silently copied into the Host (no relink, certificates preserved).
-  late String _source;
-  late final String _initialSource;
   late RdpSettings _rdpSettings;
   late VncSettings _vncSettings;
 
@@ -186,15 +274,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
 
   late final String _initialName;
   late final String _initialAddress;
-  late final String _initialUsername;
-  late final String _initialPort;
   late final String _initialTags;
-  late final String _initialPassword;
-  late final String _initialPrivateKey;
-  late final String _initialPassphrase;
-  late final String _initialRdpFingerprint;
-  late final HostProtocol _initialProtocolValue;
-  late final AuthKind _initialKindValue;
   late final String? _initialGroupId;
   late final String? _initialJumpHostId;
   late final bool _initialLegacySshEnabled;
@@ -202,6 +282,50 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
   late final VncSettings _initialVncSettings;
   bool _iosAdvancedExpanded = false;
   bool _lastKnownIosDirty = false;
+
+  // The selected protocol's fields. Code that edits "the" port, username or
+  // sign-in edits the protocol shown.
+  HostProtocol get _protocol => _form.protocol;
+  set _protocol(HostProtocol value) => _form.protocol = value;
+  TextEditingController get _port => _form.port;
+  TextEditingController get _username => _form.username;
+  TextEditingController get _password => _form.password;
+  TextEditingController get _privateKey => _form.privateKey;
+  TextEditingController get _passphrase => _form.passphrase;
+  TextEditingController get _rdpFingerprint => _form.rdpFingerprint;
+  AuthKind get _kind => _form.kind;
+  set _kind(AuthKind value) => _form.kind = value;
+
+  /// Sign-in source: own inline login, inherited group default, or a
+  /// referenced Keychain item. Referenced/inherited credentials are never
+  /// silently copied into the Host (no relink, certificates preserved).
+  String get _source => _form.source;
+  set _source(String value) => _form.source = value;
+  String get _initialSource => _form.initialSource;
+  bool get _editingPrivateKey => _form.editingPrivateKey;
+  set _editingPrivateKey(bool value) => _form.editingPrivateKey = value;
+
+  /// More than one protocol: the editor shows protocol chips instead of the
+  /// single Protocol field.
+  bool get _multi => _forms.length > 1;
+
+  HostProtocol get _defaultProtocol {
+    final choice = _defaultChoice;
+    if (choice != null && _forms.any((form) => form.protocol == choice)) {
+      return choice;
+    }
+    return _forms.first.protocol;
+  }
+
+  /// The Host's protocols as they are now, default first.
+  List<HostProtocol> get _protocolsInOrder {
+    final primary = _defaultProtocol;
+    return [
+      primary,
+      for (final form in _forms)
+        if (form.protocol != primary) form.protocol,
+    ];
+  }
 
   bool get _showsUsername => switch (_protocol) {
     HostProtocol.telnet => false,
@@ -218,64 +342,89 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
 
   void _iosSetState(VoidCallback fn) => setState(fn);
 
+  /// A form for [protocol], filled from [endpoint] (the saved one, when the
+  /// Host has it). [primary] is the protocol the editor was opened for: the
+  /// resolved [HostEditorPanel.initialCredential] belongs to it.
+  _EndpointForm _formFor(
+    HostProtocol protocol,
+    HostEndpoint? endpoint, {
+    required bool primary,
+  }) {
+    final credential = primary ? widget.initialCredential : null;
+    final referenceId = endpoint?.credentialId;
+    final source = endpoint?.login != null
+        ? _sourceOwn
+        : referenceId != null
+        ? _sourceKeychain(referenceId)
+        : credential != null && endpoint != null
+        ? _sourceInherit
+        : _sourceOwn;
+    var username = endpoint?.username ?? '';
+    if (username.isEmpty) username = credential?.username ?? '';
+    final form = _EndpointForm(
+      protocol: protocol,
+      original: endpoint,
+      port: '${endpoint?.port ?? protocol.defaultPort}',
+      username: username,
+      // Only the Host's own login is shown in its fields.
+      password: endpoint?.login?.password ?? '',
+      privateKey: endpoint?.login?.privateKey ?? '',
+      passphrase: endpoint?.login?.passphrase ?? '',
+      rdpFingerprint: endpoint?.rdpCertificateSha256 ?? '',
+      kind:
+          endpoint?.login?.kind ??
+          credential?.kind ??
+          endpoint?.authKind ??
+          AuthKind.password,
+      source: source,
+    );
+    for (final controller in form.controllers) {
+      controller.addListener(_syncIosDirtyFlag);
+    }
+    return form;
+  }
+
   @override
   void initState() {
     super.initState();
-    final item = widget.existing ?? widget.initialDraft;
-    _protocol = item?.protocol ?? widget.initialProtocol;
+    // A view for one protocol opens on that protocol; the Host is edited
+    // whole (canonical).
+    final opened = widget.existing ?? widget.initialDraft;
+    final item = _item = opened?.canonical;
+    final shown = _openedProtocol = opened?.protocol ?? widget.initialProtocol;
+    if (item == null) {
+      _forms.add(_formFor(shown, null, primary: true));
+    } else {
+      _defaultChoice = item.defaultProtocol;
+      for (final protocol in HostProtocol.values) {
+        final endpoint = item.endpointFor(protocol);
+        if (endpoint == null) continue;
+        _forms.add(_formFor(protocol, endpoint, primary: protocol == shown));
+      }
+    }
+    _form = _forms.firstWhere(
+      (form) => form.protocol == shown,
+      orElse: () => _forms.first,
+    );
+    _initialProtocols = _protocolsInOrder;
     _connectionSource = _initialConnectionSource = item?.connectionSource;
     _rdpSettings = item == null ? RdpSettings.defaults : RdpSettings.of(item);
     _vncSettings = item == null ? VncSettings.defaults : VncSettings.of(item);
     _mapLocalDisks = RdpLocalDrivesController.instance.enabled(
       widget.existing?.id,
     );
-    _rdpFingerprint = TextEditingController(
-      text: item?.rdpCertificateSha256 ?? '',
-    );
     _name = TextEditingController(text: item?.name ?? '');
     _address = TextEditingController(text: item?.address ?? '');
-    _username = TextEditingController(text: item?.username ?? '');
-    _port = TextEditingController(
-      text: '${item?.port ?? _protocol.defaultPort}',
-    );
     _tags = TextEditingController(text: item?.tags.join(', ') ?? '');
-    final credential = widget.initialCredential;
-    final referenceId = item?.credentialId;
-    _source = item?.login != null
-        ? _sourceOwn
-        : referenceId != null
-        ? _sourceKeychain(referenceId)
-        : credential != null && item != null
-        ? _sourceInherit
-        : _sourceOwn;
-    _initialSource = _source;
-    _kind =
-        item?.login?.kind ??
-        credential?.kind ??
-        item?.authKind ??
-        AuthKind.password;
-    // Only the Host's own login is shown in its fields.
-    _password = TextEditingController(text: item?.login?.password ?? '');
-    _privateKey = TextEditingController(text: item?.login?.privateKey ?? '');
-    _passphrase = TextEditingController(text: item?.login?.passphrase ?? '');
-    if (_username.text.isEmpty) _username.text = credential?.username ?? '';
     _groupId = item?.groupId;
     _jumpHostId = item?.jumpHostId;
-    _legacySshEnabled = item?.protocol == HostProtocol.ssh
+    _legacySshEnabled = item?.supports(HostProtocol.ssh) == true
         ? item!.legacySshEnabled
         : true;
 
     _initialName = _name.text;
     _initialAddress = _address.text;
-    _initialUsername = _username.text;
-    _initialPort = _port.text;
     _initialTags = _tags.text;
-    _initialPassword = _password.text;
-    _initialPrivateKey = _privateKey.text;
-    _initialPassphrase = _passphrase.text;
-    _initialRdpFingerprint = _rdpFingerprint.text;
-    _initialProtocolValue = _protocol;
-    _initialKindValue = _kind;
     _initialGroupId = _groupId;
     _initialJumpHostId = _jumpHostId;
     _initialLegacySshEnabled = _legacySshEnabled;
@@ -287,17 +436,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
         _tags.text.trim().isNotEmpty ||
         _protocol == HostProtocol.rdp ||
         _protocol == HostProtocol.vnc;
-    for (final c in [
-      _name,
-      _address,
-      _username,
-      _port,
-      _tags,
-      _password,
-      _privateKey,
-      _passphrase,
-      _rdpFingerprint,
-    ]) {
+    for (final c in [_name, _address, _tags]) {
       c.addListener(_syncIosDirtyFlag);
     }
   }
@@ -312,30 +451,92 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
 
   @override
   void dispose() {
-    for (final c in [
-      _name,
-      _address,
-      _username,
-      _port,
-      _tags,
-      _password,
-      _privateKey,
-      _passphrase,
-      _rdpFingerprint,
-    ]) {
+    for (final c in [_name, _address, _tags]) {
       c.removeListener(_syncIosDirtyFlag);
     }
-    _rdpFingerprint.dispose();
+    for (final form in [..._forms, ..._retiredForms]) {
+      for (final c in form.controllers) {
+        c.removeListener(_syncIosDirtyFlag);
+      }
+      form.dispose();
+    }
     _name.dispose();
     _address.dispose();
-    _username.dispose();
-    _port.dispose();
     _tags.dispose();
-    _password.dispose();
-    _privateKey.dispose();
-    _passphrase.dispose();
     super.dispose();
   }
+
+  /// Shows [protocol]'s fields.
+  void _selectProtocol(HostProtocol protocol) {
+    final form = _forms.where((f) => f.protocol == protocol).firstOrNull;
+    if (form == null || identical(form, _form)) return;
+    setState(() {
+      _form = form;
+      _formError = null;
+    });
+  }
+
+  /// Adds [protocol] (its saved fields when the Host had it) and shows it.
+  void _addProtocol(HostProtocol protocol) {
+    if (_forms.any((form) => form.protocol == protocol)) return;
+    // The single protocol becomes the default explicitly: adding never
+    // changes what a plain click opens.
+    _defaultChoice = _defaultProtocol;
+    final form = _formFor(
+      protocol,
+      _item?.endpointFor(protocol),
+      primary: protocol == _openedProtocol,
+    );
+    setState(() {
+      _forms
+        ..add(form)
+        ..sort((a, b) => a.protocol.index.compareTo(b.protocol.index));
+      _form = form;
+      _formError = null;
+      _lastKnownIosDirty = _hasIosUnsavedChanges();
+    });
+  }
+
+  /// Removes the protocol shown; the Host keeps at least one. Removing the
+  /// default makes the first remaining protocol the default.
+  void _removeShownProtocol() {
+    if (!_multi) return;
+    final removed = _form;
+    setState(() {
+      _forms.remove(removed);
+      _retiredForms.add(removed);
+      if (_defaultChoice == removed.protocol) _defaultChoice = null;
+      final primary = _defaultProtocol;
+      _defaultChoice = primary;
+      _form = _forms.firstWhere((form) => form.protocol == primary);
+      _formError = null;
+      _lastKnownIosDirty = _hasIosUnsavedChanges();
+    });
+  }
+
+  void _makeShownProtocolDefault() => setState(() {
+    _defaultChoice = _protocol;
+    _lastKnownIosDirty = _hasIosUnsavedChanges();
+  });
+
+  /// The single protocol changes (the Protocol field of a one-protocol Host).
+  void _changeSingleProtocol(HostProtocol value) {
+    if (_multi || value == _protocol) return;
+    if (_port.text == '${_protocol.defaultPort}') {
+      _port.text = '${value.defaultPort}';
+    }
+    _protocol = value;
+    _defaultChoice = value;
+    if (value != HostProtocol.ssh) {
+      _kind = AuthKind.password;
+      if (value == HostProtocol.telnet) _jumpHostId = null;
+    }
+  }
+
+  List<HostProtocol> get _missingProtocols => [
+    for (final protocol in HostProtocol.values)
+      if (!_forms.any((form) => form.protocol == protocol)) protocol,
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -426,311 +627,12 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
                           ),
                           SizedBox(height: density.space4),
                         ],
-                        DropdownButtonFormField<HostProtocol>(
-                          isExpanded: true,
-                          key: ValueKey('${widget.keyPrefix}_protocol'),
-                          initialValue: _protocol,
-                          decoration: InputDecoration(
-                            labelText: context.l10n.protocol,
-                          ),
-                          items: HostProtocol.values
-                              .map(
-                                (p) => DropdownMenuItem(
-                                  value: p,
-                                  child: Text(p.label),
-                                ),
-                              )
-                              .toList(),
-                          onChanged: canEdit
-                              ? (value) => setState(() {
-                                  if (value == null) return;
-                                  if (_port.text ==
-                                      '${_protocol.defaultPort}') {
-                                    _port.text = '${value.defaultPort}';
-                                  }
-                                  _protocol = value;
-                                  if (value != HostProtocol.ssh) {
-                                    _kind = AuthKind.password;
-                                    if (value == HostProtocol.telnet) {
-                                      _jumpHostId = null;
-                                    }
-                                  }
-                                })
-                              : null,
+                        ..._fields(
+                          context,
+                          canEdit: canEdit,
+                          fieldGap: fieldGap,
+                          eligibleJumpHosts: eligibleJumpHosts,
                         ),
-                        fieldGap,
-                        if (widget.connectionSources case final sources?) ...[
-                          ConnectionSourceField(
-                            fieldKey: ValueKey(
-                              '${widget.keyPrefix}_connection_source',
-                            ),
-                            options: sources,
-                            protocol: _protocol,
-                            value: _connectionSource,
-                            initialValue: _initialConnectionSource,
-                            enabled: canEdit,
-                            onChanged: _setConnectionSource,
-                          ),
-                          fieldGap,
-                        ],
-                        _field(
-                          _name,
-                          context.l10n.displayName,
-                          id: 'name',
-                          icon: Icons.computer_rounded,
-                        ),
-                        fieldGap,
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 3,
-                              child: _field(
-                                _address,
-                                context.l10n.hostnameOrIp,
-                                id: 'address',
-                                icon: Icons.language_rounded,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: _field(
-                                _port,
-                                context.l10n.port2,
-                                id: 'port',
-                                keyboard: TextInputType.number,
-                              ),
-                            ),
-                          ],
-                        ),
-                        fieldGap,
-                        if (_showsUsername) ...[
-                          _field(
-                            _username,
-                            _protocol == HostProtocol.ssh
-                                ? context.l10n.sshUsername
-                                : context.l10n.usernameOptional,
-                            id: 'username',
-                            icon: Icons.person_outline,
-                          ),
-                          fieldGap,
-                        ],
-                        TextField(
-                          key: ValueKey('${widget.keyPrefix}_tags'),
-                          controller: _tags,
-                          decoration: InputDecoration(
-                            labelText: context.l10n.tags,
-                            helperText: context.l10n.separateTagsWithCommas,
-                            prefixIcon: const Icon(Icons.sell_outlined),
-                          ),
-                        ),
-                        fieldGap,
-                        if (_protocol == HostProtocol.rdp) ...[
-                          TextField(
-                            key: ValueKey(
-                              '${widget.keyPrefix}_rdp_fingerprint',
-                            ),
-                            controller: _rdpFingerprint,
-                            decoration: InputDecoration(
-                              labelText:
-                                  context.l10n.rdpCertificateSha256Optional,
-                              helperText: context
-                                  .l10n
-                                  .pinTheCertificateFingerprintSuppliedBy,
-                            ),
-                          ),
-                          fieldGap,
-                          RdpSettingsEditor(
-                            keyPrefix: widget.keyPrefix,
-                            initial: _rdpSettings,
-                            unreadable:
-                                widget.existing != null &&
-                                RdpSettings.unreadable(widget.existing!),
-                            features:
-                                widget.rdpFeaturesForTesting ??
-                                rdpEngineFeatures(),
-                            pickFolder: pickRdpRedirectFolder,
-                            pickDisk: rdpDiskPickerAvailable
-                                ? pickRdpRedirectDisk
-                                : null,
-                            onChanged: (value) => _rdpSettings = value,
-                            localVolumes:
-                                RdpLocalDrivesController.instance.source,
-                            localDrives: RdpLocalDrivesController.instance,
-                            mapLocalDisks: _mapLocalDisks,
-                            onMapLocalDisksChanged: _setMapLocalDisks,
-                            permissions: RdpConnectPermissions.instance.broker,
-                          ),
-                          fieldGap,
-                        ],
-                        if (_protocol == HostProtocol.vnc) ...[
-                          VncSettingsEditor(
-                            keyPrefix: widget.keyPrefix,
-                            initial: _vncSettings,
-                            onChanged: (value) => _vncSettings = value,
-                          ),
-                          fieldGap,
-                        ],
-                        if (_protocol == HostProtocol.ssh &&
-                            (widget.keychain.isNotEmpty ||
-                                _initialSource != _sourceOwn)) ...[
-                          DropdownButtonFormField<String>(
-                            key: ValueKey('${widget.keyPrefix}_sign_in_source'),
-                            initialValue: _source,
-                            isExpanded: true,
-                            decoration: InputDecoration(
-                              labelText: context.l10n.r7NavSignInSource,
-                            ),
-                            items: _sourceItems(context),
-                            onChanged: canEdit
-                                ? (value) =>
-                                      setState(() => _selectSource(value!))
-                                : null,
-                          ),
-                          if (_source != _sourceOwn)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 6),
-                              child: Text(
-                                _source == _sourceInherit
-                                    ? context.l10n.r7NavSignInInheritedNote
-                                    : context.l10n.r7NavSignInKeychainNote,
-                                key: ValueKey(
-                                  '${widget.keyPrefix}_sign_in_note',
-                                ),
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                            ),
-                          const SizedBox(height: 11),
-                        ],
-                        if (_protocol == HostProtocol.ssh &&
-                            _source == _sourceOwn)
-                          DropdownButtonFormField<AuthKind>(
-                            isExpanded: true,
-                            key: ValueKey('${widget.keyPrefix}_kind'),
-                            initialValue: _kind,
-                            decoration: InputDecoration(
-                              labelText: context.l10n.authentication,
-                            ),
-                            items: [
-                              DropdownMenuItem(
-                                value: AuthKind.password,
-                                child: Text(context.l10n.password),
-                              ),
-                              DropdownMenuItem(
-                                value: AuthKind.privateKey,
-                                child: Text(context.l10n.privateKey),
-                              ),
-                            ],
-                            onChanged: canEdit
-                                ? (value) => setState(() => _kind = value!)
-                                : null,
-                          ),
-                        fieldGap,
-                        if (_protocol == HostProtocol.telnet)
-                          const TelnetPlaintextNotice()
-                        else if (_protocol == HostProtocol.ssh &&
-                            _source != _sourceOwn)
-                          const SizedBox.shrink()
-                        else if (_kind == AuthKind.password)
-                          _secretField(
-                            _password,
-                            _protocol == HostProtocol.ssh
-                                ? context.l10n.sshPasswordLabel
-                                : context.l10n.passwordOptionalLabel,
-                            'host_login_password',
-                          )
-                        else ...[
-                          _secretField(
-                            _privateKey,
-                            context.l10n.sshPrivateKey,
-                            'host_login_private_key',
-                          ),
-                          fieldGap,
-                          _secretField(
-                            _passphrase,
-                            context.l10n.keyPassphraseOptional,
-                            'host_login_passphrase',
-                          ),
-                        ],
-                        SizedBox(height: density.space3),
-                        Text(
-                          _protocol == HostProtocol.ssh
-                              ? context.l10n.loginDetailsBelongToThisHost
-                              : _protocol == HostProtocol.telnet
-                              ? context.l10n.telnetLoginInteractiveHint
-                              // Direct desktops (Android VNC/RDP, Windows) have
-                              // no gateway; the gateway notice stays for web
-                              // and gateway-routed clients.
-                              : _jumpHostId != null
-                              ? (kIsWeb
-                                    ? context.l10n.desktopJumpNativeRequired
-                                    : context.l10n.desktopJumpTunnelHint)
-                              : DesktopSession.supportsDirect(_protocol)
-                              ? context.l10n.directDesktopSignInHint
-                              : context.l10n.signInDetailsAreStoredEncrypted,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        fieldGap,
-                        if (_protocol != HostProtocol.telnet)
-                          _jumpHostField(eligibleJumpHosts),
-                        if (_protocol == HostProtocol.ssh)
-                          appSwitchListTile(
-                            context,
-                            key: ValueKey('${widget.keyPrefix}_legacy_ssh'),
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(context.l10n.legacySshCompatibility),
-                            subtitle: Text(
-                              context.l10n.legacySshCompatibilityHelp,
-                            ),
-                            value: _legacySshEnabled,
-                            onChanged: canEdit
-                                ? (value) =>
-                                      setState(() => _legacySshEnabled = value)
-                                : null,
-                          ),
-                        if (_groupId != null || widget.groups.isNotEmpty) ...[
-                          fieldGap,
-                          DropdownButtonFormField<String?>(
-                            isExpanded: true,
-                            key: ValueKey('${widget.keyPrefix}_group'),
-                            initialValue: _groupId,
-                            decoration: InputDecoration(
-                              labelText: context.l10n.group,
-                              helperText:
-                                  _groupId != null &&
-                                      !widget.groups.any(
-                                        (group) => group.id == _groupId,
-                                      )
-                                  ? context
-                                        .l10n
-                                        .thisSavedGroupIsUnavailableChoose
-                                  : null,
-                            ),
-                            items: [
-                              DropdownMenuItem<String?>(
-                                value: null,
-                                child: Text(context.l10n.noGroup),
-                              ),
-                              if (_groupId != null &&
-                                  !widget.groups.any(
-                                    (group) => group.id == _groupId,
-                                  ))
-                                DropdownMenuItem<String?>(
-                                  value: _groupId,
-                                  enabled: false,
-                                  child: Text(context.l10n.unavailableGroup),
-                                ),
-                              ...widget.groups.map(
-                                (group) => DropdownMenuItem(
-                                  value: group.id,
-                                  child: Text(group.name),
-                                ),
-                              ),
-                            ],
-                            onChanged: canEdit
-                                ? (value) => setState(() => _groupId = value)
-                                : null,
-                          ),
-                        ],
                         if (_formError != null)
                           Padding(
                             padding: EdgeInsets.only(top: density.space5),
@@ -768,6 +670,431 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
           ),
         ),
       ),
+    );
+  }
+
+  /// The editor's fields. A one-protocol Host looks as it always did, with a
+  /// "+" beside the Protocol field; a Host with several protocols shows the
+  /// shared fields first, then one chip per protocol and the fields of the
+  /// chip selected.
+  List<Widget> _fields(
+    BuildContext context, {
+    required bool canEdit,
+    required Widget fieldGap,
+    required List<HostRecord> eligibleJumpHosts,
+  }) {
+    final l10n = context.l10n;
+    final prefix = widget.keyPrefix;
+    final connectionSource = [
+      if (widget.connectionSources case final sources?) ...[
+        ConnectionSourceField(
+          fieldKey: ValueKey('${prefix}_connection_source'),
+          options: sources,
+          protocol: _defaultProtocol,
+          value: _connectionSource,
+          initialValue: _initialConnectionSource,
+          enabled: canEdit,
+          onChanged: _setConnectionSource,
+        ),
+        fieldGap,
+      ],
+    ];
+    final name = _field(
+      _name,
+      l10n.displayName,
+      id: 'name',
+      icon: Icons.computer_rounded,
+    );
+    final address = _field(
+      _address,
+      l10n.hostnameOrIp,
+      id: 'address',
+      icon: Icons.language_rounded,
+    );
+    final port = _field(
+      _port,
+      l10n.port2,
+      id: 'port',
+      keyboard: TextInputType.number,
+    );
+    final username = _field(
+      _username,
+      _protocol == HostProtocol.ssh ? l10n.sshUsername : l10n.usernameOptional,
+      id: 'username',
+      icon: Icons.person_outline,
+    );
+    final tags = TextField(
+      key: ValueKey('${prefix}_tags'),
+      controller: _tags,
+      decoration: InputDecoration(
+        labelText: l10n.tags,
+        helperText: l10n.separateTagsWithCommas,
+        prefixIcon: const Icon(Icons.sell_outlined),
+      ),
+    );
+    final groups = [
+      if (_groupId != null || widget.groups.isNotEmpty) ...[
+        fieldGap,
+        _groupField(context, canEdit),
+      ],
+    ];
+    final legacySsh = [
+      if (_protocol == HostProtocol.ssh)
+        appSwitchListTile(
+          context,
+          key: ValueKey('${prefix}_legacy_ssh'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.legacySshCompatibility),
+          subtitle: Text(l10n.legacySshCompatibilityHelp),
+          value: _legacySshEnabled,
+          onChanged: canEdit
+              ? (value) => setState(() => _legacySshEnabled = value)
+              : null,
+        ),
+    ];
+    if (!_multi) {
+      return [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DropdownButtonFormField<HostProtocol>(
+              isExpanded: true,
+              key: ValueKey('${prefix}_protocol'),
+              initialValue: _protocol,
+              decoration: InputDecoration(labelText: l10n.protocol),
+              items: HostProtocol.values
+                  .map((p) => DropdownMenuItem(value: p, child: Text(p.label)))
+                  .toList(),
+              onChanged: canEdit
+                  ? (value) => setState(() {
+                      if (value != null) _changeSingleProtocol(value);
+                    })
+                  : null,
+            ),
+            if (canEdit)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: _addProtocolButton(context),
+              ),
+          ],
+        ),
+        fieldGap,
+        ...connectionSource,
+        name,
+        fieldGap,
+        Row(
+          children: [
+            Expanded(flex: 3, child: address),
+            const SizedBox(width: 10),
+            Expanded(child: port),
+          ],
+        ),
+        fieldGap,
+        if (_showsUsername) ...[username, fieldGap],
+        tags,
+        fieldGap,
+        ..._endpointFields(context, canEdit: canEdit, fieldGap: fieldGap),
+        if (_protocol != HostProtocol.telnet) _jumpHostField(eligibleJumpHosts),
+        ...legacySsh,
+        ...groups,
+      ];
+    }
+    return [
+      ...connectionSource,
+      name,
+      fieldGap,
+      address,
+      fieldGap,
+      tags,
+      if (_forms.any((form) => form.protocol != HostProtocol.telnet)) ...[
+        fieldGap,
+        _jumpHostField(eligibleJumpHosts),
+      ],
+      ...groups,
+      fieldGap,
+      _protocolChips(context, canEdit: canEdit),
+      fieldGap,
+      // A fresh subtree per protocol: no field keeps another protocol's
+      // editing state.
+      KeyedSubtree(
+        key: ObjectKey(_form),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                if (_showsUsername) ...[
+                  Expanded(flex: 3, child: username),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(child: port),
+              ],
+            ),
+            fieldGap,
+            ..._endpointFields(context, canEdit: canEdit, fieldGap: fieldGap),
+            ...legacySsh,
+          ],
+        ),
+      ),
+    ];
+  }
+
+  /// A visible label also makes adding a protocol discoverable without hover.
+  Widget _addProtocolButton(BuildContext context) {
+    final missing = _missingProtocols;
+    final prefix = widget.keyPrefix;
+    return PopupMenuButton<HostProtocol>(
+      key: ValueKey('${prefix}_add_protocol'),
+      tooltip: context.l10n.mpUiAddProtocol,
+      enabled: missing.isNotEmpty,
+      popUpAnimationStyle: AppMotion.menuStyle(context),
+      onSelected: _addProtocol,
+      itemBuilder: (context) => [
+        for (final protocol in missing)
+          appMenuItem(
+            context,
+            key: ValueKey('${prefix}_add_protocol_${protocol.name}'),
+            value: protocol,
+            child: Text(protocol.label),
+          ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.add_rounded, size: 20),
+            const SizedBox(width: 6),
+            Flexible(child: Text(context.l10n.mpUiAddProtocol)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// One chip per protocol (default first and marked), "+", and the shown
+  /// protocol's "Make default" / "Remove".
+  Widget _protocolChips(BuildContext context, {required bool canEdit}) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final prefix = widget.keyPrefix;
+    final primary = _defaultProtocol;
+    return Column(
+      key: ValueKey('${prefix}_protocols'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          l10n.mpUiProtocols,
+          style: Theme.of(context).textTheme.labelMedium
+              ?.copyWith(color: palette.muted),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          l10n.mpUiProtocolsHelp,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: palette.muted),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            for (final protocol in _protocolsInOrder)
+              ChoiceChip(
+                key: ValueKey('${prefix}_protocol_chip_${protocol.name}'),
+                label: Text(
+                  protocol == primary
+                      ? '${protocol.label} · ${l10n.mpUiDefaultMark}'
+                      : protocol.label,
+                ),
+                selected: _protocol == protocol,
+                onSelected: (_) => _selectProtocol(protocol),
+              ),
+            if (canEdit && _missingProtocols.isNotEmpty)
+              _addProtocolButton(context),
+          ],
+        ),
+        if (canEdit)
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              if (_protocol != primary)
+                TextButton.icon(
+                  key: ValueKey('${prefix}_make_default'),
+                  onPressed: _makeShownProtocolDefault,
+                  icon: const Icon(Icons.star_outline_rounded, size: 18),
+                  label: Text(l10n.mpUiMakeDefault),
+                ),
+              TextButton.icon(
+                key: ValueKey('${prefix}_remove_protocol'),
+                onPressed: _removeShownProtocol,
+                style: TextButton.styleFrom(foregroundColor: palette.red),
+                icon: const Icon(Icons.remove_circle_outline, size: 18),
+                label: Text(l10n.mpUiRemoveProtocol(_protocol.label)),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// The shown protocol's own settings and sign-in.
+  List<Widget> _endpointFields(
+    BuildContext context, {
+    required bool canEdit,
+    required Widget fieldGap,
+  }) {
+    final l10n = context.l10n;
+    final prefix = widget.keyPrefix;
+    final density = AppDensity.of(context);
+    return [
+      if (_protocol == HostProtocol.rdp) ...[
+        TextField(
+          key: ValueKey('${prefix}_rdp_fingerprint'),
+          controller: _rdpFingerprint,
+          decoration: InputDecoration(
+            labelText: l10n.rdpCertificateSha256Optional,
+            helperText: l10n.pinTheCertificateFingerprintSuppliedBy,
+          ),
+        ),
+        fieldGap,
+        RdpSettingsEditor(
+          keyPrefix: prefix,
+          initial: _rdpSettings,
+          unreadable:
+              widget.existing != null &&
+              RdpSettings.unreadable(widget.existing!),
+          features: widget.rdpFeaturesForTesting ?? rdpEngineFeatures(),
+          pickFolder: pickRdpRedirectFolder,
+          pickDisk: rdpDiskPickerAvailable ? pickRdpRedirectDisk : null,
+          onChanged: (value) => _rdpSettings = value,
+          localVolumes: RdpLocalDrivesController.instance.source,
+          localDrives: RdpLocalDrivesController.instance,
+          mapLocalDisks: _mapLocalDisks,
+          onMapLocalDisksChanged: _setMapLocalDisks,
+          permissions: RdpConnectPermissions.instance.broker,
+        ),
+        fieldGap,
+      ],
+      if (_protocol == HostProtocol.vnc) ...[
+        VncSettingsEditor(
+          keyPrefix: prefix,
+          initial: _vncSettings,
+          onChanged: (value) => _vncSettings = value,
+        ),
+        fieldGap,
+      ],
+      if (_protocol == HostProtocol.ssh &&
+          (widget.keychain.isNotEmpty || _initialSource != _sourceOwn)) ...[
+        DropdownButtonFormField<String>(
+          key: ValueKey('${prefix}_sign_in_source'),
+          initialValue: _source,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: l10n.r7NavSignInSource),
+          items: _sourceItems(context),
+          onChanged: canEdit
+              ? (value) => setState(() => _selectSource(value!))
+              : null,
+        ),
+        if (_source != _sourceOwn)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              _source == _sourceInherit
+                  ? l10n.r7NavSignInInheritedNote
+                  : l10n.r7NavSignInKeychainNote,
+              key: ValueKey('${prefix}_sign_in_note'),
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        const SizedBox(height: 11),
+      ],
+      if (_protocol == HostProtocol.ssh && _source == _sourceOwn)
+        DropdownButtonFormField<AuthKind>(
+          isExpanded: true,
+          key: ValueKey('${prefix}_kind'),
+          initialValue: _kind,
+          decoration: InputDecoration(labelText: l10n.authentication),
+          items: [
+            DropdownMenuItem(
+              value: AuthKind.password,
+              child: Text(l10n.password),
+            ),
+            DropdownMenuItem(
+              value: AuthKind.privateKey,
+              child: Text(l10n.privateKey),
+            ),
+          ],
+          onChanged: canEdit ? (value) => setState(() => _kind = value!) : null,
+        ),
+      fieldGap,
+      if (_protocol == HostProtocol.telnet)
+        const TelnetPlaintextNotice()
+      else if (_protocol == HostProtocol.ssh && _source != _sourceOwn)
+        const SizedBox.shrink()
+      else if (_kind == AuthKind.password)
+        _secretField(
+          _password,
+          _protocol == HostProtocol.ssh
+              ? l10n.sshPasswordLabel
+              : l10n.passwordOptionalLabel,
+          'host_login_password',
+        )
+      else ...[
+        _secretField(_privateKey, l10n.sshPrivateKey, 'host_login_private_key'),
+        fieldGap,
+        _secretField(
+          _passphrase,
+          l10n.keyPassphraseOptional,
+          'host_login_passphrase',
+        ),
+      ],
+      SizedBox(height: density.space3),
+      Text(_signInHint(l10n), style: const TextStyle(fontSize: 12)),
+      fieldGap,
+    ];
+  }
+
+  String _signInHint(AppLocalizations l10n) => _protocol == HostProtocol.ssh
+      ? l10n.loginDetailsBelongToThisHost
+      : _protocol == HostProtocol.telnet
+      ? l10n.telnetLoginInteractiveHint
+      // Direct desktops (Android VNC/RDP, Windows) have no gateway; the
+      // gateway notice stays for web and gateway-routed clients.
+      : _jumpHostId != null
+      ? (kIsWeb ? l10n.desktopJumpNativeRequired : l10n.desktopJumpTunnelHint)
+      : DesktopSession.supportsDirect(_protocol)
+      ? l10n.directDesktopSignInHint
+      : l10n.signInDetailsAreStoredEncrypted;
+
+  Widget _groupField(BuildContext context, bool canEdit) {
+    final l10n = context.l10n;
+    final unavailable =
+        _groupId != null && !widget.groups.any((group) => group.id == _groupId);
+    return DropdownButtonFormField<String?>(
+      isExpanded: true,
+      key: ValueKey('${widget.keyPrefix}_group'),
+      initialValue: _groupId,
+      decoration: InputDecoration(
+        labelText: l10n.group,
+        helperText: unavailable ? l10n.thisSavedGroupIsUnavailableChoose : null,
+      ),
+      items: [
+        DropdownMenuItem<String?>(value: null, child: Text(l10n.noGroup)),
+        if (unavailable)
+          DropdownMenuItem<String?>(
+            value: _groupId,
+            enabled: false,
+            child: Text(l10n.unavailableGroup),
+          ),
+        ...widget.groups.map(
+          (group) => DropdownMenuItem(value: group.id, child: Text(group.name)),
+        ),
+      ],
+      onChanged: canEdit ? (value) => setState(() => _groupId = value) : null,
     );
   }
 
@@ -867,8 +1194,11 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
         _password.text.isEmpty &&
         _privateKey.text.isEmpty) {
       // Explicit user choice: start the Host's own sign-in from the
-      // credential it used so far (certificates are Keychain-only).
-      final credential = widget.initialCredential;
+      // credential it used so far (certificates are Keychain-only). The
+      // resolved credential belongs to the protocol the editor opened on.
+      final credential = _protocol == _openedProtocol
+          ? widget.initialCredential
+          : null;
       if (credential != null) {
         _kind = credential.kind;
         _password.text = credential.secret ?? '';
@@ -978,125 +1308,180 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
     }
   }
 
-  /// The saved Host's manifest. A protocol that does not use RDP or VNC
-  /// settings drops them. Settings the user left untouched on a saved Host
-  /// keep their stored entry exactly, so opening and saving the editor is
-  /// not a change to them (and an entry a newer client wrote, which this
-  /// version shows as defaults, survives).
-  Map<String, Object?>? _manifestForSave() {
+  /// The saved Host's manifest. A Host without RDP or VNC drops their
+  /// settings. Settings the user left untouched on a saved Host keep their
+  /// stored entry exactly, so opening and saving the editor is not a change
+  /// to them (and an entry a newer client wrote, which this version shows as
+  /// defaults, survives).
+  Map<String, Object?>? _manifestForSave(Set<HostProtocol> protocols) {
     final existing = widget.existing;
     var manifest = existing?.manifest;
-    final rdp = _protocol == HostProtocol.rdp
-        ? _rdpSettings
-        : RdpSettings.defaults;
-    if (existing == null ||
-        _protocol != HostProtocol.rdp ||
-        rdp != _initialRdpSettings) {
+    final hasRdp = protocols.contains(HostProtocol.rdp);
+    final rdp = hasRdp ? _rdpSettings : RdpSettings.defaults;
+    if (existing == null || !hasRdp || rdp != _initialRdpSettings) {
       manifest = rdp.applyTo(manifest);
     }
-    final vnc = _protocol == HostProtocol.vnc
-        ? _vncSettings
-        : VncSettings.defaults;
-    if (existing == null ||
-        _protocol != HostProtocol.vnc ||
-        vnc != _initialVncSettings) {
+    final hasVnc = protocols.contains(HostProtocol.vnc);
+    final vnc = hasVnc ? _vncSettings : VncSettings.defaults;
+    if (existing == null || !hasVnc || vnc != _initialVncSettings) {
       manifest = vnc.applyTo(manifest);
     }
     return manifest;
   }
 
   /// Writes the chosen Connection Source (design §13.1). An untouched
-  /// source on an unchanged protocol keeps its stored keys exactly, so
+  /// source on unchanged protocols keeps its stored keys exactly, so
   /// opening and saving the editor is not a change to it.
   HostRecord _withConnectionSource(HostRecord host) {
     if (!_showsConnectionSource) return host;
     if (widget.existing != null &&
         _connectionSource == _initialConnectionSource &&
-        _protocol == _initialProtocolValue) {
+        listEquals(_protocolsInOrder, _initialProtocols)) {
       return host;
     }
     return HostConnectionSource.write(host, _connectionSource);
   }
 
-  void _save() {
-    final port = int.tryParse(_port.text.trim());
-    final initialHost = widget.existing ?? widget.initialDraft;
-    final username = switch (_protocol) {
+  /// One protocol's endpoint from its form.
+  HostEndpoint _endpointOf(_EndpointForm form) {
+    final protocol = form.protocol;
+    final original = form.original;
+    final ownSignIn =
+        !(protocol == HostProtocol.ssh && form.source != _sourceOwn);
+    final kind = form.kind;
+    final username = switch (protocol) {
       HostProtocol.telnet => '',
-      // Preserve a username supplied for this VNC host for gateway connections.
-      HostProtocol.vnc when !_showsUsername =>
-        _initialProtocolValue == HostProtocol.vnc
-            ? initialHost?.username ?? ''
-            : '',
-      _ => _username.text.trim(),
+      // Preserve a username supplied for this VNC host for gateway
+      // connections where the field is hidden.
+      HostProtocol.vnc when DesktopSession.supportsDirect(protocol) =>
+        original?.protocol == HostProtocol.vnc ? original!.username : '',
+      _ => form.username.text.trim(),
     };
-    var host =
-        HostRecord(
-              id: widget.existing?.id ?? _uuid.v4(),
-              name: _name.text.trim(),
-              address: _address.text.trim(),
-              port: port ?? 0,
-              protocol: _protocol,
-              rdpCertificateSha256:
-                  _protocol == HostProtocol.rdp &&
-                      _rdpFingerprint.text.trim().isNotEmpty
-                  ? _rdpFingerprint.text
-                        .trim()
-                        .replaceAll(':', '')
-                        .toLowerCase()
+    final fingerprint = form.rdpFingerprint.text.trim();
+    return HostEndpoint(
+      protocol: protocol,
+      port: int.tryParse(form.port.text.trim()) ?? 0,
+      username: username,
+      credentialId: protocol == HostProtocol.ssh && form.source.startsWith('k:')
+          ? form.source.substring(2)
+          : null,
+      login:
+          protocol == HostProtocol.telnet ||
+              !ownSignIn ||
+              (kind == AuthKind.password
+                  ? form.password.text.isEmpty
+                  : form.privateKey.text.isEmpty)
+          ? null
+          : HostLogin(
+              kind: kind,
+              password: kind == AuthKind.password ? form.password.text : null,
+              privateKey: kind == AuthKind.privateKey
+                  ? form.privateKey.text
                   : null,
-              username: username,
-              groupId: _groupId,
-              credentialId:
-                  _protocol == HostProtocol.ssh && _source.startsWith('k:')
-                  ? _source.substring(2)
+              passphrase:
+                  kind == AuthKind.privateKey && form.passphrase.text.isNotEmpty
+                  ? form.passphrase.text
                   : null,
-              login:
-                  _protocol == HostProtocol.telnet ||
-                      (_protocol == HostProtocol.ssh &&
-                          _source != _sourceOwn) ||
-                      (_kind == AuthKind.password
-                          ? _password.text.isEmpty
-                          : _privateKey.text.isEmpty)
-                  ? null
-                  : HostLogin(
-                      kind: _kind,
-                      password: _kind == AuthKind.password
-                          ? _password.text
-                          : null,
-                      privateKey: _kind == AuthKind.privateKey
-                          ? _privateKey.text
-                          : null,
-                      passphrase:
-                          _kind == AuthKind.privateKey &&
-                              _passphrase.text.isNotEmpty
-                          ? _passphrase.text
-                          : null,
-                    ),
-              jumpHostId: _jumpHostId,
-              authKind: _protocol == HostProtocol.ssh && _source != _sourceOwn
-                  ? widget.existing?.authKind ?? _kind
-                  : _kind,
-              color: widget.existing?.color ?? 0,
-              tags: parseHostTags(_tags.text),
-              portForwardProfiles: _protocol == HostProtocol.ssh
-                  ? widget.existing?.portForwardProfiles ?? const []
-                  : const [],
-              isFavorite: widget.existing?.isFavorite ?? false,
-              lastConnected: widget.existing?.lastConnected,
-              revisionId: widget.existing?.revisionId,
-              baseRevisionId: widget.existing?.baseRevisionId,
-              online: widget.existing?.online ?? false,
-              manifest: _manifestForSave(),
-            )
-            .copyWithLegacySsh(_legacySshEnabled);
-    host = _withConnectionSource(host);
-    final issue =
-        (_protocol == HostProtocol.rdp ? _rdpSettings.validate() : null) ??
-        (_protocol == HostProtocol.vnc ? _vncSettings.validate() : null) ??
-        host.validate();
-    if (issue != null) {
-      setState(() => _formError = issue);
+            ),
+      authKind: ownSignIn ? kind : original?.authKind ?? kind,
+      rdpCertificateSha256:
+          protocol == HostProtocol.rdp && fingerprint.isNotEmpty
+          ? fingerprint.replaceAll(':', '').toLowerCase()
+          : null,
+      portForwardProfiles:
+          protocol == HostProtocol.ssh && original?.protocol == HostProtocol.ssh
+          ? original!.portForwardProfiles
+          : const [],
+    );
+  }
+
+  /// The Host to save, canonical: the default endpoint at the top level and
+  /// every other protocol in its endpoints.
+  HostRecord _buildHost() {
+    final primaryProtocol = _defaultProtocol;
+    final endpoints = [for (final form in _forms) _endpointOf(form)];
+    final primary = endpoints.firstWhere((e) => e.protocol == primaryProtocol);
+    final existing = widget.existing;
+    var host = HostRecord(
+      id: existing?.id ?? _uuid.v4(),
+      name: _name.text.trim(),
+      address: _address.text.trim(),
+      port: primary.port,
+      protocol: primary.protocol,
+      rdpCertificateSha256: primary.rdpCertificateSha256,
+      username: primary.username,
+      groupId: _groupId,
+      credentialId: primary.credentialId,
+      login: primary.login,
+      jumpHostId: _jumpHostId,
+      authKind: primary.authKind,
+      color: existing?.color ?? 0,
+      tags: parseHostTags(_tags.text),
+      portForwardProfiles: primary.portForwardProfiles,
+      isFavorite: existing?.isFavorite ?? false,
+      lastConnected: existing?.lastConnected,
+      revisionId: existing?.revisionId,
+      baseRevisionId: existing?.baseRevisionId,
+      online: existing?.online ?? false,
+      manifest: _manifestForSave({for (final e in endpoints) e.protocol}),
+    );
+    for (final endpoint in endpoints) {
+      if (endpoint.protocol != primaryProtocol) {
+        host = host.withEndpoint(endpoint);
+      }
+    }
+    return _withConnectionSource(host.copyWithLegacySsh(_legacySshEnabled));
+  }
+
+  /// The first problem of [host], and the protocol it belongs to when it
+  /// belongs to one (a Host with several protocols names it).
+  ({String issue, HostProtocol? protocol})? _validate(HostRecord host) {
+    final protocols = host.protocols;
+    String? settings(HostProtocol protocol) => switch (protocol) {
+      HostProtocol.rdp => _rdpSettings.validate(),
+      HostProtocol.vnc => _vncSettings.validate(),
+      _ => null,
+    };
+    if (!host.isMultiProtocol) {
+      final issue = settings(host.protocol) ?? host.validate();
+      return issue == null ? null : (issue: issue, protocol: null);
+    }
+    final l10n = currentL10n;
+    if (host.name.trim().isEmpty) {
+      return (issue: l10n.hostNameIsRequired, protocol: null);
+    }
+    if (host.address.trim().isEmpty) {
+      return (issue: l10n.hostAddressIsRequired, protocol: null);
+    }
+    for (final protocol in protocols) {
+      final issue =
+          settings(protocol) ??
+          host
+              .forProtocol(protocol)
+              .copyWith(otherEndpoints: const [])
+              .validate();
+      if (issue != null) return (issue: issue, protocol: protocol);
+    }
+    final issue = host.validate();
+    return issue == null ? null : (issue: issue, protocol: null);
+  }
+
+  void _save() {
+    final host = _buildHost();
+    final problem = _validate(host);
+    if (problem != null) {
+      setState(() {
+        final protocol = problem.protocol;
+        _formError = protocol == null
+            ? problem.issue
+            : '${protocol.label}: ${problem.issue}';
+        if (protocol != null) {
+          _form = _forms.firstWhere(
+            (form) => form.protocol == protocol,
+            orElse: () => _form,
+          );
+        }
+      });
       return;
     }
     final referenceIssue = widget.onValidate?.call(host);
@@ -1107,7 +1492,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
     // Device-local only. A saved Host applied a change already when the
     // switch moved; re-applying the value shown would turn mapping off for
     // good if the stored choices could not be read when the editor opened.
-    if (_protocol == HostProtocol.rdp && widget.existing == null) {
+    if (host.supports(HostProtocol.rdp) && widget.existing == null) {
       unawaited(
         RdpLocalDrivesController.instance.setEnabled(host.id, _mapLocalDisks),
       );

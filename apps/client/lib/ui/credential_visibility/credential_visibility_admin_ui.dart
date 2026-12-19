@@ -1186,9 +1186,9 @@ class _CredentialEscrowViewerDialogState
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
           for (final host in items.hosts)
-            _EscrowHostTile(
+            CredentialEscrowHostTile(
               host: host,
-              keychainName: credentialsById[host.credentialId]?.name,
+              keychainName: (id) => credentialsById[id]?.name,
               clipboard: _clipboard,
             ),
         ],
@@ -1209,21 +1209,28 @@ class _CredentialEscrowViewerDialogState
   }
 }
 
-class _EscrowHostTile extends StatelessWidget {
-  const _EscrowHostTile({
+/// One Host in the escrow viewer: every protocol it offers, the default
+/// first, with its address, port, user name and saved sign-in (masked until
+/// revealed, copied through [clipboard]).
+class CredentialEscrowHostTile extends StatelessWidget {
+  const CredentialEscrowHostTile({
     required this.host,
     required this.clipboard,
-    this.keychainName,
+    required this.keychainName,
+    super.key,
   });
 
   final HostRecord host;
   final SensitiveClipboard clipboard;
-  final String? keychainName;
+
+  /// Name of the keychain item with this id, when it was decrypted.
+  final String? Function(String id) keychainName;
 
   @override
   Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final login = host.login;
+    // Every protocol the Host offers, the default first, each with its own
+    // port and sign-in, shown and masked the same way.
+    final endpoints = host.endpoints;
     return Card(
       key: ValueKey('credential_escrow_viewer_host_${host.id}'),
       margin: const EdgeInsets.only(top: 6),
@@ -1236,43 +1243,58 @@ class _EscrowHostTile extends StatelessWidget {
               host.name,
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            _EscrowField(
-              label: l10n.cvViewerAddress,
-              value:
-                  '${host.address}:${host.port} · ${host.protocol.name.toUpperCase()}',
-            ),
-            if (host.username.isNotEmpty)
-              _EscrowField(label: l10n.cvViewerUsername, value: host.username),
-            if (login?.password case final password?)
-              _EscrowField(
-                label: l10n.cvViewerPassword,
-                value: password,
-                secret: true,
-                clipboard: clipboard,
-              ),
-            if (login?.privateKey case final privateKey?)
-              _EscrowField(
-                label: l10n.cvViewerPrivateKey,
-                value: privateKey,
-                secret: true,
-                clipboard: clipboard,
-              ),
-            if (login?.passphrase case final passphrase?)
-              _EscrowField(
-                label: l10n.cvViewerPassphrase,
-                value: passphrase,
-                secret: true,
-                clipboard: clipboard,
-              ),
-            if (host.credentialId != null)
-              Text(
-                l10n.cvViewerUsesKeychain(keychainName ?? host.credentialId!),
-                style: TextStyle(color: context.palette.muted, fontSize: 12),
-              ),
+            for (final (index, endpoint) in endpoints.indexed) ...[
+              if (index > 0) const SizedBox(height: 6),
+              ..._endpointFields(context, endpoint),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  List<Widget> _endpointFields(BuildContext context, HostEndpoint endpoint) {
+    final l10n = context.l10n;
+    final login = endpoint.login;
+    final credentialId = endpoint.credentialId;
+    return [
+      _EscrowField(
+        key: ValueKey(
+          'credential_escrow_viewer_host_${host.id}_${endpoint.protocol.name}',
+        ),
+        label: l10n.cvViewerAddress,
+        value:
+            '${host.address}:${endpoint.port} · ${endpoint.protocol.name.toUpperCase()}',
+      ),
+      if (endpoint.username.isNotEmpty)
+        _EscrowField(label: l10n.cvViewerUsername, value: endpoint.username),
+      if (login?.password case final password?)
+        _EscrowField(
+          label: l10n.cvViewerPassword,
+          value: password,
+          secret: true,
+          clipboard: clipboard,
+        ),
+      if (login?.privateKey case final privateKey?)
+        _EscrowField(
+          label: l10n.cvViewerPrivateKey,
+          value: privateKey,
+          secret: true,
+          clipboard: clipboard,
+        ),
+      if (login?.passphrase case final passphrase?)
+        _EscrowField(
+          label: l10n.cvViewerPassphrase,
+          value: passphrase,
+          secret: true,
+          clipboard: clipboard,
+        ),
+      if (credentialId != null)
+        Text(
+          l10n.cvViewerUsesKeychain(keychainName(credentialId) ?? credentialId),
+          style: TextStyle(color: context.palette.muted, fontSize: 12),
+        ),
+    ];
   }
 }
 
@@ -1340,6 +1362,7 @@ class _EscrowField extends StatefulWidget {
     required this.value,
     this.secret = false,
     this.clipboard,
+    super.key,
   }) : assert(!secret || clipboard != null);
 
   final String label;

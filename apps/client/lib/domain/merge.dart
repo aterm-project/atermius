@@ -1,3 +1,5 @@
+import 'host_endpoint_json.dart';
+
 enum ConflictKind {
   none,
   fields,
@@ -28,7 +30,10 @@ class FieldConflict {
   final Object? remote;
 }
 
+// `endpoints` holds every other protocol's login and connection target, so
+// it is both a credential field and a connection-security field.
 const _credentialFields = {
+  'endpoints',
   'login',
   'secret',
   'private_key',
@@ -38,6 +43,7 @@ const _credentialFields = {
   'auth_kind',
 };
 const _securityFields = {
+  'endpoints',
   'protocol',
   'rdp_cert_sha256',
   'address',
@@ -56,6 +62,14 @@ ConflictKind conflictKindFor(String field) {
   return ConflictKind.fields;
 }
 
+/// Whether [field] holds sign-in material (a login, a credential reference,
+/// or protocol endpoints that carry them).
+bool isCredentialMergeField(String field) => _credentialFields.contains(field);
+
+/// Whether [field] decides where a connection goes or how it is trusted.
+bool isConnectionSecurityMergeField(String field) =>
+    _securityFields.contains(field);
+
 /// A field-aware three-way merge. Sensitive fields are never silently selected.
 MergeResult mergeRecord({
   required Map<String, Object?> base,
@@ -72,6 +86,38 @@ MergeResult mergeRecord({
   final keys = <String>{...base.keys, ...local.keys, ...remote.keys};
   final result = <String, Object?>{};
   final conflicts = <String, FieldConflict>{};
+
+  // A Host's endpoint-bearing keys move together when the default protocol
+  // changes, so they are one unit: taken whole from one side, or all of the
+  // differing ones in conflict with the remote unit as the candidate. Never
+  // the top-level protocol of one side with the endpoints of the other.
+  if (base['type'] == 'host' &&
+      local['type'] == 'host' &&
+      remote['type'] == 'host') {
+    final unit = hostEndpointRecordKeys.where(keys.contains).toSet();
+    keys.removeAll(unit);
+    bool sameUnit(Map<String, Object?> a, Map<String, Object?> b) =>
+        unit.every((key) => _same(a[key], b[key]));
+    final Map<String, Object?> source;
+    if (sameUnit(local, base)) {
+      source = remote;
+    } else if (sameUnit(remote, base) || sameUnit(local, remote)) {
+      source = local;
+    } else {
+      source = remote;
+      for (final key in unit) {
+        if (_same(local[key], remote[key])) continue;
+        conflicts[key] = FieldConflict(
+          base: base[key],
+          local: local[key],
+          remote: remote[key],
+        );
+      }
+    }
+    for (final key in unit) {
+      if (source.containsKey(key)) result[key] = source[key];
+    }
+  }
 
   for (final key in keys) {
     final b = base[key];

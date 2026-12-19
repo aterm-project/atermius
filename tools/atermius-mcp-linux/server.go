@@ -55,6 +55,9 @@ type loginResult struct {
 type destinations struct {
 	Hosts []string `json:"hosts"`
 	Mode  string   `json:"mode"`
+	// Details describes each account host of Hosts: its address, default
+	// protocol and every protocol it offers with port and user.
+	Details []map[string]any `json:"details,omitempty"`
 }
 type logoutResult struct {
 	Closed bool `json:"closed"`
@@ -101,16 +104,18 @@ func newServer(fixed *settings, profiles map[string]sshProfile, pool *sessionPoo
 	} else if accountHostsAvailable() {
 		mode = "account"
 	}
-	mcp.AddTool(srv, tool("hosts_list", "List configured SSH destinations. In known_hosts mode, give ssh_login a host already trusted by OpenSSH.", map[string]any{}),
+	mcp.AddTool(srv, tool("hosts_list", "List configured SSH destinations. In known_hosts mode, give ssh_login a host already trusted by OpenSSH. "+
+		"With an Atermius account, hosts lists every saved Host that offers SSH and details gives each one's address, default_protocol "+
+		"and protocols (SSH, RDP, VNC, Telnet with port and user); ssh_login uses a Host's SSH protocol whatever its default.", map[string]any{}),
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, destinations, error) {
 			if mode == "account" || (mode == "known_hosts" && accountHostsAvailable()) {
 				records, err := accountDestinations(ctx)
 				if err != nil {
 					return nil, destinations{}, err
 				}
-				return nil, destinations{records.hosts(), "account"}, nil
+				return nil, destinations{records.hosts(), "account", records.hostDetails()}, nil
 			}
-			return nil, destinations{hosts, mode}, nil
+			return nil, destinations{Hosts: hosts, Mode: mode}, nil
 		})
 	hostParam := map[string]any{"type": "string", "minLength": 1, "maxLength": 253}
 	if len(hosts) > 0 {
@@ -127,7 +132,8 @@ func newServer(fixed *settings, profiles map[string]sshProfile, pool *sessionPoo
 	}
 	login := tool("ssh_login", "Authenticate once and open an isolated SSH session. Retain the returned session_id. "+
 		"The host key is verified: a key nobody decided on yet (first connection) is trusted on first use by default and named in host_key_notice; "+
-		"pass host_key \"ask\" or the expected fingerprint to decide yourself. A revoked or changed key fails.", loginProps, required...)
+		"pass host_key \"ask\" or the expected fingerprint to decide yourself. A revoked or changed key fails. "+
+		"An account Host that offers several protocols logs in with its SSH protocol: that protocol's port, user and saved login.", loginProps, required...)
 	login.Annotations = &mcp.ToolAnnotations{ReadOnlyHint: false}
 	mcp.AddTool(srv, login, func(ctx context.Context, _ *mcp.CallToolRequest, in loginArgs) (*mcp.CallToolResult, loginResult, error) {
 		s := settings{}

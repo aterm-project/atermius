@@ -6,17 +6,24 @@ import 'rdp_settings.dart';
 import '../l10n/l10n.dart';
 
 /// Trust belongs to the encrypted Host, with revision checks to preserve edits.
+///
+/// A multi-protocol Host keeps the trusted certificate in its RDP endpoint:
+/// the current record is compared and changed as its RDP view, and saving
+/// that view stores the whole Host with every other protocol unchanged. The
+/// returned Host is the RDP view of the saved record.
 class RdpCertificatePersistence {
   static HostRecord _updated(
-    HostRecord? current,
+    HostRecord? saved,
     HostRecord reviewed,
     String pin,
   ) {
+    final current = saved?.tryForProtocol(HostProtocol.rdp);
     if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(pin) ||
+        saved == null ||
         current == null ||
         current.revisionId == null ||
         current.id != reviewed.id ||
-        current.protocol != HostProtocol.rdp ||
+        reviewed.protocol != HostProtocol.rdp ||
         current.address != reviewed.address ||
         current.port != reviewed.port ||
         current.jumpHostId != reviewed.jumpHostId ||
@@ -38,10 +45,11 @@ class RdpCertificatePersistence {
     final current = await repository.getHost(reviewed.id);
     final updated = _updated(current, reviewed, pin);
     if (!isCurrent()) throw StateError(currentL10n.theWorkspaceChanged);
-    return repository.updateHost(
+    final saved = await repository.updateHost(
       host: updated,
       baseRevisionId: current!.revisionId!,
     );
+    return saved.tryForProtocol(HostProtocol.rdp) ?? saved;
   }
 
   static Future<HostRecord> saveCloud({
@@ -63,7 +71,8 @@ class RdpCertificatePersistence {
     if (!isCurrent()) throw StateError(currentL10n.theWorkspaceChanged);
     final saved = controller.hosts
         .where((h) => h.id == reviewed.id)
-        .firstOrNull;
+        .firstOrNull
+        ?.tryForProtocol(HostProtocol.rdp);
     if (saved?.rdpCertificateSha256 != pin) throw StateError(currentL10n.couldntSaveTheCertificate);
     return saved!;
   }
@@ -78,8 +87,13 @@ class RdpCertificatePersistence {
 /// redirection the user has since turned off. A deleted/changed Host, or a
 /// settings entry written by a newer version, is refused rather than
 /// overwritten.
+///
+/// The current record is compared and changed as its view for the session's
+/// protocol, so the settings of a multi-protocol Host's other protocols are
+/// kept; the returned Host is that view of the saved record.
 class DesktopDisplayPersistence {
-  static HostRecord _merged(HostRecord? current, HostRecord updated) {
+  static HostRecord _merged(HostRecord? saved, HostRecord updated) {
+    final current = saved?.tryForProtocol(updated.protocol);
     if (current == null ||
         current.revisionId == null ||
         current.id != updated.id ||
@@ -130,10 +144,11 @@ class DesktopDisplayPersistence {
     final current = await repository.getHost(updated.id);
     final merged = _merged(current, updated);
     if (!isCurrent()) throw StateError(currentL10n.theWorkspaceChanged);
-    return repository.updateHost(
+    final saved = await repository.updateHost(
       host: merged,
       baseRevisionId: current!.revisionId!,
     );
+    return saved.tryForProtocol(updated.protocol) ?? saved;
   }
 
   static Future<HostRecord> saveCloud({
@@ -150,6 +165,7 @@ class DesktopDisplayPersistence {
       isCurrentContext: isCurrent,
     );
     if (!isCurrent()) throw StateError(currentL10n.theWorkspaceChanged);
-    return controller.hosts.firstWhere((h) => h.id == updated.id);
+    final saved = controller.hosts.firstWhere((h) => h.id == updated.id);
+    return saved.tryForProtocol(updated.protocol) ?? saved;
   }
 }

@@ -1069,6 +1069,45 @@ void main() {
     expect(find.text(l10n.mcpCustomizedCount(1)), findsOneWidget);
   });
 
+  testWidgets('a Host with several protocols is one row listing them, and '
+      'one setting covers them all', (tester) async {
+    final service = _FakeMcpService(
+      hosts: [
+        const HostRecord(
+          id: 'multi',
+          name: 'workstation',
+          address: '10.0.0.50',
+          protocol: HostProtocol.rdp,
+          username: 'Administrator',
+          otherEndpoints: [
+            HostEndpoint(protocol: HostProtocol.ssh, username: 'root'),
+            HostEndpoint(protocol: HostProtocol.vnc),
+          ],
+        ),
+        ..._hosts(6),
+      ],
+    );
+    await _pump(tester, service, size: phone);
+    final l10n = lookupAppLocalizations(const Locale('en'));
+
+    expect(_hostField('multi'), findsOneWidget);
+    // Default first, then the others; the address once.
+    expect(find.text('RDP / SSH / VNC · 10.0.0.50'), findsOneWidget);
+    expect(find.text('SSH · admin@10.0.0.2:22'), findsOneWidget);
+
+    await _choose(tester, 'multi', l10n.mcpAccessModeReadWrite);
+    expect(service.hostCalls, [('multi', McpAccessMode.readWrite)]);
+
+    // Any protocol's username finds it.
+    final search = find.byKey(const ValueKey('mcp_machine_search'));
+    await tester.ensureVisible(search);
+    await tester.enterText(search, 'root');
+    await tester.pumpAndSettle();
+    expect(_hostField('multi'), findsOneWidget);
+    expect(_hostField('host-1'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('large inventories are searchable and paged', (tester) async {
     final service = _FakeMcpService(hosts: _hosts(120));
     await _pump(tester, service, size: phone, locale: const Locale('ru'));

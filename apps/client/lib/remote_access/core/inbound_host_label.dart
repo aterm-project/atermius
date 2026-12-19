@@ -10,10 +10,11 @@ import '../../domain/models.dart';
 /// profile, a Host of another Vault): the caller then shows `address:port`.
 ///
 /// The address matches case-insensitively (IPv6 brackets ignored) and the
-/// port exactly when one is given. Hosts of the channel's [protocol] come
-/// before the others (a jump host is dialled as SSH for a Telnet target).
-/// Several different names for the same endpoint are listed, the first two
-/// in name order and then the count of the rest.
+/// port exactly, when one is given, against any protocol the Host offers.
+/// Hosts that offer the channel's [protocol] come before the others (a jump
+/// host is dialled as SSH for a Telnet target). Several different names for
+/// the same endpoint are listed, the first two in name order and then the
+/// count of the rest.
 String? remoteSavedHostLabel(
   Iterable<HostRecord> hosts, {
   required String address,
@@ -25,14 +26,20 @@ String? remoteSavedHostLabel(
   final matches = [
     for (final host in hosts)
       if (_bare(host.address) == wanted &&
-          (port == null || host.port == port) &&
+          (port == null ||
+              host.endpoints.any((endpoint) => endpoint.port == port)) &&
           host.name.trim().isNotEmpty)
         host,
   ];
   if (matches.isEmpty) return null;
   final sameProtocol = [
     for (final host in matches)
-      if (host.protocol.name == protocol) host,
+      if (host.endpoints.any(
+        (endpoint) =>
+            endpoint.protocol.name == protocol &&
+            (port == null || endpoint.port == port),
+      ))
+        host,
   ];
   final names = {
     for (final host in sameProtocol.isEmpty ? matches : sameProtocol)

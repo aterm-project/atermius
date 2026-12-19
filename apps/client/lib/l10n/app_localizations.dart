@@ -34755,6 +34755,198 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{protocol} is listed twice on this host.'**
   String hostProtocolListedTwice(String protocol);
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'This address is already saved'**
+  String get mpUiSameAddressTitle;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Add {protocols} to “{name}”'**
+  String mpUiAddProtocolsTo(String protocols, String name);
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Save as a separate host'**
+  String get mpUiSaveSeparate;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge hosts with the same address'**
+  String get mpUiMergeTitle;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge with hosts at this address'**
+  String get mpUiMergeWithSameAddress;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge into'**
+  String get mpUiMergeInto;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Adds {protocols} from “{name}”'**
+  String mpUiMergeAdds(String protocols, String name);
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'“{name}” stays separate'**
+  String mpUiMergeSkipped(String name);
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged hosts move to the recycle bin.'**
+  String get mpUiMergeRecycleNote;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge'**
+  String get mpUiMergeConfirm;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'No hosts to merge'**
+  String get mpUiMergeNothing;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged into “{name}”'**
+  String mpUiMergedNotice(String name);
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Added {protocols} to “{name}”'**
+  String mpUiAddedProtocolsNotice(String protocols, String name);
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Protocols'**
+  String get mpUiProtocols;
+
+  /// No description provided for @mpUiProtocolsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Each protocol has its own port and sign-in. Select one to edit it.'**
+  String get mpUiProtocolsHelp;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Add protocol'**
+  String get mpUiAddProtocol;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {protocol}'**
+  String mpUiRemoveProtocol(String protocol);
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Make default'**
+  String get mpUiMakeDefault;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get mpUiDefaultMark;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Open with {protocol}'**
+  String mpUiOpenWith(String protocol);
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Open with {protocol}'**
+  String mpLocalOpenWith(String protocol);
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge with hosts at this address'**
+  String get mpLocalMergeHosts;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged into “{name}”'**
+  String mpLocalMergedNotice(String name);
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Added {protocols} to “{name}”'**
+  String mpLocalAddedProtocolsNotice(String protocols, String name);
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t finish merging. Check the hosts and try again.'**
+  String get mpLocalMergeFailed;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'{host} no longer offers {protocol}.'**
+  String mpConnProtocolGone(String host, String protocol);
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Protocols'**
+  String get mpSyncProtocols;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Default protocol'**
+  String get mpSyncDefaultProtocol;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in'**
+  String get mpSyncSignIn;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Certificate'**
+  String get mpSyncCertificate;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'This Host no longer offers SSH, so it was left as it is.'**
+  String get mpSyncInventoryNoSsh;
+
+  /// App-owned UI text.
+  ///
+  /// In en, this message translates to:
+  /// **'Other protocols'**
+  String get mpConnPropertyOtherProtocols;
 }
 
 class _AppLocalizationsDelegate

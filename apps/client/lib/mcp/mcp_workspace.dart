@@ -95,6 +95,16 @@ class McpSession {
   /// credentials.
   final String? Function()? error;
 
+  /// The protocol this session connects with ([kind] names it), or null for
+  /// a local console. A multi-protocol Host can have sessions of several
+  /// protocols open at once.
+  HostProtocol? get protocol {
+    for (final value in HostProtocol.values) {
+      if (value.name == kind) return value;
+    }
+    return null;
+  }
+
   /// The state MCP reports: [waitingState] while a question is open.
   String get reportedState => prompt?.call() == null ? state : waitingState;
 
@@ -132,6 +142,7 @@ class McpSession {
       if (error != null && error.isNotEmpty)
         'error': error.length > 500 ? '${error.substring(0, 500)}…' : error,
       if (kind != 'console' && hostId != null) 'host_id': hostId,
+      if (protocol case final protocol?) 'protocol': protocol.name,
       'focused': isFocused?.call() ?? false,
       'terminal_available': terminal != null,
       if (terminal != null) ...{
@@ -153,10 +164,14 @@ class McpGroup {
 }
 
 /// Requests an attended local export. No credentials or path come back to MCP.
-typedef McpPasswordExport = Future<bool> Function(
-  HostRecord host,
-  McpCallContext context,
-);
+/// [host] is the saved record as the host list holds it; [protocol] names
+/// which of its protocols' password is exported (null: its default).
+typedef McpPasswordExport =
+    Future<bool> Function(
+      HostRecord host,
+      McpCallContext context, {
+      HostProtocol? protocol,
+    });
 
 class McpWorkspace {
   const McpWorkspace({
@@ -215,22 +230,38 @@ bool _localConsoleSupported() =>
 /// What MCP shows of a saved host: never its credential, login or manifest.
 /// [visible] tells whether another host may be named (a jump host the
 /// caller cannot see is left out, not just its details).
+///
+/// A Host is one machine that may offer several protocols
+/// (docs/MULTI-PROTOCOL-HOSTS.md): `protocols` lists each with its own port
+/// and username, the default first, and `default_protocol` names it. The
+/// top-level `protocol`, `port` and `username` stay the default protocol's,
+/// as before.
 Map<String, Object?> mcpHostMetadata(
   HostRecord host, {
   bool Function(String hostId)? visible,
 }) {
-  final jump = host.jumpHostId;
-  final lastConnected = host.lastConnected;
+  final record = host.canonical;
+  final jump = record.jumpHostId;
+  final lastConnected = record.lastConnected;
   // Reported by the remote system itself: informational, untrusted text.
-  final system = host.detectedOperatingSystem;
+  final system = record.detectedOperatingSystem;
   return {
-    'id': host.id,
-    'name': host.name,
-    'address': host.address,
-    'port': host.port,
-    'protocol': host.protocol.name,
-    'username': host.username,
-    if (host.groupId != null) 'group_id': host.groupId,
+    'id': record.id,
+    'name': record.name,
+    'address': record.address,
+    'port': record.port,
+    'protocol': record.protocol.name,
+    'username': record.username,
+    'default_protocol': record.defaultProtocol.name,
+    'protocols': [
+      for (final endpoint in record.endpoints)
+        {
+          'protocol': endpoint.protocol.name,
+          'port': endpoint.port,
+          'username': endpoint.username,
+        },
+    ],
+    if (record.groupId != null) 'group_id': record.groupId,
     'tags': List.of(host.tags),
     'favorite': host.isFavorite,
     if (jump != null && visible != null && visible(jump)) 'jump_host_id': jump,

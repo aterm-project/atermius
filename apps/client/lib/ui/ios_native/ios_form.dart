@@ -293,7 +293,9 @@ class IosSelectionPage<T> extends StatelessWidget {
               IosListRow(
                 key: ValueKey('ios_selection_${option.value}'),
                 title: Text(option.label),
-                subtitle: option.subtitle == null ? null : Text(option.subtitle!),
+                subtitle: option.subtitle == null
+                    ? null
+                    : Text(option.subtitle!),
                 minHeight: option.subtitle == null ? null : 56,
                 accessory: option.value == value
                     ? IosRowAccessory.checkmark
@@ -395,20 +397,65 @@ class IosSegmentedRow<T extends Object> extends StatelessWidget {
         horizontal: IosMetrics.rowPaddingH,
         vertical: 8,
       ),
-      child: label == null
-          ? SizedBox(width: double.infinity, child: control)
-          : Row(
-              children: [
-                Text(label!, style: IosType.body.copyWith(color: c.label)),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: control,
-                  ),
-                ),
-              ],
-            ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final labelStyle = IosType.body.copyWith(color: c.label);
+          double width(String text, TextStyle style) {
+            final painter = TextPainter(
+              text: TextSpan(text: text, style: style),
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+            )..layout();
+            final result = painter.width;
+            painter.dispose();
+            return result;
+          }
+
+          if (label != null) {
+            final segmentWidth = segments.values
+                .map(
+                  (text) =>
+                      width(
+                        text,
+                        IosType.footnote.copyWith(fontWeight: FontWeight.w600),
+                      ) +
+                      16,
+                )
+                .fold<double>(
+                  0,
+                  (largest, next) => next > largest ? next : largest,
+                );
+            if (width(label!, labelStyle) +
+                    12 +
+                    segmentWidth * segments.length +
+                    8 >
+                constraints.maxWidth) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(label!, style: labelStyle),
+                  const SizedBox(height: 8),
+                  control,
+                ],
+              );
+            }
+          }
+          return label == null
+              ? SizedBox(width: double.infinity, child: control)
+              : Row(
+                  children: [
+                    Text(label!, style: IosType.body.copyWith(color: c.label)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: control,
+                      ),
+                    ),
+                  ],
+                );
+        },
+      ),
     );
   }
 }

@@ -48,8 +48,8 @@ func hostConnectionSource(host map[string]any, self string) (kind, device string
 			kind, device = sourceDevice, id
 		}
 	}
-	protocol := stringField(host, "protocol")
-	if legacy, present := manifest["ssh_connection_mode"]; (protocol == "" || protocol == "ssh") && present && legacy != nil {
+	// The legacy key belongs to the Host's SSH protocol, default or not.
+	if legacy, present := manifest["ssh_connection_mode"]; hostSupports(host, "ssh") && present && legacy != nil {
 		var projection any
 		switch kind {
 		case sourceServer:

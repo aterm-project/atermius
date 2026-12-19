@@ -277,11 +277,14 @@ final class LocalProfileSshController {
       if (reverseRoute.length >= maxJumpHostHops) {
         throw StateError('Local SSH Jump Host route exceeds the hop limit.');
       }
-      final jumpHost = await repository.getHost(nextHostId);
-      if (jumpHost == null) {
+      final saved = await repository.getHost(nextHostId);
+      if (saved == null) {
         throw StateError('Local SSH Jump Host reference is unavailable.');
       }
-      if (jumpHost.protocol != HostProtocol.ssh) {
+      // Any Host that offers SSH can be a Jump Host: the route uses its SSH
+      // endpoint (port and login), whatever its default protocol is.
+      final jumpHost = saved.tryForProtocol(HostProtocol.ssh);
+      if (jumpHost == null) {
         throw StateError('The Jump Host must use SSH.');
       }
       final credential = await repository.resolveCredentialForHost(jumpHost);

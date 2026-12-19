@@ -14,7 +14,9 @@ import 'mcp_ui_scope.dart';
 typedef JumpHostChoice = ({String? jumpHostId});
 
 /// An eligible SSH chain reaches a direct host within the hop limit and
-/// never revisits the target or another host along the way.
+/// never revisits the target or another host along the way. Every Host that
+/// offers SSH can be a Jump Host, whatever its default protocol; the
+/// candidates are returned as their SSH views (SSH port and login).
 List<HostRecord> jumpHostCandidates(
   Iterable<HostRecord> hosts, {
   String? targetId,
@@ -23,7 +25,9 @@ List<HostRecord> jumpHostCandidates(
   bool eligible(HostRecord host) {
     final seen = <String>{?targetId};
     for (var hop = 0; hop < maxJumpHostHops; hop++) {
-      if (host.protocol != HostProtocol.ssh || !seen.add(host.id)) return false;
+      if (!host.supports(HostProtocol.ssh) || !seen.add(host.id)) {
+        return false;
+      }
       if (host.jumpHostId == null) return true;
       final next = byId[host.jumpHostId];
       if (next == null) return false;
@@ -32,7 +36,10 @@ List<HostRecord> jumpHostCandidates(
     return false;
   }
 
-  return hosts.where(eligible).toList(growable: false);
+  return [
+    for (final host in hosts)
+      if (eligible(host)) host.forProtocol(HostProtocol.ssh),
+  ];
 }
 
 Future<JumpHostChoice?> showJumpHostPicker(

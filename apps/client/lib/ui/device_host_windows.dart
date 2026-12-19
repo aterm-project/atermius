@@ -3,6 +3,8 @@
 // and opening one attaches to that tab (design §7.8).
 import 'package:flutter/foundation.dart' show immutable;
 
+import '../domain/models.dart' show HostProtocol;
+import '../remote_access/attach/remote_session_host_protocol.dart';
 import '../remote_access/contracts.dart';
 
 /// One tab of a saved Host that another device shares.
@@ -11,6 +13,11 @@ class DeviceHostWindow {
   const DeviceHostWindow(this.device, this.session);
   final RemoteDeviceView device;
   final RemoteSessionInfo session;
+
+  /// Which of the Host's protocols the tab uses (a multi-protocol Host may
+  /// be open with SSH on one device and RDP on another).
+  HostProtocol? get hostProtocol =>
+      hostProtocolOfRemoteSession(session.protocol);
 }
 
 /// The tabs of saved Hosts of [vaultId] that other devices share now, by

@@ -134,7 +134,10 @@ class HostSortController extends ChangeNotifier {
         HostSortOrder.nameAscending => name(a, b),
         HostSortOrder.nameDescending => name(b, a),
         HostSortOrder.address => _address(a, b),
-        HostSortOrder.protocol => a.protocol.name.compareTo(b.protocol.name),
+        // A multi-protocol Host sorts by its default protocol.
+        HostSortOrder.protocol => a.defaultProtocol.name.compareTo(
+          b.defaultProtocol.name,
+        ),
         HostSortOrder.favoritesFirst => (b.isFavorite ? 1 : 0).compareTo(
           a.isFavorite ? 1 : 0,
         ),

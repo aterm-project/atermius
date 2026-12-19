@@ -324,6 +324,16 @@ class TermiusCatalog {
           host.jumpHostId,
           host.credentialId,
           host.login?.kind.name,
+          // A multi-protocol Host's other protocols, so a plan made before
+          // one was added, removed or changed is stale.
+          for (final endpoint in host.otherEndpoints)
+            [
+              endpoint.protocol.name,
+              endpoint.port,
+              endpoint.username,
+              endpoint.credentialId,
+              endpoint.login?.kind.name,
+            ],
         ],
       for (final group
           in [...groups]..sort((a, b) => a.id.compareTo(b.id)))
@@ -1064,13 +1074,21 @@ class TermiusImportPlanner {
     final existingByIdentity = <String, HostRecord>{};
     final existingNames = <String, List<HostRecord>>{};
     for (final host in catalog.hosts) {
-      existingByIdentity.putIfAbsent(
-        jsonEncode([
-          host.name.trim().toLowerCase(),
-          endpointKey(host.protocol, host.address, host.port, host.username),
-        ]),
-        () => host,
-      );
+      // A row equal to any protocol of a saved Host is that Host.
+      for (final endpoint in host.endpoints) {
+        existingByIdentity.putIfAbsent(
+          jsonEncode([
+            host.name.trim().toLowerCase(),
+            endpointKey(
+              endpoint.protocol,
+              host.address,
+              endpoint.port,
+              endpoint.username,
+            ),
+          ]),
+          () => host,
+        );
+      }
       existingNames.putIfAbsent(host.name.trim().toLowerCase(), () => []).add(host);
     }
 
@@ -1270,10 +1288,12 @@ class TermiusImportPlanner {
       final user = endpoint.username.isEmpty
           ? (defaultSshUser ?? '')
           : endpoint.username;
-      return host.protocol == HostProtocol.ssh &&
+      // A gateway is an SSH endpoint, whatever the Host's default is.
+      final ssh = host.endpointFor(HostProtocol.ssh);
+      return ssh != null &&
           host.address.toLowerCase() == endpoint.address.toLowerCase() &&
-          host.port == endpoint.port &&
-          (user.isEmpty || host.username == user);
+          ssh.port == endpoint.port &&
+          (user.isEmpty || ssh.username == user);
     }
     final graph = <String, String?>{
       for (final host in catalog.hosts) host.id: host.jumpHostId,
@@ -1544,7 +1564,14 @@ class TermiusExporter {
     var skippedProtocol = 0;
     var sharedCredentials = 0;
     var formulaRisk = 0;
-    for (final host in selectHosts(catalog, options)) {
+    // One row per protocol: Termius keeps one connection per row, so a
+    // multi-protocol Host becomes a row for each protocol it offers, the
+    // default first, each with that protocol's port and sign-in.
+    final views = [
+      for (final host in selectHosts(catalog, options))
+        for (final protocol in host.protocols) host.forProtocol(protocol),
+    ];
+    for (final host in views) {
       if (host.protocol != HostProtocol.ssh && !options.includeRemoteDesktops) {
         skippedProtocol++;
         continue;
@@ -1658,9 +1685,11 @@ class TermiusExporter {
     TermiusCertificateBridge? certificates,
   }) {
     final selected = selectHosts(catalog, options);
-    final hosts = selected
-        .where((host) => host.protocol == HostProtocol.ssh)
-        .toList();
+    // A Host that offers SSH is exported through its SSH endpoint, whatever
+    // its default protocol is.
+    final hosts = [
+      for (final host in selected) ?host.tryForProtocol(HostProtocol.ssh),
+    ];
     final skippedProtocol = selected.length - hosts.length;
     if (skippedProtocol > 0) {
       issues.add(

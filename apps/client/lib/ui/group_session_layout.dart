@@ -11,14 +11,19 @@ const _manifestKey = 'group_session_layout_v1';
 const _maxPanes = 32;
 final _idPattern = RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,255}$');
 
-bool matchesGroupHostConnection(HostRecord connected, HostRecord current) =>
-    connected.id == current.id &&
-    connected.protocol == HostProtocol.ssh &&
-    current.protocol == HostProtocol.ssh &&
-    connected.address == current.address &&
-    connected.port == current.port &&
-    connected.username == current.username &&
-    connected.jumpHostId == current.jumpHostId;
+/// Whether a tab connected to [connected] is the SSH session of the saved
+/// Host [current]. Group layouts are SSH: a multi-protocol Host is compared
+/// as its SSH view, whatever its default protocol is.
+bool matchesGroupHostConnection(HostRecord connected, HostRecord current) {
+  final ssh = current.tryForProtocol(HostProtocol.ssh);
+  return ssh != null &&
+      connected.id == ssh.id &&
+      connected.protocol == HostProtocol.ssh &&
+      connected.address == ssh.address &&
+      connected.port == ssh.port &&
+      connected.username == ssh.username &&
+      connected.jumpHostId == ssh.jumpHostId;
+}
 
 class GroupSessionPane {
   const GroupSessionPane({required this.paneId, required this.hostId});
@@ -260,12 +265,13 @@ class GroupSessionLayout {
         if (ids.contains(item.parentId) && ids.add(item.id)) changed = true;
       }
     }
-    return hosts
-        .where(
-          (host) =>
-              host.protocol == HostProtocol.ssh && ids.contains(host.groupId),
-        )
-        .toList();
+    // Every member that offers SSH, as its SSH view (the group layout opens
+    // SSH sessions whatever a Host's default protocol is).
+    return [
+      for (final host in hosts)
+        if (ids.contains(host.groupId))
+          ?host.tryForProtocol(HostProtocol.ssh),
+    ];
   }
 }
 

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../domain/models.dart' show HostProtocol, HostRecord;
+
 enum FilesWindowWorkspace { local, cloud }
 
 enum FilesWindowProtocol { sftp, scp }
@@ -53,6 +55,16 @@ class FilesWindowLaunch {
   /// Use secureStorageNamespace(baseUrl), including its tenant path binding.
   final String? serverNamespace;
   final String? accountId;
+
+  /// The Host [hostId] among [hosts] as its SSH view: SFTP and SCP run over
+  /// SSH, whatever a multi-protocol Host's default protocol is. Null when the
+  /// Host is not there or offers no SSH.
+  HostRecord? sshHostIn(Iterable<HostRecord> hosts) {
+    for (final host in hosts) {
+      if (host.id == hostId) return host.tryForProtocol(HostProtocol.ssh);
+    }
+    return null;
+  }
 
   static const argument = '--files-window';
   static const maxEncodedLength = 12288;

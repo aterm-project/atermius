@@ -339,9 +339,23 @@ AnsibleInventoryRefreshPlan planAnsibleInventoryRefresh({
       continue;
     }
 
-    final current = matchingHosts.single;
+    final saved = matchingHosts.single;
     matchedKeys.add(candidate.name);
-    final oldMetadata = sourceMetadata[current]!;
+    final oldMetadata = sourceMetadata[saved]!;
+    // The inventory describes the SSH endpoint: compare and update that one,
+    // whatever the Host's default protocol is now.
+    final current = saved.tryForProtocol(HostProtocol.ssh);
+    if (current == null) {
+      rows.add(
+        AnsibleInventoryRefreshRow(
+          name: candidate.name,
+          status: AnsibleInventoryRefreshStatus.skipped,
+          existing: saved,
+          noteBuilder: () => currentL10n.mpSyncInventoryNoSsh,
+        ),
+      );
+      continue;
+    }
     final expectedRevision = current.revisionId;
     if (expectedRevision == null || expectedRevision.isEmpty) {
       rows.add(

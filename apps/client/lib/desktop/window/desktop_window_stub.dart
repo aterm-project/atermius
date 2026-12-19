@@ -1,5 +1,6 @@
 import 'dart:ui' show Rect;
 
+import '../../domain/models.dart' show HostProtocol;
 import '../../domain/window_placement.dart';
 import '../../platform/window_tab_merge.dart';
 import '../../platform/window_tab_transfer_contract.dart';
@@ -26,6 +27,7 @@ abstract class MirroredDesktopSession extends DesktopSession {
   WindowTabMergeClient? get tabMerge => null;
   String get title;
   String? get hostId;
+  HostProtocol? get hostProtocol;
   Future<void> get done;
   Future<void> requestUserClose();
   Rect? get viewport;

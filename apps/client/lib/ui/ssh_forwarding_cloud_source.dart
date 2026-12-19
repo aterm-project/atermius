@@ -101,9 +101,10 @@ class CloudSshForwardingSource implements SshForwardingSource {
   @override
   Future<String?> connect(HostRecord host) async {
     String? opened;
-    // Forwards need this device's own SSH connection (design §7.7a).
+    // Forwards need this device's own SSH connection (design §7.7a), with
+    // the Host's SSH view whatever its default protocol is.
     await app.openTerminalTab(
-      host,
+      host.tryForProtocol(HostProtocol.ssh) ?? host,
       onTabOpened: (id) => opened = id,
       remoteSpawn: false,
     );

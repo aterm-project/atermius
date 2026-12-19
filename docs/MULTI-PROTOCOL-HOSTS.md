@@ -46,8 +46,12 @@ of that protocol (`HostRecord.validate`). A single-protocol Host has no
 `endpoints` key and is stored byte-for-byte as before.
 
 `endpoints` is both a credential field and a connection-security field for
-sync merging and conflict review: it is merged as one unit together with the
-top-level connection fields.
+conflict review: a review chooses it together with the top-level connection
+fields. Automatic latest-wins sync merges each protocol's target, sign-in
+and forwarding rules as separate units, keeping edits to different protocols.
+Concurrent changes to a legacy Host's sole protocol and connection fall back
+to the whole local record, so an SSH password rotation cannot become an RDP
+login. Changing a sole protocol never implicitly adds the previous protocol.
 
 ## Client model (`apps/client/lib/domain/models.dart`)
 
@@ -107,3 +111,6 @@ top-level connection fields.
   previous version stays in the record's history and can be restored. All
   clients auto-update, so this window is short.
 - The server stores encrypted records and needs no change.
+  The existing server API and database schema support the full multi-protocol
+  client. A real-server regression covers legacy data, two enrolled devices,
+  stale editor saves, default changes and protocol removal.

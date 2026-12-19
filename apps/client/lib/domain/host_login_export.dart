@@ -10,9 +10,10 @@ class HostLoginExport {
   /// Indented JSON object, ready for the clipboard.
   final String json;
 
-  /// Whether a password or private key of the Host itself is in [json]. False
-  /// when nothing is saved for it (it is typed at each sign-in), in which
-  /// case [json] still carries the address and user name.
+  /// Whether a password or private key of the Host itself (any of its
+  /// protocols) is in [json]. False when nothing is saved for it (it is typed
+  /// at each sign-in), in which case [json] still carries the address and
+  /// user name.
   final bool hasSecret;
 }
 
@@ -30,7 +31,9 @@ class HostLoginExport {
 ///   "private_key": "-----BEGIN OPENSSH PRIVATE KEY-----\n…",
 ///   "passphrase": "…",
 ///   "certificate": "ssh-ed25519-cert-v01@openssh.com …",
-///   "jump_hosts": [{ "name": "bastion", "host": "…", … }]
+///   "jump_hosts": [{ "name": "bastion", "host": "…", … }],
+///   "endpoints": [{ "protocol": "rdp", "port": 3389, "username": "…",
+///                   "password": "…" }]
 /// }
 /// ```
 ///
@@ -39,6 +42,13 @@ class HostLoginExport {
 /// for key sign-in, and `jump_hosts` (in connection order, the first hop
 /// first, each with the same fields) when the Host is reached through SSH
 /// Jump Hosts.
+///
+/// The top-level fields are those of [host]'s active protocol: pass the
+/// view of the protocol a session uses (`host.forProtocol(p)`). A Host that
+/// offers more protocols at the same address lists each other one under
+/// `endpoints`, in protocol order, with its own `protocol`, `port`,
+/// `username` and sign-in, so no login is ever shown under another
+/// protocol. A Jump Host hop is reached through its SSH endpoint.
 ///
 /// [credentialFor] returns what the Host signs in with, or null when nothing
 /// is saved; a lookup that throws counts as nothing saved, so the address and
@@ -61,10 +71,20 @@ Future<HostLoginExport> exportHostLogin({
 
   // Telnet always signs in interactively: a saved credential (a Group default,
   // say) is never what its session used.
-  final credential = host.protocol == HostProtocol.telnet
-      ? null
-      : await credentialOf(host);
-  final login = _loginFields(host, credential);
+  Future<CredentialRecord?> signInOf(HostRecord view) async =>
+      view.protocol == HostProtocol.telnet ? null : await credentialOf(view);
+  final login = _loginFields(host, await signInOf(host));
+
+  // Every other protocol of the same machine, each with its own sign-in.
+  final endpoints = <Map<String, Object?>>[];
+  for (final protocol in HostProtocol.values) {
+    if (protocol == host.protocol || !host.supports(protocol)) continue;
+    final view = host.forProtocol(protocol);
+    final fields = _loginFields(view, await signInOf(view))
+      ..remove('name')
+      ..remove('host');
+    endpoints.add(fields);
+  }
 
   // Jump Hosts only apply to SSH. Walked from the target outwards, so the
   // list is reversed into connection order afterwards.
@@ -75,7 +95,8 @@ Future<HostLoginExport> exportHostLogin({
     while (nextId != null && hops.length < maxJumpHostHops && seen.add(nextId)) {
       HostRecord? hop;
       try {
-        hop = await hostById(nextId);
+        // A Jump Host is reached through its SSH endpoint.
+        hop = (await hostById(nextId))?.tryForProtocol(HostProtocol.ssh);
       } on Object {
         hop = null;
       }
@@ -85,12 +106,15 @@ Future<HostLoginExport> exportHostLogin({
     }
   }
 
+  bool secret(Map<String, Object?> fields) =>
+      fields.containsKey('password') || fields.containsKey('private_key');
   return HostLoginExport(
     json: const JsonEncoder.withIndent('  ').convert({
       ...login,
       if (hops.isNotEmpty) 'jump_hosts': hops.reversed.toList(),
+      if (endpoints.isNotEmpty) 'endpoints': endpoints,
     }),
-    hasSecret: login.containsKey('password') || login.containsKey('private_key'),
+    hasSecret: secret(login) || endpoints.any(secret),
   );
 }
 

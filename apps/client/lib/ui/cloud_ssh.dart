@@ -25,7 +25,15 @@ Future<void> connectHostWithSource(
   AppController app,
   HostRecord host,
 ) async {
-  host = app.hosts.where((saved) => saved.id == host.id).firstOrNull ?? host;
+  // As saved now, for the protocol chosen ([host] may be a protocol view of
+  // a multi-protocol Host; a plain record is its default protocol).
+  final wanted = host;
+  host =
+      app.hosts
+          .where((saved) => saved.id == wanted.id)
+          .firstOrNull
+          ?.tryForProtocol(wanted.protocol) ??
+      wanted;
   if (host.protocol != HostProtocol.ssh ||
       host.connectionSource != null ||
       !app.canStartCloudSsh(host)) {
@@ -264,6 +272,9 @@ Future<void> openRunningCloudSshHost(
                   ),
                   subtitle: Text(
                     [
+                      // Which protocol of a multi-protocol Host it shows.
+                      if (host.isMultiProtocol)
+                        ?window.hostProtocol?.label,
                       l10n.hostWindowOnDevice(window.device.name),
                       if (window.session.remoteController)
                         l10n.remoteDevicesControlled,

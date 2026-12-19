@@ -13,6 +13,7 @@ import '../app_controller.dart';
 import '../domain/models.dart';
 import '../l10n/l10n.dart';
 import '../mcp/mcp_ui.dart';
+import '../remote_access/attach/remote_session_host_protocol.dart';
 import '../remote_access/attach/remote_tab_binding.dart';
 import '../remote_access/contracts.dart';
 import '../remote_access/core/remote_access_l10n.dart';
@@ -37,9 +38,10 @@ abstract interface class RemoteDevicesHost {
   /// Desktop sessions can be attached (C5's opener is installed).
   bool get desktopAttachAvailable;
 
-  /// The Host of this Vault a session on another device was opened for,
-  /// or null (quick connect, consoles, another Vault): Files is offered
-  /// only for such a Host (I33).
+  /// The Host of this Vault a session on another device was opened for, as
+  /// its view for the session's protocol, or null (quick connect, consoles,
+  /// another Vault, a protocol the Host no longer offers): Files is offered
+  /// only for such a Host that offers SSH (I33).
   HostRecord? hostOf(RemoteSessionInfo session);
 
   /// Opens [session] of [target] in a tab here. With [takeover] another
@@ -101,7 +103,10 @@ class AppRemoteDevicesHost implements RemoteDevicesHost {
     if (hostId == null || (vaultId != null && vaultId != app.currentVaultId)) {
       return null;
     }
-    return app.hosts.where((host) => host.id == hostId).firstOrNull;
+    return hostViewForRemoteSession(
+      app.hosts.where((host) => host.id == hostId).firstOrNull,
+      session.protocol,
+    );
   }
 
   @override
@@ -597,9 +602,9 @@ class _RemoteDevicesPageState extends State<RemoteDevicesPage>
     required TextStyle? muted,
   }) {
     final l10n = context.l10n;
-    final host = session.protocol == RemoteSessionProtocol.ssh
-        ? _host.hostOf(session)
-        : null;
+    final host = _host.hostOf(session);
+    // Files use the Host's SSH view, whatever protocol the session uses.
+    final sshHost = host?.tryForProtocol(HostProtocol.ssh);
     final label =
         host?.name ?? session.label ?? session.protocol.name.toUpperCase();
     final details = [
@@ -648,14 +653,14 @@ class _RemoteDevicesPageState extends State<RemoteDevicesPage>
             ),
           ),
         ],
-        if (host != null &&
+        if (sshHost != null &&
             available &&
             device.features.contains(RemoteFeature.egress))
           TextButton(
             key: ValueKey('remote_session_files_$id'),
-            onPressed: _busy.contains('files:${device.deviceId}:${host.id}')
+            onPressed: _busy.contains('files:${device.deviceId}:${sshHost.id}')
                 ? null
-                : () => _files(device, host),
+                : () => _files(device, sshHost),
             child: Text(l10n.remoteDevicesFiles),
           ),
       ],

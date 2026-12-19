@@ -390,46 +390,101 @@ func readCloudRecords(ctx context.Context, session accountSession) (cloudRecords
 	return records, nil
 }
 
-func (records cloudRecords) hosts() []string {
-	var result []string
+// sshHostLabels names the account hosts that offer SSH, the way ssh_login
+// takes them: the name, or "name [vault/record]" when names repeat.
+func (records cloudRecords) sshHostLabels() map[string]string {
 	counts := map[string]int{}
 	for _, record := range records {
-		if stringField(record, "type") == "host" &&
-			(stringField(record, "protocol") == "" || stringField(record, "protocol") == "ssh") {
+		if stringField(record, "type") == "host" && hostSupports(record, "ssh") {
 			counts[stringField(record, "name")]++
 		}
 	}
+	labels := map[string]string{}
 	for id, record := range records {
-		name := stringField(record, "name")
-		if stringField(record, "type") != "host" ||
-			(stringField(record, "protocol") != "" && stringField(record, "protocol") != "ssh") {
+		if stringField(record, "type") != "host" || !hostSupports(record, "ssh") {
 			continue
 		}
+		name := stringField(record, "name")
 		if counts[name] > 1 {
 			name += " [" + id + "]"
 		}
-		result = append(result, name)
+		labels[id] = name
+	}
+	return labels
+}
+
+// hosts lists the account hosts ssh_login can use: every Host that offers
+// SSH, as its default protocol or besides it.
+func (records cloudRecords) hosts() []string {
+	var result []string
+	for _, label := range records.sshHostLabels() {
+		result = append(result, label)
 	}
 	sort.Strings(result)
 	return result
 }
 
+// hostDetails describes the hosts of hosts(), in the same order, with the
+// protocols each one offers (never a login).
+func (records cloudRecords) hostDetails() []map[string]any {
+	labels := records.sshHostLabels()
+	ids := make([]string, 0, len(labels))
+	for id := range labels {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool {
+		if labels[ids[i]] != labels[ids[j]] {
+			return labels[ids[i]] < labels[ids[j]]
+		}
+		return ids[i] < ids[j]
+	})
+	details := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
+		record := records[id]
+		details = append(details, map[string]any{"host": labels[id], "id": id, "address": stringField(record, "address"),
+			"default_protocol": hostProtocol(record), "protocols": hostProtocolSummaries(record)})
+	}
+	return details
+}
+
 func (records cloudRecords) target(ctx context.Context, hostName string, policy hostKeyPolicy) (settings, string, error) {
-	var host map[string]any
-	var scope string
+	var matches []string
 	for key, record := range records {
-		matches := stringField(record, "name") == hostName ||
-			key == hostName || stringField(record, "name")+" ["+key+"]" == hostName
-		if stringField(record, "type") == "host" && matches {
-			if host != nil {
-				return settings{}, "", errors.New("host name is ambiguous; use its record ID")
-			}
-			host = record
-			scope = strings.SplitN(key, "/", 2)[0] + "/"
+		if stringField(record, "type") == "host" && (stringField(record, "name") == hostName ||
+			key == hostName || stringField(record, "name")+" ["+key+"]" == hostName) {
+			matches = append(matches, key)
 		}
 	}
-	if host == nil {
+	if len(matches) > 1 {
+		// A name shared with Hosts that do not offer SSH still names the
+		// one that does.
+		var overSSH []string
+		for _, key := range matches {
+			if hostSupports(records[key], "ssh") {
+				overSSH = append(overSSH, key)
+			}
+		}
+		if len(overSSH) == 1 {
+			matches = overSSH
+		}
+	}
+	switch len(matches) {
+	case 0:
 		return settings{}, "", errors.New("unknown account host")
+	case 1:
+	default:
+		return settings{}, "", errors.New("host name is ambiguous; use its record ID")
+	}
+	key := matches[0]
+	scope := strings.SplitN(key, "/", 2)[0] + "/"
+	// A multi-protocol Host logs in with its SSH protocol whatever its
+	// default: that endpoint's port, user and login.
+	host, ok := hostForProtocol(records[key], "ssh")
+	if !ok {
+		if _, err := hostEndpoints(records[key]); err != nil {
+			return settings{}, "", fmt.Errorf("%s: %w; edit it in an Atermius app", hostName, err)
+		}
+		return settings{}, "", fmt.Errorf("%s does not offer SSH (it offers %s)", hostName, strings.Join(hostProtocols(records[key]), ", "))
 	}
 	login, _ := host["login"].(map[string]any)
 	credential := records[scope+stringField(host, "credential_id")]
@@ -444,10 +499,7 @@ func (records cloudRecords) target(ctx context.Context, hostName string, policy 
 	if value := stringField(credential, "username"); value != "" {
 		user = value
 	}
-	port := 22
-	if value, ok := host["port"].(float64); ok {
-		port = int(value)
-	}
+	port := recordInt(host, "port", 22)
 	target := sshcore.Target{Host: stringField(host, "address"), User: user, Port: port, ConnectTimeout: 10}
 	source, via := hostConnectionSource(host, records.selfDevice())
 	if source == sourceServer {
@@ -625,17 +677,21 @@ func (records cloudRecords) hostDescriptions() []map[string]any {
 			continue
 		}
 		scope := strings.SplitN(id, "/", 2)[0] + "/"
+		// Host keys belong to the SSH protocol, whatever the default is.
 		var pins []string
-		for key, known := range records {
-			if strings.HasPrefix(key, scope) && stringField(known, "type") == "knownHost" &&
-				stringField(known, "host") == stringField(host, "address") &&
-				fmt.Sprint(known["port"]) == fmt.Sprint(host["port"]) {
-				pins = append(pins, stringField(known, "state")+" "+stringField(known, "fingerprint"))
+		if view, ok := hostForProtocol(host, "ssh"); ok {
+			for key, known := range records {
+				if strings.HasPrefix(key, scope) && stringField(known, "type") == "knownHost" &&
+					stringField(known, "host") == stringField(host, "address") &&
+					fmt.Sprint(known["port"]) == strconv.Itoa(recordInt(view, "port", 22)) {
+					pins = append(pins, stringField(known, "state")+" "+stringField(known, "fingerprint"))
+				}
 			}
 		}
 		description := map[string]any{
 			"id": id, "name": host["name"], "address": host["address"],
 			"port": host["port"], "username": host["username"], "host_keys": pins,
+			"default_protocol": hostProtocol(host), "protocols": hostProtocolSummaries(host),
 		}
 		switch source, via := hostConnectionSource(host, records.selfDevice()); source {
 		case sourceDevice:

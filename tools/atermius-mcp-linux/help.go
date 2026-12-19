@@ -26,6 +26,14 @@ var helpGroups = []struct {
 	{key: "files", about: "Read, write and move files over an SSH session.", prefixes: []string{"sftp_"}},
 	{key: "vault", about: "Read and edit what the Atermius account saves for all its devices: hosts, groups, credentials, snippets, trusted host keys and the recycle bin.",
 		prefixes: []string{"vault_", "host_", "group_", "credential_", "snippet_", "known_host_", "recycle_bin_", "record_"}},
+	{key: "protocols", about: "A saved host is one machine. It can offer SSH, RDP, VNC and Telnet at its address at the same time, " +
+		"each protocol with its own port and login; ports do not tell machines apart. One protocol is the default: the host's top-level " +
+		"port, username and login, what a plain connection uses and what host_update changes. hosts_list, vault_records and the host_* " +
+		"results show default_protocol and protocols (protocol, port, username; never a password). ssh_login, SFTP and known_host_trust " +
+		"use a host's SSH protocol whatever its default. host_protocol_set adds or changes one protocol (make_default switches the default), " +
+		"host_protocol_remove removes one, and host_merge joins hosts with the same address into one; host_create names the hosts already " +
+		"saved at the same address.",
+		names: []string{"host_protocol_set", "host_protocol_remove", "host_merge"}},
 	{key: "other", about: "Other tools."},
 }
 
@@ -204,7 +212,7 @@ func registerHelp(srv *mcp.Server, guide string) {
 	var listErr error
 	call := tool("help", "Describe this server's tools. Without topic: every tool by group with a one-line summary. "+
 		"With topic set to a tool name: its full description and parameters. With topic set to a group name "+
-		"(sessions, commands, files, vault): all tools of that group in full.",
+		"(sessions, commands, files, vault, protocols): all tools of that group in full; protocols also explains hosts that offer several protocols.",
 		map[string]any{"topic": map[string]any{"type": "string", "maxLength": 64, "description": "A tool name or a group name. Omit for the overview."}})
 	mcp.AddTool(srv, call, func(_ context.Context, _ *mcp.CallToolRequest, in struct {
 		Topic string `json:"topic,omitempty"`

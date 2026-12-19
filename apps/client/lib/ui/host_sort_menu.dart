@@ -17,8 +17,16 @@ String hostSortLabel(AppLocalizations l10n, HostSortOrder order) =>
     };
 
 class HostSortMenu extends StatelessWidget {
-  const HostSortMenu({super.key, this.compact = false});
+  const HostSortMenu({
+    super.key,
+    this.compact = false,
+    this.onMergeSameAddress,
+  });
   final bool compact;
+
+  /// "Merge hosts with the same address", below the sort orders; null hides
+  /// it (no Hosts that could merge).
+  final VoidCallback? onMergeSameAddress;
   @override
   Widget build(BuildContext context) {
     final controller = HostSortController.instance;
@@ -40,6 +48,18 @@ class HostSortMenu extends StatelessWidget {
                 checked: controller.order == order,
                 child: Text(hostSortLabel(context.l10n, order)),
               ),
+            if (onMergeSameAddress case final merge?) ...[
+              const PopupMenuDivider(),
+              PopupMenuItem<HostSortOrder>(
+                key: const ValueKey('home_host_merge_same_address'),
+                onTap: merge,
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.call_merge_rounded, size: 20),
+                  title: Text(context.l10n.mpUiMergeTitle),
+                ),
+              ),
+            ],
           ],
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),

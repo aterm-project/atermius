@@ -7,7 +7,16 @@ import '../storage/local_host_repository.dart';
 /// workspace generation, and profile/account scope in [isCurrentConnection].
 /// Re-read the current Host and use revision CAS so a delayed probe cannot
 /// overwrite edits, resurrect a deleted Host, or cross workspace boundaries.
+///
+/// A multi-protocol Host keeps one detected system in its shared manifest,
+/// marked with the endpoint it was observed through. The saved record is
+/// compared, and returned, as its view for the protocol the connection used
+/// ([HostRecord.tryForProtocol]), so saving it keeps every other protocol; a
+/// Host that no longer offers that protocol is left alone.
 class HostOperatingSystemPersistence {
+  static HostRecord? _view(HostRecord? saved, HostRecord connected) =>
+      saved?.tryForProtocol(connected.protocol);
+
   static bool _sameEndpoint(HostRecord current, HostRecord connected) =>
       current.id == connected.id &&
       // SSH probes the system; RDP reads what the server states (NLA).
@@ -43,7 +52,10 @@ class HostOperatingSystemPersistence {
   }) async {
     if (observation == null || !isCurrentConnection()) return null;
     try {
-      final current = await repository.getHost(connectedHost.id);
+      final current = _view(
+        await repository.getHost(connectedHost.id),
+        connectedHost,
+      );
       if (current == null ||
           current.revisionId == null ||
           !_sameEndpoint(current, connectedHost) ||
@@ -57,10 +69,11 @@ class HostOperatingSystemPersistence {
       )) {
         return current;
       }
-      return await repository.updateHost(
+      final saved = await repository.updateHost(
         host: current.copyWithDetectedOperatingSystem(observation),
         baseRevisionId: current.revisionId!,
       );
+      return _view(saved, connectedHost) ?? saved;
     } on Object {
       return null;
     }
@@ -82,9 +95,10 @@ class HostOperatingSystemPersistence {
     try {
       final accountId = controller.session?.accountId;
       final deviceId = controller.identity?.deviceId;
-      final current = controller.hosts
-          .where((h) => h.id == connectedHost.id)
-          .firstOrNull;
+      final current = _view(
+        controller.hosts.where((h) => h.id == connectedHost.id).firstOrNull,
+        connectedHost,
+      );
       if (accountId == null ||
           deviceId == null ||
           current == null ||
@@ -122,9 +136,10 @@ class HostOperatingSystemPersistence {
           controller.identity?.deviceId != deviceId) {
         return null;
       }
-      final saved = controller.hosts
-          .where((h) => h.id == connectedHost.id)
-          .firstOrNull;
+      final saved = _view(
+        controller.hosts.where((h) => h.id == connectedHost.id).firstOrNull,
+        connectedHost,
+      );
       // The write happened whether or not this connection is still there:
       // open tabs that held the record from before it keep matching the
       // saved Host.

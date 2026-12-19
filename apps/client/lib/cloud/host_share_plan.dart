@@ -68,7 +68,9 @@ class HostSharePlan {
         kind: HostShareDependencyKind.credential,
         id: credential.id,
         label: credential.name,
-        requiredBy: _requiredBy(credential.id, (h) => h.credentialId),
+        requiredBy: _requiredByHosts(
+          (h) => h.endpoints.any((e) => e.credentialId == credential.id),
+        ),
       ),
     for (final known in knownHosts)
       HostShareDependency(
@@ -86,10 +88,13 @@ class HostSharePlan {
       ),
   ];
 
-  String _requiredBy(String id, String? Function(HostRecord) ref) => [
+  String _requiredBy(String id, String? Function(HostRecord) ref) =>
+      _requiredByHosts((h) => ref(h) == id);
+
+  String _requiredByHosts(bool Function(HostRecord) uses) => [
     ...selected,
     ...jumpHosts,
-  ].where((h) => ref(h) == id).map((h) => h.name).join(', ');
+  ].where(uses).map((h) => h.name).join(', ');
 
   /// Hosts in copy order (jump hosts first so references resolve).
   List<HostRecord> get copyOrder => [...jumpHosts.reversed, ...selected];
@@ -137,27 +142,31 @@ HostSharePlan planHostShare({
   final all = [...selected, ...jumpHosts];
   final credentialsById = {for (final c in vaultCredentials) c.id: c};
   final credentials = <CredentialRecord>[];
+  // A multi-protocol Host is copied whole: every protocol's credential.
   for (final host in all) {
-    final id = host.credentialId;
-    if (id == null) continue;
-    final credential = credentialsById[id];
-    if (credential == null) {
-      blockers.add(
-        HostShareBlocker(HostShareBlockerKind.missingCredential, host.name),
-      );
-    } else if (!credentials.any((c) => c.id == id)) {
-      credentials.add(credential);
+    for (final endpoint in host.endpoints) {
+      final id = endpoint.credentialId;
+      if (id == null) continue;
+      final credential = credentialsById[id];
+      if (credential == null) {
+        blockers.add(
+          HostShareBlocker(HostShareBlockerKind.missingCredential, host.name),
+        );
+      } else if (!credentials.any((c) => c.id == id)) {
+        credentials.add(credential);
+      }
     }
   }
   final knownHosts = <KnownHostRecord>[
     for (final known in vaultKnownHosts)
       if (known.state == KnownHostState.trusted &&
-          all.any(
-            (h) =>
-                h.protocol == HostProtocol.ssh &&
+          all.any((h) {
+            // Host keys belong to the SSH endpoint, whatever the default is.
+            final ssh = h.endpointFor(HostProtocol.ssh);
+            return ssh != null &&
                 h.address == known.host &&
-                h.port == known.port,
-          ))
+                ssh.port == known.port;
+          }))
         known,
   ];
   final groupsById = {for (final g in vaultGroups) g.id: g.name};
@@ -176,8 +185,31 @@ HostSharePlan planHostShare({
   );
 }
 
+/// A stored Host's `endpoints` (the protocols besides its default) with
+/// every `credential_id` remapped through [credentialIds].
+Object? _remapEndpointCredentials(
+  Object? endpoints,
+  Map<String, String> credentialIds,
+) {
+  if (endpoints is! List) return endpoints;
+  return [
+    for (final endpoint in endpoints)
+      if (endpoint is Map)
+        {
+          ...Map<String, Object?>.from(endpoint),
+          if (endpoint['credential_id'] case final String id)
+            'credential_id': credentialIds[id],
+        }..removeWhere(
+          (key, value) => key == 'credential_id' && value == null,
+        )
+      else
+        endpoint,
+  ];
+}
+
 /// Produces re-identified copies with references remapped inside the
 /// sharing Vault. Groups are dropped; inline Host logins stay with the Host.
+/// A multi-protocol Host keeps every protocol, each with its credential.
 ({List<HostRecord> hosts, List<CredentialRecord> credentials})
 remapForSharingVault(HostSharePlan plan, String Function() newId) {
   final hostIds = {for (final host in plan.copyOrder) host.id: newId()};
@@ -195,10 +227,16 @@ remapForSharingVault(HostSharePlan plan, String Function() newId) {
         'jump_host_id': host.jumpHostId == null
             ? null
             : hostIds[host.jumpHostId],
-        'credential_id': host.credentialId == null
+        // The stored (default) protocol's credential: [host] may be a view.
+        'credential_id': host.canonical.credentialId == null
             ? null
-            : credentialIds[host.credentialId],
+            : credentialIds[host.canonical.credentialId],
         'is_favorite': false,
+        if (host.isMultiProtocol)
+          'endpoints': _remapEndpointCredentials(
+            host.toJson()['endpoints'],
+            credentialIds,
+          ),
       }),
   ];
   return (hosts: hosts, credentials: credentials);
@@ -268,15 +306,16 @@ remapForVaultTransfer(
   final hostIds = <String, String>{};
   final reusedJumpHosts = <String>{};
   for (final jump in plan.jumpHosts) {
-    final existing = targetHosts
-        .where(
-          (h) =>
-              h.protocol == jump.protocol &&
-              h.address == jump.address &&
-              h.port == jump.port &&
-              h.username == jump.username,
-        )
-        .firstOrNull;
+    // A Jump Host is used through its SSH endpoint: a target Host offering
+    // SSH at the same address, port and user is the same Jump Host.
+    final jumpSsh = jump.tryForProtocol(HostProtocol.ssh) ?? jump;
+    final existing = targetHosts.where((h) {
+      final ssh = h.tryForProtocol(jumpSsh.protocol);
+      return ssh != null &&
+          ssh.address == jumpSsh.address &&
+          ssh.port == jumpSsh.port &&
+          ssh.username == jumpSsh.username;
+    }).firstOrNull;
     if (existing != null) {
       hostIds[jump.id] = existing.id;
       reusedJumpHosts.add(jump.id);
@@ -304,10 +343,16 @@ remapForVaultTransfer(
           'jump_host_id': host.jumpHostId == null
               ? null
               : hostIds[host.jumpHostId],
-          'credential_id': host.credentialId == null
+          // The stored (default) protocol's credential: [host] may be a view.
+          'credential_id': host.canonical.credentialId == null
               ? null
-              : credentialIds[host.credentialId],
+              : credentialIds[host.canonical.credentialId],
           'is_favorite': false,
+          if (host.isMultiProtocol)
+            'endpoints': _remapEndpointCredentials(
+              host.toJson()['endpoints'],
+              credentialIds,
+            ),
         }),
   ];
   return (hosts: hosts, credentials: credentials);

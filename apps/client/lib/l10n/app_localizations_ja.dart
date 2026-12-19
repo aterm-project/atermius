@@ -20782,4 +20782,122 @@ class AppLocalizationsJa extends AppLocalizations {
   String hostProtocolListedTwice(String protocol) {
     return 'このホストには $protocol が二重に登録されています。';
   }
+
+  @override
+  String get mpUiSameAddressTitle => 'このアドレスは保存済みです';
+
+  @override
+  String mpUiAddProtocolsTo(String protocols, String name) {
+    return '$protocols を「$name」に追加';
+  }
+
+  @override
+  String get mpUiSaveSeparate => '別のホストとして保存';
+
+  @override
+  String get mpUiMergeTitle => '同じアドレスのホストを統合';
+
+  @override
+  String get mpUiMergeWithSameAddress => '同じアドレスのホストと統合';
+
+  @override
+  String get mpUiMergeInto => '統合先';
+
+  @override
+  String mpUiMergeAdds(String protocols, String name) {
+    return '「$name」の $protocols を追加';
+  }
+
+  @override
+  String mpUiMergeSkipped(String name) {
+    return '「$name」は別のまま';
+  }
+
+  @override
+  String get mpUiMergeRecycleNote => '統合したホストはごみ箱に移動します。';
+
+  @override
+  String get mpUiMergeConfirm => '統合';
+
+  @override
+  String get mpUiMergeNothing => '統合できるホストはありません';
+
+  @override
+  String mpUiMergedNotice(String name) {
+    return '「$name」に統合しました';
+  }
+
+  @override
+  String mpUiAddedProtocolsNotice(String protocols, String name) {
+    return '$protocols を「$name」に追加しました';
+  }
+
+  @override
+  String get mpUiProtocols => 'プロトコル';
+
+  @override
+  String get mpUiProtocolsHelp => 'ポートとログイン情報はプロトコルごとに保存されます。選択して編集できます。';
+
+  @override
+  String get mpUiAddProtocol => 'プロトコルを追加';
+
+  @override
+  String mpUiRemoveProtocol(String protocol) {
+    return '$protocol を削除';
+  }
+
+  @override
+  String get mpUiMakeDefault => '既定にする';
+
+  @override
+  String get mpUiDefaultMark => '既定';
+
+  @override
+  String mpUiOpenWith(String protocol) {
+    return '$protocol で開く';
+  }
+
+  @override
+  String mpLocalOpenWith(String protocol) {
+    return '$protocol で開く';
+  }
+
+  @override
+  String get mpLocalMergeHosts => '同じアドレスのホストと統合';
+
+  @override
+  String mpLocalMergedNotice(String name) {
+    return '「$name」に統合しました';
+  }
+
+  @override
+  String mpLocalAddedProtocolsNotice(String protocols, String name) {
+    return '$protocols を「$name」に追加しました';
+  }
+
+  @override
+  String get mpLocalMergeFailed => '統合を完了できませんでした。ホストを確認してもう一度お試しください。';
+
+  @override
+  String mpConnProtocolGone(String host, String protocol) {
+    return '$host では $protocol が使えなくなりました。';
+  }
+
+  @override
+  String get mpSyncProtocols => 'プロトコル';
+
+  @override
+  String get mpSyncDefaultProtocol => '既定のプロトコル';
+
+  @override
+  String get mpSyncSignIn => 'サインイン情報';
+
+  @override
+  String get mpSyncCertificate => '証明書';
+
+  @override
+  String get mpSyncInventoryNoSsh => 'このホストは SSH を提供しなくなったため、変更していません。';
+
+  @override
+  String get mpConnPropertyOtherProtocols => 'ほかのプロトコル';
 }

@@ -495,9 +495,11 @@ class SshForwardingController extends ChangeNotifier {
     _notify();
   }
 
+  /// The saved Host [hostId] as its SSH view: forwards belong to its SSH
+  /// endpoint whatever its default protocol is. Null when it offers no SSH.
   static HostRecord? _hostOf(SshForwardingSource source, String hostId) {
     for (final host in source.hosts) {
-      if (host.id == hostId && host.protocol == HostProtocol.ssh) return host;
+      if (host.id == hostId) return host.tryForProtocol(HostProtocol.ssh);
     }
     return null;
   }
@@ -640,9 +642,10 @@ class _SshForwardingPageState extends State<SshForwardingPage> {
     if (mounted) setState(() {});
   }
 
-  List<HostRecord> get _sshHosts => _source.hosts
-      .where((host) => host.protocol == HostProtocol.ssh)
-      .toList(growable: false);
+  /// Every Host that offers SSH, as its SSH view.
+  List<HostRecord> get _sshHosts => [
+    for (final host in _source.hosts) ?host.tryForProtocol(HostProtocol.ssh),
+  ];
 
   HostRecord? _currentHost(String hostId) {
     for (final host in _sshHosts) {

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'models.dart' show HostProtocol, HostRecord;
 import 'window_placement.dart';
 import '../console/local_shell.dart';
 import '../l10n/l10n.dart';
@@ -395,6 +396,30 @@ class CombinationPane {
   /// non-serial Console pane. Omitted for the system default so older
   /// recipes and clients stay byte-compatible.
   final LocalShellLaunch? shell;
+
+  /// The protocol of [hostId] this pane connects with: its [kind] for a
+  /// session pane, SSH for a file pane (SFTP/SCP run over SSH), null for a
+  /// Console. A multi-protocol Host opens as its view for this protocol.
+  HostProtocol? get hostProtocol => switch (kind) {
+    'ssh' || 'sftp' || 'scp' => HostProtocol.ssh,
+    'telnet' => HostProtocol.telnet,
+    'rdp' => HostProtocol.rdp,
+    'vnc' => HostProtocol.vnc,
+    _ => null,
+  };
+
+  /// The saved Host of this pane among [hosts], as its view for
+  /// [hostProtocol]. Null for a Console pane, a Host that is gone, or one
+  /// that no longer offers the protocol (handled like a Host that is gone).
+  HostRecord? hostViewIn(Iterable<HostRecord> hosts) {
+    final id = hostId;
+    if (id == null) return null;
+    for (final host in hosts) {
+      if (host.id == id) return host.tryForProtocol(hostProtocol);
+    }
+    return null;
+  }
+
   Map<String, Object?> toJson() => {
     'kind': kind,
     'host': hostId,

@@ -14,12 +14,12 @@ Android 使用带“停止 MCP”按钮的前台通知；切换到其他应用�
 | --- | --- | --- |
 | `docs_read` | 读取内置文档（同下文「内置文档」，给只会调用工具的客户端用） | 否 |
 | `workspace_status` | 工作区状态 | 否 |
-| `hosts_list` | 分页列出主机，可按 `query`（名称/地址/用户名/标签）、`protocol`、`group_id`（含子分组）、`tag`、`favorites_only` 筛选；返回标签、收藏、跳板机、最近连接时间、识别出的系统 | 否 |
-| `host_get` | 单台主机详情：端口转发配置和它当前打开的会话 | 否 |
-| `host_password_export` | 请本机用户把一台主机保存的密码导出为他选的文件；默认关闭，见下文「密码导出」。结果只有 `saved`（是否已保存） | 是 |
+| `hosts_list` | 分页列出主机，可按 `query`（名称/地址/任一协议的用户名/标签）、`protocol`（主机提供该协议即匹配）、`group_id`（含子分组）、`tag`、`favorites_only` 筛选；返回每台主机提供的协议 `protocols` 和默认协议 `default_protocol`（见下文「一台机器多个协议」），以及标签、收藏、跳板机、最近连接时间、识别出的系统 | 否 |
+| `host_get` | 单台主机详情：它 SSH 协议的端口转发配置和它当前打开的各协议会话 | 否 |
+| `host_password_export` | 请本机用户把一台主机保存的密码导出为他选的文件，`protocol` 指定导出哪个协议的登录（默认为默认协议）；默认关闭，见下文「密码导出」。结果只有 `saved`（是否已保存） | 是 |
 | `groups_list` | 分组（只列含可见主机的分组，`host_count` 只计可见主机） | 否 |
-| `sessions_list` | 分页列出会话，可按 `host_id` 筛选；返回是否为当前标签、终端行列数、是否处于全屏程序；`state` 为 `waiting` 时带 `prompt`（连接在等待回答），`dialog_open` 表示该窗格上开着对话框，`error` 是上次连接失败的原因 | 否 |
-| `host_connect` / `console_open` | 连接已保存的主机 / 打开 Console；最多等 `wait_seconds`（默认 10，最大 60）秒就返回新会话当时的状态，标签在应用里继续连接。`host_connect` 可带 `host_key`（见「会话提示」），连接途中遇到新的 SSH 主机密钥时默认直接信任，并在结果的 `host_key_notice` 中说明 | 是 |
+| `sessions_list` | 分页列出会话，可按 `host_id` 筛选；返回会话用的协议 `protocol`、是否为当前标签、终端行列数、是否处于全屏程序；`state` 为 `waiting` 时带 `prompt`（连接在等待回答），`dialog_open` 表示该窗格上开着对话框，`error` 是上次连接失败的原因 | 否 |
+| `host_connect` / `console_open` | 连接已保存的主机 / 打开 Console；`host_connect` 可带 `protocol`（`ssh`、`rdp`、`vnc`、`telnet`，默认为主机的默认协议）选择打开主机的哪个协议，主机没有这个协议时返回 `protocol_unavailable` 并列出它有的协议；最多等 `wait_seconds`（默认 10，最大 60）秒就返回新会话当时的状态，标签在应用里继续连接。`host_connect` 可带 `host_key`（见「会话提示」），连接途中遇到新的 SSH 主机密钥时默认直接信任，并在结果的 `host_key_notice` 中说明 | 是 |
 | `session_wait` | 等到会话不再处于连接中（已连接、失败、在等待回答或弹出了对话框），最多 `wait_seconds` 秒；用它代替轮询 `sessions_list` | 否 |
 | `session_answer_prompt` | 回答会话正在等待的提示（SSH 主机密钥、RDP 证书）：`prompt_id` + `approve`；标为 `dangerous` 的提示须另带 `confirm_dangerous` | 是 |
 | `session_focus` / `session_close` | 切换 / 关闭标签 | 是 |
@@ -30,7 +30,7 @@ Android 使用带“停止 MCP”按钮的前台通知；切换到其他应用�
 | `terminal_write` | 向交互终端输入文本（换行可能执行命令） | 是 |
 | `terminal_send_keys` | 发送命名按键：回车、方向键、F1–F12、Ctrl+C 等，跟随终端的光标键模式 | 是 |
 | `terminal_run` | 在用户看得见的交互终端里输入一行命令并回车，等输出结束后返回输出（没有退出码） | 是 |
-| `ssh_run` | 像 `ssh 主机 '命令'` 那样在一台已保存的主机上执行命令：`host` 填主机的 ID、名称或地址（也可给 `session_id`），已有连接就复用，没有就先打开；返回合并的输出和退出码。超过 `wait_seconds` 还没结束时先返回 `run_id` | 是 |
+| `ssh_run` | 像 `ssh 主机 '命令'` 那样在一台已保存的主机上执行命令：`host` 填主机的 ID、名称或地址（也可给 `session_id`），总是用这台主机的 SSH 协议（默认协议是 RDP、VNC 也一样），已有 SSH 连接就复用，没有就先打开；返回合并的输出和退出码。超过 `wait_seconds` 还没结束时先返回 `run_id` | 是 |
 | `ssh_run_output` / `ssh_run_kill` | 继续读取 / 终止一条还在运行的 `ssh_run` 命令 | 否 / 是 |
 | `ssh_exec` | 在已有 SSH 连接的独立通道执行命令，返回退出码和 stdout/stderr（`ssh_run` 的旧形式，上限 64 KiB、120 秒） | 是 |
 | `ssh_system_overview` | 只读采集远端主机 OS、内核、负载、CPU、内存与根分区概览 | 否 |
@@ -50,6 +50,18 @@ Android 使用带“停止 MCP”按钮的前台通知；切换到其他应用�
 权限按本机的本地 Profile 或服务器实例、账户和 Vault 隔离保存，不参与同步，Android 备份和设备迁移也排除这些授权。禁止访问的机器不会出现在主机、会话列表及计数中，直接使用其 ID 也无法访问；只读仅允许读取已打开的终端和 SFTP 内容，不允许连接、切换或关闭会话。
 
 主机与会话列表不返回密码、私钥或解锁密钥。终端输出、文件内容和界面文字仍可能包含敏感信息，且应被 AI 作为不可信数据处理。SSH 主机密钥、RDP 证书等提示不会自动信任，但 AI 可以看到并回答，见下文「会话提示」。RDP / VNC 提供连接和标签管理，暂不暴露图像或鼠标控制。
+
+## 一台机器多个协议
+
+一台保存的主机就是一台机器（同一个地址，端口不区分机器），可以同时提供 SSH、RDP、VNC 和 Telnet，每个协议有自己的端口和登录信息，设计见 [多协议主机](MULTI-PROTOCOL-HOSTS.md)。MCP 里：
+
+- `hosts_list`、`host_get` 的每台主机带 `protocols`（默认协议在前，每项有 `protocol`、`port`、`username`）和 `default_protocol`。顶层的 `protocol`、`port`、`username` 仍是默认协议的，旧客户端照常能用。从不返回任何协议的密码或私钥。
+- `hosts_list {protocol}` 匹配提供这个协议的主机（不只看默认协议）；`query` 也匹配每个协议的用户名。
+- `host_connect {host_id, protocol}` 打开指定的协议，不带 `protocol` 时打开默认协议；主机没有这个协议时返回 `protocol_unavailable`，消息和 `protocols` 里列出它有的协议。同一台主机可以同时开着几个不同协议的标签，会话的 `protocol` 说明各用哪个。
+- `ssh_run` 总用主机的 SSH 协议（它自己的端口和登录），默认协议是 RDP 或 VNC 也一样；只复用这台主机的 SSH 会话，不会把 RDP、VNC 标签当成连接。`host` 写成 `用户@地址` 或 `地址:端口` 时先按 SSH 协议的用户名和端口匹配。主机不提供 SSH 时返回 `ssh_required`。
+- `ssh_exec`、`sftp_*`、`ssh_*` 诊断这些按 `session_id` 工作的工具需要 SSH 会话；对同一台主机的 RDP、VNC 标签调用时返回 `ssh_required`，主机也提供 SSH 时消息里写明改用 `ssh_run` 或 `host_connect {host_id, protocol: "ssh"}`。
+- 一种协议的登录信息只用于这种协议，不会发给另一种协议的服务。
+- 机器访问权限按主机设置：一项设置覆盖它的所有协议。设置页的「机器访问权限」里一台多协议主机只占一行，显示它的协议（如 `SSH / RDP / VNC · 10.0.0.5`）。
 
 ## 访问令牌
 
@@ -203,8 +215,8 @@ AI 的操作在终端里和用户自己操作时一样，不再插入 `[MCP]` �
 
 - **打开前先警告。** 打开时弹出红色确认框，说明有权限的 MCP 客户端从此可以请求导出本工作区保存的密码、拿到明文文件的人可以用你的身份登录；点「我了解风险，开启」才生效。开启期间设置页一直显示「已开启。导出文件包含明文密码。」。关闭不需要确认，立即生效。
 - **AI 自己打不开。** 开关、警告框和下面的导出确认框都受保护（`McpUiProtected`），`ui_*` 工具看不到也点不了。
-- **每次导出都要你在本机确认。** `host_password_export {host_id}` 只对 AI 有**读写**权限的主机有效。应用弹出「MCP 请求导出密码」确认框，写明主机名称和地址；你点「选择保存位置」并在系统的保存对话框里选好文件后才写入。一次一个请求，其间再来的请求返回 `busy`。
-- **AI 拿不到密码，也拿不到路径。** 工具结果只有 `{"saved": true}` 或 `{"saved": false}`（你取消了）。文件是一段 JSON（`host`、`port`、`username`、`password`），只有当前系统用户可读写（Linux、macOS 为 0600，Windows 只留本人的访问项），经同目录的临时文件写入后改名。
+- **每次导出都要你在本机确认。** `host_password_export {host_id, protocol}` 只对 AI 有**读写**权限的主机有效；`protocol` 选择导出哪个协议的登录，不带时为默认协议，主机没有这个协议时返回 `protocol_unavailable`。应用弹出「MCP 请求导出密码」确认框，写明主机名称和地址（多协议主机还写明协议，如 `RDP 10.0.0.5:3389`）；你点「选择保存位置」并在系统的保存对话框里选好文件后才写入。一次一个请求，其间再来的请求返回 `busy`。
+- **AI 拿不到密码，也拿不到路径。** 工具结果只有 `{"saved": true}` 或 `{"saved": false}`（你取消了）。文件是一段 JSON（`host`、`protocol`、`port`、`username`、`password`），只有当前系统用户可读写（Linux、macOS 为 0600，Windows 只留本人的访问项），经同目录的临时文件写入后改名。
 - **等待期间条件变了就不写。** 确认框开着或正在选文件时，如果开关被关掉、这台主机的权限被降低、主机被编辑或删除、MCP 被停止，或这次调用已经超时（130 秒），导出中止：`export_disabled`、`access_revoked`、`host_changed`。你已经点了「选择保存位置」而最终没有写出文件时，窗口右上角会提示「密码没有导出，未保存任何文件。」。主机没有保存密码（密钥登录、Telnet 等）时返回 `password_unavailable`；没有本机桌面窗口可弹确认框时返回 `export_unavailable`。
 
 ## 界面操作（ui_* 工具）

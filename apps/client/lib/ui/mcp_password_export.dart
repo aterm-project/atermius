@@ -24,8 +24,18 @@ McpPasswordExport? mcpPasswordExport(
 }) {
   if (!supportsProtectedExport) return null;
 
-  return (host, call) async {
+  return (host, call, {protocol}) async {
     call.check();
+    // The protocol whose login is exported: each protocol of a
+    // multi-protocol Host has its own. [host] stays the record the host
+    // list holds, so a change to it while the user decides is detected.
+    final view = host.tryForProtocol(protocol ?? host.defaultProtocol);
+    if (view == null) {
+      throw const McpToolException(
+        'password_unavailable',
+        'The selected host does not offer this protocol.',
+      );
+    }
     if (_exportPending) {
       throw const McpToolException(
         'busy',
@@ -72,7 +82,13 @@ McpPasswordExport? mcpPasswordExport(
               icon: Icon(Icons.warning_amber_rounded, color: colors.error),
               title: Text(l10n.mcpPasswordExportRequestTitle),
               content: Text(
-                l10n.mcpPasswordExportRequestBody(host.name, host.endpoint),
+                l10n.mcpPasswordExportRequestBody(
+                  host.name,
+                  // Which protocol's login, when the host has several.
+                  host.isMultiProtocol
+                      ? '${view.protocol.label} ${view.endpoint}'
+                      : view.endpoint,
+                ),
               ),
               actions: [
                 TextButton(
@@ -100,7 +116,7 @@ McpPasswordExport? mcpPasswordExport(
       if (approved != true) return false;
       try {
         await verifyHost();
-        return await _save(host, verifyHost, credentialFor);
+        return await _save(view, verifyHost, credentialFor);
       } on Object {
         // The person agreed and may have chosen a file. When the request
         // is no longer valid by then (it timed out or was revoked while the
@@ -121,6 +137,7 @@ McpPasswordExport? mcpPasswordExport(
   };
 }
 
+/// Saves the password of [host], a view for the protocol being exported.
 Future<bool> _save(
   HostRecord host,
   Future<void> Function() verifyHost,
@@ -148,6 +165,7 @@ Future<bool> _save(
       utf8.encode(
         const JsonEncoder.withIndent('  ').convert({
           'host': host.address,
+          'protocol': host.protocol.name,
           'port': host.port,
           'username': username.isEmpty ? host.username : username,
           'password': password,

@@ -100,21 +100,31 @@ Future<TermiusUpsertReport> upsertTermiusDocumentToLocalRepository(
   String hostUserKey(HostProtocol proto, String addr, String user) =>
       '${proto.name}|${addr.trim().toLowerCase()}|${user.trim()}';
 
+  // Every protocol of a multi-protocol Host is indexed as its own view, so a
+  // row matches the endpoint of its protocol and an update lands there.
   final byExactEndpoint = <String, List<HostRecord>>{};
   final byHostUser = <String, List<HostRecord>>{};
-  for (final h in existingHosts) {
-    byExactEndpoint
-        .putIfAbsent(
-          exactEndpoint(h.protocol, h.address, h.port, h.username),
-          () => [],
-        )
-        .add(h);
-    byHostUser
-        .putIfAbsent(hostUserKey(h.protocol, h.address, h.username), () => [])
-        .add(h);
+  for (final host in existingHosts) {
+    for (final protocol in host.protocols) {
+      final h = host.forProtocol(protocol);
+      byExactEndpoint
+          .putIfAbsent(
+            exactEndpoint(h.protocol, h.address, h.port, h.username),
+            () => [],
+          )
+          .add(h);
+      byHostUser
+          .putIfAbsent(hostUserKey(h.protocol, h.address, h.username), () => [])
+          .add(h);
+    }
   }
 
+  // Keys are `<host id>|<protocol>`: one row per protocol of a Host.
   final consumedExistingIds = <String>{};
+  String consumedKey(HostRecord host) => '${host.id}|${host.protocol.name}';
+  // The latest saved state of Hosts this run already updated, so a second
+  // protocol of the same Host updates on top of the first.
+  final updatedById = <String, HostRecord>{};
   final seenNewIdentities = <String>{};
   var createdHosts = 0;
   var updatedHosts = 0;
@@ -161,7 +171,7 @@ Future<TermiusUpsertReport> upsertTermiusDocumentToLocalRepository(
         byExactEndpoint[exactEndpoint(protocol, row.address, port, username)] ??
         const [];
     for (final c in exactCandidates) {
-      if (consumedExistingIds.contains(c.id)) continue;
+      if (consumedExistingIds.contains(consumedKey(c))) continue;
       if (c.name.trim().toLowerCase() == label.toLowerCase()) {
         matched = c;
         break;
@@ -169,7 +179,7 @@ Future<TermiusUpsertReport> upsertTermiusDocumentToLocalRepository(
     }
     if (matched == null) {
       for (final c in exactCandidates) {
-        if (consumedExistingIds.contains(c.id)) continue;
+        if (consumedExistingIds.contains(consumedKey(c))) continue;
         if (c.name.trim().toLowerCase() == c.address.trim().toLowerCase()) {
           matched = c;
           break;
@@ -179,7 +189,7 @@ Future<TermiusUpsertReport> upsertTermiusDocumentToLocalRepository(
     if (matched == null) {
       final loose =
           (byHostUser[hostUserKey(protocol, row.address, username)] ?? const [])
-              .where((c) => !consumedExistingIds.contains(c.id))
+              .where((c) => !consumedExistingIds.contains(consumedKey(c)))
               .toList();
       if (loose.length == 1 &&
           (loose.single.name.trim().toLowerCase() == label.toLowerCase() ||
@@ -189,8 +199,15 @@ Future<TermiusUpsertReport> upsertTermiusDocumentToLocalRepository(
       }
     }
 
+    final latest = matched == null ? null : updatedById[matched.id];
+    if (matched != null && latest != null) {
+      // Another row of this run already updated this Host: continue from
+      // that state (keeping the name the first row gave it).
+      matched = latest.tryForProtocol(matched.protocol);
+    }
     if (matched != null && matched.revisionId != null) {
-      consumedExistingIds.add(matched.id);
+      consumedExistingIds.add(consumedKey(matched));
+      final keepName = updatedById.containsKey(matched.id);
       final effectiveLogin = login ?? matched.login;
       final effectiveAuthKind = effectiveLogin?.kind ?? matched.authKind;
       final effectiveGroupId = groupId ?? matched.groupId;
@@ -199,8 +216,9 @@ Future<TermiusUpsertReport> upsertTermiusDocumentToLocalRepository(
           ? row.forwards
           : matched.portForwardProfiles;
 
+      final effectiveLabel = keepName ? matched.name : label;
       final changed =
-          matched.name != label ||
+          matched.name != effectiveLabel ||
           matched.port != port ||
           matched.username != username ||
           matched.groupId != effectiveGroupId ||
@@ -210,7 +228,7 @@ Future<TermiusUpsertReport> upsertTermiusDocumentToLocalRepository(
 
       if (changed) {
         final updatedDraft = matched.copyWith(
-          name: label,
+          name: effectiveLabel,
           port: port,
           username: username,
           groupId: effectiveGroupId,
@@ -220,10 +238,11 @@ Future<TermiusUpsertReport> upsertTermiusDocumentToLocalRepository(
           portForwardProfiles: effectiveForwards,
         );
         if (updatedDraft.validate() == null) {
-          await repository.updateHost(
+          final saved = await repository.updateHost(
             host: updatedDraft,
             baseRevisionId: matched.revisionId!,
           );
+          updatedById[saved.id] = saved;
           updatedHosts++;
         }
       }
@@ -247,7 +266,7 @@ Future<TermiusUpsertReport> upsertTermiusDocumentToLocalRepository(
     );
     if (newHost.validate() != null) continue;
     final saved = await repository.createHost(newHost, recordId: newHost.id);
-    consumedExistingIds.add(saved.id);
+    consumedExistingIds.add(consumedKey(saved));
     createdHosts++;
   }
 

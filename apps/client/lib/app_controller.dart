@@ -427,6 +427,9 @@ class TerminalTabSession {
   /// The saved Host a moved tab belongs to in the window it came from.
   String? movedHostId;
 
+  /// The protocol of [movedHostId] the moved session uses, when known.
+  HostProtocol? movedHostProtocol;
+
   /// Shown here for another window, which keeps the session (a terminal
   /// through [moved], a desktop through its mirror).
   bool get isMoved => moved != null || desktop is MirroredDesktopSession;
@@ -1765,11 +1768,13 @@ class AppController extends ChangeNotifier {
       throw const RemoteAccessException(RemoteErrorCode.hostNotFound);
     }
     bool sameVault() => activeVault?.id.toLowerCase() == request.vaultId;
+    // A multi-protocol Host opens with the protocol the requester asked for
+    // (its view: that protocol's port and login), whatever its default is.
     HostRecord? lookup() => sameVault()
-        ? hosts.where((candidate) => candidate.id == request.hostId).firstOrNull
+        ? savedHostView(request.hostId, protocol)
         : null;
     var host = lookup();
-    if (sameVault() && (host == null || host.protocol != protocol)) {
+    if (sameVault() && host == null) {
       // Saved (or changed) on the requester a moment ago, as "Save and
       // connect" does: pull once before refusing.
       try {
@@ -10017,7 +10022,7 @@ class AppController extends ChangeNotifier {
       final hostRelationshipChanged =
           jumpHostTopologyChanged ||
           rebased.groupId != latest.groupId ||
-          rebased.credentialId != latest.credentialId;
+          !_sameEndpointCredentials(rebased, latest);
       Map<String, String>? expectedVaultHeadRevisionIds;
       late final ({
         List<HostRecord> hosts,
@@ -10106,6 +10111,11 @@ class AppController extends ChangeNotifier {
     required HostRecord latest,
     bool restoreVersion = false,
   }) {
+    // A multi-protocol Host is merged in its stored (canonical) form: the
+    // shared fields one by one, and each protocol's endpoint on its own.
+    original = original.canonical;
+    edited = edited.canonical;
+    latest = latest.canonical;
     T choose<T>(String label, T originalValue, T editedValue, T latestValue) {
       final userChanged = editedValue != originalValue;
       final siblingChanged = latestValue != originalValue;
@@ -10144,31 +10154,103 @@ class AppController extends ChangeNotifier {
         ).every((same) => same);
 
     // The Host editor does not own these; only a version restore sets them.
-    List<SshPortForwardProfile> choosePortForwards() {
-      if (!restoreVersion) return latest.portForwardProfiles;
-      final userChanged = !sameForwards(
-        edited.portForwardProfiles,
-        original.portForwardProfiles,
-      );
-      final siblingChanged = !sameForwards(
-        latest.portForwardProfiles,
-        original.portForwardProfiles,
-      );
+    // They belong to the SSH endpoint.
+    List<SshPortForwardProfile> choosePortForwards(
+      HostEndpoint? originalEndpoint,
+      HostEndpoint? editedEndpoint,
+      HostEndpoint? latestEndpoint,
+    ) {
+      final originalForwards =
+          originalEndpoint?.portForwardProfiles ?? const [];
+      final editedForwards = editedEndpoint?.portForwardProfiles ?? const [];
+      final latestForwards = latestEndpoint?.portForwardProfiles ?? const [];
+      if (!restoreVersion) {
+        // A protocol the editor just added has none of its own yet.
+        return latestEndpoint == null ? editedForwards : latestForwards;
+      }
+      final userChanged = !sameForwards(editedForwards, originalForwards);
+      final siblingChanged = !sameForwards(latestForwards, originalForwards);
       if (userChanged &&
           siblingChanged &&
-          !sameForwards(
-            edited.portForwardProfiles,
-            latest.portForwardProfiles,
-          )) {
+          !sameForwards(editedForwards, latestForwards)) {
         throw FormatException(
           currentL10n.theHostsLabelFieldWasAlso(
             currentL10n.r7NavPortForwarding,
           ),
         );
       }
-      return userChanged
-          ? edited.portForwardProfiles
-          : latest.portForwardProfiles;
+      return userChanged ? editedForwards : latestForwards;
+    }
+
+    // One protocol's endpoint. Port forwards are compared apart (above), so
+    // they never make the editor's copy look changed.
+    HostEndpoint? withoutForwards(HostEndpoint? endpoint) =>
+        endpoint?.copyWith(portForwardProfiles: const []);
+
+    HostEndpoint? chooseEndpoint(HostProtocol protocol) {
+      final originalEndpoint = original.endpointFor(protocol);
+      final editedEndpoint = edited.endpointFor(protocol);
+      final latestEndpoint = latest.endpointFor(protocol);
+      final o = withoutForwards(originalEndpoint);
+      final e = withoutForwards(editedEndpoint);
+      final l = withoutForwards(latestEndpoint);
+      final HostEndpoint? chosen;
+      if (e == o) {
+        chosen = l;
+      } else if (l == o || e == l) {
+        chosen = e;
+      } else if (o == null || e == null || l == null) {
+        // Added on both sides differently, or removed on one side and
+        // changed on the other.
+        throw FormatException(
+          currentL10n.theHostsLabelFieldWasAlso(protocol.label),
+        );
+      } else {
+        chosen = HostEndpoint(
+          protocol: protocol,
+          port: choose(currentL10n.port2, o.port, e.port, l.port),
+          username: choose(
+            currentL10n.userName,
+            o.username,
+            e.username,
+            l.username,
+          ),
+          credentialId: choose(
+            currentL10n.sshCredentials2,
+            o.credentialId,
+            e.credentialId,
+            l.credentialId,
+          ),
+          login: choose(
+            currentL10n.sshSignInDetails,
+            o.login,
+            e.login,
+            l.login,
+          ),
+          authKind: choose(
+            currentL10n.authenticationMethod,
+            o.authKind,
+            e.authKind,
+            l.authKind,
+          ),
+          rdpCertificateSha256: choose(
+            currentL10n.rdpCertificate,
+            o.rdpCertificateSha256,
+            e.rdpCertificateSha256,
+            l.rdpCertificateSha256,
+          ),
+        );
+      }
+      if (chosen == null) return null;
+      return protocol == HostProtocol.ssh
+          ? chosen.copyWith(
+              portForwardProfiles: choosePortForwards(
+                originalEndpoint,
+                editedEndpoint,
+                latestEndpoint,
+              ),
+            )
+          : chosen;
     }
 
     // RDP and VNC settings live in the manifest. Each entry is one field:
@@ -10199,6 +10281,28 @@ class AppController extends ChangeNotifier {
       return next.isEmpty ? null : next;
     }
 
+    final endpoints = <HostEndpoint>[
+      for (final protocol in HostProtocol.values)
+        if (original.supports(protocol) ||
+            edited.supports(protocol) ||
+            latest.supports(protocol))
+          ?chooseEndpoint(protocol),
+    ];
+    if (endpoints.isEmpty) {
+      throw FormatException(
+        currentL10n.theHostsLabelFieldWasAlso(currentL10n.protocol2),
+      );
+    }
+    final wantedDefault = choose(
+      currentL10n.protocol2,
+      original.defaultProtocol,
+      edited.defaultProtocol,
+      latest.defaultProtocol,
+    );
+    final primary =
+        endpoints.where((e) => e.protocol == wantedDefault).firstOrNull ??
+        endpoints.first;
+
     return HostRecord(
       id: latest.id,
       name: choose(currentL10n.name, original.name, edited.name, latest.name),
@@ -10208,43 +10312,18 @@ class AppController extends ChangeNotifier {
         edited.address,
         latest.address,
       ),
-      port: choose(currentL10n.port2, original.port, edited.port, latest.port),
-      protocol: choose(
-        currentL10n.protocol2,
-        original.protocol,
-        edited.protocol,
-        latest.protocol,
-      ),
-      rdpCertificateSha256: choose(
-        currentL10n.rdpCertificate,
-        original.rdpCertificateSha256,
-        edited.rdpCertificateSha256,
-        latest.rdpCertificateSha256,
-      ),
-      username: choose(
-        currentL10n.userName,
-        original.username,
-        edited.username,
-        latest.username,
-      ),
+      port: primary.port,
+      protocol: primary.protocol,
+      rdpCertificateSha256: primary.rdpCertificateSha256,
+      username: primary.username,
       groupId: choose(
         currentL10n.groups,
         original.groupId,
         edited.groupId,
         latest.groupId,
       ),
-      credentialId: choose(
-        currentL10n.sshCredentials2,
-        original.credentialId,
-        edited.credentialId,
-        latest.credentialId,
-      ),
-      login: choose(
-        currentL10n.sshSignInDetails,
-        original.login,
-        edited.login,
-        latest.login,
-      ),
+      credentialId: primary.credentialId,
+      login: primary.login,
       jumpHostId: choose(
         currentL10n.jumpHost,
         original.jumpHostId,
@@ -10252,12 +10331,7 @@ class AppController extends ChangeNotifier {
         latest.jumpHostId,
       ),
       tags: chooseTags(),
-      authKind: choose(
-        currentL10n.authenticationMethod,
-        original.authKind,
-        edited.authKind,
-        latest.authKind,
-      ),
+      authKind: primary.authKind,
       color: restoreVersion
           ? choose(
               currentL10n.color2,
@@ -10266,7 +10340,7 @@ class AppController extends ChangeNotifier {
               latest.color,
             )
           : latest.color,
-      portForwardProfiles: choosePortForwards(),
+      portForwardProfiles: primary.portForwardProfiles,
       isFavorite: choose(
         'Favorite',
         original.isFavorite,
@@ -10278,6 +10352,10 @@ class AppController extends ChangeNotifier {
       baseRevisionId: latest.baseRevisionId,
       online: latest.online,
       manifest: chooseEditorManifest(),
+      otherEndpoints: [
+        for (final endpoint in endpoints)
+          if (endpoint.protocol != primary.protocol) endpoint,
+      ],
     ).copyWithLegacySsh(
       choose(
         currentL10n.legacySshCompatibility,
@@ -10286,6 +10364,21 @@ class AppController extends ChangeNotifier {
         latest.legacySshEnabled,
       ),
     );
+  }
+
+  /// Whether [a] and [b] use the same credential for every protocol.
+  static bool _sameEndpointCredentials(HostRecord a, HostRecord b) {
+    final left = {
+      for (final endpoint in a.endpoints) endpoint.protocol: endpoint.credentialId,
+    };
+    final right = {
+      for (final endpoint in b.endpoints) endpoint.protocol: endpoint.credentialId,
+    };
+    return left.length == right.length &&
+        left.entries.every(
+          (entry) =>
+              right.containsKey(entry.key) && right[entry.key] == entry.value,
+        );
   }
 
   /// Manifest entries the Host editor writes, with the label of the editor
@@ -10548,7 +10641,11 @@ class AppController extends ChangeNotifier {
               (group) => group.id != recordId && group.parentId == recordId,
             ),
       _ =>
-        catalog.hosts.any((host) => host.credentialId == recordId) ||
+        catalog.hosts.any(
+              (host) => host.endpoints.any(
+                (endpoint) => endpoint.credentialId == recordId,
+              ),
+            ) ||
             catalog.groups.any(
               (group) => group.defaultCredentialId == recordId,
             ) ||
@@ -10597,9 +10694,8 @@ class AppController extends ChangeNotifier {
   }) async {
     await _serializeGroupMutation(() async {
       _requirePortForwardScope(scope);
-      final host = hosts
-          .where((candidate) => candidate.id == hostId)
-          .firstOrNull;
+      // Port forwards belong to the SSH endpoint, whatever the default is.
+      final host = savedHostView(hostId, HostProtocol.ssh);
       if (host == null) {
         throw StateError(currentL10n.theHostNoLongerExistsResync);
       }
@@ -10624,11 +10720,36 @@ class AppController extends ChangeNotifier {
     required String hostId,
     required List<SshPortForwardProfile> profiles,
   }) async {
-    final host = hosts.where((candidate) => candidate.id == hostId).firstOrNull;
+    final host = savedHostView(hostId, HostProtocol.ssh);
     if (host == null) throw StateError(currentL10n.theHostNoLongerExistsResync);
     await saveHost(host.copyWith(portForwardProfiles: profiles));
     _refreshTabsForHost(hostId);
   }
+
+  /// The saved Host [hostId] as its view for [protocol] (same id; the
+  /// protocol's port, username and login on top). Null when no such Host is
+  /// saved in the open scope, or when it no longer offers [protocol].
+  HostRecord? savedHostView(String hostId, HostProtocol protocol) => hosts
+      .where((candidate) => candidate.id == hostId)
+      .firstOrNull
+      ?.tryForProtocol(protocol);
+
+  /// The view of [host] a terminal pane opens: its default protocol when
+  /// that is a terminal one, else SSH, else Telnet; a desktop-only Host is
+  /// returned as given.
+  static HostRecord terminalViewOf(HostRecord host) {
+    if (host.protocol.isTerminal) return host;
+    if (host.defaultProtocol.isTerminal) return host.canonical;
+    return host.tryForProtocol(HostProtocol.ssh) ??
+        host.tryForProtocol(HostProtocol.telnet) ??
+        host;
+  }
+
+  /// [held] as it is saved now, for the protocol it was used with: the
+  /// saved record re-projected with `tryForProtocol(held.protocol)`. Null
+  /// when the Host is gone or no longer offers that protocol.
+  HostRecord? savedHostFor(HostRecord held) =>
+      savedHostView(held.id, held.protocol);
 
   void _refreshTabsForHost(String hostId) {
     final stored = hosts
@@ -10636,7 +10757,11 @@ class AppController extends ChangeNotifier {
         .firstOrNull;
     if (stored == null) throw StateError(currentL10n.theHostCouldntBeReadBack);
     for (final tab in terminalTabs) {
-      if (tab.host?.id == hostId) tab.host = stored;
+      final held = tab.host;
+      if (held?.id != hostId) continue;
+      // Each tab keeps the protocol it connected with.
+      final view = stored.tryForProtocol(held!.protocol);
+      if (view != null) tab.host = view;
     }
     notifyListeners();
   }
@@ -10718,7 +10843,9 @@ class AppController extends ChangeNotifier {
     _revisionIds[host.id] =
         (envelope['header'] as Map<String, dynamic>)['revision_id'] as String;
     final index = hosts.indexWhere((item) => item.id == host.id);
-    final stored = host.copyWith(revisionId: _revisionIds[host.id]);
+    // The list holds canonical records (default protocol active); a saved
+    // protocol view folds back into its Host.
+    final stored = host.canonical.copyWith(revisionId: _revisionIds[host.id]);
     if (index < 0) {
       hosts.add(stored);
     } else {
@@ -10756,9 +10883,13 @@ class AppController extends ChangeNotifier {
         !groups.any((group) => group.id == host.groupId)) {
       return currentL10n.theSelectedGroupNoLongerExists;
     }
-    if (host.credentialId != null &&
-        !credentials.any((credential) => credential.id == host.credentialId)) {
-      return currentL10n.theSelectedSshCredentialNoLonger;
+    // Every protocol of a multi-protocol Host keeps its own credential.
+    for (final endpoint in host.endpoints) {
+      final credentialId = endpoint.credentialId;
+      if (credentialId != null &&
+          !credentials.any((credential) => credential.id == credentialId)) {
+        return currentL10n.theSelectedSshCredentialNoLonger;
+      }
     }
     final projectedHosts = <String, HostRecord>{
       for (final candidate in hosts)
@@ -10789,8 +10920,10 @@ class AppController extends ChangeNotifier {
           break;
         }
         final next = projectedHosts[nextId];
+        // A Jump Host is any Host that offers SSH; the route uses its SSH
+        // view whatever its default protocol is.
         if (next != null &&
-            next.protocol != HostProtocol.ssh &&
+            !next.supports(HostProtocol.ssh) &&
             routeTouchesEditedHost) {
           return currentL10n.theJumpHostMustUseThe;
         }
@@ -10857,7 +10990,7 @@ class AppController extends ChangeNotifier {
       if (next == null) {
         return currentL10n.theJumpHostChainContainsA;
       }
-      if (next.protocol != HostProtocol.ssh) {
+      if (!next.supports(HostProtocol.ssh)) {
         return currentL10n.theJumpHostMustUseThe;
       }
       current = next;
@@ -11464,8 +11597,11 @@ class AppController extends ChangeNotifier {
           _vaultLoadsBlocked ||
           stage != ClientStage.workspace ||
           activeVault == null ||
+          // A protocol view carries that protocol's own login.
           !hosts.any(
-            (current) => current.id == host!.id && current.login == host.login,
+            (current) =>
+                current.id == host!.id &&
+                current.endpointFor(host.protocol)?.login == host.login,
           )) {
         throw StateError(currentL10n.unlockTheWorkspaceThatContainsThe);
       }
@@ -11829,10 +11965,13 @@ class AppController extends ChangeNotifier {
     }
     // Resolve strictly by stable ID in the currently active Vault. Missing
     // hosts never fall back to their label, endpoint, or another Vault.
-    final host = hosts.where((item) => item.id == pane.hostId).firstOrNull;
-    if (host == null) {
+    final saved = hosts.where((item) => item.id == pane.hostId).firstOrNull;
+    if (saved == null) {
       throw StateError(currentL10n.thisWorkspaceHostNoLongerExists);
     }
+    // Workspace panes are terminals: a multi-protocol Host opens its
+    // terminal protocol (SSH first) even when its default is a desktop.
+    final host = terminalViewOf(saved);
     activeSavedWorkspaceId = workspaceId;
     page = WorkspacePage.terminal;
     final existingTab = workspacePaneTerminalTab(workspaceId, paneId);
@@ -12110,7 +12249,7 @@ class AppController extends ChangeNotifier {
     if (pane == null) {
       throw StateError(currentL10n.theWorkspacePaneNoLongerExists);
     }
-    final host = hosts.where((item) => item.id == pane.hostId).firstOrNull;
+    final host = savedHostView(pane.hostId, HostProtocol.ssh);
     if (host == null) {
       throw StateError(currentL10n.thisWorkspaceHostNoLongerExists);
     }
@@ -12165,7 +12304,8 @@ class AppController extends ChangeNotifier {
     }
 
     for (final hostId in expectedHostIds) {
-      final currentHost = hosts.where((item) => item.id == hostId).firstOrNull;
+      // The target and every hop are SSH connections: their SSH views.
+      final currentHost = savedHostView(hostId, HostProtocol.ssh);
       final snapshot = tab.connectionHostSnapshots[hostId];
       if (currentHost == null ||
           snapshot == null ||
@@ -12182,7 +12322,7 @@ class AppController extends ChangeNotifier {
       }
       final credentialSnapshot = canonicalJson(credential.toJson());
       final fingerprint = await _fingerprintConnectionCredential(credential);
-      final latestHost = hosts.where((item) => item.id == hostId).firstOrNull;
+      final latestHost = savedHostView(hostId, HostProtocol.ssh);
       final latestCredential = latestHost == null
           ? null
           : resolveHostCredential(
@@ -12232,7 +12372,7 @@ class AppController extends ChangeNotifier {
         )) {
       throw StateError(currentL10n.theWorkspacePaneOrHostReference);
     }
-    final host = hosts.where((item) => item.id == pane.hostId).firstOrNull;
+    final host = savedHostView(pane.hostId, HostProtocol.ssh);
     if (host == null ||
         canonicalJson(host.toJson()) !=
             canonicalJson(context.tab.host?.toJson())) {
@@ -12491,8 +12631,13 @@ class AppController extends ChangeNotifier {
         final groupCount = catalog.groups
             .where((group) => group.defaultCredentialId == item.id)
             .length;
+        // Any protocol of a multi-protocol Host may use the credential.
         final hostCount = catalog.hosts
-            .where((host) => host.credentialId == item.id)
+            .where(
+              (host) => host.endpoints.any(
+                (endpoint) => endpoint.credentialId == item.id,
+              ),
+            )
             .length;
         final snippetParameterCount = catalog.snippets
             .expand((snippet) => snippet.parameters)
@@ -22284,7 +22429,9 @@ class AppController extends ChangeNotifier {
     final reverseRoute = <_ResolvedJumpHop>[];
     var nextId = host.jumpHostId;
     while (nextId != null) {
-      final jumpHost = hostsById[nextId]!;
+      // Every hop connects with SSH: its SSH view (port, login) is used
+      // whatever its default protocol is (checked by the route issue above).
+      final jumpHost = hostsById[nextId]!.forProtocol(HostProtocol.ssh);
       final resolution = resolveHostCredential(
         host: jumpHost,
         groupId: jumpHost.groupId,
@@ -22346,6 +22493,9 @@ class AppController extends ChangeNotifier {
     _releaseTerminalRecovery(tab);
     tab.moved = client;
     tab.movedHostId = client.hostId;
+    // A moved terminal is SSH when it offers files; otherwise the Host's
+    // terminal protocol (see [movedTabHost]).
+    tab.movedHostProtocol = client.canOpenFiles ? HostProtocol.ssh : null;
     tab.console = MovedTerminalConsole(client);
     tab.state = 'connected';
     // What the session printed so far, then everything it prints.
@@ -22357,8 +22507,9 @@ class AppController extends ChangeNotifier {
 
   /// As [showMovedTerminalTab], for a remote desktop tab.
   String showMovedDesktopTab(MirroredDesktopSession desktop) {
+    final saved = hosts.where((host) => host.id == desktop.hostId).firstOrNull;
     final tab = _addDeviceTab(
-      hosts.where((host) => host.id == desktop.hostId).firstOrNull ??
+      (saved == null ? null : _movedDesktopView(saved, desktop.hostProtocol)) ??
           HostRecord(
             id: _uuid.v4(),
             name: desktop.title,
@@ -22368,6 +22519,7 @@ class AppController extends ChangeNotifier {
     );
     _releaseTerminalRecovery(tab);
     tab.movedHostId = desktop.hostId;
+    tab.movedHostProtocol = desktop.hostProtocol;
     tab.desktop = desktop;
     tab.state = desktop.state;
     desktop.addListener(() {
@@ -22380,12 +22532,34 @@ class AppController extends ChangeNotifier {
     return tab.id;
   }
 
-  /// The saved Host a moved tab belongs to, when this Vault has it.
+  /// The saved Host a moved tab belongs to, when this Vault has it, as its
+  /// view for the protocol the moved session uses.
   HostRecord? movedTabHost(TerminalTabSession tab) {
     final id = tab.movedHostId;
-    return id == null
+    final saved = id == null
         ? null
         : hosts.where((host) => host.id == id).firstOrNull;
+    if (saved == null) return null;
+    if (tab.desktop != null) {
+      return _movedDesktopView(saved, tab.movedHostProtocol);
+    }
+    final protocol = tab.movedHostProtocol;
+    if (protocol != null) return saved.tryForProtocol(protocol);
+    final view = terminalViewOf(saved);
+    return view.protocol.isTerminal ? view : null;
+  }
+
+  /// [saved] as the desktop protocol a moved desktop uses: [protocol] when
+  /// known, else the Host's first desktop protocol. Null when it offers none.
+  static HostRecord? _movedDesktopView(
+    HostRecord saved,
+    HostProtocol? protocol,
+  ) {
+    if (protocol != null) return saved.tryForProtocol(protocol);
+    for (final candidate in saved.protocols) {
+      if (!candidate.isTerminal) return saved.forProtocol(candidate);
+    }
+    return null;
   }
 
   // The session is another window's: nothing here may reconnect it.
@@ -22411,6 +22585,9 @@ class AppController extends ChangeNotifier {
   void _installTerminalRecovery(TerminalTabSession tab) {
     if (tab.recovery != null) return;
     final savedHostId = hosts.any((h) => h.id == tab.host?.id) ? tab.host?.id : null;
+    // A multi-protocol Host keeps this tab's protocol; when an edit or a sync
+    // removes it, the tab is like one whose Host was deleted.
+    final savedProtocol = tab.host?.protocol;
     final authGeneration = _authContextGeneration;
     final vaultGeneration = _vaultSelectionGeneration;
     final apiGeneration = _apiGeneration;
@@ -22426,7 +22603,12 @@ class AppController extends ChangeNotifier {
           _vaultSelectionGeneration == vaultGeneration &&
           _apiGeneration == apiGeneration && session?.accountId == accountId &&
           identity?.deviceId == deviceId && activeVault?.id == vaultId &&
-          (savedHostId == null || hosts.any((h) => h.id == savedHostId)),
+          (savedHostId == null ||
+              hosts.any(
+                (h) =>
+                    h.id == savedHostId &&
+                    (savedProtocol == null || h.supports(savedProtocol)),
+              )),
       onUserRetry: () {
         if (tab.host case final host? when host.protocol.isTerminal) {
           noteHostRequested(host);
@@ -22641,7 +22823,7 @@ class AppController extends ChangeNotifier {
   HostRecord? temporaryJumpHostFor(String id) {
     final jumpId = _terminalTabs[id]?.temporaryJumpHostId;
     if (jumpId == null) return null;
-    return hosts.where((host) => host.id == jumpId).firstOrNull;
+    return savedHostView(jumpId, HostProtocol.ssh);
   }
 
   /// Whether the failed/stopped surface of [id] may offer a temporary jump
@@ -23040,9 +23222,16 @@ class AppController extends ChangeNotifier {
       instance?.capabilities.contains('cloud_ssh') == true &&
       activeVault?.canWrite == true;
 
+  /// Whether [host] can open in Server Sync: it offers SSH (whatever its
+  /// default protocol is; its SSH view is used) and nothing in its SSH setup
+  /// needs this device.
   bool canStartCloudSsh(HostRecord host) {
     if (!cloudSshAvailable) return false;
-    final saved = _hostSavedNow(host);
+    final saved = savedHostView(host.id, HostProtocol.ssh) ??
+        (hosts.any((candidate) => candidate.id == host.id)
+            ? null
+            : host.tryForProtocol(HostProtocol.ssh));
+    if (saved == null) return false;
     return saved.protocol == HostProtocol.ssh &&
         saved.jumpHostId == null &&
         saved.portForwardProfiles.isEmpty &&
@@ -23147,7 +23336,8 @@ class AppController extends ChangeNotifier {
     String? resumeSessionId,
     void Function(String tabId)? onTabOpened,
   }) async {
-    host = _hostSavedNow(host);
+    // Server Sync is SSH: a multi-protocol Host opens its SSH view.
+    host = _hostSavedNow(host.tryForProtocol(HostProtocol.ssh) ?? host);
     if (!canStartCloudSsh(host)) {
       throw StateError(currentL10n.cloudSshUnsupported);
     }
@@ -23287,8 +23477,9 @@ class AppController extends ChangeNotifier {
         return;
       }
     }
+    // Server Sync sessions are SSH: a multi-protocol Host's SSH view.
     final host =
-        hosts.where((h) => h.id == description.hostId).firstOrNull ??
+        savedHostView(description.hostId, HostProtocol.ssh) ??
         HostRecord(
           id: description.hostId,
           name: description.hostName,
@@ -23465,7 +23656,7 @@ class AppController extends ChangeNotifier {
       if (activeVault?.id != expectedVaultId) {
         throw StateError(currentL10n.theVaultWasSwitchedWhilePreparing);
       }
-      if (!hosts.any((candidate) => candidate.id == host.id)) {
+      if (savedHostFor(host) == null) {
         throw StateError(currentL10n.theWorkspaceHostWasRemovedFrom);
       }
     }
@@ -23924,6 +24115,13 @@ class AppController extends ChangeNotifier {
   /// and a split into a new session pass that one), while the system probe,
   /// an edit or a sync has saved a newer record since.
   ///
+  /// [host] may be a protocol view of a multi-protocol Host
+  /// (`host.forProtocol(p)`): the tab connects with, keeps and shows that
+  /// protocol (its port, username, login, credential and certificate), and
+  /// the saved record is re-read as its view for that protocol. A plain
+  /// record opens its default protocol. A saved Host that no longer offers
+  /// the view's protocol is refused.
+  ///
   /// This is the single dispatch by Connection Source (design §13.3): the
   /// UI, MCP, Duplicate tab, restore and the Files page all connect the same
   /// Host the same way. [sourceOverride] replaces the Host's own source for
@@ -23942,7 +24140,7 @@ class AppController extends ChangeNotifier {
     bool activate = true,
     HostConnectionSource? sourceOverride,
     bool remoteSpawn = true,
-  }) => _openHostBySource(
+  }) async => _openHostBySource(
     _hostSavedNow(host),
     onTabOpened: onTabOpened,
     userStarted: userStarted,
@@ -23959,8 +24157,10 @@ class AppController extends ChangeNotifier {
     HostRecord host, {
     void Function(String tabId)? onTabOpened,
     HostConnectionSource? sourceOverride,
-  }) {
-    host = _hostSavedNow(host);
+  }) async {
+    // SFTP and SCP need SSH: a multi-protocol Host connects with its SSH
+    // view whatever its default protocol is.
+    host = _hostSavedNow(host.tryForProtocol(HostProtocol.ssh) ?? host);
     if (!connectionSourcePlan(host, sourceOverride: sourceOverride).serverSync) {
       return openTerminalTab(
         host,
@@ -24439,10 +24639,32 @@ class AppController extends ChangeNotifier {
     _serverSourceAckSeeding.ignore();
   }
 
-  /// [host] as it is saved in the current scope. A Host that is not saved
-  /// there (removed since, or never saved) is used as given.
-  HostRecord _hostSavedNow(HostRecord host) =>
-      hosts.where((candidate) => candidate.id == host.id).firstOrNull ?? host;
+  /// [host] as it is saved in the current scope, as its view for the same
+  /// protocol (a multi-protocol Host opened with a chosen protocol keeps
+  /// it). A Host that is not saved there (removed since, or never saved) is
+  /// used as given. A saved Host that no longer offers that protocol is
+  /// refused: its connection details for it are gone.
+  HostRecord _hostSavedNow(HostRecord host) {
+    final saved = hosts
+        .where((candidate) => candidate.id == host.id)
+        .firstOrNull;
+    if (saved == null) return host;
+    final view = saved.tryForProtocol(host.protocol);
+    if (view == null) {
+      throw StateError(
+        currentL10n.mpConnProtocolGone(saved.name, host.protocol.label),
+      );
+    }
+    return view;
+  }
+
+  /// Whether the saved Host [held] belongs to no longer offers the protocol
+  /// [held] uses (removed by an edit or a sync). Such a tab is handled like
+  /// one whose Host was deleted: it is not reconnected.
+  bool hostProtocolRemoved(HostRecord held) {
+    final saved = hosts.where((candidate) => candidate.id == held.id).firstOrNull;
+    return saved != null && !saved.supports(held.protocol);
+  }
 
   /// The system probe saved what it observed on a Host ([before] became
   /// [saved]). That write is the app's own and changes nothing a connection
@@ -24459,10 +24681,13 @@ class AppController extends ChangeNotifier {
     var changed = false;
     for (final tab in _terminalTabs.values) {
       final held = tab.host;
+      final view = held == null ? null : saved.tryForProtocol(held.protocol);
       if (held != null &&
+          view != null &&
           held.id == saved.id &&
           canonicalJson(held.toJson()) == previous) {
-        tab.host = saved;
+        // The tab keeps the protocol it uses.
+        tab.host = view;
         changed = true;
       }
       // Also as a Jump Host hop of another tab's connection.
@@ -24651,9 +24876,8 @@ class AppController extends ChangeNotifier {
         for (final hop in jumpRoute)
           hop.host.id: await _fingerprintConnectionCredential(hop.credential),
       };
-      final currentHost = hosts
-          .where((candidate) => candidate.id == host.id)
-          .firstOrNull;
+      // As saved now, for the protocol this tab uses.
+      final currentHost = savedHostFor(host);
       if (expectedVaultId != null && activeVault?.id != expectedVaultId) {
         throw StateError(currentL10n.theVaultWasSwitchedWhilePreparing);
       }
@@ -28681,7 +28905,10 @@ RemoteSessionProtocol _remoteProtocolOf(TerminalTabSession tab) {
   if (tab.consoleSerialPort != null) return RemoteSessionProtocol.serial;
   if (tab.consoleShell != null) return RemoteSessionProtocol.console;
   if (tab.desktop != null || tab.host?.protocol == HostProtocol.rdp) {
-    return tab.host?.protocol == HostProtocol.vnc
+    // A moved desktop's mirror knows no Host; the protocol it came with does.
+    final protocol =
+        tab.desktop?.protocol ?? tab.movedHostProtocol ?? tab.host?.protocol;
+    return protocol == HostProtocol.vnc
         ? RemoteSessionProtocol.vnc
         : RemoteSessionProtocol.rdp;
   }

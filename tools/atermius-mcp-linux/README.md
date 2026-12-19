@@ -6,6 +6,7 @@
 
 - 连接账户里保存的主机，执行命令、读写和传输文件。
 - 新建、修改、删除主机、分组、共享凭据和脚本片段，信任或吊销主机公钥。改动同步到账户的所有设备，删除的内容进回收站，可以恢复。
+- 一台机器只存一个主机：同一地址可以同时提供 SSH、RDP、VNC 和 Telnet，每种协议有自己的端口和登录方式。agent 能看到每个主机提供哪些协议，给主机加减协议，或把同一地址的多个主机合并成一个。
 - 用 `help` 工具查到每个工具的说明和参数。
 
 ## 下载
@@ -13,8 +14,8 @@
 在 [GitHub Releases](https://github.com/aterm-project/atermius/releases) 下载 `atermius-mcp-linux-<版本>-amd64.tar.gz`（x64）或 `-arm64.tar.gz`（ARM64）。独立发布的版本标签为 `mcp-linux-<版本>`，Atermius 的完整版本里也带有当时最新的一份。
 
 ```sh
-sha256sum -c atermius-mcp-linux-0.7.0-amd64.tar.gz.sha256
-tar -xzf atermius-mcp-linux-0.7.0-amd64.tar.gz
+sha256sum -c atermius-mcp-linux-0.8.0-amd64.tar.gz.sha256
+tar -xzf atermius-mcp-linux-0.8.0-amd64.tar.gz
 cd atermius-mcp-linux
 ./atermius-mcp-linux version
 ```
@@ -104,7 +105,7 @@ atermius-mcp-linux account logout
 
 每个 MCP 工具和每个子命令都能查到说明，内容直接取自服务自己声明的工具和参数：
 
-- **Agent**：调用 MCP 工具 `help`。不带参数时按分组（`sessions`、`commands`、`files`、`vault`）列出当前服务提供的全部工具和一句话说明；`topic` 填工具名返回完整说明和每个参数的类型、是否必填、取值范围；填分组名返回该组全部工具的完整说明。每个工具标明它只读取（`reads`）、会修改（`changes`）还是可能删除（`changes or deletes`）。
+- **Agent**：调用 MCP 工具 `help`。不带参数时按分组（`sessions`、`commands`、`files`、`vault`、`protocols`）列出当前服务提供的全部工具和一句话说明；`topic` 填工具名返回完整说明和每个参数的类型、是否必填、取值范围；填分组名返回该组全部工具的完整说明，`protocols` 还会说明多协议主机的规则。每个工具标明它只读取（`reads`）、会修改（`changes`）还是可能删除（`changes or deletes`）。
 - **命令行**：`atermius-mcp-linux help tools` 列出工具，`atermius-mcp-linux help host_update`、`atermius-mcp-linux help vault` 查看工具或分组，`atermius-mcp-linux help account` 等查看子命令。命令行列出的是登录账户并配置了本地传输目录时的完整工具集。
 
 ## 编辑账户保险库
@@ -115,7 +116,9 @@ atermius-mcp-linux account logout
 | --- | --- |
 | `vault_list` | 列出账户的 Vault：名称、角色、本终端能否写入、各类记录和回收站的数量 |
 | `vault_records` | 按类型（`host`、`group`、`credential`、`snippet`、`knownHost`）列出记录及其设置，可用 `query`、`vault_id` 筛选并分页 |
-| `host_create` / `host_update` / `host_delete` | 新建、修改、删除主机：名称、地址、端口、协议（SSH、RDP、VNC、Telnet，创建后不能改）、用户名、分组、跳板机、标签、收藏、颜色、登录方式、端口转发、连接来源、旧版 SSH 算法 |
+| `host_create` / `host_update` / `host_delete` | 新建、修改、删除主机：名称、地址、默认协议（SSH、RDP、VNC、Telnet）及其端口、用户名、登录方式和端口转发，分组、跳板机、标签、收藏、颜色、连接来源、旧版 SSH 算法 |
+| `host_protocol_set` / `host_protocol_remove` | 给主机添加或修改一种协议（端口、用户名、登录方式，SSH 还有端口转发；`make_default` 设为默认协议），或删掉一种协议 |
+| `host_merge` | 把地址相同的多个主机合并成一个多协议主机 |
 | `group_create` / `group_update` / `group_delete` | 分组：名称、颜色、上级分组、默认凭据 |
 | `credential_create` / `credential_update` / `credential_delete` | 共享凭据：用户名加密码，或私钥（可带口令和 OpenSSH 证书） |
 | `snippet_create` / `snippet_update` / `snippet_delete` | 脚本片段：标题、正文、Shell、标签 |
@@ -127,12 +130,23 @@ atermius-mcp-linux account logout
 - **登录方式**：`host_create` / `host_update` 的 `password`、`private_key`（可带 `passphrase`）把登录信息保存在主机里；`credential_id` 改用共享凭据；`clear_login: true` 不保存登录信息。四者一次只能给一个。
 - **不返回密钥**：任何结果都不包含密码、私钥和口令，只说明是否保存了（`has_password` 等）。传入的密钥只用于加密写入。
 - **删除进回收站**：删除写入的是与客户端相同的删除标记，记录可在服务器的保留期内（默认 30 天）用 `record_restore` 或在客户端的回收站里恢复。删除主机时，本机缓存的该主机公钥和私钥副本一并删除。
-- **与客户端相同的检查**：SSH 主机必须有用户名；Telnet、RDP、VNC 主机不能带跳板机、端口转发或共享凭据；跳板机链不能成环、最多 8 跳，仍被用作跳板机的主机不能删除；还有主机或下级分组的分组、仍被主机或分组引用的凭据不能删除；被引用的凭据不能在密码和私钥之间切换。监听回环地址以外的端口转发、指向其他机器的远程转发需要 `expose_to_network: true`，应先征得用户同意。
+- **与客户端相同的检查**：每种协议各按自己的规则检查：SSH 必须有用户名；RDP、VNC 只能用密码登录，不能带端口转发或共享凭据，RDP 证书指纹是 64 位小写十六进制；Telnet 不能保存登录信息，也不能带跳板机或端口转发；端口为 1–65535。跳板机必须提供 SSH（默认协议不是 SSH 也可以）；跳板机链不能成环、最多 8 跳，仍被用作跳板机的主机不能删除；还有主机或下级分组的分组、仍被主机或分组引用的凭据不能删除；被引用的凭据不能在密码和私钥之间切换。监听回环地址以外的端口转发、指向其他机器的远程转发需要 `expose_to_network: true`，应先征得用户同意。
 - **主机公钥**：`known_host_trust` 需要主机引用和用户确认过的指纹（`SHA256:…`），并且只接受主机此刻出示的、或本机上次登录记录的公钥；被用户吊销过的公钥不能在这里重新信任。连接来源为其他设备或服务器的主机只使用本机上次登录记录的公钥。
 - **并发修改**：每次调用都重新读取 Vault。别的设备在这期间改了同一条记录时，服务器拒绝这次写入，工具返回「已在其他设备上修改」，重新读取后再试。
 - **权限**：只读成员（viewer）和正在删除的 Vault 不能写。Vault 密钥轮换或成员变更后，需要重新 `account login` 取得新密钥。应用自己的记录（偏好设置、保存的工作区、Shell 历史、壁纸）和主机附件不在这些工具的范围内；带附件的主机可以修改其他字段，附件保持不变。
 
 写入使用的设备序号保存在配置目录 `atermius-mcp-linux/account/device-seq`。
+
+### 一个地址多种协议
+
+一个主机就是一台机器。同一地址（不看端口，大小写、IPv6 方括号和末尾的点都不影响）上的 SSH、RDP、VNC 和 Telnet 存在同一个主机里，每种协议最多一个，各有自己的端口、用户名和登录方式；名称、地址、分组、标签、颜色、收藏、跳板机和连接来源是整台机器共用的。同一台机器上两个不同的 SSH 账号仍是两个主机。
+
+- **默认协议**：主机顶层的端口、用户名和登录方式就是默认协议，旧版客户端也按它读取；其他协议存在 `endpoints` 列表里，按 SSH、RDP、VNC、Telnet 排序，不重复默认协议。只有一种协议的主机没有 `endpoints`，和以前完全一样。
+- **查看**：`hosts_list` 的 `details`、`vault_records` 和各 `host_*` 工具的结果都有 `default_protocol` 和 `protocols`（每种协议的 `protocol`、`port`、`username`，`vault_records` 里还有是否保存了登录信息），从不返回密码或私钥；`account hosts --json` 也带这两个字段。`hosts_list` 的 `hosts` 列出所有提供 SSH 的主机。
+- **登录**：`ssh_login`、SFTP 工具和 `known_host_trust` 用主机的 SSH 协议，不管默认协议是什么：端口、用户名、登录方式和主机公钥记录都按 SSH 那一项。主机不提供 SSH 时 `ssh_login` 报错并列出它提供的协议。
+- **修改**：`host_update` 只改默认协议，传入别的 `protocol` 会报错并提示改用 `host_protocol_set`。`host_protocol_set {host, protocol, port?, username?, password? | private_key?（可带 passphrase）| credential?, clear_login?, port_forwards?, make_default?}` 添加或修改一种协议，没给的字段保持原样，新协议默认用该协议的常用端口、不保存登录；`make_default: true` 把它设为默认协议，原来的默认协议连同登录方式移到 `endpoints`。`host_protocol_remove {host, protocol}` 删除一种协议及其登录方式，主机至少保留一种；删掉默认协议时，剩下的协议按 SSH、RDP、VNC、Telnet 的顺序第一个成为默认。
+- **合并**：`host_merge {host, others?}` 把同一 Vault 里地址相同的主机并入 `host`。不给 `others` 时考虑该地址的全部主机（按名称排序），给了就只考虑列出的主机。协议全都是 `host` 还没有的主机整个并入（端口和登录方式不变，RDP/VNC 显示设置和旧版 SSH 算法设置随协议带过来），然后移入回收站；协议有重复的主机跳过并说明原因。保留 `host` 的名称、分组、颜色、跳板机、连接来源和默认协议，标签合并（不分大小写），任一主机收藏则收藏。原来以被并入主机为跳板机的主机改为经合并后的主机。结果列出 `merged`、`absorbed`、`skipped` 和 `repointed_jump_hosts`。
+- **新建时提示**：`host_create` 发现同一地址已有主机时照常创建，并在结果的 `same_address_hosts` 里列出它们（ID、名称、协议），提示改用 `host_protocol_set` 或 `host_merge`。
 
 ## 作为远程访问设备（无界面）
 
@@ -226,7 +240,7 @@ JSON 输出使用 `mcpServers`，TOML 输出使用 `mcp_servers`。省略输出�
 | MCP 工具 | 功能和参数 |
 | --- | --- |
 | `help` | 列出当前服务的全部工具；`topic` 填工具名或分组名查看参数，见「查询帮助」 |
-| `hosts_list` | 列出可以登录的主机 |
+| `hosts_list` | 列出可以登录的主机；登录账户时 `details` 给出每个主机的地址、默认协议和全部协议 |
 | `ssh_login` / `ssh_logout` | 登录主机并得到 `session_id`，用完后关闭 |
 | `ssh_exec` | 在已登录的主机上执行一条 Shell 命令 |
 | `host_get` | 查看配置的主机、显式指定的用户名和端口，以及可用日志源 |
@@ -241,7 +255,7 @@ JSON 输出使用 `mcpServers`，TOML 输出使用 `mcp_servers`。省略输出�
 | `sftp_read_text` / `sftp_write_text` | 读取 UTF-8 与 SHA-256，或独占创建、按摘要核对后替换文件，文本上限 64 KiB |
 | `sftp_mkdir` / `sftp_rename` / `sftp_remove` | 创建目录、移动路径、删除单个文件或空目录 |
 
-读写账户 Vault 的工具（`vault_*`、`host_*`、`group_*`、`credential_*`、`snippet_*`、`known_host_*`、`recycle_bin_list`、`record_restore`）见「编辑账户保险库」。
+读写账户 Vault 的工具（`vault_*`、`host_*`、`group_*`、`credential_*`、`snippet_*`、`known_host_*`、`recycle_bin_list`、`record_restore`）见「编辑账户保险库」，多协议主机见其中的「一个地址多种协议」。
 
 SSH 工具接受 `timeout_seconds`（1–30，默认 15），以结构化数据返回结果。调用失败时返回 MCP 工具错误。一个返回最多采集 64 KiB 远程标准输出；日志和进程结果带有 `truncated` 字段。stdio 模式由 agent 启动配置中的 `serve` 命令，旧版单主机调用仍可省略 `session_id`。[MCP 工具协议](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 

@@ -87,6 +87,7 @@ import '../domain/host_security_conflict_merge.dart';
 import '../domain/known_host.dart';
 import 'host_login_copy.dart';
 import 'mcp_password_export.dart';
+import '../domain/host_merge.dart';
 import '../domain/models.dart';
 import '../domain/connection_source.dart';
 import '../remote_access/attach/desktop_attach_client.dart'
@@ -102,6 +103,7 @@ import 'remote_devices_page.dart';
 import '../domain/quick_connect.dart';
 import 'host_search_field.dart';
 import 'host_search_palette.dart';
+import 'multi_protocol_dialogs.dart';
 import 'host_card_layout.dart';
 import 'terminal_palette.dart';
 import 'terminal_keyword_highlight_settings.dart';
@@ -932,13 +934,19 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
   Future<String?> _receiveTransferredFiles(FilesWindowLaunch launch, bool Function() current) async {
     if (!current() || !_matchesLaunch(launch)) return null;
     final scope = _currentFilesScope;
-    final host = app.hosts.where((host) => host.id == launch.hostId).firstOrNull;
-    if (host == null || host.protocol != HostProtocol.ssh) return null;
+    // Files are the SSH endpoint's, whatever the Host's default protocol.
+    final host = app.hosts
+        .where((host) => host.id == launch.hostId)
+        .firstOrNull
+        ?.tryForProtocol(HostProtocol.ssh);
+    if (host == null) return null;
     final session = await resolveHostFileSession<TerminalTabSession>(
       hostId: host.id,
       sessions: () => app.terminalTabs,
       sessionId: (session) => session.id,
-      sessionHostId: (session) => session.host?.id,
+      sessionHostId: (session) => session.host?.protocol == HostProtocol.ssh
+          ? session.host?.id
+          : null,
       isConnected: (session) => !session.closed && session.state == 'connected' && session.connection != null,
       connect: () => app.openTerminalTab(host),
     );
@@ -1048,14 +1056,21 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
   }) async {
     final scope = _currentFilesScope;
     if (scope == null) return;
+    // Files are the SSH endpoint's, whatever the Host's default protocol.
+    final ssh = host.tryForProtocol(HostProtocol.ssh);
+    if (ssh == null) return;
+    host = ssh;
     final viaDevice = sourceOverride?.deviceId;
     final tab = await resolveHostFileSession<TerminalTabSession>(
       hostId: host.id,
       sessions: () => app.terminalTabs,
       sessionId: (s) => s.id,
-      // Files through another device (I33) reuse only a connection that
-      // already goes through it.
-      sessionHostId: (s) => viaDevice == null || s.remoteDeviceId == viaDevice
+      // Only an SSH tab of the Host has the connection files need. Files
+      // through another device (I33) reuse only a connection that already
+      // goes through it.
+      sessionHostId: (s) =>
+          s.host?.protocol == HostProtocol.ssh &&
+              (viaDevice == null || s.remoteDeviceId == viaDevice)
           ? s.host?.id
           : null,
       isConnected: (s) =>
@@ -1423,14 +1438,16 @@ _snack(
         if (latest == null || !current()) return;
         recipe = latest;
       }
+      // The pane's Host as a view of the protocol the pane used (a Host
+      // with several protocols reopens the one that was open).
+      HostRecord? paneHost(CombinationPane pane) => app.hosts
+          .where((h) => h.id == pane.hostId)
+          .firstOrNull
+          ?.tryForProtocol(combinationPaneProtocol(pane.kind));
+
       bool resolvable(CombinationPane pane) {
         if (pane.kind == 'console') return true;
-        final host = app.hosts.where((h) => h.id == pane.hostId).firstOrNull;
-        return host != null &&
-            host.protocol.name ==
-                (pane.kind == 'sftp' || pane.kind == 'scp'
-                    ? 'ssh'
-                    : pane.kind);
+        return paneHost(pane) != null;
       }
 
       var independentPlacementFailures = 0;
@@ -1543,7 +1560,7 @@ _snack(
         canResolve: automatic ? (_) => true : resolvable,
         openAttachedFile: (pane, ownerId) async {
           if (!current()) return null;
-          final host = app.hosts.where((h) => h.id == pane.hostId).firstOrNull;
+          final host = paneHost(pane);
           if (host == null || host.protocol != HostProtocol.ssh) return null;
           // The owner connects in its own pane; its files follow it.
           if (!await _terminalTabConnected(ownerId) || !current()) return null;
@@ -1618,7 +1635,7 @@ _snack(
                 .firstOrNull
                 ?.id;
           }
-          final host = app.hosts.where((h) => h.id == pane.hostId).firstOrNull;
+          final host = paneHost(pane);
           if (host == null) return null;
           String? opened;
           final connecting = pane.cloudSessionId != null
@@ -1712,10 +1729,11 @@ _snack(
           .firstOrNull;
       if (latest == null) return;
       connectedGroup = latest;
+      // A Group connects its Hosts' SSH endpoints.
       final groupHostIds = GroupSessionLayout.groupHosts(
         latest,
         app.groups,
-        app.hosts,
+        sshHostViews(app.hosts),
       ).map((host) => host.id).toSet();
       final saved = GroupSessionLayout.read(latest);
       if (saved == null && groupHostIds.length > 32)
@@ -1734,7 +1752,8 @@ throw FormatException(context.l10n.eachGroupLayoutCanConnectUp);
               (host) =>
                   host.id == pane.hostId && groupHostIds.contains(host.id),
             )
-            .firstOrNull;
+            .firstOrNull
+            ?.tryForProtocol(HostProtocol.ssh);
         if (host == null) continue;
         // A member that is connected, or still connecting, keeps its tab; one
         // that failed or was stopped is tried again in its tab.
@@ -1835,13 +1854,17 @@ throw StateError(context.l10n.thisWindowHasNoSshLayout);
       final hostIds = GroupSessionLayout.groupHosts(
         latest,
         app.groups,
-        app.hosts,
+        sshHostViews(app.hosts),
       ).map((host) => host.id).toSet();
       final layout = GroupSessionLayout.capture(
         root: root,
+        // A Group layout holds SSH sessions; another protocol's tab of a
+        // member Host is not one of them.
         hostIdsBySession: {
           for (final tab in app.visibleTerminalTabs)
-            if (tab.host != null && hostIds.contains(tab.host!.id))
+            if (tab.host != null &&
+                tab.host!.protocol == HostProtocol.ssh &&
+                hostIds.contains(tab.host!.id))
               tab.id: tab.host!.id,
         },
         selectedSessionId: _sessionWorkspace.selectedId,
@@ -2439,8 +2462,10 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
         app.hosts.where((host) => host.id == hostId).firstOrNull;
     final result = await copyHostLoginJson(
       l10n: l10n,
-      // The current record: its login is the one a reconnect would use.
-      host: saved(sessionHost.id) ?? sessionHost,
+      // The current record: its login is the one a reconnect would use (the
+      // endpoint of the protocol the session uses).
+      host: saved(sessionHost.id)?.tryForProtocol(sessionHost.protocol) ??
+          sessionHost,
       credentialFor: (host) => app
           .resolveHostCredential(
             host: host,
@@ -2505,7 +2530,9 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
         final host = app.hosts
             .where((host) => host.id == result.hostId)
             .firstOrNull;
-        if (host != null) _startTerminalTab(host);
+        if (host != null) {
+          _startTerminalTab(host.tryForProtocol(result.protocol) ?? host);
+        }
       }
     } catch (error) {
       if (mounted) _snack(context, app.friendlyError(error), error: true);
@@ -2520,7 +2547,7 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
   /// here.
   void _startTerminalTab(HostRecord host) {
     unawaited(
-      connectHostWithSource(context, app, host).catchError((Object error) {
+      _connectHostView(context, app, host).catchError((Object error) {
         if (mounted) _snack(context, app.friendlyError(error), error: true);
       }),
     );
@@ -2550,7 +2577,8 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
       }
       final matchingVault = app.activeVault?.id,
           matchingAccount = app.session?.accountId;
-      final matches = app.hosts.where(command.matches).toList();
+      // A Host with several protocols matches by the protocol asked for.
+      final matches = quickConnectHostViews(command, app.hosts);
       if (matches.isNotEmpty) {
         final host = await chooseQuickConnectHost(context, matches);
         if (host != null &&
@@ -2562,33 +2590,21 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
       }
       if (app.activeVault?.canWrite != true) throw StateError(context.l10n.hostsCantBeAddedInThe);
       final vaultId = app.activeVault?.id, accountId = app.session?.accountId;
-      final sources = await hostEditorConnectionSources(app);
-      if (!mounted) return;
-      final draft = await showHostEditorPanel(
+      HostRecord? saved;
+      await _showCloudHostEditor(
         context,
+        app,
         initialDraft: command.draft(const Uuid().v4()),
         submitLabel: context.l10n.saveAndConnect,
-        groups: app.groups,
-        hosts: app.hosts,
-        onValidate: app.validateHostReferences,
-        connectionSources: sources,
+        initialProtocol: command.protocol,
+        chooseVault: false,
+        onSaved: (host) => saved = host,
       );
-      if (draft == null ||
-          !mounted ||
-          app.activeVault?.id != vaultId ||
-          app.session?.accountId != accountId)
-        return;
-      await app.saveHost(draft);
-      // This device's editor chose Server for it (I35).
-      if (draft.connectionSource == HostConnectionSource.server) {
-        await app.acknowledgeServerSource(draft);
-      }
       if (!mounted ||
           app.activeVault?.id != vaultId ||
           app.session?.accountId != accountId)
         return;
-      final saved = app.hosts.where((host) => host.id == draft.id).firstOrNull;
-      if (saved != null) _startTerminalTab(saved);
+      if (saved case final host?) _startTerminalTab(host);
     } catch (error) {
       if (mounted) _snack(context, app.friendlyError(error), error: true);
     }
@@ -3101,7 +3117,15 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
                     for (final tab in app.visibleTerminalTabs)
                       WorkspaceTab(
                         id: tab.id,
-                        title: tab.cloudSession?.windowName ?? tab.host?.name ?? context.l10n.terminal,
+                        // A Host with several protocols names the one the
+                        // tab uses.
+                        title: tab.cloudSession?.windowName ??
+                            switch (tab.host) {
+                              final host? when host.isMultiProtocol =>
+                                '${host.name} · ${host.protocol.label}',
+                              final host? => host.name,
+                              null => context.l10n.terminal,
+                            },
                         icon: switch (tab.host?.protocol) {
                           final protocol? => hostSessionIcon(protocol),
                           null => null,
@@ -3117,7 +3141,8 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
                             : app.hosts
                                       .where((host) => host.id == tab.host!.id,
                                               )
-                                      .firstOrNull ??
+                                      .firstOrNull
+                                      ?.tryForProtocol(tab.host!.protocol) ??
                                   tab.host,
                         isConnected: tab.state == 'connected',
                         needsAttention: tab.connectProgress.question != null,
@@ -4917,22 +4942,29 @@ class _HostsPageState extends State<_HostsPage>
         // HostSearchField displays syntax guidance while typing.
       }
     }
-    // Files need SSH: the files mode lists nothing else.
-    final hosts = files
-        ? app.hosts.where((host) => host.protocol == HostProtocol.ssh).toList()
-        : app.hosts;
+    // Files need SSH: the files mode lists the Hosts that offer it, each as
+    // its SSH view.
+    final hosts = files ? sshHostViews(app.hosts) : app.hosts;
     var visible = HostSortController.instance.sorted(
       hosts
           .where(
             (host) => command != null
-                ? command.matches(host)
-                : '${host.name} ${host.address} ${host.username} ${host.tags.join(' ')} ${groupLabels[host.groupId] ?? ''}'
+                ? quickConnectHostViews(command, [host]).isNotEmpty
+                : '${host.name} ${host.address} ${host.endpoints.map((e) => e.username).join(' ')} ${host.tags.join(' ')} ${groupLabels[host.groupId] ?? ''}'
                       .toLowerCase()
                       .contains(query),
           )
           .toList(),
       scope: app.hostSortScope,
     );
+    // Hosts that share their address with a Host they could merge with.
+    final mergeGroups = files || !canWrite
+        ? const <SameAddressHostGroup>[]
+        : mergeableHostGroups(app.hosts);
+    final mergeableIds = {
+      for (final group in mergeGroups)
+        for (final host in group.hosts) host.id,
+    };
     if (!files && runningHosts.isNotEmpty) {
       // Stable partition: keep the selected sort within each group.
       visible = [
@@ -5009,7 +5041,12 @@ class _HostsPageState extends State<_HostsPage>
                   ),
                 ),
                 const SizedBox(width: 8),
-                HostSortMenu(compact: constraints.maxWidth < 600),
+                HostSortMenu(
+                  compact: constraints.maxWidth < 600,
+                  onMergeSameAddress: mergeGroups.isEmpty
+                      ? null
+                      : () => unawaited(_mergeHosts(context)),
+                ),
               ],
             ),
           ),
@@ -5132,7 +5169,7 @@ class _HostsPageState extends State<_HostsPage>
                                 size: 17,
                               ),
                               label: Text(
-                                '${group.name} · ${GroupSessionLayout.groupHosts(group, app.groups, app.hosts).length}',
+                                '${group.name} · ${GroupSessionLayout.groupHosts(group, app.groups, sshHostViews(app.hosts)).length}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -5236,6 +5273,7 @@ class _HostsPageState extends State<_HostsPage>
                     (host.protocol == HostProtocol.ssh
                         ? app.canStartCloudSsh(host)
                         : app.serverSourceAvailable(host.protocol)),
+                protocolBadges: !files,
                 sourceDevice: sourceDevice(host),
                 compact: compact,
                 canWrite: canWrite,
@@ -5259,17 +5297,40 @@ class _HostsPageState extends State<_HostsPage>
                                 host.prefersCloudSsh != false))
                     ? () => _connect(host, fresh: true)
                     : null,
-                onConnectViaCloud: app.canStartCloudSsh(host)
-                    ? () => _connect(host, viaCloud: true)
+                // Cloud SSH, Files and other SSH-only actions use the SSH
+                // endpoint, whatever the default protocol is.
+                onConnectViaCloud:
+                    host.supports(HostProtocol.ssh) &&
+                        app.canStartCloudSsh(host.forProtocol(HostProtocol.ssh))
+                    ? () => _connect(
+                        host.forProtocol(HostProtocol.ssh),
+                        viaCloud: true,
+                      )
                     : null,
+                onOpenWith: files
+                    ? null
+                    : (protocol) => protocol == host.protocol
+                          ? _connect(
+                              host,
+                              windows: cloudWindows[host.id] ?? const [],
+                              deviceWindows:
+                                  deviceWindows[host.id] ?? const [],
+                            )
+                          : _openHostWith(host, protocol),
                 onTap: files ? () => _chooseFiles(host) : null,
-                onSftp: () => _openHostFiles(host),
-                onScp: () => _openHostFiles(host, SshTransferProtocol.scp),
+                onSftp: () => _openHostFiles(host.forProtocol(HostProtocol.ssh)),
+                onScp: () => _openHostFiles(
+                  host.forProtocol(HostProtocol.ssh),
+                  SshTransferProtocol.scp,
+                ),
                 onEdit: () => _editHost(context, host),
                 onDelete: () => _deleteHost(context, host),
+                onMerge: mergeableIds.contains(host.id)
+                    ? () => unawaited(_mergeHosts(context, focusHostId: host.id))
+                    : null,
                 onFavorite: () => app.saveHostFromEditor(
-                  original: host,
-                  edited: host.copyWith(isFavorite: !host.isFavorite),
+                  original: host.canonical,
+                  edited: host.canonical.copyWith(isFavorite: !host.isFavorite),
                 ),
                 onAttachments: () =>
                     showHostAttachmentsDialog(context, app: app, host: host),
@@ -5402,9 +5463,31 @@ class _HostsPageState extends State<_HostsPage>
     }
   }
 
+  /// Opens [host] with [protocol] ("Open with", a protocol badge): a new
+  /// connection to that protocol of the Host.
+  Future<void> _openHostWith(HostRecord host, HostProtocol protocol) async {
+    final view = host.canonical.tryForProtocol(protocol);
+    if (view == null || !_connectingHosts.add(host.id)) return;
+    try {
+      await app.openTerminalTab(view);
+    } catch (error) {
+      if (mounted) _snack(context, app.friendlyError(error), error: true);
+    } finally {
+      _connectingHosts.remove(host.id);
+    }
+  }
+
+  /// "Merge hosts with the same address" (all of them, or the address of
+  /// [focusHostId]).
+  Future<void> _mergeHosts(BuildContext context, {String? focusHostId}) =>
+      mergeCloudHosts(context, app, focusHostId: focusHostId);
+
   /// Files mode: asks SFTP or SCP for [host], then opens its files.
   Future<void> _chooseFiles(HostRecord host) async {
     if (_connectingHosts.contains(host.id)) return;
+    final ssh = host.tryForProtocol(HostProtocol.ssh);
+    if (ssh == null) return;
+    host = ssh;
     final vaultId = app.currentVaultId;
     final protocol = await chooseFileEngine(context, host);
     if (protocol == null ||
@@ -6434,10 +6517,11 @@ class _GroupsPageState extends State<_GroupsPage> {
       parentNeedsRepair: parentNeedsRepair,
       hostCount: hosts.length,
       childCount: childCount,
+      // A Host counts under every protocol it offers.
       protocols: {
         for (final protocol in HostProtocol.values)
-          if (hosts.any((host) => host.protocol == protocol))
-            protocol: hosts.where((host) => host.protocol == protocol).length,
+          if (hosts.any((host) => host.supports(protocol)))
+            protocol: hosts.where((host) => host.supports(protocol)).length,
       },
       defaultCredentialSet: group.defaultCredentialId != null,
       defaultCredentialName: defaultCredential?.name,
@@ -6860,7 +6944,7 @@ class _GroupStat extends StatelessWidget {
   }
 }
 
-/// "SSH 3": how many hosts of a Group use one protocol.
+/// "SSH 3": how many hosts of a Group offer one protocol.
 class _ProtocolCountChip extends StatelessWidget {
   const _ProtocolCountChip({required this.protocol, required this.count});
 
@@ -7335,6 +7419,9 @@ class _HostCard extends StatelessWidget {
     required this.host,
     this.cloudRunning = false,
     this.cloudPreferred = false,
+    this.protocolBadges = true,
+    this.onOpenWith,
+    this.onMerge,
     this.sourceDevice,
     this.liveDevice,
     this.compact = false,
@@ -7360,6 +7447,17 @@ class _HostCard extends StatelessWidget {
   final HostRecord host;
   final bool cloudRunning;
   final bool cloudPreferred;
+
+  /// Shows the protocols of a multi-protocol Host beside its endpoint.
+  final bool protocolBadges;
+
+  /// Opens the Host with one of its protocols ("Open with", the protocol
+  /// badges); null offers neither.
+  final void Function(HostProtocol protocol)? onOpenWith;
+
+  /// "Merge with hosts at this address"; null when no Host shares the
+  /// address in a way that can merge.
+  final VoidCallback? onMerge;
 
   /// The remote client the Host connects through (device badge).
   final String? sourceDevice;
@@ -7405,6 +7503,16 @@ class _HostCard extends StatelessWidget {
       hostSessionIcon(host.protocol),
       onConnect,
     ),
+    // "Open with" each other protocol of a multi-protocol Host.
+    if (onOpenWith != null)
+      for (final protocol in host.protocols)
+        if (protocol != host.protocol)
+          WorkspaceAction(
+            'host-open-with-${protocol.name}-${host.id}',
+            context.l10n.mpUiOpenWith(protocol.label),
+            hostSessionIcon(protocol),
+            () => onOpenWith!(protocol),
+          ),
     if (onConnectNew != null)
       WorkspaceAction(
         'host-connect-new-${host.id}',
@@ -7424,14 +7532,14 @@ class _HostCard extends StatelessWidget {
       context.l10n.sftpFileManager,
       Icons.folder_open_outlined,
       onSftp,
-      enabled: host.protocol == HostProtocol.ssh,
+      enabled: host.supports(HostProtocol.ssh),
     ),
     WorkspaceAction(
       'host-scp-${host.id}',
       context.l10n.scpFileManager,
       Icons.folder_open_outlined,
       onScp,
-      enabled: host.protocol == HostProtocol.ssh,
+      enabled: host.supports(HostProtocol.ssh),
     ),
     WorkspaceAction(
       'host-properties-${host.id}',
@@ -7472,6 +7580,14 @@ class _HostCard extends StatelessWidget {
         context.l10n.teamVaultPutMenu,
         Icons.drive_file_move_outlined,
         onPutInVault!,
+      ),
+    if (onMerge != null)
+      WorkspaceAction(
+        'host-merge-${host.id}',
+        context.l10n.mpUiMergeWithSameAddress,
+        Icons.call_merge_rounded,
+        onMerge!,
+        enabled: canWrite,
       ),
     WorkspaceAction(
       'host-delete-${host.id}',
@@ -7577,17 +7693,34 @@ class _HostCard extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: HostCardMetrics.titleGap),
-                            Text(
-                              host.protocol == HostProtocol.ssh
-                                  ? '${host.username}@${host.endpoint}'
-                                  : '${host.protocol.label} · ${host.endpoint}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              strutStyle: metrics.subtitleTextStrut,
-                              style: TextStyle(
-                                color: context.palette.muted,
-                                fontSize: metrics.subtitleTextSize,
-                              ),
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    host.protocol == HostProtocol.ssh
+                                        ? '${host.username}@${host.endpoint}'
+                                        : '${host.protocol.label} · ${host.endpoint}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    strutStyle: metrics.subtitleTextStrut,
+                                    style: TextStyle(
+                                      color: context.palette.muted,
+                                      fontSize: metrics.subtitleTextSize,
+                                    ),
+                                  ),
+                                ),
+                                if (protocolBadges && host.isMultiProtocol) ...[
+                                  const SizedBox(width: 6),
+                                  HostProtocolBadges(
+                                    key: ValueKey(
+                                      'host-protocols-${host.id}',
+                                    ),
+                                    host: host,
+                                    dense: true,
+                                    onOpen: onOpenWith,
+                                  ),
+                                ],
+                              ],
                             ),
                           ],
                         ),
@@ -7722,6 +7855,10 @@ class _HostCard extends StatelessWidget {
   }
 }
 
+/// Whether any protocol of [host] signs in with Keychain item [id].
+bool _hostUsesCredential(HostRecord host, String id) =>
+    host.endpoints.any((endpoint) => endpoint.credentialId == id);
+
 /// Cloud Home "Keychain": shared keys, certificates and passwords of the
 /// active Vault. Hosts keep their direct per-host sign-in as before.
 class _CredentialsPage extends StatefulWidget {
@@ -7746,14 +7883,16 @@ class _CredentialsPageState extends State<_CredentialsPage> {
 
   List<String> _usedBy(BuildContext context, String id) => [
     for (final host in app.hosts)
-      if (host.credentialId == id) context.l10n.quotedHostName(host.name),
+      if (_hostUsesCredential(host, id)) context.l10n.quotedHostName(host.name),
     for (final group in app.groups)
       if (group.defaultCredentialId == id) context.l10n.groupName(group.name),
   ];
 
   /// "2 hosts · 1 group": how many records sign in with [id].
   String? _usageCount(BuildContext context, String id) {
-    final hosts = app.hosts.where((host) => host.credentialId == id).length;
+    final hosts = app.hosts
+        .where((host) => _hostUsesCredential(host, id))
+        .length;
     final groups = app.groups
         .where((group) => group.defaultCredentialId == id)
         .length;
@@ -7817,7 +7956,7 @@ class _CredentialsPageState extends State<_CredentialsPage> {
           // The hint promises the names of the hosts (and groups) using it.
           app.hosts.any(
             (host) =>
-                host.credentialId == credential.id &&
+                _hostUsesCredential(host, credential.id) &&
                 host.name.toLowerCase().contains(query),
           ) ||
           app.groups.any(
@@ -14723,10 +14862,12 @@ throw StateError(context.l10n.snippetChanged);
       changes: app,
       storageDescription:
           context.l10n.profilesAreEncryptedInsideThisHost,
+      // Forwards belong to the Host's SSH endpoint.
       profiles: () => inScope()
           ? app.hosts
                 .where((host) => host.id == hostId)
                 .firstOrNull
+                ?.tryForProtocol(HostProtocol.ssh)
                 ?.portForwardProfiles
           : null,
       saveProfiles: (profiles) {
@@ -29597,6 +29738,24 @@ class _PublicFingerprintState extends State<_PublicFingerprint> {
 }
 
 
+/// Connects [host] like [connectHostWithSource]. A view of a protocol other
+/// than the Host's default ("Open with RDP", a quick connect for one
+/// protocol) opens that protocol directly.
+Future<void> _connectHostView(
+  BuildContext context,
+  AppController app,
+  HostRecord host,
+) => host.isProtocolView
+    ? app.openTerminalTab(host)
+    : connectHostWithSource(context, app, host);
+
+/// The protocol a saved layout pane connects with: its kind, SSH for a
+/// file pane; null for a kind this version does not know.
+HostProtocol? combinationPaneProtocol(String kind) =>
+    kind == 'sftp' || kind == 'scp'
+    ? HostProtocol.ssh
+    : HostProtocol.values.where((p) => p.name == kind).firstOrNull;
+
 void _snack(BuildContext context, String text, {bool error = false}) {
   AppNotices.of(
     context).show(text, tone: error ? AppNoticeTone.error : AppNoticeTone.plain);
@@ -29619,7 +29778,9 @@ VoidCallback? _sessionHostEditAction(
     return null;
   }
   return () => unawaited(() async {
-    final latest = app.hosts.where((item) => item.id == host.id).firstOrNull;
+    // The editor opens on the protocol the session uses.
+    final stored = app.hosts.where((item) => item.id == host.id).firstOrNull;
+    final latest = stored?.tryForProtocol(host.protocol) ?? stored;
     if (latest == null || !context.mounted) return;
     final saved = await _showCloudHostEditor(context, app, existing: latest);
     if (!saved || retryTabId == null) return;
@@ -29650,12 +29811,79 @@ Future<ConnectionSourceOptions> hostEditorConnectionSources(
   );
 }
 
-/// Returns whether the Host was saved.
+/// Merges saved Hosts that share an address into one multi-protocol Host
+/// ([showMergeHostsDialog]): saves the merged Host, points the Hosts that
+/// jumped through a merged one at it, then moves the merged ones to the
+/// recycle bin. [focusHostId] offers only that Host's address.
+Future<void> mergeCloudHosts(
+  BuildContext context,
+  AppController app, {
+  String? focusHostId,
+}) async {
+  final vaultId = app.activeVault?.id, accountId = app.session?.accountId;
+  final api = app.api, generation = app.vaultSelectionGeneration;
+  bool current() =>
+      context.mounted &&
+      app.activeVault?.id == vaultId &&
+      app.session?.accountId == accountId &&
+      identical(app.api, api) &&
+      app.vaultSelectionGeneration == generation;
+  if (app.activeVault?.canWrite != true) return;
+  final snapshot = List<HostRecord>.of(app.hosts);
+  final plan = await showMergeHostsDialog(
+    context,
+    hosts: snapshot,
+    focusHostId: focusHostId,
+  );
+  if (plan == null || !plan.canMerge || !current()) return;
+  try {
+    final original = snapshot.firstWhere((host) => host.id == plan.merged.id);
+    await app.saveHostFromEditor(
+      original: original.canonical,
+      edited: plan.merged,
+    );
+    final absorbedIds = {for (final host in plan.absorbed) host.id};
+    for (final edited in repointJumpHosts(
+      app.hosts,
+      absorbedIds,
+      plan.merged.id,
+    )) {
+      if (!current()) return;
+      final latest = app.hosts.where((host) => host.id == edited.id).firstOrNull;
+      if (latest == null) continue;
+      await app.saveHostFromEditor(original: latest.canonical, edited: edited);
+    }
+    for (final absorbed in plan.absorbed) {
+      if (!current()) return;
+      final latest = app.hosts
+          .where((host) => host.id == absorbed.id)
+          .firstOrNull;
+      if (latest != null) await app.deleteHost(latest);
+    }
+    if (context.mounted) {
+      _snack(context, context.l10n.mpUiMergedNotice(plan.merged.name));
+    }
+  } catch (error) {
+    if (context.mounted) {
+      _snack(context, app.friendlyError(error), error: true);
+    }
+  }
+}
+
+/// Returns whether the Host was saved. [existing] may be a view of one of
+/// its protocols: the editor opens on that protocol and the whole Host is
+/// saved. A new Host whose address is already saved can instead add its
+/// protocol to that Host ([showSameAddressHostPrompt]); [onSaved] gets the
+/// Host that was saved, as a view of the protocol that was added.
 Future<bool> _showCloudHostEditor(
   BuildContext context,
   AppController app, {
   HostRecord? existing,
+  HostRecord? initialDraft,
+  String? submitLabel,
   HostProtocol initialProtocol = HostProtocol.ssh,
+  bool chooseVault = true,
+  void Function(HostRecord saved)? onSaved,
 }) async {
   // Exact scope the editor (its groups/hosts/keychain/permissions) belongs to.
   final vaultId = app.activeVault?.id, accountId = app.session?.accountId;
@@ -29665,7 +29893,7 @@ Future<bool> _showCloudHostEditor(
   // keychain, and what the Host needs is copied along on save.
   final cloudAccess = CloudAccessService(app);
   final saveVault = ValueNotifier<String>(vaultId ?? '');
-  final saveVaultChoices = existing != null || vaultId == null
+  final saveVaultChoices = existing != null || vaultId == null || !chooseVault
       ? const <HostSaveVaultChoice>[]
       : [
           HostSaveVaultChoice(
@@ -29681,54 +29909,123 @@ Future<bool> _showCloudHostEditor(
             ),
         ];
   final sources = await hostEditorConnectionSources(app);
-  if (!context.mounted) return false;
-  final result = await showHostEditorPanel(
-    context,
-    existing: existing,
-    initialProtocol: initialProtocol,
-    groups: app.groups,
-    hosts: app.hosts,
-    initialCredential: existing == null
-        ? null
-        : app
-              .resolveHostCredential(
-                host: existing,
-                groupId: existing.groupId,
-                hostCredentialId: existing.credentialId,
-              )
-              .credential,
-    keychain: [
-      for (final item in app.credentials)
-        HostKeychainChoice(id: item.id, label: '${item.name} (${item.username})',
-        ),
-    ],
-    onValidate: app.validateHostReferences,
-    connectionSources: sources,
-    canEdit: app.activeVault?.canWrite == true,
-    saveVault: saveVault,
-    saveVaultChoices: saveVaultChoices,
-    onShowHistory: existing != null && app.recordHistorySupported
-        ? () => showRecordHistoryDialog(
-            context,
-            app: app,
-            recordId: existing.id,
-            recordName: existing.name,
-          )
-        : null,
-  );
-  final saveVaultId = saveVault.value;
+  if (!context.mounted) {
+    saveVault.dispose();
+    return false;
+  }
+  bool current() =>
+      context.mounted &&
+      app.activeVault?.id == vaultId &&
+      app.session?.accountId == accountId &&
+      identical(app.api, api) &&
+      app.vaultSelectionGeneration == selectionGeneration;
+  HostRecord? result;
+  var draft = initialDraft;
+  String saveVaultId;
+  while (true) {
+    result = await showHostEditorPanel(
+      context,
+      existing: existing,
+      initialDraft: draft,
+      submitLabel: submitLabel,
+      initialProtocol: initialProtocol,
+      groups: app.groups,
+      hosts: app.hosts,
+      initialCredential: existing == null
+          ? null
+          : app
+                .resolveHostCredential(
+                  host: existing,
+                  groupId: existing.groupId,
+                  hostCredentialId: existing.credentialId,
+                )
+                .credential,
+      keychain: [
+        for (final item in app.credentials)
+          HostKeychainChoice(id: item.id, label: '${item.name} (${item.username})',
+          ),
+      ],
+      onValidate: app.validateHostReferences,
+      connectionSources: sources,
+      canEdit: app.activeVault?.canWrite == true,
+      saveVault: saveVault,
+      saveVaultChoices: saveVaultChoices,
+      onShowHistory: existing != null && app.recordHistorySupported
+          ? () => showRecordHistoryDialog(
+              context,
+              app: app,
+              recordId: existing.id,
+              recordName: existing.name,
+            )
+          : null,
+    );
+    saveVaultId = saveVault.value;
+    if (result == null || existing != null || !current()) break;
+    // A new Host at an address that is already saved: add its protocol to
+    // that Host, save it separately, or go back to the editor. Only within
+    // the Vault the editor shows.
+    if (saveVaultId != vaultId && saveVaultId.isNotEmpty) break;
+    final answer = await showSameAddressHostPrompt(
+      context,
+      draft: result,
+      existing: hostsAtAddress(app.hosts, result.address),
+    );
+    if (!current()) {
+      result = null;
+      break;
+    }
+    switch (answer.choice) {
+      case SameAddressChoice.separate:
+        break;
+      case SameAddressChoice.cancel:
+        draft = result;
+        continue;
+      case SameAddressChoice.addToExisting:
+        final target = answer.target!;
+        final latest =
+            app.hosts.where((host) => host.id == target.id).firstOrNull ??
+            target;
+        final added = newProtocolsFor(latest, result);
+        final merged = hostWithProtocolsFrom(latest, result);
+        saveVault.dispose();
+        try {
+          await app.saveHostFromEditor(original: latest.canonical, edited: merged);
+          if (context.mounted) {
+            _snack(
+              context,
+              context.l10n.mpUiAddedProtocolsNotice(
+                protocolListLabel(context, added),
+                merged.name,
+              ),
+            );
+          }
+          final saved =
+              app.hosts.where((host) => host.id == merged.id).firstOrNull ??
+              merged;
+          onSaved?.call(
+            (added.isEmpty ? null : saved.tryForProtocol(added.first)) ??
+                saved,
+          );
+          return true;
+        } catch (error) {
+          if (context.mounted) {
+            _snack(context, app.friendlyError(error), error: true);
+          }
+          return false;
+        }
+    }
+    break;
+  }
   saveVault.dispose();
   // Never save into a scope other than the one the editor opened for. Same
   // IDs can survive a server/session change or a Vault A->B->A reselection.
-  if (result == null ||
-      app.activeVault?.id != vaultId ||
-      app.session?.accountId != accountId ||
-      !identical(app.api, api) ||
-      app.vaultSelectionGeneration != selectionGeneration) {
+  if (result == null || !current()) {
     return false;
   }
   try {
-    final original = existing;
+    // The editor saves whole Hosts; a view it was opened with is the same
+    // Host.
+    final original = existing?.canonical;
     if (original == null && saveVaultId != vaultId && saveVaultId.isNotEmpty) {
       await cloudAccess.transferHostsToVault(
         cloudAccess.planShare([result]),
@@ -29754,6 +30051,12 @@ Future<bool> _showCloudHostEditor(
     if (original == null &&
         result.connectionSource == HostConnectionSource.server) {
       await app.acknowledgeServerSource(result);
+    }
+    if (onSaved != null) {
+      final saved =
+          app.hosts.where((host) => host.id == result!.id).firstOrNull ??
+          result;
+      onSaved(saved);
     }
     return true;
   } catch (error) {

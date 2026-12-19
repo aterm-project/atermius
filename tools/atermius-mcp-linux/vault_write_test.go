@@ -428,8 +428,12 @@ func TestVaultWriteRefusals(t *testing.T) {
 		"address with space": {"name": "x", "address": "x example", "username": "u"},
 		"two logins":         {"name": "x", "address": "x.example", "username": "u", "password": "p", "clear_login": true},
 		"telnet password":    {"name": "x", "address": "x.example", "protocol": "telnet", "password": "p"},
-		"rdp jump":           {"name": "x", "address": "x.example", "protocol": "rdp", "jump_host_id": "db"},
+		"telnet jump":        {"name": "x", "address": "x.example", "protocol": "telnet", "jump_host_id": "db"},
 		"unknown group":      {"name": "x", "address": "x.example", "username": "u", "group_id": "nope"},
+		"rdp private key": {"name": "x", "address": "x.example", "protocol": "rdp",
+			"private_key": "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n"},
+		"vnc forwards": {"name": "x", "address": "x.example", "protocol": "vnc", "port_forwards": []any{
+			map[string]any{"name": "f", "type": "dynamic", "bind_port": float64(1080)}}},
 		"open forward": {"name": "x", "address": "x.example", "username": "u", "port_forwards": []any{
 			map[string]any{"name": "f", "type": "dynamic", "bind_address": "0.0.0.0", "bind_port": float64(1080)}}},
 		"not a key": {"name": "x", "address": "x.example", "username": "u", "private_key": "hello"},

@@ -1,4 +1,5 @@
 import '../../platform/window_launch_environment.dart';
+import '../../domain/models.dart' show HostProtocol;
 import '../../domain/window_placement.dart';
 import '../../platform/window_geometry.dart';
 import '../../platform/window_geometry_rpc.dart';
@@ -325,6 +326,9 @@ class DesktopWindowBroker {
         'cover': _rectJson(spec.coverMonitor),
         if (spec.hostId case final hostId? when hostId.length <= 128)
           'host_id': hostId,
+        // Which of a multi-protocol Host's protocols the desktop uses.
+        if (session.protocol case final protocol?)
+          'host_protocol': protocol.name,
         if (spec.initialPlacement case final placement?)
           'placement': placement.toJson(),
         'follow': spec.viewport == null && session.followsWindowSize,
@@ -698,6 +702,9 @@ class MirroredDesktopSession extends DesktopSession {
   /// used to show the tab like that Host's other tabs.
   String? hostId;
 
+  /// The protocol of [hostId] the desktop uses (RDP or VNC), when known.
+  HostProtocol? hostProtocol;
+
   /// Completes when the mirror ended, whoever ended it.
   Future<void> get done => _done.future;
   ui.Rect? viewport, coverMonitor;
@@ -777,6 +784,10 @@ class MirroredDesktopSession extends DesktopSession {
             throw const FormatException();
           }
           hostId = host as String?;
+          final protocol = data['host_protocol'];
+          hostProtocol = HostProtocol.values
+              .where((value) => value.name == protocol && !value.isTerminal)
+              .firstOrNull;
           viewport = _rectFrom(data['viewport']);
           coverMonitor = _rectFrom(data['cover']);
           final placement = data['placement'];

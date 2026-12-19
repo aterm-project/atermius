@@ -68,6 +68,27 @@ def post(url, path, body, headers=None):
         connection.close()
 
 
+def supported_endpoint(row):
+    """The SSH, else Telnet, endpoint of a listed Host, or None.
+
+    `protocols` lists every protocol a Host offers with its own port and
+    username (default first); hosts listed without it offer only `protocol`.
+    """
+    offered = row.get("protocols")
+    if offered is None:
+        offered = [{k: row[k] for k in ("protocol", "port", "username")}]
+    if not isinstance(offered, list) or not all(isinstance(item, dict) for item in offered):
+        raise PublishError("Invalid host protocol list")
+    names = [item.get("protocol") for item in offered]
+    if len(names) != len(set(names)):
+        raise PublishError("Invalid host protocol list")
+    for protocol in ("ssh", "telnet"):
+        for item in offered:
+            if item["protocol"] == protocol and protocol in PROTOCOLS:
+                return {k: item[k] for k in ("protocol", "port", "username")}
+    return None
+
+
 def mcp_hosts(url, expected_vault, token):
     if len(token) < 32 or not all(33 <= ord(char) <= 126 for char in token):
         raise PublishError("Set ATERMIUS_MCP_TOKEN to the local MCP access token")
@@ -96,10 +117,15 @@ def mcp_hosts(url, expected_vault, token):
             key = row["id"]
             if not isinstance(key, str) or not key or key in hosts:
                 raise PublishError("Duplicate or missing host ID")
-            # Keep unsupported IDs during pagination to detect repeated pages.
-            hosts[key] = ({"protocol": row["protocol"], "label": row["name"],
-                           **{k: row[k] for k in ("address", "port", "username", "tags")}}
-                          if row["protocol"] in PROTOCOLS else {"protocol": row["protocol"]})
+            # A Host may offer several protocols, each with its own port and
+            # username: publish its SSH (else Telnet) endpoint, whatever its
+            # default protocol is. Keep unsupported IDs during pagination to
+            # detect repeated pages.
+            chosen = supported_endpoint(row)
+            hosts[key] = ({"protocol": chosen["protocol"], "label": row["name"],
+                           "address": row["address"], "port": chosen["port"],
+                           "username": chosen["username"], "tags": row["tags"]}
+                          if chosen is not None else {"protocol": row["protocol"]})
         offset += len(rows)
         if offset == count:
             if page.get("next_offset") is not None:

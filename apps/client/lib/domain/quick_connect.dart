@@ -34,12 +34,26 @@ class QuickConnectRequest {
     _ =>
       '${kind.name.toUpperCase()} ${username.isEmpty ? '' : '$username@'}$address:$port',
   };
-  bool matches(HostRecord host) =>
-      !isConsole &&
-      host.protocol == protocol &&
-      host.address.toLowerCase() == address.toLowerCase() &&
-      host.port == port &&
-      (username.isEmpty || host.username == username);
+  /// Whether [host] is the saved Host this command reaches: same address,
+  /// and the Host offers [protocol] (any of its protocols, not only the
+  /// default) on [port] with [username] when one was typed.
+  bool matches(HostRecord host) => matchingView(host) != null;
+
+  /// [host] as its view for [protocol] when [matches]; null otherwise. Open
+  /// this view so a multi-protocol Host connects with the typed protocol.
+  HostRecord? matchingView(HostRecord host) {
+    if (isConsole ||
+        host.address.toLowerCase() != address.toLowerCase()) {
+      return null;
+    }
+    final endpoint = host.endpointFor(protocol);
+    if (endpoint == null ||
+        endpoint.port != port ||
+        (username.isNotEmpty && endpoint.username != username)) {
+      return null;
+    }
+    return host.forProtocol(protocol);
+  }
   HostRecord draft(String id) => HostRecord(
     id: id,
     name: address,

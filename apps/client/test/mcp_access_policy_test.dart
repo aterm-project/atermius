@@ -123,9 +123,10 @@ void main() {
       sessions: () => const [],
       connect: (_) async {},
       openConsole: () async {},
-      requestPasswordExport: (requested, context) async {
+      requestPasswordExport: (requested, context, {protocol}) async {
         context.check();
         expect(requested, same(host));
+        expect(protocol, HostProtocol.ssh);
         requests++;
         return true;
       },
@@ -157,7 +158,7 @@ void main() {
       sessions: () => const [],
       connect: (_) async {},
       openConsole: () async {},
-      requestPasswordExport: (_, _) async => false,
+      requestPasswordExport: (_, _, {protocol}) async => false,
     );
     final service = McpService(policyStore: store, tokenStore: MemoryMcpTokenStore())
       ..attach(workspace);

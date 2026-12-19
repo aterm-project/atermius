@@ -19816,4 +19816,122 @@ class AppLocalizationsZh extends AppLocalizations {
   String hostProtocolListedTwice(String protocol) {
     return '此主机重复添加了 $protocol。';
   }
+
+  @override
+  String get mpUiSameAddressTitle => '这个地址已经有主机了';
+
+  @override
+  String mpUiAddProtocolsTo(String protocols, String name) {
+    return '把 $protocols 加到“$name”';
+  }
+
+  @override
+  String get mpUiSaveSeparate => '另存为单独的主机';
+
+  @override
+  String get mpUiMergeTitle => '合并同地址的主机';
+
+  @override
+  String get mpUiMergeWithSameAddress => '与同地址的主机合并';
+
+  @override
+  String get mpUiMergeInto => '合并到';
+
+  @override
+  String mpUiMergeAdds(String protocols, String name) {
+    return '加入“$name”的 $protocols';
+  }
+
+  @override
+  String mpUiMergeSkipped(String name) {
+    return '“$name”保持单独';
+  }
+
+  @override
+  String get mpUiMergeRecycleNote => '被合并的主机会移到回收站。';
+
+  @override
+  String get mpUiMergeConfirm => '合并';
+
+  @override
+  String get mpUiMergeNothing => '没有可合并的主机';
+
+  @override
+  String mpUiMergedNotice(String name) {
+    return '已合并到“$name”';
+  }
+
+  @override
+  String mpUiAddedProtocolsNotice(String protocols, String name) {
+    return '已把 $protocols 加到“$name”';
+  }
+
+  @override
+  String get mpUiProtocols => '协议';
+
+  @override
+  String get mpUiProtocolsHelp => '各协议独立保存端口和登录信息，选择协议即可编辑。';
+
+  @override
+  String get mpUiAddProtocol => '添加协议';
+
+  @override
+  String mpUiRemoveProtocol(String protocol) {
+    return '移除 $protocol';
+  }
+
+  @override
+  String get mpUiMakeDefault => '设为默认';
+
+  @override
+  String get mpUiDefaultMark => '默认';
+
+  @override
+  String mpUiOpenWith(String protocol) {
+    return '用 $protocol 打开';
+  }
+
+  @override
+  String mpLocalOpenWith(String protocol) {
+    return '用 $protocol 打开';
+  }
+
+  @override
+  String get mpLocalMergeHosts => '与同地址的主机合并';
+
+  @override
+  String mpLocalMergedNotice(String name) {
+    return '已合并到“$name”';
+  }
+
+  @override
+  String mpLocalAddedProtocolsNotice(String protocols, String name) {
+    return '已把 $protocols 加到“$name”';
+  }
+
+  @override
+  String get mpLocalMergeFailed => '合并没有完成，请检查主机后重试。';
+
+  @override
+  String mpConnProtocolGone(String host, String protocol) {
+    return '$host 已不再提供 $protocol 连接。';
+  }
+
+  @override
+  String get mpSyncProtocols => '协议';
+
+  @override
+  String get mpSyncDefaultProtocol => '默认协议';
+
+  @override
+  String get mpSyncSignIn => '登录信息';
+
+  @override
+  String get mpSyncCertificate => '证书';
+
+  @override
+  String get mpSyncInventoryNoSsh => '此主机已不再提供 SSH，未作更改。';
+
+  @override
+  String get mpConnPropertyOtherProtocols => '其他协议';
 }

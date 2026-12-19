@@ -163,6 +163,38 @@ class PublishTests(unittest.TestCase):
         self.assertEqual(len(hosts), 101)
         self.assertNotIn("PRIVATE", str(prepare(hosts, self.scope)))
 
+    def test_multi_protocol_hosts_publish_their_ssh_endpoint(self):
+        url = endpoint("http://localhost/mcp", "/mcp")
+        rows = [
+            {"id": "rdp-default", "name": "Workstation", "address": "10.0.0.5", "tags": [],
+             "protocol": "rdp", "port": 3389, "username": "Administrator",
+             "default_protocol": "rdp",
+             "protocols": [{"protocol": "rdp", "port": 3389, "username": "Administrator"},
+                           {"protocol": "telnet", "port": 23, "username": ""},
+                           {"protocol": "ssh", "port": 2222, "username": "root"}]},
+            {"id": "desktop", "name": "Desktop", "address": "10.0.0.6", "tags": [],
+             "protocol": "vnc", "port": 5900, "username": "", "default_protocol": "vnc",
+             "protocols": [{"protocol": "vnc", "port": 5900, "username": ""}]},
+            {"id": "legacy", "name": "Old", "address": "10.0.0.7", "tags": [],
+             "protocol": "ssh", "port": 22, "username": "ops"},
+        ]
+        reply = {"id": 1, "result": {"structuredContent": {
+            "items": rows, "total": 3, "vault_id": "v1"}}}
+        with patch("tools.termius_sync.publish.post", side_effect=[reply]):
+            hosts = mcp_hosts(url, "v1", "x" * 32)
+        self.assertEqual(hosts["rdp-default"], {
+            "protocol": "ssh", "label": "Workstation", "address": "10.0.0.5",
+            "port": 2222, "username": "root", "tags": []})
+        self.assertEqual(hosts["desktop"], {"protocol": "vnc"})
+        self.assertEqual(hosts["legacy"]["port"], 22)
+        repeated = deepcopy(rows[:1])
+        repeated[0]["protocols"].append({"protocol": "ssh", "port": 22, "username": "x"})
+        bad = {"id": 1, "result": {"structuredContent": {
+            "items": repeated, "total": 1, "vault_id": "v1"}}}
+        with patch("tools.termius_sync.publish.post", side_effect=[bad]):
+            with self.assertRaises(ValueError):
+                mcp_hosts(url, "v1", "x" * 32)
+
 
 if __name__ == "__main__":
     unittest.main()

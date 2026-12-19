@@ -207,6 +207,10 @@ class DesktopSession extends ChangeNotifier {
   Future<void>? _closing;
   Future<void> Function(HostRecord? latest)? _reconnect;
   String? _reconnectHostId;
+
+  /// The protocol of [_reconnectHostId] this session uses: a multi-protocol
+  /// Host's later revision is taken as its view for this protocol.
+  HostProtocol? _reconnectProtocol;
   final bool Function()? reconnectAllowed;
 
   /// Desktop recovery is manual; the owner records the user's request here.
@@ -251,6 +255,10 @@ class DesktopSession extends ChangeNotifier {
       } on Object {
         latest = null;
       }
+    }
+    final protocol = _reconnectProtocol;
+    if (latest != null && protocol != null) {
+      latest = latest.tryForProtocol(protocol);
     }
     return latest != null && latest.id == id && !latest.protocol.isTerminal
         ? latest
@@ -511,6 +519,7 @@ class DesktopSession extends ChangeNotifier {
   Future<void> connect(ApiClient api, String deviceId, HostRecord host) async {
     useWindowsSystemCursor = host.protocol == HostProtocol.vnc;
     _reconnectHostId = host.id;
+    _reconnectProtocol = host.protocol;
     _reconnect = (latest) => connect(api, deviceId, latest ?? host);
     if (host.jumpHostId != null) {
       if (kIsWeb) {
@@ -557,6 +566,7 @@ class DesktopSession extends ChangeNotifier {
   }) async {
     useWindowsSystemCursor = host.protocol == HostProtocol.vnc;
     _reconnectHostId = host.id;
+    _reconnectProtocol = host.protocol;
     _reconnect = (latest) => connectViaRemoteServer(
       latest ?? host,
       openBridge: openBridge,
@@ -715,6 +725,7 @@ class DesktopSession extends ChangeNotifier {
     useWindowsSystemCursor = host.protocol == HostProtocol.vnc;
     _userStarted = userStarted;
     _reconnectHostId = host.id;
+    _reconnectProtocol = host.protocol;
     // A reconnect uses the latest saved revision when one is known; an
     // in-session display change of the same Host still carries over below.
     // The user starts every reconnect (see [reconnect]), so it is

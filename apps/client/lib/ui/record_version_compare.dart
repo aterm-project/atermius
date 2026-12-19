@@ -7,6 +7,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../crypto/jcs.dart';
+import '../domain/host_endpoint_json.dart';
 import '../domain/host_operating_system.dart'
     show hostOperatingSystemManifestKey;
 import '../domain/models.dart';
@@ -15,7 +16,10 @@ import 'app_density.dart';
 import 'app_motion.dart';
 import 'app_theme.dart';
 import 'record_history_dialog.dart'
-    show recordHistoryChangedFields, recordHistoryFieldLabel;
+    show
+        recordHistoryChangedFields,
+        recordHistoryComparable,
+        recordHistoryFieldLabel;
 import 'surfaces.dart';
 
 /// One compared field.
@@ -28,7 +32,9 @@ class RecordVersionFieldRow {
     required this.changed,
   });
 
-  /// Plaintext key, or `_manifest.<entry>` for one manifest entry.
+  /// Plaintext key, `_manifest.<entry>` for one manifest entry, or for a
+  /// Host compared protocol by protocol `protocols`, `default_protocol` or
+  /// `<protocol>.<key>` (see [recordHistoryComparable]).
   final String field;
   final String label;
   final String current;
@@ -88,6 +94,10 @@ bool _holdsSecret(String field, Object? value) {
 }
 
 /// Sorted list of compared fields with display values for both sides.
+///
+/// A Host that offers several protocols in either version is compared
+/// protocol by protocol: each protocol's port and sign-in gets its own row
+/// ("RDP · Port"), next to rows for the protocols and the default.
 List<RecordVersionFieldRow> recordVersionCompareRows({
   required AppLocalizations l10n,
   required Map<String, dynamic> current,
@@ -95,6 +105,7 @@ List<RecordVersionFieldRow> recordVersionCompareRows({
   RecordReferenceName? referenceName,
 }) {
   final type = version['type'] ?? current['type'];
+  (current, version) = recordHistoryComparable(newer: current, older: version);
   final changed = recordHistoryChangedFields(
     newer: current,
     older: version,
@@ -127,9 +138,21 @@ List<RecordVersionFieldRow> recordVersionCompareRows({
   int rank(String field) {
     if (type == 'host') {
       final index = _hostFieldOrder.indexOf(field);
-      if (index >= 0) return index;
+      if (index >= 0) return index * 100;
+      // Protocols, the default, then each protocol's own fields, where the
+      // single-protocol connection fields would be.
+      final protocolRank = _hostFieldOrder.indexOf('protocol') * 100;
+      if (field == 'protocols') return protocolRank + 1;
+      if (field == 'default_protocol') return protocolRank + 2;
+      final endpoint = hostEndpointPseudoField(field);
+      if (endpoint != null) {
+        return protocolRank +
+            10 +
+            endpoint.protocol.index * 10 +
+            hostEndpointFieldKeys.indexOf(endpoint.key);
+      }
     }
-    return field.startsWith(_manifestKey) ? 2000 : 1000;
+    return field.startsWith(_manifestKey) ? 200000 : 100000;
   }
 
   final ordered = fields.toList()
@@ -196,6 +219,9 @@ String _display(
   if (value is List && value.isEmpty) return '—';
   final key = field.split('.').last;
   if (_secretKey(key)) return _hidden;
+  // A Host endpoint field is shown like the field it stands for.
+  final endpoint = hostEndpointPseudoField(field);
+  if (endpoint != null) field = endpoint.key;
   switch (field) {
     case 'credential_id' || 'default_credential_id':
       return _reference(l10n, referenceName, 'credential', value);
@@ -205,12 +231,10 @@ String _display(
       return _reference(l10n, referenceName, 'host', value);
     case 'auth_kind' || 'kind':
       return _authKind(l10n, value);
-    case 'protocol':
-      return HostProtocol.values
-              .where((p) => p.name == value)
-              .firstOrNull
-              ?.label ??
-          '$value';
+    case 'protocol' || 'default_protocol':
+      return _protocolLabel(value);
+    case 'protocols':
+      return value is List ? value.map(_protocolLabel).join(', ') : '$value';
     case 'login':
       if (value is! Map) return _hidden;
       final kind = _authKind(l10n, value['kind']);
@@ -244,6 +268,10 @@ String _display(
   if (value is num || value is String) return '$value';
   return _compact(value);
 }
+
+String _protocolLabel(Object? value) =>
+    HostProtocol.values.where((p) => p.name == value).firstOrNull?.label ??
+    '$value';
 
 String _reference(
   AppLocalizations l10n,

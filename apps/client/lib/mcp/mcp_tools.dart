@@ -174,6 +174,16 @@ const _page = {
 
 /// Names of [HostProtocol] values (kept in step by a test).
 const mcpHostProtocols = ['ssh', 'rdp', 'vnc', 'telnet'];
+
+/// Which of a saved host's protocols a call uses (a host may offer several
+/// at its address; see `protocols` in hosts_list).
+const _hostProtocol = {
+  'type': 'string',
+  'enum': mcpHostProtocols,
+  'description':
+      'One of the host\'s protocols (see protocols in hosts_list); default: '
+      'its default_protocol.',
+};
 const _line = {'type': 'integer', 'minimum': 0, 'maximum': 9007199254740991};
 const _pattern = {'type': 'string', 'minLength': 1, 'maxLength': 256};
 const _bool = {'type': 'boolean'};
@@ -189,11 +199,15 @@ const mcpTools = [
   ),
   McpToolDefinition(
     'hosts_list',
-    'List saved hosts the user has made available to external AI, with each host\'s access (read_only or read_write), tags, favorite flag, group_id, jump_host_id, last_connected (ISO-8601 UTC) and the operating system detected at the last connection (os). Optional filters, combined: query (case-insensitive text in name, address, username or tags), protocol, group_id (that group and its subgroups; see groups_list), tag (exact, case-insensitive) and favorites_only. Paged with offset/limit. Passwords, keys and credential records are never returned. Use host_get for one host\'s port forwards and open sessions, and host_connect to open it.',
+    'List saved hosts the user has made available to external AI, with each host\'s access (read_only or read_write), tags, favorite flag, group_id, jump_host_id, last_connected (ISO-8601 UTC) and the operating system detected at the last connection (os). A host is one machine and may offer several protocols at its address (for example SSH, RDP and VNC): protocols lists each with its own port and username, the default first, and default_protocol names it; protocol, port and username are the default protocol\'s. Optional filters, combined: query (case-insensitive text in name, address, any protocol\'s username or tags), protocol (hosts offering it among their protocols), group_id (that group and its subgroups; see groups_list), tag (exact, case-insensitive) and favorites_only. Paged with offset/limit. Passwords, keys and credential records are never returned. Use host_get for one host\'s port forwards and open sessions, and host_connect to open it.',
     {
       ..._page,
       'query': {'type': 'string', 'minLength': 1, 'maxLength': 200},
-      'protocol': {'type': 'string', 'enum': mcpHostProtocols},
+      'protocol': {
+        'type': 'string',
+        'enum': mcpHostProtocols,
+        'description': 'Only hosts that offer this protocol.',
+      },
       'group_id': _id,
       'tag': {'type': 'string', 'minLength': 1, 'maxLength': 200},
       'favorites_only': _bool,
@@ -202,7 +216,7 @@ const mcpTools = [
   ),
   McpToolDefinition(
     'host_get',
-    'Details of one saved host from hosts_list: the same metadata, its saved SSH port forwards (port_forwards: name, type local/remote/dynamic, bind_address, bind_port, destination_address, destination_port, expose_to_network) and the sessions open to it right now (sessions, as in sessions_list). Requires read_only access to the host; an unknown host and one not available to external AI both return host_unavailable.',
+    'Details of one saved host from hosts_list: the same metadata (protocols, default_protocol), the saved port forwards of its SSH protocol (port_forwards: name, type local/remote/dynamic, bind_address, bind_port, destination_address, destination_port, expose_to_network) and the sessions open to it right now, of any protocol (sessions, as in sessions_list). Requires read_only access to the host; an unknown host and one not available to external AI both return host_unavailable.',
     {'host_id': _id},
     required: ['host_id'],
     title: 'Get a host',
@@ -210,9 +224,10 @@ const mcpTools = [
   McpToolDefinition(
     'host_password_export',
     'Ask the local user to export one saved host password to a file they choose. '
+        'protocol picks which of the host\'s protocols (default: its default_protocol); each protocol has its own login. '
         'Requires read_write access and the workspace password export switch. '
         'The result reports whether a file was saved. Never retry automatically.',
-    {'host_id': _id},
+    {'host_id': _id, 'protocol': _hostProtocol},
     required: ['host_id'],
     mutating: true,
     title: 'Request a local password export',
@@ -225,14 +240,19 @@ const mcpTools = [
   ),
   McpToolDefinition(
     'sessions_list',
-    'List open SSH, Telnet, Console, RDP and VNC tabs on machines available to external AI, with each session\'s access (read_only or read_write), host_id and host_name, whether it is the tab the user is looking at (focused), and for terminals the size (columns, rows) and whether a full-screen program such as vim or top is using the alternate screen (alternate_screen). state is connecting, waiting, connected, reconnecting, disconnected, failed, ended or closed: waiting means the connection asks a question, described in prompt (answer it yourself with session_answer_prompt, as its answer_with says); dialog_open means a dialog is open over the session\'s pane (read and operate it with ui_snapshot for that session); error is why the last attempt failed. Optional host_id lists only that host\'s sessions. Paged with offset/limit.',
+    'List open SSH, Telnet, Console, RDP and VNC tabs on machines available to external AI, with each session\'s access (read_only or read_write), host_id and host_name, protocol (the one of the host\'s protocols the tab uses; kind is the same, or console), whether it is the tab the user is looking at (focused), and for terminals the size (columns, rows) and whether a full-screen program such as vim or top is using the alternate screen (alternate_screen). state is connecting, waiting, connected, reconnecting, disconnected, failed, ended or closed: waiting means the connection asks a question, described in prompt (answer it yourself with session_answer_prompt, as its answer_with says); dialog_open means a dialog is open over the session\'s pane (read and operate it with ui_snapshot for that session); error is why the last attempt failed. Optional host_id lists only that host\'s sessions. Paged with offset/limit.',
     {..._page, 'host_id': _id},
     title: 'List sessions',
   ),
   McpToolDefinition(
     'host_connect',
-    'Open a saved host in an application tab. Requires read_write access to that host. Returns after at most wait_seconds (default 10) with the new session in sessions, whatever it is doing; the tab keeps connecting in Atermius. Look at the session\'s state: connected; waiting (the connection asks a question, for example an RDP certificate or an SSH host key the user revoked before: read prompt and answer it yourself with session_answer_prompt, nobody has to click in Atermius); failed (error says why); or still connecting with pending true (call session_wait). A new SSH host key (first connection) is trusted on the way without a question by default (host_key "accept_new"); host_keys_trusted and host_key_notice say which keys were trusted. Pass host_key "ask" to be asked instead, or the fingerprint you expect. dialog_open means a dialog (a login challenge) is open over the pane: use ui_snapshot with that session_id. Do not retry automatically: a second call opens a second tab.',
-    {'host_id': _id, 'wait_seconds': _openWait, 'host_key': _hostKey},
+    'Open a saved host in an application tab. protocol picks which of the host\'s protocols to open (ssh, rdp, vnc or telnet; default: its default_protocol); one the host does not offer fails with protocol_unavailable, naming those it offers. Requires read_write access to that host. Returns after at most wait_seconds (default 10) with the new session in sessions, whatever it is doing; the tab keeps connecting in Atermius. Look at the session\'s state: connected; waiting (the connection asks a question, for example an RDP certificate or an SSH host key the user revoked before: read prompt and answer it yourself with session_answer_prompt, nobody has to click in Atermius); failed (error says why); or still connecting with pending true (call session_wait). A new SSH host key (first connection) is trusted on the way without a question by default (host_key "accept_new"); host_keys_trusted and host_key_notice say which keys were trusted. Pass host_key "ask" to be asked instead, or the fingerprint you expect. dialog_open means a dialog (a login challenge) is open over the pane: use ui_snapshot with that session_id. Do not retry automatically: a second call opens a second tab.',
+    {
+      'host_id': _id,
+      'protocol': _hostProtocol,
+      'wait_seconds': _openWait,
+      'host_key': _hostKey,
+    },
     required: ['host_id'],
     mutating: true,
     title: 'Connect to a host',
@@ -354,7 +374,7 @@ const mcpTools = [
   ),
   McpToolDefinition(
     'ssh_exec',
-    'Execute a command in a separate channel on an existing SSH connection. Returns bounded stdout/stderr (64 KiB) and exit status; does not change the interactive shell directory. Prefer ssh_run, which also takes a host name, larger output and long-running commands. Never retry automatically.',
+    'Execute a command in a separate channel on an existing SSH connection (an ssh session; an RDP or VNC tab of the same host has none: open its SSH protocol with host_connect, or use ssh_run). Returns bounded stdout/stderr (64 KiB) and exit status; does not change the interactive shell directory. Prefer ssh_run, which also takes a host name, larger output and long-running commands. Never retry automatically.',
     {
       'session_id': _id,
       'command': {'type': 'string', 'minLength': 1, 'maxLength': 16384},
@@ -366,7 +386,7 @@ const mcpTools = [
   ),
   McpToolDefinition(
     'ssh_run',
-    'Run a shell command on a saved SSH host, the way `ssh host \'command\'` does, in one call. host is a host id, name or address from hosts_list (or pass session_id of an open SSH session instead); an open connection to it is reused, otherwise the host is opened in a tab first. The command runs through the remote login shell on a channel of its own, so it may be a whole script (several lines, pipes, here-documents), does not disturb the interactive terminal and does not change its directory; start with cd when you need one. Returns output (standard output and standard error together, in the order they arrived) and exit_code. The call waits up to wait_seconds (default 30, max 100) for the command to end; a longer command keeps running and the result has running: true and a run_id: continue with ssh_run_output, stop it with ssh_run_kill. timeout_seconds (default 120, max 3600) ends the command itself. Output over max_output_chars (default 30000) has its middle left out (truncated, omitted_chars). stdin is given to the command as its standard input. Commands on different hosts, or several on one host, may run at the same time. If the host is not connected yet and the connection meets an SSH host key that is not trusted yet (a first connection), the key is trusted and the command runs (host_key "accept_new", the default); host_keys_trusted and host_key_notice in the result say which keys were trusted, so tell the user when they care. With host_key "ask", or a fingerprint that does not match, the command is not run and the error is answer_required: its message gives the fingerprint and the session; call ssh_run again with host_key set to that fingerprint to trust the key and run the command in one call, or reject it with session_answer_prompt. You decide; nobody has to click in Atermius. A key the user revoked before is never trusted this way, and a key that differs from the trusted one fails. If connecting takes longer than about 25 seconds or a login dialog is open, the error is connecting and the command was not run: calling ssh_run again goes on with the same session, it never opens the host twice. Requires read_write access. Executes arbitrary commands; never retry automatically.',
+    'Run a shell command on a saved host over SSH, the way `ssh host \'command\'` does, in one call. host is a host id, name or address from hosts_list (or pass session_id of an open SSH session instead); the host must offer SSH among its protocols, and its SSH protocol (port, login) is used even when its default is RDP or VNC. An open SSH connection to it is reused, otherwise its SSH protocol is opened in a tab first. The command runs through the remote login shell on a channel of its own, so it may be a whole script (several lines, pipes, here-documents), does not disturb the interactive terminal and does not change its directory; start with cd when you need one. Returns output (standard output and standard error together, in the order they arrived) and exit_code. The call waits up to wait_seconds (default 30, max 100) for the command to end; a longer command keeps running and the result has running: true and a run_id: continue with ssh_run_output, stop it with ssh_run_kill. timeout_seconds (default 120, max 3600) ends the command itself. Output over max_output_chars (default 30000) has its middle left out (truncated, omitted_chars). stdin is given to the command as its standard input. Commands on different hosts, or several on one host, may run at the same time. If the host is not connected yet and the connection meets an SSH host key that is not trusted yet (a first connection), the key is trusted and the command runs (host_key "accept_new", the default); host_keys_trusted and host_key_notice in the result say which keys were trusted, so tell the user when they care. With host_key "ask", or a fingerprint that does not match, the command is not run and the error is answer_required: its message gives the fingerprint and the session; call ssh_run again with host_key set to that fingerprint to trust the key and run the command in one call, or reject it with session_answer_prompt. You decide; nobody has to click in Atermius. A key the user revoked before is never trusted this way, and a key that differs from the trusted one fails. If connecting takes longer than about 25 seconds or a login dialog is open, the error is connecting and the command was not run: calling ssh_run again goes on with the same session, it never opens the host twice. Requires read_write access. Executes arbitrary commands; never retry automatically.',
     {
       'host': {'type': 'string', 'minLength': 1, 'maxLength': 255},
       'session_id': _id,
@@ -683,11 +703,14 @@ class McpToolRunner {
     final visible = {for (final host in hosts) host.id};
     final query = (args['query'] as String?)?.toLowerCase();
     final tag = (args['tag'] as String?)?.toLowerCase();
-    final protocol = args['protocol'] as String?;
+    final protocol = args['protocol'] == null
+        ? null
+        : HostProtocol.parse(args['protocol']);
     final groupId = args['group_id'] as String?;
     final groups = groupId == null ? null : _groupTree(groupId);
+    // A host offering several protocols matches on any of them.
     bool matches(HostRecord host) =>
-        (protocol == null || host.protocol.name == protocol) &&
+        (protocol == null || host.supports(protocol)) &&
         (args['favorites_only'] != true || host.isFavorite) &&
         (groups == null || groups.contains(host.groupId)) &&
         (tag == null || host.tags.any((t) => t.toLowerCase() == tag)) &&
@@ -695,7 +718,7 @@ class McpToolRunner {
             [
               host.name,
               host.address,
-              host.username,
+              for (final endpoint in host.endpoints) endpoint.username,
               ...host.tags,
             ].any((field) => field.toLowerCase().contains(query)));
     return [
@@ -905,8 +928,12 @@ class McpToolRunner {
         final names = {for (final h in hosts) h.id: h.name};
         return {
           ..._hostJson(host, names.keys.toSet()),
+          // Port forwards belong to the host's SSH protocol, whatever its
+          // default is.
           'port_forwards': [
-            for (final forward in host.portForwardProfiles)
+            for (final forward
+                in host.endpointFor(HostProtocol.ssh)?.portForwardProfiles ??
+                    const <SshPortForwardProfile>[])
               {
                 'name': forward.name,
                 'type': forward.type.name,
@@ -945,7 +972,8 @@ class McpToolRunner {
         final host = _visibleHosts().where((host) => host.id == id).firstOrNull;
         if (host == null) throw _hostUnavailable;
         _authorize(context, id, McpAccessMode.readWrite, denied: _hostUnavailable);
-        final saved = await export(host, context);
+        final protocol = _protocolView(host, args['protocol']).protocol;
+        final saved = await export(host, context, protocol: protocol);
         context.check();
         return {'saved': saved};
       case 'groups_list':
@@ -970,13 +998,20 @@ class McpToolRunner {
           McpAccessMode.readWrite,
           denied: _hostUnavailable,
         );
+        // One of the host's protocols: a view of the same host (same id)
+        // whose connection fields are that protocol's.
+        final view = _protocolView(host, args['protocol']);
+        final hostKey = _HostKeyPolicy.parse(args['host_key']);
         final trusted = <Map<String, Object?>>[];
         final opening = await _openBounded(
           context,
           args,
-          () => workspace.connect(host),
-          (s) => s.hostId == host.id && s.accessHostId == host.id,
-          hostKey: _HostKeyPolicy.parse(args['host_key']),
+          () => workspace.connect(view),
+          (s) =>
+              s.hostId == host.id &&
+              s.accessHostId == host.id &&
+              s.protocol == view.protocol,
+          hostKey: hostKey,
           trusted: trusted,
         );
         final added = opening.sessions;
@@ -1262,10 +1297,7 @@ class McpToolRunner {
       case 'ssh_exec':
         final connection = session.connection;
         if (connection == null || session.state != 'connected') {
-          throw const McpToolException(
-            'ssh_required',
-            'A connected SSH session is required.',
-          );
+          throw _sshRequiredFor(session);
         }
         final cancellation = SshExecCancellation();
         context.onCancel(cancellation.cancel);
@@ -1304,10 +1336,7 @@ class McpToolRunner {
       case 'ssh_service_logs':
         final connection = session.connection;
         if (connection == null || session.state != 'connected') {
-          throw const McpToolException(
-            'ssh_required',
-            'A connected SSH session is required.',
-          );
+          throw _sshRequiredFor(session);
         }
         final timeout = Duration(
           seconds: args['timeout_seconds'] as int? ?? 15,
@@ -1395,10 +1424,7 @@ class McpToolRunner {
     }
     final connection = session.connection;
     if (connection == null || session.state != 'connected') {
-      throw const McpToolException(
-        'ssh_required',
-        'A connected SSH session is required.',
-      );
+      throw _sshRequiredFor(session);
     }
     final path = args['path'] as String;
     _checkPath(path);
@@ -1539,28 +1565,93 @@ class McpToolRunner {
     }
   }
 
-  /// The saved SSH host [reference] names: its id, or else its name or
-  /// address (also `user@address` and `address:port`), ignoring case. Only
-  /// hosts available to external AI are considered.
+  /// [host] as a view for the protocol a call names in [name] (null: the
+  /// host's default protocol): the same host and id, its connection fields
+  /// those of that protocol. A protocol it does not offer fails with
+  /// `protocol_unavailable`, naming those it does.
+  static HostRecord _protocolView(HostRecord host, Object? name) {
+    final protocol = name == null
+        ? host.defaultProtocol
+        : HostProtocol.parse(name);
+    final view = host.tryForProtocol(protocol);
+    if (view != null) return view;
+    final offered = [for (final p in host.protocols) p.name];
+    throw McpToolException(
+      'protocol_unavailable',
+      '${McpActivity.printable(host.name, max: 60)} does not offer '
+          '${protocol.name}. It offers ${offered.join(', ')}: pass one of '
+          'these as protocol.',
+      data: {'host_id': host.id, 'protocols': offered},
+    );
+  }
+
+  /// `ssh_required` for [session], which has no connected SSH channel. When
+  /// it is an RDP, VNC or Telnet tab of a host that also offers SSH, the
+  /// message says how to reach that host's SSH protocol instead.
+  McpToolException _sshRequiredFor(McpSession session) {
+    final protocol = session.protocol;
+    final hostId = session.accessHostId;
+    if (protocol == null || protocol == HostProtocol.ssh || hostId == null) {
+      return _sshRequired;
+    }
+    final host = _visibleHosts().where((h) => h.id == hostId).firstOrNull;
+    if (host == null || !host.supports(HostProtocol.ssh)) {
+      return McpToolException(
+        'ssh_required',
+        'A connected SSH session is required; session ${session.id} is '
+            '${protocol.label} and its host does not offer SSH.',
+      );
+    }
+    return McpToolException(
+      'ssh_required',
+      'A connected SSH session is required; session ${session.id} is '
+          '${protocol.label}. Its host also offers SSH: use ssh_run with host '
+          '"${host.id}", or open its SSH protocol with host_connect '
+          '{host_id: "${host.id}", protocol: "ssh"} and use that session.',
+      data: {'host_id': host.id},
+    );
+  }
+
+  /// The saved host offering SSH that [reference] names: its id, or else
+  /// its name or address (also `user@address` and `address:port`), ignoring
+  /// case. The SSH protocol's port and username are tried first, then those
+  /// of the host's other protocols (one machine, whatever port is named).
+  /// Only hosts available to external AI are considered.
   HostRecord _resolveHost(String reference) {
     final hosts = _visibleHosts();
     final wanted = reference.trim().toLowerCase();
-    var matches = hosts.where((host) => host.id == reference).toList();
-    if (matches.isEmpty) {
-      matches = hosts.where((host) {
-        final address = host.address.toLowerCase();
-        final user = host.username.toLowerCase();
-        return host.name.toLowerCase() == wanted ||
-            address == wanted ||
-            '$address:${host.port}' == wanted ||
+    bool names(HostRecord host, Iterable<HostEndpoint> endpoints) {
+      final address = host.address.toLowerCase();
+      if (host.name.toLowerCase() == wanted || address == wanted) return true;
+      for (final endpoint in endpoints) {
+        final user = endpoint.username.toLowerCase();
+        if ('$address:${endpoint.port}' == wanted ||
             (user.isNotEmpty &&
                 ('$user@$address' == wanted ||
-                    '$user@$address:${host.port}' == wanted));
-      }).toList();
+                    '$user@$address:${endpoint.port}' == wanted))) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    var matches = hosts.where((host) => host.id == reference).toList();
+    if (matches.isEmpty) {
+      // `root@db` means the host whose SSH login is root, not one whose
+      // RDP login happens to be.
+      matches = [
+        for (final host in hosts)
+          if (host.endpointFor(HostProtocol.ssh) case final ssh?
+              when names(host, [ssh]))
+            host,
+      ];
+    }
+    if (matches.isEmpty) {
+      matches = hosts.where((host) => names(host, host.endpoints)).toList();
     }
     // A name shared with a Telnet or desktop entry still means the SSH one.
     final ssh = matches
-        .where((host) => host.protocol == HostProtocol.ssh)
+        .where((host) => host.supports(HostProtocol.ssh))
         .toList();
     if (ssh.length == 1) return ssh.single;
     if (matches.isEmpty) {
@@ -1570,17 +1661,28 @@ class McpToolRunner {
       );
     }
     if (ssh.isEmpty) {
-      throw const McpToolException(
+      final offered = {
+        for (final host in matches)
+          for (final protocol in host.protocols) protocol.name,
+      };
+      throw McpToolException(
         'ssh_required',
-        'This host is not an SSH host; ssh_run needs one.',
+        'ssh_run needs a host that offers SSH; '
+            '${matches.length == 1 ? 'this host offers' : 'the matching hosts offer'} '
+            'only ${offered.join(', ')}. host_connect opens those protocols.',
       );
     }
+    String sshLogin(HostRecord host) {
+      final endpoint = host.endpointFor(HostProtocol.ssh)!;
+      return '${endpoint.username}@${host.address}:${endpoint.port}';
+    }
+
     final choices = ssh
         .take(8)
         .map(
           (host) =>
               '${host.id} (${McpActivity.printable(host.name, max: 40)}, '
-              '${McpActivity.printable('${host.username}@${host.address}:${host.port}', max: 80)})',
+              '${McpActivity.printable(sshLogin(host), max: 80)})',
         )
         .join('; ');
     throw McpToolException(
@@ -1600,10 +1702,15 @@ class McpToolRunner {
     _HostKeyPolicy hostKey,
     List<Map<String, Object?>> trusted,
   ) async {
+    // The host's SSH protocol, whatever its default: its own port and login.
+    final ssh = host.forProtocol(HostProtocol.ssh);
+    // Only SSH tabs count: an RDP or VNC tab of the same host is another
+    // connection (and has no SSH channel to run on).
     Iterable<McpSession> ofHost() => workspace.sessions().where(
       (session) =>
           session.hostId == host.id &&
           session.accessHostId == host.id &&
+          session.protocol == HostProtocol.ssh &&
           session.isAlive(),
     );
     McpSession? connected() => ofHost()
@@ -1629,7 +1736,7 @@ class McpToolRunner {
       // Not awaited: connecting may wait for an answer in the application.
       unawaited(
         workspace
-            .connect(host)
+            .connect(ssh)
             .then<void>((_) {}, onError: (Object _) {})
             .whenComplete(() => settled = true),
       );
@@ -1812,7 +1919,7 @@ class McpToolRunner {
     if (sessionId != null) {
       session = _session(sessionId, 'ssh_run', context);
       if (session.connection == null || session.state != 'connected') {
-        throw _sshRequired;
+        throw _sshRequiredFor(session);
       }
     } else {
       final host = _resolveHost(reference!);
@@ -2032,7 +2139,7 @@ class McpToolRunner {
   ) async {
     final connection = session.connection;
     if (connection == null || session.state != 'connected') {
-      throw _sshRequired;
+      throw _sshRequiredFor(session);
     }
     final rename = name == 'sftp_rename';
     final path = (rename ? args['from'] : args['path']) as String;

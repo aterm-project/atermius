@@ -57,6 +57,9 @@ jobs:
       - run: bash tools/install_flutter_linux.sh
       - run: flutter pub get --enforce-lockfile
         working-directory: apps/client
+      - name: Multi-protocol hosts, connection views and sync
+        run: flutter test --concurrency=2 test/host_endpoints_test.dart test/host_merge_test.dart test/multi_protocol*
+        working-directory: apps/client
       - name: Host sorting and recent requests
         run: flutter test --concurrency=2 test/host_sort_test.dart test/host_sort_widget_test.dart
         working-directory: apps/client

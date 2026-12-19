@@ -15,7 +15,7 @@ python3 -m tools.termius_sync.publish \
   --state ./termius-receipts.sqlite
 ```
 
-This command publishes all visible SSH and Telnet hosts that have no local creation receipt. Use a dedicated target Vault for initial publication if hosts already exist under other IDs. Each Bridge external ID derives from the Vault pair and Atermius host ID. A matching name or address in Termius cannot establish that two records belong together. The payload contains the label, address, port, username and tags. Passwords and private keys are excluded.
+This command publishes all visible SSH and Telnet hosts that have no local creation receipt. A host that offers several protocols is published with its SSH endpoint (else Telnet), whatever its default protocol is. Use a dedicated target Vault for initial publication if hosts already exist under other IDs. Each Bridge external ID derives from the Vault pair and Atermius host ID. A matching name or address in Termius cannot establish that two records belong together. The payload contains the label, address, port, username and tags. Passwords and private keys are excluded.
 
 Keep the receipt file between runs, including when invoking the command from a timer. An acknowledged, unchanged host is skipped. A subsequent local edit is reported as `review_update`. The [Termius API Bridge specification](https://termius.com/api-docs/) provides host creation and deletion. Reading back Termius edits and applying in-place updates still need a suitable transport.
 

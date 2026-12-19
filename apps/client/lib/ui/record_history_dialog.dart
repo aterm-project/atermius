@@ -11,6 +11,7 @@ import '../desktop/desktop_resolution.dart' show vncSettingsManifestKey;
 import '../desktop/rdp_settings.dart' show rdpSettingsManifestKey;
 import '../domain/ansible_inventory_metadata.dart'
     show ansibleInventoryManifestKey;
+import '../domain/host_endpoint_json.dart';
 import '../domain/host_operating_system.dart'
     show hostOperatingSystemManifestKey;
 import '../l10n/l10n.dart';
@@ -28,12 +29,19 @@ import 'record_version_compare.dart';
 /// change is reported per entry as `_manifest.<entry>`; a manifest that is
 /// not a map on either side is reported as `_manifest`.
 ///
+/// A Host that offers several protocols in either version is compared
+/// protocol by protocol (see [recordHistoryComparable]): a protocol's own
+/// port or sign-in is reported as `<protocol>.<key>` (`rdp.port`), the set
+/// of protocols as `protocols` and the default as `default_protocol`, so a
+/// changed default is never reported as a changed port or user name.
+///
 /// Only keys are returned, never values: a record may hold a password or a
 /// private key. [recordHistoryFieldLabel] turns a key into what is shown.
 List<String> recordHistoryChangedFields({
   required Map<String, dynamic> newer,
   required Map<String, dynamic> older,
 }) {
+  (newer, older) = recordHistoryComparable(newer: newer, older: older);
   final names = <String>[];
   final keys = <String>{...older.keys, ...newer.keys}.toList()..sort();
   for (final key in keys) {
@@ -66,6 +74,41 @@ List<String> recordHistoryChangedFields({
 
 const _manifestKey = '_manifest';
 
+/// Two versions of one record in the form they are compared in. Host
+/// versions where either side offers more than one protocol are flattened
+/// with [flattenHostEndpoints]; everything else is returned unchanged.
+(Map<String, dynamic>, Map<String, dynamic>) recordHistoryComparable({
+  required Map<String, dynamic> newer,
+  required Map<String, dynamic> older,
+}) {
+  if ((newer['type'] ?? older['type']) != 'host' ||
+      !(hostRecordJsonIsMultiProtocol(newer) ||
+          hostRecordJsonIsMultiProtocol(older))) {
+    return (newer, older);
+  }
+  final flatNewer = flattenHostEndpoints(newer);
+  final flatOlder = flattenHostEndpoints(older);
+  if (flatNewer == null || flatOlder == null) return (newer, older);
+  return (
+    Map<String, dynamic>.from(flatNewer),
+    Map<String, dynamic>.from(flatOlder),
+  );
+}
+
+/// The label of a Host endpoint key ([hostEndpointFieldKeys]) next to its
+/// protocol's name.
+String _hostEndpointKeyLabel(AppLocalizations l10n, String key) =>
+    switch (key) {
+      'port' => l10n.port2,
+      'username' => l10n.username,
+      'auth_kind' => l10n.authentication,
+      'login' => l10n.mpSyncSignIn,
+      'credential_id' => l10n.r7NavKeychain,
+      'rdp_cert_sha256' => l10n.mpSyncCertificate,
+      'port_forward_profiles' => l10n.r7NavPortForwarding,
+      _ => key.replaceAll('_', ' ').trim(),
+    };
+
 /// The label the editor of a [recordType] record shows for the plaintext
 /// field [field], in the language of [l10n]. A field without an editor label
 /// (one a newer client added, say) falls back to its key with underscores
@@ -87,6 +130,16 @@ String recordHistoryFieldLabel(
       ansibleInventoryManifestKey => l10n.recordHistoryFieldAnsibleImport,
       _ => entry.replaceAll('_', ' ').trim(),
     };
+  }
+  if (recordType == 'host') {
+    // Pseudo fields of a Host compared protocol by protocol.
+    if (field == 'protocols') return l10n.mpSyncProtocols;
+    if (field == 'default_protocol') return l10n.mpSyncDefaultProtocol;
+    final endpoint = hostEndpointPseudoField(field);
+    if (endpoint != null) {
+      return '${endpoint.protocol.label} · '
+          '${_hostEndpointKeyLabel(l10n, endpoint.key)}';
+    }
   }
   final label = switch (recordType) {
     'host' => switch (field) {

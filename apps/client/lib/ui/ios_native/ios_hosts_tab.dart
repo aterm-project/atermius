@@ -14,6 +14,8 @@ import '../../l10n/l10n.dart';
 import '../file_engine_choice.dart';
 import '../host_search_palette.dart' show hostSearchGroupLabels;
 import '../host_system_icon.dart';
+import '../multi_protocol_dialogs.dart';
+import '../../telnet/telnet_ui.dart' show hostSessionIcon;
 import '../workspace_controls.dart' show WorkspaceAction;
 import 'ios_empty_state.dart';
 import 'ios_group_detail_page.dart';
@@ -176,6 +178,10 @@ class _IosHostsTabState extends State<IosHostsTab> {
   Future<void> _chooseFiles(IosWorkspaceData scope, HostRecord host) async {
     final open = scope.openHostFiles;
     if (open == null || scope.busy || kIsWeb) return;
+    // Files are the SSH endpoint's, whatever the Host's default protocol.
+    final ssh = host.tryForProtocol(HostProtocol.ssh);
+    if (ssh == null) return;
+    host = ssh;
     final protocol = await chooseFileEngine(context, host);
     if (protocol == null || !mounted) return;
     open(host, protocol);
@@ -201,10 +207,8 @@ class _IosHostsTabState extends State<IosHostsTab> {
     final rawSearch = search.text;
     final query = rawSearch.trim().toLowerCase();
     final groupLabels = hostSearchGroupLabels(scope.groups);
-    // 文件只能走 SSH：「文件」只列 SSH 主机。
-    final hosts = files
-        ? scope.hosts.where((h) => h.protocol == HostProtocol.ssh).toList()
-        : scope.hosts;
+    // 文件只能走 SSH：「文件」只列提供 SSH 的主机（取其 SSH 视图）。
+    final hosts = files ? sshHostViews(scope.hosts) : scope.hosts;
 
     QuickConnectRequest? quickCommand;
     String? quickSyntaxError;
@@ -218,10 +222,12 @@ class _IosHostsTabState extends State<IosHostsTab> {
 
     final filteredHosts = HostSortController.instance.sorted(
       hosts.where((host) {
-        if (quickCommand != null) return quickCommand.matches(host);
+        if (quickCommand != null) {
+          return quickConnectHostViews(quickCommand, [host]).isNotEmpty;
+        }
         if (query.isEmpty) return true;
         final haystack =
-            '${host.name} ${host.address} ${host.username} ${host.tags.join(' ')} ${groupLabels[host.groupId] ?? ''}'
+            '${host.name} ${host.address} ${host.endpoints.map((e) => e.username).join(' ')} ${host.tags.join(' ')} ${groupLabels[host.groupId] ?? ''}'
                 .toLowerCase();
         return haystack.contains(query);
       }).toList(),
@@ -729,7 +735,19 @@ class IosHostRow extends StatelessWidget {
     BuildContext outerContext,
     IosWorkspaceData scope,
   ) {
-    final actions = scope.hostActions(host);
+    final actions = [
+      // "Open with" each other protocol of a multi-protocol Host.
+      if (!scope.busy && !kIsWeb)
+        for (final protocol in host.protocols)
+          if (protocol != host.protocol)
+            WorkspaceAction(
+              'ios_host_open_with_${protocol.name}_${host.id}',
+              outerContext.l10n.mpUiOpenWith(protocol.label),
+              hostSessionIcon(protocol),
+              () => scope.connect(host.forProtocol(protocol)),
+            ),
+      ...scope.hostActions(host),
+    ];
     final widgets = <Widget>[];
     var insertedCopy = false;
 
@@ -786,10 +804,11 @@ class IosHostRow extends StatelessWidget {
     final isOnline = scope.liveHostIds.contains(host.id) || host.online;
     final endpoint = formatIosHostEndpoint(host);
     final canConnect = !scope.busy && !kIsWeb;
+    // Files go through the SSH endpoint, whatever the default protocol.
     final canSftp =
         !scope.busy &&
         !kIsWeb &&
-        host.protocol == HostProtocol.ssh &&
+        host.supports(HostProtocol.ssh) &&
         scope.openFiles != null;
 
     final rowWidget = IosListRow(
@@ -809,7 +828,25 @@ class IosHostRow extends StatelessWidget {
               size: 8,
             )
           : null,
-      subtitle: Text(endpoint),
+      subtitle: host.isMultiProtocol
+          ? Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    endpoint,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                HostProtocolBadges(
+                  key: ValueKey('ios_host_protocols_${host.id}'),
+                  host: host,
+                  dense: true,
+                ),
+              ],
+            )
+          : Text(endpoint),
       monoSubtitle: true,
       accessory: IosRowAccessory.info,
       infoKey: ValueKey('ios_host_info_${host.id}'),
@@ -854,7 +891,7 @@ class IosHostRow extends StatelessWidget {
             label: 'SFTP',
             icon: IosIcons.sftp,
             color: c.tint,
-            onTap: () => scope.openFiles!(host),
+            onTap: () => scope.openFiles!(host.forProtocol(HostProtocol.ssh)),
           ),
       ],
       trailing: [

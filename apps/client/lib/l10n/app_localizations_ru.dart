@@ -22129,4 +22129,125 @@ class AppLocalizationsRu extends AppLocalizations {
   String hostProtocolListedTwice(String protocol) {
     return 'Протокол $protocol указан для этого хоста дважды.';
   }
+
+  @override
+  String get mpUiSameAddressTitle => 'Этот адрес уже сохранён';
+
+  @override
+  String mpUiAddProtocolsTo(String protocols, String name) {
+    return 'Добавить $protocols в «$name»';
+  }
+
+  @override
+  String get mpUiSaveSeparate => 'Сохранить отдельным хостом';
+
+  @override
+  String get mpUiMergeTitle => 'Объединить хосты с одним адресом';
+
+  @override
+  String get mpUiMergeWithSameAddress => 'Объединить с хостами этого адреса';
+
+  @override
+  String get mpUiMergeInto => 'Объединить в';
+
+  @override
+  String mpUiMergeAdds(String protocols, String name) {
+    return 'Добавит $protocols из «$name»';
+  }
+
+  @override
+  String mpUiMergeSkipped(String name) {
+    return '«$name» останется отдельно';
+  }
+
+  @override
+  String get mpUiMergeRecycleNote => 'Объединённые хосты попадут в корзину.';
+
+  @override
+  String get mpUiMergeConfirm => 'Объединить';
+
+  @override
+  String get mpUiMergeNothing => 'Нечего объединять';
+
+  @override
+  String mpUiMergedNotice(String name) {
+    return 'Объединено в «$name»';
+  }
+
+  @override
+  String mpUiAddedProtocolsNotice(String protocols, String name) {
+    return '$protocols добавлен в «$name»';
+  }
+
+  @override
+  String get mpUiProtocols => 'Протоколы';
+
+  @override
+  String get mpUiProtocolsHelp =>
+      'У каждого протокола свои порт и данные входа. Выберите протокол для редактирования.';
+
+  @override
+  String get mpUiAddProtocol => 'Добавить протокол';
+
+  @override
+  String mpUiRemoveProtocol(String protocol) {
+    return 'Удалить $protocol';
+  }
+
+  @override
+  String get mpUiMakeDefault => 'Сделать основным';
+
+  @override
+  String get mpUiDefaultMark => 'Основной';
+
+  @override
+  String mpUiOpenWith(String protocol) {
+    return 'Открыть через $protocol';
+  }
+
+  @override
+  String mpLocalOpenWith(String protocol) {
+    return 'Открыть через $protocol';
+  }
+
+  @override
+  String get mpLocalMergeHosts => 'Объединить с хостами этого адреса';
+
+  @override
+  String mpLocalMergedNotice(String name) {
+    return 'Объединено в «$name»';
+  }
+
+  @override
+  String mpLocalAddedProtocolsNotice(String protocols, String name) {
+    return '$protocols добавлен в «$name»';
+  }
+
+  @override
+  String get mpLocalMergeFailed =>
+      'Не удалось завершить объединение. Проверьте хосты и повторите попытку.';
+
+  @override
+  String mpConnProtocolGone(String host, String protocol) {
+    return '$host больше не поддерживает $protocol.';
+  }
+
+  @override
+  String get mpSyncProtocols => 'Протоколы';
+
+  @override
+  String get mpSyncDefaultProtocol => 'Протокол по умолчанию';
+
+  @override
+  String get mpSyncSignIn => 'Данные входа';
+
+  @override
+  String get mpSyncCertificate => 'Сертификат';
+
+  @override
+  String get mpSyncInventoryNoSsh =>
+      'Этот хост больше не поддерживает SSH, поэтому он оставлен без изменений.';
+
+  @override
+  String get mpConnPropertyOtherProtocols => 'Другие протоколы';
 }

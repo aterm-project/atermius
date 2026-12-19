@@ -343,6 +343,13 @@ class CloudAccessService {
   /// the capsule. The Host, its revision and login are read from the scoped
   /// Vault after synchronizing, and the scope is re-validated before the
   /// capsule is built and again before it is sent.
+  /// [host] as saved now, as its view for [HostRecord.protocol]; null when
+  /// it is gone or no longer offers that protocol.
+  HostRecord? _savedView(HostRecord host) => app.hosts
+      .where((saved) => saved.id == host.id)
+      .firstOrNull
+      ?.tryForProtocol(host.protocol);
+
   Future<void> sealHost(HostRecord host, {OwnerScope? scope}) async {
     final s = scope ?? captureScope();
     verifyScope(s, active: true);
@@ -351,7 +358,9 @@ class CloudAccessService {
     await app.synchronize();
     await _checkpoint('host_synced');
     verifyScope(s, active: true);
-    final current = app.hosts.where((h) => h.id == host.id).firstOrNull;
+    // A multi-protocol Host is shared with the protocol chosen ([host] is
+    // its view for it; a plain record shares its default protocol).
+    final current = _savedView(host);
     final revision = current?.revisionId;
     if (current == null || revision == null)
       throw const CloudAccessException('host_not_synced');
@@ -359,7 +368,7 @@ class CloudAccessService {
     await _checkpoint('gateway_key_verified');
     verifyScope(s, active: true);
     // Re-read after the network await: the Host must still be this revision.
-    final latest = app.hosts.where((h) => h.id == host.id).firstOrNull;
+    final latest = _savedView(host);
     if (latest == null || latest.revisionId != revision)
       throw const CloudAccessException('host_not_synced');
     final blockerNow = shareBlocker(latest);

@@ -22035,4 +22035,125 @@ class AppLocalizationsEn extends AppLocalizations {
   String hostProtocolListedTwice(String protocol) {
     return '$protocol is listed twice on this host.';
   }
+
+  @override
+  String get mpUiSameAddressTitle => 'This address is already saved';
+
+  @override
+  String mpUiAddProtocolsTo(String protocols, String name) {
+    return 'Add $protocols to “$name”';
+  }
+
+  @override
+  String get mpUiSaveSeparate => 'Save as a separate host';
+
+  @override
+  String get mpUiMergeTitle => 'Merge hosts with the same address';
+
+  @override
+  String get mpUiMergeWithSameAddress => 'Merge with hosts at this address';
+
+  @override
+  String get mpUiMergeInto => 'Merge into';
+
+  @override
+  String mpUiMergeAdds(String protocols, String name) {
+    return 'Adds $protocols from “$name”';
+  }
+
+  @override
+  String mpUiMergeSkipped(String name) {
+    return '“$name” stays separate';
+  }
+
+  @override
+  String get mpUiMergeRecycleNote => 'Merged hosts move to the recycle bin.';
+
+  @override
+  String get mpUiMergeConfirm => 'Merge';
+
+  @override
+  String get mpUiMergeNothing => 'No hosts to merge';
+
+  @override
+  String mpUiMergedNotice(String name) {
+    return 'Merged into “$name”';
+  }
+
+  @override
+  String mpUiAddedProtocolsNotice(String protocols, String name) {
+    return 'Added $protocols to “$name”';
+  }
+
+  @override
+  String get mpUiProtocols => 'Protocols';
+
+  @override
+  String get mpUiProtocolsHelp =>
+      'Each protocol has its own port and sign-in. Select one to edit it.';
+
+  @override
+  String get mpUiAddProtocol => 'Add protocol';
+
+  @override
+  String mpUiRemoveProtocol(String protocol) {
+    return 'Remove $protocol';
+  }
+
+  @override
+  String get mpUiMakeDefault => 'Make default';
+
+  @override
+  String get mpUiDefaultMark => 'Default';
+
+  @override
+  String mpUiOpenWith(String protocol) {
+    return 'Open with $protocol';
+  }
+
+  @override
+  String mpLocalOpenWith(String protocol) {
+    return 'Open with $protocol';
+  }
+
+  @override
+  String get mpLocalMergeHosts => 'Merge with hosts at this address';
+
+  @override
+  String mpLocalMergedNotice(String name) {
+    return 'Merged into “$name”';
+  }
+
+  @override
+  String mpLocalAddedProtocolsNotice(String protocols, String name) {
+    return 'Added $protocols to “$name”';
+  }
+
+  @override
+  String get mpLocalMergeFailed =>
+      'Couldn\'t finish merging. Check the hosts and try again.';
+
+  @override
+  String mpConnProtocolGone(String host, String protocol) {
+    return '$host no longer offers $protocol.';
+  }
+
+  @override
+  String get mpSyncProtocols => 'Protocols';
+
+  @override
+  String get mpSyncDefaultProtocol => 'Default protocol';
+
+  @override
+  String get mpSyncSignIn => 'Sign-in';
+
+  @override
+  String get mpSyncCertificate => 'Certificate';
+
+  @override
+  String get mpSyncInventoryNoSsh =>
+      'This Host no longer offers SSH, so it was left as it is.';
+
+  @override
+  String get mpConnPropertyOtherProtocols => 'Other protocols';
 }

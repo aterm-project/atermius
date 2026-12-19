@@ -8,6 +8,7 @@ import 'app_density.dart';
 import 'app_motion.dart';
 import 'app_theme.dart';
 import 'host_search_field.dart';
+import 'multi_protocol_dialogs.dart';
 import 'surfaces.dart';
 import '../l10n/l10n.dart';
 import '../telnet/telnet_ui.dart';
@@ -76,9 +77,15 @@ List<HostRecord> rankHostSearchMatches(
 }
 
 class HostSearchSelection {
-  const HostSearchSelection.host(this.hostId) : command = null;
-  const HostSearchSelection.command(this.command) : hostId = null;
+  const HostSearchSelection.host(this.hostId, {this.protocol})
+    : command = null;
+  const HostSearchSelection.command(this.command)
+    : hostId = null,
+      protocol = null;
   final String? hostId;
+
+  /// The protocol to open a Host with; null opens its default.
+  final HostProtocol? protocol;
   final QuickConnectRequest? command;
 }
 
@@ -180,6 +187,20 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
     if (widget.isCurrent()) Navigator.of(context).pop(selection);
   }
 
+  /// Opens [host]: with the protocol filter's protocol when one is chosen,
+  /// otherwise its default.
+  void _open(HostRecord host) {
+    final filtered = _protocol;
+    _select(
+      HostSearchSelection.host(
+        host.id,
+        protocol: filtered != null && filtered != host.defaultProtocol
+            ? filtered
+            : null,
+      ),
+    );
+  }
+
   void _moveSelection(int delta, int count) {
     if (count <= 0) return;
     final current = _selectedIndex.clamp(0, count - 1);
@@ -256,7 +277,7 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
         }
         if (matches.isNotEmpty) {
           final activeIndex = _selectedIndex.clamp(0, matches.length - 1);
-          _select(HostSearchSelection.host(matches[activeIndex].id));
+          _open(matches[activeIndex]);
           return KeyEventResult.handled;
         }
       }
@@ -282,12 +303,15 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
       // The search field shows bounded syntax guidance while typing.
     }
     final filtered = widget.hosts().where((host) {
-      if (_protocol != null && host.protocol != _protocol) return false;
+      if (_protocol != null && !host.supports(_protocol!)) return false;
       if (_group != null && host.groupId != _group) return false;
       if (_favorites && !host.isFavorite) return false;
-      if (command != null) return command.matches(host);
+      if (command != null) {
+        final view = host.tryForProtocol(command.protocol);
+        return view != null && command.matches(view);
+      }
       return query.isEmpty ||
-          '${host.name} ${host.address} ${host.username} ${host.tags.join(' ')} ${widget.groups[host.groupId] ?? ''}'
+          '${host.name} ${host.address} ${host.endpoints.map((e) => e.username).join(' ')} ${host.tags.join(' ')} ${widget.groups[host.groupId] ?? ''}'
               .toLowerCase()
               .contains(query);
     }).toList();
@@ -347,9 +371,7 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
                       _select(HostSearchSelection.command(request)),
                   onSearchSubmitted: activeIndex < 0
                       ? null
-                      : () => _select(
-                          HostSearchSelection.host(matches[activeIndex].id),
-                        ),
+                      : () => _open(matches[activeIndex]),
                 ),
                 const SizedBox(height: 12),
                 Wrap(
@@ -465,6 +487,12 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
                           itemCount: matches.length,
                           itemBuilder: (_, index) {
                             final host = matches[index];
+                            // The protocol this row opens: the filter's, or
+                            // the default.
+                            final shown =
+                                _protocol != null && host.supports(_protocol!)
+                                ? host.forProtocol(_protocol!)
+                                : host;
                             final selected = index == activeIndex;
                             // The active row is an accent-tinted fill, no
                             // outline; rows sit flush with the dialog's
@@ -480,7 +508,7 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
                                 borderRadius: BorderRadius.circular(rowRadius),
                               ),
                               leading: Icon(
-                                hostProtocolIcon(host.protocol),
+                                hostProtocolIcon(shown.protocol),
                                 size: 20,
                               ),
                               title: Row(
@@ -503,18 +531,38 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
                                 ],
                               ),
                               subtitle: Text(
-                                '${host.protocol.name.toUpperCase()} · ${host.username.isEmpty ? '' : '${host.username}@'}${host.endpoint}',
+                                '${shown.protocol.name.toUpperCase()} · ${shown.username.isEmpty ? '' : '${shown.username}@'}${shown.endpoint}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              trailing: Icon(
-                                selected
-                                    ? Icons.keyboard_return_rounded
-                                    : Icons.north_east,
-                                size: 16,
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // Each protocol of a multi-protocol Host
+                                  // opens it with that protocol.
+                                  HostProtocolBadges(
+                                    key: ValueKey(
+                                      'host-search-protocols-${host.id}',
+                                    ),
+                                    host: host,
+                                    onOpen: (protocol) => _select(
+                                      HostSearchSelection.host(
+                                        host.id,
+                                        protocol: protocol,
+                                      ),
+                                    ),
+                                  ),
+                                  if (host.isMultiProtocol)
+                                    const SizedBox(width: 8),
+                                  Icon(
+                                    selected
+                                        ? Icons.keyboard_return_rounded
+                                        : Icons.north_east,
+                                    size: 16,
+                                  ),
+                                ],
                               ),
-                              onTap: () =>
-                                  _select(HostSearchSelection.host(host.id)),
+                              onTap: () => _open(host),
                             );
                           },
                         ),

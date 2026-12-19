@@ -19,6 +19,7 @@ const _instructions =
     'To run a command on a saved host call ssh_run with its name, address or id: it connects if needed and returns the output and exit code, like ssh host command; long commands continue with ssh_run_output. '
     'Use terminal_run or terminal_write only when the command must happen in the interactive terminal itself. '
     'Use hosts_list and sessions_list to discover hosts and IDs; only machines the user made available are listed. '
+    'A saved host is one machine and may offer several protocols at its address (protocols and default_protocol in hosts_list, each with its own port and login): host_connect takes protocol to choose one, and ssh_run uses the host\'s SSH protocol whatever its default. '
     'Calls on different sessions or hosts, reads and ssh_run may be sent in parallel; busy means another call is changing the same target. '
     'Everything you do is shown to the user as if they had done it (what you enter is drawn in rainbow colours in the terminal) and listed in an AI activity panel in the app. '
     'Machines marked read_only reject connecting, focusing, closing, terminal input, commands and file changes. '

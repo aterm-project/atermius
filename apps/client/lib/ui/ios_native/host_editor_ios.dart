@@ -7,22 +7,15 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
     if (!widget.canEdit) return false;
     return _name.text != _initialName ||
         _address.text != _initialAddress ||
-        _username.text != _initialUsername ||
-        _port.text != _initialPort ||
         _tags.text != _initialTags ||
-        _password.text != _initialPassword ||
-        _privateKey.text != _initialPrivateKey ||
-        _passphrase.text != _initialPassphrase ||
-        _rdpFingerprint.text != _initialRdpFingerprint ||
-        _protocol != _initialProtocolValue ||
-        _source != _initialSource ||
-        _kind != _initialKindValue ||
         _groupId != _initialGroupId ||
         _jumpHostId != _initialJumpHostId ||
         _legacySshEnabled != _initialLegacySshEnabled ||
         _connectionSource != _initialConnectionSource ||
         _rdpSettings != _initialRdpSettings ||
-        _vncSettings != _initialVncSettings;
+        _vncSettings != _initialVncSettings ||
+        !listEquals(_protocolsInOrder, _initialProtocols) ||
+        _forms.any((form) => form.dirty);
   }
 
   List<IosPickerOption<String>> _iosSourceOptions(BuildContext context) {
@@ -70,15 +63,7 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
         _protocol != HostProtocol.telnet &&
         !(_protocol == HostProtocol.ssh && _source != _sourceOwn);
 
-    final authFooter = _protocol == HostProtocol.ssh
-        ? l10n.loginDetailsBelongToThisHost
-        : _protocol == HostProtocol.telnet
-        ? l10n.telnetLoginInteractiveHint
-        : _jumpHostId != null
-        ? (kIsWeb ? l10n.desktopJumpNativeRequired : l10n.desktopJumpTunnelHint)
-        : DesktopSession.supportsDirect(_protocol)
-        ? l10n.directDesktopSignInHint
-        : l10n.signInDetailsAreStoredEncrypted;
+    final authFooter = _signInHint(l10n);
 
     final advancedSummaryParts = <String>[
       if (_jumpHostId != null)
@@ -136,32 +121,28 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
         // 1. 基本连接信息
         IosListSection(
           children: [
-            IosPickerRow<HostProtocol>(
-              rowKey: ValueKey('${prefix}_protocol'),
-              label: l10n.protocol,
-              value: _protocol,
-              enabled: canEdit,
-              options: [
-                for (final p in HostProtocol.values)
-                  IosPickerOption<HostProtocol>(value: p, label: p.label),
-              ],
-              onChanged: (value) => _iosSetState(() {
-                if (_port.text == '${_protocol.defaultPort}') {
-                  _port.text = '${value.defaultPort}';
-                }
-                _protocol = value;
-                if (value != HostProtocol.ssh) {
-                  _kind = AuthKind.password;
-                  if (value == HostProtocol.telnet) _jumpHostId = null;
-                }
-                _lastKnownIosDirty = _hasIosUnsavedChanges();
-              }),
-            ),
+            if (!_multi) ...[
+              IosPickerRow<HostProtocol>(
+                rowKey: ValueKey('${prefix}_protocol'),
+                label: l10n.protocol,
+                value: _protocol,
+                enabled: canEdit,
+                options: [
+                  for (final p in HostProtocol.values)
+                    IosPickerOption<HostProtocol>(value: p, label: p.label),
+                ],
+                onChanged: (value) => _iosSetState(() {
+                  _changeSingleProtocol(value);
+                  _lastKnownIosDirty = _hasIosUnsavedChanges();
+                }),
+              ),
+              if (canEdit) _iosAddProtocolRow(context),
+            ],
             if (widget.connectionSources case final sources?)
               ConnectionSourceIosRow(
                 rowKey: ValueKey('${prefix}_connection_source'),
                 options: sources,
-                protocol: _protocol,
+                protocol: _defaultProtocol,
                 value: _connectionSource,
                 initialValue: _initialConnectionSource,
                 enabled: canEdit,
@@ -185,32 +166,18 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
               keyboardType: TextInputType.url,
               textInputAction: TextInputAction.next,
             ),
-            IosTextFieldRow(
-              fieldKey: ValueKey('${prefix}_port'),
-              label: l10n.port2,
-              placeholder: '${_protocol.defaultPort}',
-              controller: _port,
-              enabled: canEdit,
-              mono: true,
-              keyboardType: TextInputType.number,
-              textInputAction: TextInputAction.next,
-            ),
-            if (_showsUsername)
-              IosTextFieldRow(
-                fieldKey: ValueKey('${prefix}_username'),
-                label: _protocol == HostProtocol.ssh
-                    ? l10n.sshUsername
-                    : l10n.usernameOptional,
-                placeholder: _protocol == HostProtocol.ssh
-                    ? 'root'
-                    : l10n.usernameOptional,
-                controller: _username,
-                enabled: canEdit,
-                mono: true,
-                textInputAction: TextInputAction.next,
-              ),
+            if (!_multi) ..._iosEndpointRows(context, canEdit: canEdit),
           ],
         ),
+
+        if (_multi) ...[
+          _iosProtocolsSection(context, canEdit: canEdit),
+          IosListSection(
+            key: ObjectKey(_form),
+            header: _protocol.label,
+            children: _iosEndpointRows(context, canEdit: canEdit),
+          ),
+        ],
 
         // 2. 认证方式与凭据选择
         IosListSection(
@@ -340,7 +307,7 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
 
         // 4. 高级折叠区（跳板机、标签、桌面协议扩展）
         IosListSection(
-          footer: _iosAdvancedExpanded && _protocol != HostProtocol.telnet
+          footer: _iosAdvancedExpanded && _showsJumpHost
               ? (unavailableJumpHost
                     ? l10n.thisSavedJumpHostIsUnavailable
                     : l10n.routeThroughUpTo8Hosts)
@@ -367,8 +334,7 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
               ),
             ),
             if (_iosAdvancedExpanded) ...[
-              if (_protocol != HostProtocol.telnet)
-                _jumpHostField(eligibleJumpHosts),
+              if (_showsJumpHost) _jumpHostField(eligibleJumpHosts),
               if (_protocol == HostProtocol.ssh)
                 IosSwitchRow(
                   switchKey: ValueKey('${prefix}_legacy_ssh'),
@@ -443,6 +409,118 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
     );
   }
 
+  /// The Jump Host applies to the whole Host; a Telnet-only Host has none.
+  bool get _showsJumpHost => _multi
+      ? _forms.any((form) => form.protocol != HostProtocol.telnet)
+      : _protocol != HostProtocol.telnet;
+
+  /// Port and username of the protocol shown.
+  List<Widget> _iosEndpointRows(BuildContext context, {required bool canEdit}) {
+    final l10n = context.l10n;
+    final prefix = widget.keyPrefix;
+    return [
+      IosTextFieldRow(
+        fieldKey: ValueKey('${prefix}_port'),
+        label: l10n.port2,
+        placeholder: '${_protocol.defaultPort}',
+        controller: _port,
+        enabled: canEdit,
+        mono: true,
+        keyboardType: TextInputType.number,
+        textInputAction: TextInputAction.next,
+      ),
+      if (_showsUsername)
+        IosTextFieldRow(
+          fieldKey: ValueKey('${prefix}_username'),
+          label: _protocol == HostProtocol.ssh
+              ? l10n.sshUsername
+              : l10n.usernameOptional,
+          placeholder: _protocol == HostProtocol.ssh
+              ? 'root'
+              : l10n.usernameOptional,
+          controller: _username,
+          enabled: canEdit,
+          mono: true,
+          textInputAction: TextInputAction.next,
+        ),
+    ];
+  }
+
+  /// "Add protocol": a pull-down of the protocols the Host does not offer.
+  Widget _iosAddProtocolRow(BuildContext context) {
+    final c = IosColors.of(context);
+    final missing = _missingProtocols;
+    return Builder(
+      builder: (rowContext) => IosListRow(
+        key: ValueKey('${widget.keyPrefix}_add_protocol'),
+        title: Text(context.l10n.mpUiAddProtocol),
+        tinted: true,
+        leading: Icon(IosIcons.add, size: 22, color: c.tint),
+        enabled: missing.isNotEmpty,
+        onTap: missing.isEmpty
+            ? null
+            : () => showIosPullDownMenu(
+                rowContext,
+                anchor: iosWidgetRect(rowContext),
+                sections: [
+                  [
+                    for (final protocol in missing)
+                      WorkspaceAction(
+                        '${widget.keyPrefix}_add_protocol_${protocol.name}',
+                        protocol.label,
+                        kIosMenuNoIcon,
+                        () => _addProtocol(protocol),
+                      ),
+                  ],
+                ],
+              ),
+      ),
+    );
+  }
+
+  /// One row per protocol (default first and marked); the row with the
+  /// check is the one whose fields are shown below.
+  Widget _iosProtocolsSection(BuildContext context, {required bool canEdit}) {
+    final c = IosColors.of(context);
+    final l10n = context.l10n;
+    final prefix = widget.keyPrefix;
+    final primary = _defaultProtocol;
+    return IosListSection(
+      key: ValueKey('${prefix}_protocols'),
+      header: l10n.mpUiProtocols,
+      footer: l10n.mpUiProtocolsHelp,
+      children: [
+        for (final protocol in _protocolsInOrder)
+          IosListRow(
+            key: ValueKey('${prefix}_protocol_chip_${protocol.name}'),
+            title: Text(protocol.label),
+            value: protocol == primary ? l10n.mpUiDefaultMark : null,
+            trailing: protocol == _protocol
+                ? Icon(IosIcons.check, size: 20, color: c.tint)
+                : null,
+            onTap: () => _selectProtocol(protocol),
+          ),
+        if (canEdit && _missingProtocols.isNotEmpty)
+          _iosAddProtocolRow(context),
+        if (canEdit && _protocol != primary)
+          IosListActionRow(
+            key: ValueKey('${prefix}_make_default'),
+            label: l10n.mpUiMakeDefault,
+            icon: Icons.star_outline_rounded,
+            onTap: _makeShownProtocolDefault,
+          ),
+        if (canEdit)
+          IosListActionRow(
+            key: ValueKey('${prefix}_remove_protocol'),
+            label: l10n.mpUiRemoveProtocol(_protocol.label),
+            icon: Icons.remove_circle_rounded,
+            destructive: true,
+            onTap: _removeShownProtocol,
+          ),
+      ],
+    );
+  }
+
   Widget _buildIosPrivateKeyRow(
     BuildContext context, {
     required String prefix,
@@ -466,13 +544,18 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
                     () => _editingPrivateKey = !_editingPrivateKey,
                   )
                 : null,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: Text(
-                _editingPrivateKey ? l10n.hidePrivateKey : l10n.editPrivateKey,
-                style: IosType.subheadline.copyWith(
+            child: Tooltip(
+              message: _editingPrivateKey
+                  ? l10n.hidePrivateKey
+                  : l10n.editPrivateKey,
+              child: Padding(
+                padding: const EdgeInsets.all(8),
+                child: Icon(
+                  _editingPrivateKey
+                      ? Icons.visibility_off_outlined
+                      : Icons.edit_outlined,
+                  size: 20,
                   color: canEdit ? c.tint : c.tertiaryLabel,
-                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),

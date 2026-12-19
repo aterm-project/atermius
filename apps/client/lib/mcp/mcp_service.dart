@@ -705,12 +705,17 @@ class McpService extends ChangeNotifier {
 
   /// Saved machines of the live workspace that can be configured. Empty
   /// while locked or before the policy is loaded.
+  ///
+  /// Access is set per Host: a Host offering several protocols (SSH, RDP,
+  /// VNC …) is one entry whose setting covers all of them.
   List<HostRecord> get permissionHosts {
     if (_current == null) return const [];
-    return _workspace!
-        .hosts()
-        .where((h) => h.id != mcpLocalDeviceHostId)
-        .toList(growable: false);
+    final seen = <String>{};
+    return [
+      for (final host in _workspace!.hosts())
+        if (host.id != mcpLocalDeviceHostId && seen.add(host.id))
+          host.canonical,
+    ];
   }
 
   /// Whether to offer the local-device (local shell/serial) choice.

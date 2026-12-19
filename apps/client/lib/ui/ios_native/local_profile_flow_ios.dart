@@ -127,10 +127,10 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
       connect: _connectLocalHost,
       edit: _editHost,
       delete: _deleteHost,
+      // Any Host that offers SSH has files, whatever it opens by default.
       openFiles: (host) {
-        if (host.protocol == HostProtocol.ssh) {
-          unawaited(_openHostFiles(host));
-        }
+        final ssh = host.tryForProtocol(HostProtocol.ssh);
+        if (ssh != null) unawaited(_openHostFiles(ssh));
       },
       // 「文件」Tab 选定 SFTP / SCP 之后；选择期间换了 Profile 就不再打开。
       openHostFiles: (host, protocol) {
@@ -146,7 +146,8 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
         unawaited(Clipboard.setData(ClipboardData(text: endpoint)));
         _showMessage(isZh ? '已复制主机地址' : 'Copied host address');
       },
-      hostActions: _hostActions,
+      // The host row offers "Open with" for each other protocol itself.
+      hostActions: (host) => _hostActions(host, openWith: false),
       addMenu: [
         [
           for (final protocol in HostProtocol.values)

@@ -13,6 +13,8 @@ import (
 // Vault tools are registered.
 const vaultToolsGuide = " With an Atermius account signed in, the saved hosts, groups, credentials, snippets and trusted host keys can be read and changed: " +
 	"vault_list and vault_records read them (never a password or key), and host_*, group_*, credential_*, snippet_* and known_host_* change them for every device of the account. " +
+	"A saved host is one machine that can offer SSH, RDP, VNC and Telnet at its address, each with its own port and login: " +
+	"host_protocol_set adds or changes one, host_protocol_remove removes one, host_merge joins hosts with the same address. " +
 	"A delete moves the record to the recycle bin (recycle_bin_list, record_restore). Change or delete only what the user asked for."
 
 // vaultWrites serializes the read-check-write of the Vault tools in this
@@ -57,20 +59,20 @@ func registerVaultTools(srv *mcp.Server) {
 	hostFields := map[string]any{
 		"name":     text("Display name.", 256),
 		"address":  text("Host name or IP address.", 253),
-		"port":     map[string]any{"type": "integer", "minimum": 1, "maximum": 65535, "description": "Defaults to the protocol's port on create."},
-		"username": text("Login user. Required for SSH.", 256),
+		"port":     map[string]any{"type": "integer", "minimum": 1, "maximum": 65535, "description": "Port of the default protocol. Defaults to the protocol's port on create."},
+		"username": text("Login user of the default protocol. Required for SSH.", 256),
 		"group_id": link("Group to put the host in (ID or exact name); null takes it out of its group."),
-		"jump_host_id": link("SSH host to connect through (ID or exact name); null removes it. " +
+		"jump_host_id": link("Host offering SSH to connect through (ID or exact name); null removes it. Telnet cannot use one. " +
 			"ssh_login of this tool does not connect through jump hosts."),
 		"tags":        tags,
 		"is_favorite": flag("Pin the host as a favourite."),
 		"color":       color,
-		"password":    secret("Save this password in the host. Replaces any saved login.", 65536),
-		"private_key": secret("Save this PEM or OpenSSH private key in the host. Replaces any saved login.", 262144),
+		"password":    secret("Save this password in the host for its default protocol. Replaces any saved login.", 65536),
+		"private_key": secret("Save this PEM or OpenSSH private key in the host for its default protocol (SSH only). Replaces any saved login.", 262144),
 		"passphrase":  secret("Passphrase of private_key; alone, it replaces the passphrase of the key already saved (\"\" removes it).", 16384),
 		"credential_id": link("Use a shared credential (ID or exact name) instead of a login saved in the host; " +
 			"null removes the link."),
-		"clear_login": flag("Forget the saved login: the apps then ask for the password."),
+		"clear_login": flag("Forget the default protocol's saved login: the apps then ask for the password."),
 		"port_forwards": map[string]any{"type": "array", "maxItems": maxPortForwards,
 			"description": "Replaces all SSH forwarding rules ([] removes them). A listener outside loopback, or a remote forward to another machine, needs expose_to_network: true: ask the user first.",
 			"items": map[string]any{"type": "object", "additionalProperties": false, "required": []string{"name", "type", "bind_port"},
@@ -85,7 +87,7 @@ func registerVaultTools(srv *mcp.Server) {
 					"expose_to_network":   flag("Acknowledge that the rule opens a path beyond loopback."),
 				}}},
 		"connection_source":     link(`Where connections start: "local" (this device), "server" (Server Sync) or "device:<device id>"; null unsets it.`),
-		"legacy_ssh_algorithms": flag("Allow legacy SSH algorithms for this host (SSH only)."),
+		"legacy_ssh_algorithms": flag("Allow legacy SSH algorithms for this host (hosts that offer SSH)."),
 	}
 	hostRef := text("Saved host: its ID from vault_records or hosts_list, or its exact name.", 400)
 	groupFields := map[string]any{
@@ -170,15 +172,23 @@ func registerVaultTools(srv *mcp.Server) {
 				}
 				return map[string]any{"type": kind, "total": total, "offset": offset, "records": matched}, nil
 			}},
-		{name: "host_create", description: "Save a new host in the account's Vault; every device of the account gets it.",
+		{name: "host_create", description: "Save a new host in the account's Vault; every device of the account gets it. " +
+			"When hosts already exist at the same address (ports ignored), the result names them in same_address_hosts: " +
+			"one machine is usually one host, so prefer host_protocol_set on the existing host, or host_merge.",
 			properties: merge(hostFields, map[string]any{"vault_id": vaultID,
-				"protocol": map[string]any{"type": "string", "enum": []string{"ssh", "rdp", "vnc", "telnet"}, "default": "ssh"}}),
+				"protocol": map[string]any{"type": "string", "enum": []string{"ssh", "rdp", "vnc", "telnet"}, "default": "ssh",
+					"description": "Default protocol of the new host. Add more protocols with host_protocol_set."}}),
 			required: []string{"name", "address"}, write: true,
 			run: func(ctx context.Context, state *vaultState, in fields) (map[string]any, error) {
 				return state.createHost(ctx, in)
 			}},
-		{name: "host_update", description: "Change a saved host. Only the fields given change. To replace a password that no longer works, pass password.",
-			properties: merge(hostFields, map[string]any{"host": hostRef}), required: []string{"host"}, write: true,
+		{name: "host_update", description: "Change a saved host. Only the fields given change. To replace a password that no longer works, pass password. " +
+			"Port, username, login and port forwards are those of the host's default protocol; change another protocol with host_protocol_set, " +
+			"and switch the default with host_protocol_set {make_default: true}.",
+			properties: merge(hostFields, map[string]any{"host": hostRef,
+				"protocol": map[string]any{"type": "string", "enum": []string{"ssh", "rdp", "vnc", "telnet"},
+					"description": "Must be the host's default protocol if given; host_update never changes it."}}),
+			required: []string{"host"}, write: true,
 			run: func(ctx context.Context, state *vaultState, in fields) (map[string]any, error) {
 				return state.updateHost(ctx, in)
 			}},
@@ -186,6 +196,47 @@ func registerVaultTools(srv *mcp.Server) {
 			properties: map[string]any{"host": hostRef}, required: []string{"host"}, write: true, destructive: true,
 			run: func(ctx context.Context, state *vaultState, in fields) (map[string]any, error) {
 				return state.deleteHost(ctx, in)
+			}},
+		{name: "host_protocol_set", description: "Add one protocol (SSH, RDP, VNC or Telnet) to a saved host, or change that protocol's port, user and login. " +
+			"A host offers each protocol at most once, all at the host's address; make_default makes this protocol the one a plain connection uses " +
+			"(the previous default stays as another protocol). Fields not given keep their values; a new protocol starts on its usual port without a login.",
+			properties: map[string]any{"host": hostRef,
+				"protocol":    map[string]any{"type": "string", "enum": []string{"ssh", "rdp", "vnc", "telnet"}, "description": "The protocol to add or change."},
+				"port":        map[string]any{"type": "integer", "minimum": 1, "maximum": 65535, "description": "Port of this protocol. A new protocol defaults to its usual port."},
+				"username":    text("Login user of this protocol. Required for SSH.", 256),
+				"password":    secret("Save this password for this protocol. Replaces its saved login.", 65536),
+				"private_key": secret("Save this PEM or OpenSSH private key for SSH. Replaces its saved login.", 262144),
+				"passphrase":  secret("Passphrase of private_key; alone, it replaces the passphrase of the key already saved (\"\" removes it).", 16384),
+				"credential":  link("SSH only: use a shared credential (ID or exact name) for this protocol; null removes the link and the saved login."),
+				"clear_login": flag("Forget this protocol's saved login: the apps then ask for the password."),
+				"port_forwards": map[string]any{"type": "array", "maxItems": maxPortForwards,
+					"description": "SSH only: replaces this protocol's forwarding rules ([] removes them), with the item fields host_update takes. " +
+						"A listener outside loopback, or a remote forward to another machine, needs expose_to_network: true: ask the user first.",
+					"items": hostFields["port_forwards"].(map[string]any)["items"]},
+				"make_default": flag("Make this protocol the host's default."),
+			},
+			required: []string{"host", "protocol"}, write: true,
+			run: func(ctx context.Context, state *vaultState, in fields) (map[string]any, error) {
+				return state.setHostProtocol(ctx, in)
+			}},
+		{name: "host_protocol_remove", description: "Remove one protocol and its saved login from a saved host. A host keeps at least one protocol; " +
+			"removing the default makes the first remaining one in the order SSH, RDP, VNC, Telnet the default.",
+			properties: map[string]any{"host": hostRef,
+				"protocol": map[string]any{"type": "string", "enum": []string{"ssh", "rdp", "vnc", "telnet"}, "description": "The protocol to remove."}},
+			required: []string{"host", "protocol"}, write: true, destructive: true,
+			run: func(ctx context.Context, state *vaultState, in fields) (map[string]any, error) {
+				return state.removeHostProtocol(ctx, in)
+			}},
+		{name: "host_merge", description: "Merge saved hosts with the same address (ports ignored) into one host that offers all their protocols. " +
+			"Each other host whose protocols are all new to the target is absorbed with its ports and logins, then moves to the recycle bin; " +
+			"hosts that jumped through it jump through the target. The target keeps its name, group, colour, jump host, connection source and default protocol; " +
+			"tags are joined. A host offering a protocol the target already has is skipped: two logins of one protocol stay two hosts.",
+			properties: map[string]any{"host": text("The host to keep (ID from vault_records or hosts_list, or exact name).", 400),
+				"others": map[string]any{"type": "array", "maxItems": 64, "items": map[string]any{"type": "string", "maxLength": 400},
+					"description": "Hosts to merge into it (IDs or exact names). Omit to consider every host of its Vault at the same address."}},
+			required: []string{"host"}, write: true, destructive: true,
+			run: func(ctx context.Context, state *vaultState, in fields) (map[string]any, error) {
+				return state.mergeHosts(ctx, in)
 			}},
 		{name: "group_create", description: "Create a host group.",
 			properties: merge(groupFields, map[string]any{"vault_id": vaultID}), required: []string{"name"}, write: true,

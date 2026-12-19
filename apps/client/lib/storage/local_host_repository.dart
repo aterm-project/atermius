@@ -47,7 +47,15 @@ const _allowedHostFields = {
   'login',
   'jump_host_id',
   'port_forward_profiles',
+  // The Host's other protocols (docs/MULTI-PROTOCOL-HOSTS.md).
+  'endpoints',
   '_manifest',
+};
+const _requiredHostEndpointFields = {
+  'protocol',
+  'port',
+  'username',
+  'auth_kind',
 };
 const _requiredGroupFields = {'id', 'type', 'name', 'color', 'parent_id'};
 const _allowedGroupFields = {
@@ -1992,15 +2000,18 @@ class LocalHostRepository {
         try {
           await _database.transaction(() async {
             await _requireActiveGroupId(draft.groupId, identity, vaultKey);
-            await _requireActiveCredentialId(
-              draft.credentialId,
-              identity,
-              vaultKey,
-            );
+            // Every protocol's own Credential, not only the default's.
+            for (final endpoint in draft.endpoints) {
+              await _requireActiveCredentialId(
+                endpoint.credentialId,
+                identity,
+                vaultKey,
+              );
+            }
             await _requireActiveJumpHost(
               hostId: id,
               jumpHostId: draft.jumpHostId,
-              protocol: draft.protocol,
+              offersSsh: draft.supports(HostProtocol.ssh),
               identity: identity,
               vaultKey: vaultKey,
             );
@@ -3365,11 +3376,17 @@ class LocalHostRepository {
         );
       }
       await _requireActiveGroupId(host.groupId, identity, vaultKey);
-      await _requireActiveCredentialId(host.credentialId, identity, vaultKey);
+      for (final endpoint in host.endpoints) {
+        await _requireActiveCredentialId(
+          endpoint.credentialId,
+          identity,
+          vaultKey,
+        );
+      }
       await _requireActiveJumpHost(
         hostId: host.id,
         jumpHostId: host.jumpHostId,
-        protocol: host.protocol,
+        offersSsh: host.supports(HostProtocol.ssh),
         identity: identity,
         vaultKey: vaultKey,
       );
@@ -3770,7 +3787,7 @@ class LocalHostRepository {
             authenticated.plaintext,
             id: row.recordId,
           );
-          if (host['credential_id'] == credentialId) {
+          if (_hostCredentialIds(host).contains(credentialId)) {
             throw LocalCredentialInUseException(
               credentialId: credentialId,
               hostId: row.recordId,
@@ -3810,10 +3827,13 @@ class LocalHostRepository {
     }
   }
 
+  /// [offersSsh]: whether the Host being saved offers SSH on any of its
+  /// protocols. A Jump Host is used through its SSH endpoint, whatever its
+  /// default protocol is.
   Future<void> _requireActiveJumpHost({
     required String hostId,
     required String? jumpHostId,
-    required HostProtocol protocol,
+    required bool offersSsh,
     required DeviceIdentity identity,
     required Uint8List vaultKey,
   }) async {
@@ -3822,8 +3842,8 @@ class LocalHostRepository {
     for (final row in await _listRows()) {
       final host = await _decryptHostRow(row, identity, vaultKey);
       if (host == null) continue;
-      if ((host.id == jumpHostId && host.protocol != HostProtocol.ssh) ||
-          (host.jumpHostId == hostId && protocol != HostProtocol.ssh)) {
+      if ((host.id == jumpHostId && !host.supports(HostProtocol.ssh)) ||
+          (host.jumpHostId == hostId && !offersSsh)) {
         throw const FormatException('The Jump Host must use SSH.');
       }
       routes[host.id] = host.jumpHostId;
@@ -5110,6 +5130,9 @@ Map<String, Object?> _validatedHostJson(
     tags.add(tag);
   }
   json['tags'] = List<String>.unmodifiable(tags);
+  if (json.containsKey('endpoints')) {
+    _validateHostEndpointsJson(json);
+  }
   if (json.containsKey('login')) {
     final host = HostRecord.fromJson(Map<String, dynamic>.from(json));
     final issue = host.validate();
@@ -5146,6 +5169,70 @@ Map<String, Object?> _validatedHostJson(
     throw const FormatException('Local Host record context mismatch.');
   }
   return json;
+}
+
+/// Checks the `endpoints` of a Host whose top level already passed: each
+/// entry has the keys this client writes, a bounded user name and a
+/// canonical Credential ID like the top level, and the list as a whole
+/// parses and validates as [HostRecord] does. Rewrites it in the form
+/// [HostRecord.toJson] stores (an empty list is no list).
+void _validateHostEndpointsJson(Map<String, Object?> json) {
+  final raw = json['endpoints'];
+  if (raw is! List) {
+    throw const FormatException('Local Host endpoints are invalid.');
+  }
+  for (final entry in raw) {
+    if (entry is! Map ||
+        entry.keys.any((key) => key is! String) ||
+        !entry.keys.toSet().containsAll(_requiredHostEndpointFields)) {
+      throw const FormatException('Local Host endpoints are invalid.');
+    }
+    final protocol = HostProtocol.parse(entry['protocol']);
+    _boundedHostText(
+      entry['username'],
+      'username',
+      maxBytes: 256,
+      allowEmpty: protocol != HostProtocol.ssh,
+    );
+    final credentialId = entry['credential_id'];
+    if (credentialId != null && !_isCanonicalUuidValue(credentialId)) {
+      throw const FormatException('Local Host reference ID is invalid.');
+    }
+  }
+  final host = HostRecord.fromJson(Map<String, dynamic>.from(json));
+  final issue = host.validate();
+  if (issue != null) throw FormatException(issue);
+  if (host.otherEndpoints.isEmpty) {
+    json.remove('endpoints');
+  } else {
+    json['endpoints'] = [
+      for (final endpoint in host.otherEndpoints) endpoint.toJson(),
+    ];
+  }
+}
+
+/// The Credential IDs a validated Host JSON references: its default
+/// protocol's and every other protocol's.
+Iterable<Object?> _hostCredentialIds(Map<String, Object?> json) sync* {
+  yield json['credential_id'];
+  final endpoints = json['endpoints'];
+  if (endpoints is! List) return;
+  for (final endpoint in endpoints) {
+    if (endpoint is Map) yield endpoint['credential_id'];
+  }
+}
+
+/// Whether a validated Host JSON offers SSH on any of its protocols, so it
+/// can be a Jump Host.
+bool _hostJsonOffersSsh(Map<String, Object?> json) {
+  final Object? protocol = json['protocol'];
+  if (protocol == null || protocol == HostProtocol.ssh.name) return true;
+  final endpoints = json['endpoints'];
+  if (endpoints is! List) return false;
+  return endpoints.any(
+    (endpoint) =>
+        endpoint is Map && endpoint['protocol'] == HostProtocol.ssh.name,
+  );
 }
 
 HostRecord _hostWithRevision(
@@ -5239,12 +5326,15 @@ void _validateMigrationReferenceClosure(List<LocalMigrationSourceItem> items) {
   for (final entry in hosts.entries) {
     final host = entry.value;
     final groupId = host['group_id'];
-    final credentialId = host['credential_id'];
     if (groupId != null && !groups.containsKey(groupId)) {
       throw const FormatException('Local migration has a missing Group.');
     }
-    if (credentialId != null && !credentials.containsKey(credentialId)) {
-      throw const FormatException('Local migration has a missing Credential.');
+    for (final credentialId in _hostCredentialIds(host)) {
+      if (credentialId != null && !credentials.containsKey(credentialId)) {
+        throw const FormatException(
+          'Local migration has a missing Credential.',
+        );
+      }
     }
   }
 
@@ -6610,12 +6700,35 @@ void _sanitizeMergedICloudRecords(
       json['credential_id'] = null;
       modified = true;
     }
+    // The same for every other protocol's own Credential.
+    final endpoints = json['endpoints'];
+    if (endpoints is List &&
+        endpoints.any(
+          (endpoint) =>
+              endpoint is Map &&
+              endpoint['credential_id'] is String &&
+              !activeCredentials.containsKey(endpoint['credential_id']),
+        )) {
+      json['endpoints'] = [
+        for (final endpoint in endpoints)
+          if (endpoint is Map &&
+              endpoint['credential_id'] is String &&
+              !activeCredentials.containsKey(endpoint['credential_id']))
+            {
+              for (final entry in endpoint.entries)
+                if (entry.key != 'credential_id')
+                  entry.key as String: entry.value,
+            }
+          else
+            endpoint,
+      ];
+      modified = true;
+    }
     final jumpHostId = json['jump_host_id'];
     if (jumpHostId is String) {
       final target = activeHosts[jumpHostId];
-      final targetIsSsh =
-          target != null &&
-          HostProtocol.parse(target['protocol']) == HostProtocol.ssh;
+      // A Jump Host is used through its SSH endpoint, default or not.
+      final targetIsSsh = target != null && _hostJsonOffersSsh(target);
       var badJump = !targetIsSsh || jumpHostId == id;
       if (!badJump) {
         final seen = <String>{id};
@@ -6628,8 +6741,7 @@ void _sanitizeMergedICloudRecords(
             break;
           }
           final hopHost = activeHosts[cursor];
-          if (hopHost == null ||
-              HostProtocol.parse(hopHost['protocol']) != HostProtocol.ssh) {
+          if (hopHost == null || !_hostJsonOffersSsh(hopHost)) {
             badJump = true;
             break;
           }

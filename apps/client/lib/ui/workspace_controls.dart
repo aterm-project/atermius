@@ -281,6 +281,13 @@ Future<void> showHostProperties(
         context.l10n.propertyRoute: host.jumpHostId == null
             ? context.l10n.directConnection2
             : context.l10n.viaJumpHost,
+        // A multi-protocol Host: what else it offers at the same address.
+        if (host.isMultiProtocol)
+          context.l10n.mpConnPropertyOtherProtocols: [
+            for (final endpoint in host.endpoints)
+              if (endpoint.protocol != host.protocol)
+                '${endpoint.protocol.label} ${endpoint.port}',
+          ].join(', '),
         if (host.tags.isNotEmpty)
           context.l10n.propertyTags: host.tags.join(', '),
       }.entries)

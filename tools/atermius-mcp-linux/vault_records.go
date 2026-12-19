@@ -354,7 +354,12 @@ func (s *vaultState) applyHost(record map[string]any, in fields, vaultID string,
 			return errors.New("protocol must be ssh, rdp, vnc or telnet")
 		}
 		if !creating && value != hostProtocol(record) {
-			return errors.New("a host's protocol cannot be changed; create a new host instead")
+			if hostSupports(record, value) {
+				return fmt.Errorf("this host already offers %s besides its default %s; to make %s the default, call host_protocol_set {protocol: %q, make_default: true}",
+					protocolLabel(value), protocolLabel(hostProtocol(record)), protocolLabel(value), value)
+			}
+			return fmt.Errorf("host_update keeps a host's default protocol (%s); add %s to the host with host_protocol_set {protocol: %q}",
+				protocolLabel(hostProtocol(record)), protocolLabel(value), value)
 		}
 		if value == "ssh" {
 			delete(record, "protocol")
@@ -569,7 +574,8 @@ func applyHostManifest(record map[string]any, in fields) error {
 			manifest[field] = value
 		}
 	}
-	overSSH := hostProtocol(record) == "ssh"
+	// The legacy SSH keys follow the Host's SSH protocol, default or not.
+	overSSH := hostSupports(record, "ssh")
 	if hasSource {
 		delete(manifest, "connection_source")
 		delete(manifest, "ssh_connection_mode")
@@ -591,7 +597,7 @@ func applyHostManifest(record map[string]any, in fields) error {
 	}
 	if hasLegacy {
 		if !overSSH {
-			return errors.New("legacy_ssh_algorithms applies to SSH hosts")
+			return errors.New("legacy_ssh_algorithms applies to hosts that offer SSH")
 		}
 		manifest["ssh_legacy_algorithms"] = legacy
 	}
@@ -750,20 +756,64 @@ func parsePortForwards(raw any) ([]any, error) {
 // validateHost applies the host editor's rules to the record as it would be
 // saved. hostID is the record's own ID.
 func (s *vaultState) validateHost(record map[string]any, vaultID, hostID string) error {
+	if err := s.validateHostRecord(record, vaultID); err != nil {
+		return err
+	}
+	return s.validateJumpRoutes(record, vaultID, hostID)
+}
+
+// validateHostRecord is HostRecord.validate: the default endpoint, then each
+// other protocol as a Host of that protocol, plus the links to the group
+// and credentials. Jump routes are checked separately.
+func (s *vaultState) validateHostRecord(record map[string]any, vaultID string) error {
+	if !knownHostProtocol(hostProtocol(record)) {
+		return errors.New("protocol must be ssh, rdp, vnc or telnet")
+	}
+	others, err := hostEndpoints(record)
+	if err != nil {
+		return err
+	}
+	if err := s.validateHostEndpoint(record, vaultID); err != nil {
+		return err
+	}
+	for _, endpoint := range others {
+		protocol := stringField(endpoint, "protocol")
+		view, _ := hostForProtocol(record, protocol)
+		if err := s.validateHostEndpoint(view, vaultID); err != nil {
+			return fmt.Errorf("%s: %w", protocolLabel(protocol), err)
+		}
+	}
+	if group := stringField(record, "group_id"); group != "" && s.kindIn(vaultID, group) != kindGroup {
+		return errors.New("the selected group no longer exists")
+	}
+	return nil
+}
+
+var rdpCertificatePattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
+
+// validateHostEndpoint checks the record's top-level (active) endpoint with
+// the rules of its protocol, like HostRecord._validateActive.
+func (s *vaultState) validateHostEndpoint(record map[string]any, vaultID string) error {
 	protocol := hostProtocol(record)
+	if certificate, present := record["rdp_cert_sha256"]; present && certificate != nil {
+		if text, ok := certificate.(string); !ok || protocol != "rdp" || !rdpCertificatePattern.MatchString(text) {
+			return errors.New("rdp_cert_sha256 belongs to RDP and must be 64 lowercase hex digits")
+		}
+	}
 	if strings.TrimSpace(stringField(record, "name")) == "" {
 		return errors.New("name is required")
 	}
 	if strings.TrimSpace(stringField(record, "address")) == "" {
 		return errors.New("address is required")
 	}
-	if port := recordInt(record, "port", 0); port < 1 || port > 65535 {
+	if port := recordInt(record, "port", defaultPort(protocol)); port < 1 || port > 65535 {
 		return errors.New("port must be between 1 and 65535")
 	}
 	if protocol == "ssh" && strings.TrimSpace(stringField(record, "username")) == "" {
-		return errors.New("username is required for an SSH host")
+		return errors.New("username is required for SSH")
 	}
-	login, hasLogin := record["login"].(map[string]any)
+	rawLogin, hasLogin := record["login"]
+	login, _ := rawLogin.(map[string]any)
 	forwards, _ := record["port_forward_profiles"].([]any)
 	authKind := stringField(record, "auth_kind")
 	if authKind == "" {
@@ -772,16 +822,18 @@ func (s *vaultState) validateHost(record map[string]any, vaultID, hostID string)
 	credentialID := stringField(record, "credential_id")
 	jumpID := stringField(record, "jump_host_id")
 	if protocol == "telnet" && (jumpID != "" || len(forwards) > 0 || authKind != "password" || credentialID != "" || hasLogin) {
-		return errors.New("a Telnet host has no saved login, jump host or port forwards")
+		return errors.New("Telnet has no saved login, credential, jump host or port forwards")
 	}
-	if protocol != "ssh" && (len(forwards) > 0 || authKind != "password" || credentialID != "" || jumpID != "") {
-		return errors.New("RDP, VNC and Telnet hosts use a password login without a credential, jump host or port forwards")
+	if protocol != "ssh" && (len(forwards) > 0 || authKind != "password" || credentialID != "") {
+		return errors.New("RDP and VNC use a password login without a credential or port forwards")
 	}
-	if hasLogin && (credentialID != "" || authKind != stringField(login, "kind")) {
-		return errors.New("the host's saved login and its authentication settings do not match")
-	}
-	if group := stringField(record, "group_id"); group != "" && s.kindIn(vaultID, group) != kindGroup {
-		return errors.New("the selected group no longer exists")
+	if hasLogin {
+		if err := checkHostLogin(rawLogin); err != nil {
+			return err
+		}
+		if credentialID != "" || authKind != stringField(login, "kind") {
+			return errors.New("the saved login and the authentication settings do not match")
+		}
 	}
 	if credentialID != "" && s.kindIn(vaultID, credentialID) != kindCredential {
 		return errors.New("the selected credential no longer exists")
@@ -789,7 +841,7 @@ func (s *vaultState) validateHost(record map[string]any, vaultID, hostID string)
 	if len(forwards) > maxPortForwards {
 		return fmt.Errorf("a host can have at most %d port forwards", maxPortForwards)
 	}
-	return s.validateJumpRoutes(record, vaultID, hostID)
+	return nil
 }
 
 func (s *vaultState) kindIn(vaultID, recordID string) string {
@@ -800,22 +852,33 @@ func (s *vaultState) kindIn(vaultID, recordID string) string {
 }
 
 // validateJumpRoutes refuses a jump host chain that loops, is longer than
-// the apps follow, or leads to a host that is missing or not SSH. Only
-// routes through the edited host are judged.
+// the apps follow, or leads to a host that is missing or does not offer
+// SSH. Only routes through the edited host are judged.
 func (s *vaultState) validateJumpRoutes(edited map[string]any, vaultID, hostID string) error {
+	return s.checkJumpRoutes(vaultID, map[string]map[string]any{hostID: edited}, nil)
+}
+
+// checkJumpRoutes judges the jump host routes of a Vault as they would be
+// once edits replace saved hosts (or add new ones) and the hosts in removed
+// are gone. Only routes through an edited host are judged.
+func (s *vaultState) checkJumpRoutes(vaultID string, edits map[string]map[string]any, removed map[string]bool) error {
 	projected := map[string]map[string]any{}
 	for _, host := range s.of(kindHost, vaultID) {
-		projected[host.id] = host.data
+		if !removed[host.id] {
+			projected[host.id] = host.data
+		}
 	}
-	projected[hostID] = edited
+	for id, data := range edits {
+		projected[id] = data
+	}
 	for _, sourceID := range sortedKeys(projected) {
 		current, currentID := projected[sourceID], sourceID
-		touches := sourceID == hostID
+		_, touches := edits[sourceID]
 		depth := 0
 		seen := map[string]bool{sourceID: true}
 		for stringField(current, "jump_host_id") != "" {
 			nextID := stringField(current, "jump_host_id")
-			if nextID == hostID {
+			if _, edited := edits[nextID]; edited {
 				touches = true
 			}
 			if nextID == currentID && touches {
@@ -842,8 +905,9 @@ func (s *vaultState) validateJumpRoutes(edited map[string]any, vaultID, hostID s
 				}
 				break
 			}
-			if hostProtocol(next) != "ssh" && touches {
-				return errors.New("a jump host must be an SSH host")
+			// Routes go through the jump host's SSH protocol.
+			if !hostSupports(next, "ssh") && touches {
+				return errors.New("a jump host must offer SSH")
 			}
 			current, currentID = next, nextID
 		}
@@ -873,23 +937,26 @@ func (s *vaultState) hostView(record *vaultRecord) map[string]any {
 			view["jump_host"] = found.label()
 		}
 	}
-	auth := map[string]any{"saved": "none"}
-	if login, ok := data["login"].(map[string]any); ok {
-		auth = map[string]any{"saved": "host", "kind": stringField(login, "kind"),
-			"has_password": stringField(login, "password") != "", "has_private_key": stringField(login, "private_key") != "",
-			"has_passphrase": stringField(login, "passphrase") != ""}
-	} else if credential := stringField(data, "credential_id"); credential != "" {
-		auth = map[string]any{"saved": "credential", "credential_id": credential}
-		if found := s.live[record.vaultID+"/"+credential]; found != nil {
-			auth["credential"], auth["kind"] = found.label(), credentialKind(found.data)
-		}
-	} else if group := s.live[record.vaultID+"/"+stringField(data, "group_id")]; group != nil &&
-		stringField(group.data, "default_credential_id") != "" {
-		auth = map[string]any{"saved": "group_default_credential", "credential_id": stringField(group.data, "default_credential_id")}
-	}
-	view["auth"] = auth
+	view["auth"] = s.hostAuth(record.vaultID, data)
 	if forwards, ok := data["port_forward_profiles"].([]any); ok && len(forwards) > 0 {
 		view["port_forwards"] = forwards
+	}
+	// Every protocol the Host offers at its address, the default first,
+	// each with its own port, user and saved login (never the secret).
+	view["default_protocol"] = hostProtocol(data)
+	protocols := hostProtocolSummaries(data)
+	for _, summary := range protocols {
+		protocol := summary["protocol"].(string)
+		if endpoint, ok := hostForProtocol(data, protocol); ok {
+			summary["auth"] = s.hostAuth(record.vaultID, endpoint)
+			if forwards, ok := endpoint["port_forward_profiles"].([]any); ok && len(forwards) > 0 {
+				summary["port_forwards"] = len(forwards)
+			}
+		}
+	}
+	view["protocols"] = protocols
+	if _, err := hostEndpoints(data); err != nil {
+		view["endpoints_error"] = err.Error()
 	}
 	if manifest, ok := data["_manifest"].(map[string]any); ok {
 		if source := stringField(manifest, "connection_source"); source != "" {
@@ -903,6 +970,25 @@ func (s *vaultState) hostView(record *vaultRecord) map[string]any {
 		}
 	}
 	return view
+}
+
+// hostAuth says how a Host's top-level endpoint logs in, without secrets.
+func (s *vaultState) hostAuth(vaultID string, data map[string]any) map[string]any {
+	auth := map[string]any{"saved": "none"}
+	if login, ok := data["login"].(map[string]any); ok {
+		auth = map[string]any{"saved": "host", "kind": stringField(login, "kind"),
+			"has_password": stringField(login, "password") != "", "has_private_key": stringField(login, "private_key") != "",
+			"has_passphrase": stringField(login, "passphrase") != ""}
+	} else if credential := stringField(data, "credential_id"); credential != "" {
+		auth = map[string]any{"saved": "credential", "credential_id": credential}
+		if found := s.live[vaultID+"/"+credential]; found != nil {
+			auth["credential"], auth["kind"] = found.label(), credentialKind(found.data)
+		}
+	} else if group := s.live[vaultID+"/"+stringField(data, "group_id")]; group != nil &&
+		stringField(group.data, "default_credential_id") != "" {
+		auth = map[string]any{"saved": "group_default_credential", "credential_id": stringField(group.data, "default_credential_id")}
+	}
+	return auth
 }
 
 func orEmptyList(value any) any {
@@ -923,12 +1009,43 @@ func (s *vaultState) createHost(ctx context.Context, in fields) (map[string]any,
 	}
 	record := map[string]any{"type": kindHost, "username": "", "group_id": nil, "credential_id": nil,
 		"jump_host_id": nil, "auth_kind": "password", "color": 0, "tags": []string{}, "is_favorite": false}
-	return s.create(ctx, in, record, func(vaultID, id string) error {
+	var vault string
+	result, err := s.create(ctx, in, record, func(vaultID, id string) error {
+		vault = vaultID
 		if err := s.applyHost(record, in, vaultID, true); err != nil {
 			return err
 		}
 		return s.validateHost(record, vaultID, id)
 	})
+	if err != nil {
+		return nil, err
+	}
+	// One machine is meant to be one Host: name the Hosts already saved at
+	// this address so the agent can fold the new protocol into one of them.
+	var same []map[string]any
+	for _, other := range s.sameAddressHosts(vault, record) {
+		same = append(same, map[string]any{"id": other.key(), "name": other.label(), "protocols": hostProtocols(other.data)})
+	}
+	if len(same) > 0 {
+		result["same_address_hosts"] = same
+		result["hint"] = "Hosts at this address already exist. One machine is usually one Host with several protocols: " +
+			"host_merge {host: <one of them>} folds this Host into it (when its protocol is new there), " +
+			"or delete this one and add the protocol with host_protocol_set."
+	}
+	return result, nil
+}
+
+// sameAddressHosts lists the other live Hosts of a Vault at the address of
+// record, ports ignored, by name.
+func (s *vaultState) sameAddressHosts(vaultID string, record map[string]any) []*vaultRecord {
+	var found []*vaultRecord
+	for _, other := range s.of(kindHost, vaultID) {
+		if other.id != stringField(record, "id") && sameHostAddress(record, other.data) {
+			found = append(found, other)
+		}
+	}
+	sort.SliceStable(found, func(i, j int) bool { return found[i].label() < found[j].label() })
+	return found
 }
 
 func (s *vaultState) updateHost(ctx context.Context, in fields) (map[string]any, error) {
@@ -959,9 +1076,7 @@ func (s *vaultState) deleteHost(ctx context.Context, in fields) (map[string]any,
 		return nil, err
 	}
 	// This terminal's copy of the host's keys goes with it.
-	if dir, err := accountDir(); err == nil && canonicalUUID(host.id) {
-		os.RemoveAll(filepath.Join(dir, "ssh", host.id))
-	}
+	forgetLocalHostCopies(host.id)
 	return result, nil
 }
 
@@ -1192,8 +1307,12 @@ func (s *vaultState) credentialView(record *vaultRecord) map[string]any {
 func (s *vaultState) credentialUsers(credential *vaultRecord) []string {
 	var users []string
 	for _, host := range s.of(kindHost, credential.vaultID) {
-		if stringField(host.data, "credential_id") == credential.id {
-			users = append(users, "host "+host.label())
+		endpoints, _ := hostEndpointList(host.data)
+		for _, endpoint := range endpoints {
+			if stringField(endpoint, "credential_id") == credential.id {
+				users = append(users, "host "+host.label())
+				break
+			}
 		}
 	}
 	for _, group := range s.of(kindGroup, credential.vaultID) {
@@ -1460,7 +1579,12 @@ func recordTimestamp(now time.Time) string {
 // login of this terminal recorded for it.
 var offeredHostKeys = func(ctx context.Context, host *vaultRecord, self string) []ssh.PublicKey {
 	var keys []ssh.PublicKey
-	address, port := stringField(host.data, "address"), recordInt(host.data, "port", 22)
+	// Host keys belong to the Host's SSH protocol, default or not.
+	view, ok := hostForProtocol(host.data, "ssh")
+	if !ok {
+		return nil
+	}
+	address, port := stringField(view, "address"), recordInt(view, "port", 22)
 	if source, _ := hostConnectionSource(host.data, self); source == sourceLocal {
 		if scanned, err := scanHostKeys(ctx, address, port, nil); err == nil {
 			for _, line := range parseKnownHostLines(scanned) {
@@ -1503,8 +1627,9 @@ func (s *vaultState) trustKnownHost(ctx context.Context, in fields) (map[string]
 	if err != nil {
 		return nil, err
 	}
-	if hostProtocol(host.data) != "ssh" {
-		return nil, errors.New("host keys belong to SSH hosts")
+	view, ok := hostForProtocol(host.data, "ssh")
+	if !ok {
+		return nil, errors.New("host keys belong to SSH; this host does not offer SSH")
 	}
 	device := s.selfDevice()
 	if !uuidV4Pattern.MatchString(device) {
@@ -1514,7 +1639,7 @@ func (s *vaultState) trustKnownHost(ctx context.Context, in fields) (map[string]
 	if err != nil {
 		return nil, err
 	}
-	port := recordInt(host.data, "port", 22)
+	port := recordInt(view, "port", 22)
 	for _, known := range s.of(kindKnownHost, host.vaultID) {
 		if stringField(known.data, "host") != address || recordInt(known.data, "port", 0) != port ||
 			stringField(known.data, "fingerprint") != fingerprint {
@@ -1718,6 +1843,16 @@ func (s *vaultState) restore(ctx context.Context, in fields) (map[string]any, er
 	for _, link := range links {
 		if err := missing(link.field, link.kind); err != nil {
 			return nil, err
+		}
+	}
+	if kind == kindHost {
+		// Each protocol of a multi-protocol Host may use its own credential.
+		endpoints, _ := hostEndpointList(previous)
+		for _, endpoint := range endpoints {
+			if id := stringField(endpoint, "credential_id"); id != "" && s.kindIn(tombstone.vaultID, id) != kindCredential {
+				return nil, fmt.Errorf("the credential this host's %s login pointed to no longer exists; restore that first",
+					protocolLabel(stringField(endpoint, "protocol")))
+			}
 		}
 	}
 	revision, err := s.commit(ctx, tombstone.vaultID, tombstone.id, tombstone.revision, "restore", previous)

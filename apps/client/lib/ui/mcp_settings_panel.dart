@@ -974,14 +974,7 @@ class _McpSettingsPanelState extends State<McpSettingsPanel> {
     final query = _query.text.trim().toLowerCase();
     final matching = query.isEmpty
         ? hosts
-        : hosts
-              .where(
-                (h) =>
-                    h.name.toLowerCase().contains(query) ||
-                    h.address.toLowerCase().contains(query) ||
-                    h.username.toLowerCase().contains(query),
-              )
-              .toList();
+        : hosts.where((h) => _hostMatches(h, query)).toList();
     final shown = matching.take(_visibleMachines).toList();
     final hidden = matching.length - shown.length;
 
@@ -1835,14 +1828,7 @@ class _McpSettingsPanelState extends State<McpSettingsPanel> {
     final query = _query.text.trim().toLowerCase();
     final matching = query.isEmpty
         ? hosts
-        : hosts
-              .where(
-                (h) =>
-                    h.name.toLowerCase().contains(query) ||
-                    h.address.toLowerCase().contains(query) ||
-                    h.username.toLowerCase().contains(query),
-              )
-              .toList();
+        : hosts.where((h) => _hostMatches(h, query)).toList();
     final shown = matching.take(_visibleMachines).toList();
     final hidden = matching.length - shown.length;
     final muted = TextStyle(
@@ -2028,7 +2014,25 @@ class _McpSettingsPanelState extends State<McpSettingsPanel> {
     );
   }
 
+  /// Whether [host] matches the search [query]: its name, address or the
+  /// username of any of its protocols.
+  static bool _hostMatches(HostRecord host, String query) =>
+      host.name.toLowerCase().contains(query) ||
+      host.address.toLowerCase().contains(query) ||
+      host.endpoints.any(
+        (endpoint) => endpoint.username.toLowerCase().contains(query),
+      );
+
+  /// One row per Host, whatever it offers: a multi-protocol Host lists its
+  /// protocols (default first) with its address, since one access setting
+  /// covers them all.
   static String _hostDetail(HostRecord host) {
+    if (host.isMultiProtocol) {
+      final protocols = host.protocols
+          .map((protocol) => protocol.name.toUpperCase())
+          .join(' / ');
+      return '$protocols · ${host.address}';
+    }
     final user = host.username.isEmpty ? '' : '${host.username}@';
     return '${host.protocol.name.toUpperCase()} · $user${host.address}:${host.port}';
   }

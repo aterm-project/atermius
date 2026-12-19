@@ -1,4 +1,6 @@
 import '../crypto/jcs.dart';
+import '../l10n/l10n.dart';
+import 'host_endpoint_json.dart';
 import 'merge.dart';
 import 'models.dart';
 
@@ -60,6 +62,8 @@ class HostSecurityConflictMergeOutcome {
 }
 
 const hostSecurityMergeKeys = <String>{
+  // Every other protocol's port, login and pinned certificate.
+  'endpoints',
   'protocol',
   'rdp_cert_sha256',
   'login',
@@ -79,6 +83,7 @@ const hostSecurityMergeKeys = <String>{
 };
 
 const _supportedHostKeys = <String>{
+  'endpoints',
   'protocol',
   'rdp_cert_sha256',
   'login',
@@ -163,16 +168,105 @@ HostSecurityConflictMergePreview? previewHostSecurityConflict({
     branchRevisionId: branchRevisionId,
     baseRevisionId: baseRevisionId,
     currentHeadRevisionId: currentHeadRevisionId,
-    fields: List.unmodifiable([
-      for (final field in _displayFields)
-        HostSecurityFieldPreview(
-          label: field.label,
-          base: _displayValue(field.key, base),
-          conflict: _displayValue(field.key, conflict),
-          current: _displayValue(field.key, current),
-        ),
-    ]),
+    fields: List.unmodifiable(
+      _endpointPreviewFields(base, conflict, current) ??
+          [
+            for (final field in _displayFields)
+              HostSecurityFieldPreview(
+                label: field.label,
+                base: _displayValue(field.key, base),
+                conflict: _displayValue(field.key, conflict),
+                current: _displayValue(field.key, current),
+              ),
+          ],
+    ),
   );
+}
+
+/// Rows for a Host that offers several protocols in any of the three
+/// versions: the protocols and the default, the shared address, then each
+/// protocol's own port, sign-in and pinned certificate labelled with the
+/// protocol ("RDP · Port"), then the shared route and trust. A changed
+/// default therefore shows as a changed default, not as a changed port or
+/// user name. Null for single-protocol versions (the classic rows apply).
+List<HostSecurityFieldPreview>? _endpointPreviewFields(
+  Map<String, Object?> base,
+  Map<String, Object?> conflict,
+  Map<String, Object?> current,
+) {
+  final versions = [base, conflict, current];
+  if (!versions.any(hostRecordJsonIsMultiProtocol)) return null;
+  final parsed = [
+    for (final version in versions) HostEndpointsJson.tryParse(version),
+  ];
+  if (parsed.any((version) => version == null)) return null;
+  final l10n = currentL10n;
+  final rows = <HostSecurityFieldPreview>[];
+  void add(String label, String Function(int index) value) => rows.add(
+    HostSecurityFieldPreview(
+      label: label,
+      base: value(0),
+      conflict: value(1),
+      current: value(2),
+    ),
+  );
+  String protocolLabel(String name) =>
+      HostProtocol.values.where((p) => p.name == name).firstOrNull?.label ??
+      name;
+  add(
+    l10n.mpSyncProtocols,
+    (index) => parsed[index]!.protocols.map(protocolLabel).join(', '),
+  );
+  add(
+    l10n.mpSyncDefaultProtocol,
+    (index) => protocolLabel(parsed[index]!.defaultProtocol),
+  );
+  add('Address', (index) => _displayValue('address', versions[index]));
+  for (final protocol in HostProtocol.values) {
+    if (!parsed.any(
+      (version) => version!.endpoints.containsKey(protocol.name),
+    )) {
+      continue;
+    }
+    final ssh = protocol == HostProtocol.ssh;
+    for (final (key, label) in [
+      ('port', l10n.port2),
+      ('username', l10n.username),
+      if (ssh) ('auth_kind', l10n.authentication),
+      ('login', l10n.mpSyncSignIn),
+      if (ssh) ('credential_id', l10n.r7NavKeychain),
+      if (protocol == HostProtocol.rdp)
+        ('rdp_cert_sha256', l10n.mpSyncCertificate),
+      if (ssh) ('port_forward_profiles', l10n.r7NavPortForwarding),
+    ]) {
+      add('${protocol.label} · $label', (index) {
+        final endpoint = parsed[index]!.endpoints[protocol.name];
+        if (endpoint == null) return '—';
+        if (key == 'port' && endpoint['port'] == null) {
+          return '${protocol.defaultPort} (default)';
+        }
+        if (key == 'username') {
+          final value = endpoint[key];
+          if (value is! String) return 'Invalid or unavailable';
+          if (value.isEmpty) return '—';
+          return value.length > 120 ? '${value.substring(0, 117)}…' : value;
+        }
+        if (key == 'rdp_cert_sha256') {
+          return _isConfigured(endpoint[key]) ? '••••••••' : 'Not configured';
+        }
+        if (key == 'login') {
+          return _isConfigured(endpoint[key]) ? '••••••••' : 'Not configured';
+        }
+        return _displayValue(key, endpoint);
+      });
+    }
+  }
+  for (final field in _displayFields) {
+    if (const {'proxy', 'jump_host_id', 'host_trust'}.contains(field.key)) {
+      add(field.label, (index) => _displayValue(field.key, versions[index]));
+    }
+  }
+  return rows;
 }
 
 /// Merges ordinary non-conflicting Host fields, then copies the entire
