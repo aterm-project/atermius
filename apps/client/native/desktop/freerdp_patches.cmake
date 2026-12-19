@@ -132,3 +132,9 @@ atermius_patch(libfreerdp/codec/CMakeLists.txt
 atermius_patch(libfreerdp/codec/dsp.c
   "#if defined(WITH_MEDIACODEC)"
   "#if defined(WITH_MEDIACODEC) && defined(ATERMIUS_MEDIACODEC_AAC)")
+
+# Select Atermius's Windows decoder within FreeRDP so it can populate the
+# existing H.264 context used by both AVC420 and AVC444 reconstruction.
+atermius_patch(libfreerdp/codec/CMakeLists.txt
+  "  set(CODEC_SRCS \${CODEC_SRCS} h264_mf.c)"
+  "  if(ATERMIUS_RDP_MF_DECODER)\n    list(APPEND CODEC_SRCS \"\${ATERMIUS_RDP_MF_DECODER}\")\n  else()\n    list(APPEND CODEC_SRCS h264_mf.c)\n  endif()")

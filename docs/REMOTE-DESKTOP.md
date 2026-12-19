@@ -60,6 +60,14 @@ Android 运行时权限只在用户发起 RDP 连接（打开连接、重试或�
 
 Windows 直接 RDP 构建步骤见[桌面版构建指南](install/desktop.md)。使用配套 FreeRDP 源码摘要与许可证，不引用历史测试机器的构建目录，也不单独替换 Dart 程序或 DLL。
 
+### Windows RDP 图形试验
+
+启动客户端前可设置进程环境变量 `ATERMIUS_RDP_GRAPHICS`。值为 `avc420` 或 `avc444` 时请求 RDPGFX，并让 Media Foundation 优先尝试 D3D11 视频解码。值为 `software` 时请求 AVC 并使用 CPU 解码，供对照。未设置时使用原有图形链路。
+
+日志 `atermius.rdp.graphics` 记录服务端确认的能力、实际收到的编码、三种输出样本计数和 D3D 初始化结果。只有来自 D3D11 解码目标的样本计入 `hardwareSamples`。这一阶段由 FreeRDP 在 CPU 上合成画面，经 BGRA 缓冲区送入 Flutter。D3D 初始化失败时使用 Media Foundation 软件解码。解码器运行失败时，客户端使用原连接参数尝试一次传统图形重连。
+
+在 Windows 构建目录中构建 `atermius_rdp_mf_test` 可验证样本解码和局部更新。在具备 H.264 视频解码能力的机器上，加 `--require-dxva` 运行同一程序可要求测试确实收到硬件解码样本。
+
 ## 已知边界与验证
 
 RDP 目标的 NLA、域策略、所有键盘布局、资源/剪贴板组合仍需相应环境验证。VNC 支持的传统 RFB 传输不提供端到端加密，未实现所有专有/VeNCrypt 认证；传统剪贴板按 Latin-1 处理，不承诺完整 Unicode 剪贴板，含其他字符的文本不会发送并给出提示。当前源码 CI 的组件/协议检查不等于新的 Windows/macOS/Android/iOS 可视 GUI 验收。

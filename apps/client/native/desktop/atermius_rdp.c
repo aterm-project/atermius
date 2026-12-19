@@ -16,6 +16,12 @@
 #include <freerdp/input.h>
 #include <freerdp/client/cmdline.h>
 #include <freerdp/client/disp.h>
+#if defined(ATERMIUS_RDP_WINDOWS_AVC)
+#include <freerdp/client/rdpgfx.h>
+#include <freerdp/codecs.h>
+#include <freerdp/gdi/gfx.h>
+#include "rdp_decoder_mf.h"
+#endif
 #include <freerdp/transport_io.h>
 #if defined(ATERMIUS_RDP_NATIVE_TOUCH)
 #include <freerdp/client/rdpei.h>
@@ -184,6 +190,9 @@ typedef struct {
   UINT32 width, height, scale, ssh_tunnel_port;
   BOOL dynamic_resolution, clipboard, clipboard_files, microphone, smartcards, cameras;
   UINT32 audio;     // 0 local, 1 remote, 2 off
+#if defined(ATERMIUS_RDP_WINDOWS_AVC)
+  UINT32 graphics;
+#endif
   UINT32 printers;  // 0 off, 1 named default, 2 all
   char* printer_name;
   DriveConfig drives[MAX_DRIVES];
@@ -209,6 +218,13 @@ typedef struct {
   struct { BOOL active; INT32 x, y; } contacts[10];
 #endif
   DispClientContext* disp;
+#if defined(ATERMIUS_RDP_WINDOWS_AVC)
+  RdpgfxClientContext* gfx;
+  pcRdpgfxSurfaceCommand gfx_surface_command;
+  pcRdpgfxCreateSurface gfx_create_surface;
+  UINT32 graphics_requested, graphics_active, gfx_caps, gfx_flags, gfx_codec, gfx_failure;
+  AtermDecoderStats decoder;
+#endif
   CliprdrClientContext* clip;
   CRITICAL_SECTION lock;
   BYTE* local_clipboard;
@@ -611,8 +627,94 @@ static UINT touch_suspended(RdpeiClientContext* context) {
   return CHANNEL_RC_OK;
 }
 #endif
+#if defined(ATERMIUS_RDP_WINDOWS_AVC)
+static AtermContext* gfx_session(RdpgfxClientContext* gfx) {
+  return (AtermContext*)((rdpGdi*)gfx->custom)->context;
+}
+
+static UINT gfx_reject_open(RdpgfxClientContext* gfx, BOOL* advertise, BOOL* send_acks) {
+  (void)gfx;
+  *advertise = FALSE;
+  *send_acks = FALSE;
+  return ERROR_INTERNAL_ERROR;
+}
+
+static UINT gfx_caps_confirm(RdpgfxClientContext* gfx, const RDPGFX_CAPS_CONFIRM_PDU* pdu) {
+  AtermContext* c = gfx_session(gfx);
+  c->gfx_caps = pdu->capsSet->version;
+  c->gfx_flags = pdu->capsSet->flags;
+  WLog_INFO("atermius.rdp.graphics", "RDPGFX confirmed version 0x%08x flags 0x%08x",
+            (unsigned)c->gfx_caps, (unsigned)c->gfx_flags);
+  return CHANNEL_RC_OK;
+}
+
+static UINT gfx_create_surface(RdpgfxClientContext* gfx, const RDPGFX_CREATE_SURFACE_PDU* pdu) {
+  // FreeRDP pads both axes to 16 before allocating the surface.
+  if (!desktop_size_valid((pdu->width + 15u) & ~15u, (pdu->height + 15u) & ~15u))
+    return ERROR_INVALID_DATA;
+  return gfx_session(gfx)->gfx_create_surface(gfx, pdu);
+}
+
+static UINT gfx_surface_command(RdpgfxClientContext* gfx, const RDPGFX_SURFACE_COMMAND* cmd) {
+  AtermContext* c = gfx_session(gfx);
+  const BOOL avc = cmd->codecId == RDPGFX_CODECID_AVC420 ||
+                   cmd->codecId == RDPGFX_CODECID_AVC444 ||
+                   cmd->codecId == RDPGFX_CODECID_AVC444v2;
+  const UINT32 previous_backend = c->decoder.backend;
+  const UINT32 previous_codec = c->gfx_codec;
+  c->gfx_codec = cmd->codecId;
+  if (avc) aterm_mf_decode_scope(c->graphics_active, &c->decoder);
+  const UINT status = c->gfx_surface_command(gfx, cmd);
+  if (avc) {
+    aterm_mf_decode_scope(ATERM_GRAPHICS_LEGACY, NULL);
+    // FreeRDP ignores decoder errors so a bad update can be dropped. A failed
+    // transform has lost its reference pictures. Request a fresh connection
+    // using legacy graphics so the desktop can be repainted from scratch.
+    if (c->decoder.error || status != CHANNEL_RC_OK) {
+      c->gfx_failure = c->decoder.error ? c->decoder.error : HRESULT_FROM_WIN32(status);
+      WLog_WARN("atermius.rdp.graphics", "AVC stream failed with 0x%08x",
+                (unsigned)c->gfx_failure);
+      return ERROR_INTERNAL_ERROR;
+    }
+    if (c->decoder.backend &&
+        (previous_backend != c->decoder.backend || previous_codec != c->gfx_codec)) {
+      WLog_INFO("atermius.rdp.graphics",
+                "codec 0x%x decoder %u DXVA samples %u CPU samples %u other DXGI samples %u "
+                "D3D setup 0x%08x output GDI/BGRA",
+                (unsigned)c->gfx_codec, (unsigned)c->decoder.backend,
+                (unsigned)c->decoder.hardware_frames, (unsigned)c->decoder.software_frames,
+                (unsigned)c->decoder.other_gpu_frames, (unsigned)c->decoder.hardware_init_error);
+    }
+  }
+  return status;
+}
+#endif
+
 static void channel_connected(void* ctx, const ChannelConnectedEventArgs* event) {
   AtermContext* c = (AtermContext*)ctx;
+#if defined(ATERMIUS_RDP_WINDOWS_AVC)
+  if (strcmp(event->name, RDPGFX_DVC_CHANNEL_NAME) == 0) {
+    RdpgfxClientContext* gfx = (RdpgfxClientContext*)event->pInterface;
+    if (!gdi_graphics_pipeline_init(c->context.gdi, gfx)) {
+      if (gfx) {
+        freerdp_client_codecs_free(gfx->codecs);
+        gfx->codecs = NULL;
+        gfx->OnOpen = gfx_reject_open;
+      }
+      if (c->context.gdi) c->context.gdi->gfx = NULL;
+      c->gfx_failure = E_FAIL;
+      setChannelError(&c->context, ERROR_INTERNAL_ERROR, "RDPGFX initialization failed");
+      return;
+    }
+    c->gfx = gfx;
+    c->gfx_create_surface = gfx->CreateSurface;
+    c->gfx_surface_command = gfx->SurfaceCommand;
+    gfx->CapsConfirm = gfx_caps_confirm;
+    gfx->CreateSurface = gfx_create_surface;
+    gfx->SurfaceCommand = gfx_surface_command;
+    return;
+  }
+#endif
 #if defined(ATERMIUS_RDP_NATIVE_TOUCH)
   if (strcmp(event->name, RDPEI_DVC_CHANNEL_NAME) == 0) {
     EnterCriticalSection(&c->lock);
@@ -643,6 +745,17 @@ static void channel_connected(void* ctx, const ChannelConnectedEventArgs* event)
 }
 static void channel_disconnected(void* ctx, const ChannelDisconnectedEventArgs* event) {
   AtermContext* c = (AtermContext*)ctx;
+#if defined(ATERMIUS_RDP_WINDOWS_AVC)
+  if (strcmp(event->name, RDPGFX_DVC_CHANNEL_NAME) == 0) {
+    if (c->gfx) {
+      gdi_graphics_pipeline_uninit(c->context.gdi, c->gfx);
+      c->gfx = NULL;
+      if (c->connected && c->gfx_caps && !c->gfx_failure)
+        c->gfx_failure = HRESULT_FROM_WIN32(ERROR_CONNECTION_ABORTED);
+    }
+    return;
+  }
+#endif
 #if defined(ATERMIUS_RDP_NATIVE_TOUCH)
   if (strcmp(event->name, RDPEI_DVC_CHANNEL_NAME) == 0) {
     EnterCriticalSection(&c->lock);
@@ -761,6 +874,15 @@ static BOOL parse_config(const char* text, AtermConfig* cfg) {
     else if (strcmp(k, "width") == 0) { if (!parse_u32(v, 200, MAX_DESKTOP_SIDE, &cfg->width)) return FALSE; }
     else if (strcmp(k, "height") == 0) { if (!parse_u32(v, 200, MAX_DESKTOP_SIDE, &cfg->height)) return FALSE; }
     else if (strcmp(k, "scale") == 0) { if (!parse_u32(v, 100, 500, &cfg->scale)) return FALSE; }
+#if defined(ATERMIUS_RDP_WINDOWS_AVC)
+    else if (strcmp(k, "graphics") == 0) {
+      if (strcmp(v, "legacy") == 0) cfg->graphics = ATERM_GRAPHICS_LEGACY;
+      else if (strcmp(v, "avc420") == 0) cfg->graphics = ATERM_GRAPHICS_AVC420;
+      else if (strcmp(v, "avc444") == 0) cfg->graphics = ATERM_GRAPHICS_AVC444;
+      else if (strcmp(v, "software") == 0) cfg->graphics = ATERM_GRAPHICS_AVC444_SOFTWARE;
+      else return FALSE;
+    }
+#endif
     else if (strcmp(k, "dynamic_resolution") == 0) { if (!parse_bool(v, &cfg->dynamic_resolution)) return FALSE; }
     else if (strcmp(k, "clipboard") == 0) { if (!parse_bool(v, &cfg->clipboard)) return FALSE; }
     else if (strcmp(k, "clipboard_files") == 0) { if (!parse_bool(v, &cfg->clipboard_files)) return FALSE; }
@@ -986,6 +1108,25 @@ API void* aterm_rdp_create_ex(const char* host, int port, const char* user,
   BOOLVAL(TlsSecurity, TRUE); BOOLVAL(NlaSecurity, TRUE);
   BOOLVAL(NSCodec, TRUE); BOOLVAL(SurfaceCommandsEnabled, TRUE);
   BOOLVAL(SupportGraphicsPipeline, FALSE); BOOLVAL(SoftwareGdi, TRUE);
+#if defined(ATERMIUS_RDP_WINDOWS_AVC)
+  c->graphics_requested = cfg.graphics;
+  if (cfg.graphics != ATERM_GRAPHICS_LEGACY) {
+    c->decoder.error = aterm_mf_probe();
+    if (c->decoder.error == 0) {
+      c->graphics_active = cfg.graphics;
+      const BOOL avc444 = cfg.graphics != ATERM_GRAPHICS_AVC420;
+      BOOLVAL(SupportGraphicsPipeline, TRUE);
+      BOOLVAL(GfxH264, TRUE);
+      BOOLVAL(GfxAVC444, avc444);
+      BOOLVAL(GfxAVC444v2, avc444);
+      BOOLVAL(FastPathOutput, TRUE);
+      BOOLVAL(FrameMarkerCommandEnabled, TRUE);
+      // RDPGFX can resize and repaint the primary buffer. Keep those
+      // callbacks in the worker that owns the buffer and exposes it to Dart.
+      BOOLVAL(SynchronousDynamicChannels, TRUE);
+    }
+  }
+#endif
   // Enables server Position Updates in FreeRDP's pointer cache. No OS grab:
   // our SetPosition callback only updates this session's client-side cursor.
   BOOLVAL(GrabMouse, TRUE);
@@ -1147,6 +1288,9 @@ API int aterm_rdp_rejected_certificate(void* handle, char* output, UINT32 capaci
 API int aterm_rdp_poll(void* handle) {
   AtermContext* c = (AtermContext*)handle;
   if (!c->connected || freerdp_shall_disconnect_context(&c->context)) return 0;
+#if defined(ATERMIUS_RDP_WINDOWS_AVC)
+  if (c->gfx_failure) return 0;
+#endif
   HANDLE events[MAXIMUM_WAIT_OBJECTS];
   DWORD count = freerdp_get_event_handles(&c->context, events, MAXIMUM_WAIT_OBJECTS);
   if (!count) return 0;
@@ -1155,6 +1299,30 @@ API int aterm_rdp_poll(void* handle) {
   if (status == WAIT_TIMEOUT) return 1;
   return freerdp_check_event_handles(&c->context) ? 1 : 0;
 }
+#if defined(ATERMIUS_RDP_WINDOWS_AVC)
+// requested mode, advertised mode, confirmed version and flags, last codec,
+// last output backend, DXVA/CPU/other DXGI sample counts, output path, probe or
+// decode HRESULT, D3D setup HRESULT, retry reason, primary buffer revision.
+API int aterm_rdp_graphics(void* handle, UINT32* info, UINT32 capacity) {
+  if (!handle || !info || capacity < 14) return 0;
+  const AtermContext* c = (const AtermContext*)handle;
+  info[0] = c->graphics_requested;
+  info[1] = c->graphics_active;
+  info[2] = c->gfx_caps;
+  info[3] = c->gfx_flags;
+  info[4] = c->gfx_codec;
+  info[5] = c->decoder.backend;
+  info[6] = c->decoder.hardware_frames;
+  info[7] = c->decoder.software_frames;
+  info[8] = c->decoder.other_gpu_frames;
+  info[9] = 1; // GDI primary buffer -> Dart BGRA -> Flutter image
+  info[10] = c->decoder.error;
+  info[11] = c->decoder.hardware_init_error;
+  info[12] = c->gfx_failure;
+  info[13] = c->revision;
+  return 14;
+}
+#endif
 API const BYTE* aterm_rdp_frame(void* handle, UINT32* info) {
   AtermContext* c = (AtermContext*)handle; rdpGdi* g = c->context.gdi;
   if (!c->connected || !g) return NULL;

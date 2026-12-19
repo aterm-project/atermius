@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:developer' as developer;
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
@@ -307,6 +308,7 @@ void rdpWheel(
 
 const _eventFileRequest = 1, _eventFileData = 2;
 const _eventBufferBytes = 8 * 1024 * 1024 + 64;
+const _graphicsInfoWords = 14;
 
 void _rdpWorker(List<dynamic> args) {
   final output = args[0] as SendPort;
@@ -327,6 +329,7 @@ void _rdpWorker(List<dynamic> args) {
   final wheelNotches = DesktopWheelNotches(horizontal: false);
   Pointer<Uint32> info = nullptr, clipRevision = nullptr, eventHeader = nullptr;
   Pointer<Uint32> pointerInfo = nullptr;
+  Pointer<Uint32> graphicsInfo = nullptr;
   Pointer<Uint8> clipBuffer = nullptr, eventBuffer = nullptr;
   LocalFileOffer? offer;
   List<ClipboardFileEntry> remoteFiles = const [];
@@ -339,7 +342,14 @@ void _rdpWorker(List<dynamic> args) {
     download?.cancel();
     offer?.close();
     if (handle != nullptr) api!.free(handle);
-    for (final pointer in [info, clipRevision, eventHeader, pointerInfo]) {
+    args.fillRange(2, args.length, '');
+    for (final pointer in [
+      info,
+      clipRevision,
+      eventHeader,
+      pointerInfo,
+      graphicsInfo,
+    ]) {
       if (pointer != nullptr) calloc.free(pointer);
     }
     for (final pointer in [clipBuffer, eventBuffer]) {
@@ -358,22 +368,9 @@ void _rdpWorker(List<dynamic> args) {
     }
   }
 
-  try {
-    api = _RdpNative(DynamicLibrary.open(args[1] as String));
-    final config = args[7] as String;
-    final home = args[8] as String;
-    if (home.isNotEmpty) {
-      final setHome = api.setHome;
-      final native = home.toNativeUtf8();
-      try {
-        if (setHome == null || setHome(native) != 1) {
-          throw StateError(currentL10n.couldntStartTheRdpEngineCheck);
-        }
-      } finally {
-        calloc.free(native);
-      }
-    }
-    if (config.isNotEmpty && api.createEx == null) {
+  Pointer<Void> createHandle(String config) {
+    final native = api!;
+    if (config.isNotEmpty && native.createEx == null) {
       throw StateError(currentL10n.theRdpEngineIsTooOld);
     }
     final strings = [
@@ -384,15 +381,15 @@ void _rdpWorker(List<dynamic> args) {
       config,
     ].map((value) => (value as String).toNativeUtf8()).toList();
     try {
-      handle = config.isEmpty
-          ? api.create(
+      return config.isEmpty
+          ? native.create(
               strings[0],
               args[3] as int,
               strings[1],
               strings[2],
               strings[3],
             )
-          : api.createEx!(
+          : native.createEx!(
               strings[0],
               args[3] as int,
               strings[1],
@@ -408,11 +405,81 @@ void _rdpWorker(List<dynamic> args) {
             .fillRange(0, string.length, 0);
         calloc.free(string);
       }
-      args.fillRange(2, args.length, '');
     }
-    if (handle == nullptr)
+  }
+
+  bool reportGraphics({bool retryCheck = false}) {
+    final read = api?.graphics;
+    if (read == null ||
+        graphicsInfo == nullptr ||
+        read(handle, graphicsInfo, _graphicsInfoWords) != _graphicsInfoWords) {
+      return false;
+    }
+    String hex(int word) => '0x${graphicsInfo[word].toRadixString(16)}';
+    const backends = ['none', 'mf-software', 'mf-dxva', 'mf-dxgi-unconfirmed'];
+    final backend = graphicsInfo[5];
+    developer.log(
+      'requested=${graphicsInfo[0]} advertised=${graphicsInfo[1]} '
+      'caps=${hex(2)} flags=${hex(3)} codec=${hex(4)} '
+      'decoder=${backend < backends.length ? backends[backend] : backend} '
+      'hardwareSamples=${graphicsInfo[6]} softwareSamples=${graphicsInfo[7]} '
+      'otherGpuSamples=${graphicsInfo[8]} outputPath=${graphicsInfo[9]} '
+      'mfError=${hex(10)} d3dSetupError=${hex(11)} '
+      'graphicsFailure=${hex(12)} frameRevision=${graphicsInfo[13]}',
+      name: 'atermius.rdp.graphics',
+    );
+    return graphicsInfo[retryCheck ? 12 : 1] != 0;
+  }
+
+  try {
+    api = _RdpNative(DynamicLibrary.open(args[1] as String));
+    final config = args[7] as String;
+    final home = args[8] as String;
+    if (home.isNotEmpty) {
+      final setHome = api.setHome;
+      final native = home.toNativeUtf8();
+      try {
+        if (setHome == null || setHome(native) != 1) {
+          throw StateError(currentL10n.couldntStartTheRdpEngineCheck);
+        }
+      } finally {
+        calloc.free(native);
+      }
+    }
+    final experimental = Platform.environment['ATERMIUS_RDP_GRAPHICS'];
+    final requested =
+        api.graphics != null &&
+        const {'avc420', 'avc444', 'software'}.contains(experimental);
+    final baseConfig = config.isEmpty
+        ? 'version=1\naudio=2\nclipboard=1\n'
+        : config;
+    handle = createHandle(
+      requested ? '$baseConfig\ngraphics=$experimental\n' : config,
+    );
+    if (handle == nullptr) {
       throw StateError(currentL10n.theRdpConfigurationIsInvalidOr);
-    if (api.connect(handle) != 1) {
+    }
+    if (requested) graphicsInfo = calloc<Uint32>(_graphicsInfoWords);
+    var canRetryGraphics = requested && reportGraphics();
+    if (!canRetryGraphics) args.fillRange(2, args.length, '');
+
+    bool retryLegacy() {
+      if (!canRetryGraphics || !reportGraphics(retryCheck: true)) return false;
+      canRetryGraphics = false;
+      api!.free(handle);
+      handle = nullptr;
+      try {
+        handle = createHandle('$baseConfig\ngraphics=legacy\n');
+        return handle != nullptr && api.connect(handle) == 1;
+      } finally {
+        args.fillRange(2, args.length, '');
+      }
+    }
+
+    if (api.connect(handle) != 1 && !retryLegacy()) {
+      if (handle == nullptr) {
+        throw StateError(currentL10n.theRdpConfigurationIsInvalidOr);
+      }
       final fingerprint = calloc<Uint8>(65);
       try {
         if (api.rejectedCertificate(handle, fingerprint, 65) == 64) {
@@ -678,11 +745,27 @@ void _rdpWorker(List<dynamic> args) {
       ]);
     }
 
+    final graphicsLog = Stopwatch()..start();
     timer = Timer.periodic(const Duration(milliseconds: 16), (_) {
       try {
         if (api!.poll(handle) != 1) {
-          close();
-          return;
+          if (!retryLegacy()) {
+            close();
+            return;
+          }
+          // The new connection has independent frame, input and channel state.
+          download?.cancel();
+          download = null;
+          offer?.close();
+          offer = null;
+          remoteFiles = const [];
+          output.send(['remoteFiles', <String>[], 0, 0]);
+          revision = lastWidth = lastHeight = cursorRevision = -1;
+          clipboardRevision = filesRevision = pointerRevision = buttons = 0;
+        }
+        if (canRetryGraphics && graphicsLog.elapsedMilliseconds >= 5000) {
+          graphicsLog.reset();
+          reportGraphics();
         }
         drainEvents();
         final touchSupported = api.canTouch?.call(handle) == 1;
@@ -1042,6 +1125,12 @@ class _RdpNative {
             Int32 Function(Pointer<Void>),
             int Function(Pointer<Void>)
           >('aterm_rdp_poll'),
+      graphics = library.providesSymbol('aterm_rdp_graphics')
+          ? library.lookupFunction<
+              Int32 Function(Pointer<Void>, Pointer<Uint32>, Uint32),
+              int Function(Pointer<Void>, Pointer<Uint32>, int)
+            >('aterm_rdp_graphics')
+          : null,
       frame = library
           .lookupFunction<
             Pointer<Uint8> Function(Pointer<Void>, Pointer<Uint32>),
@@ -1163,6 +1252,7 @@ class _RdpNative {
   final _CreateEx? createEx;
   final int Function(Pointer<Void>) connect, error, poll;
   final int Function(Pointer<Void>)? serverOs;
+  final int Function(Pointer<Void>, Pointer<Uint32>, int)? graphics;
   final _Buffer rejectedCertificate, paste;
   final _Frame frame;
   final _Frame? frameEx;
