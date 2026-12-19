@@ -565,6 +565,19 @@ void main() {
         expect(stored!.defaultProtocol, HostProtocol.ssh);
         expect(stored.supports(HostProtocol.rdp), isTrue);
         expect(tester.takeException(), isNull);
+        // The documentation address has no RDP server. Let the Windows
+        // connection reach its setup deadline while the tab is still open.
+        await tester.pump(const Duration(seconds: 35));
+        expect(tester.takeException(), isNull);
+        for (final tab in tabs.reversed) {
+          tabBar(tester).onClose(tab.id);
+          await pumpUntil(
+            tester,
+            () => !tabBar(tester).tabs.any((entry) => entry.id == tab.id),
+          );
+        }
+        // The native RDP worker has up to two seconds to acknowledge close.
+        await tester.pump(const Duration(seconds: 3));
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(seconds: 1));
       },

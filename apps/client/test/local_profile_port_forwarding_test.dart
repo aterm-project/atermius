@@ -394,9 +394,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // The disconnected tab can still exist after its listener closes.
+      final note = find.byKey(const ValueKey('ssh-forward-runtime-note'));
       expect(
-        find.textContaining('Not started from a single connected SSH tab'),
-        findsOneWidget,
+        tester.widget<Text>(note).data,
+        anyOf(
+          startsWith('Not connected. You can edit profiles now'),
+          startsWith('Not started from a single connected SSH tab'),
+        ),
       );
       expect(find.text('Stopped'), findsOneWidget);
       expect(
