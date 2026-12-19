@@ -1071,9 +1071,9 @@ class DesktopSession extends ChangeNotifier {
             y: frame.y,
             regionWidth: frame.regionWidth,
             regionHeight: frame.regionHeight,
-            texture: frame.textureId,
           );
           if (_closed || frameAttempt != _directAttempt) continue;
+          display.setTexture(frame.textureId);
           if (!_closed) _frameUpdates.add(frame);
           if (!_closed && state != 'connected') {
             _setupTimeout?.cancel();
