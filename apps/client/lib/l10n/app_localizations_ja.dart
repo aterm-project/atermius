@@ -20914,4 +20914,30 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get mpConnPropertyOtherProtocols => 'ほかのプロトコル';
+
+  @override
+  String get hostChooseSession => 'セッションを選択';
+
+  @override
+  String get hostNewSession => '新しいセッション';
+
+  @override
+  String get hostSessionPinToOperate => 'このセッションで操作するにはデバイスの PIN が必要です';
+
+  @override
+  String get sessionPreviewNeedsPin => '一度 PIN でこのセッションに入るとライブプレビューが表示されます';
+
+  @override
+  String sessionPreviewUpdate(String device) {
+    return '$device の Atermius を更新するとプレビューが表示されます';
+  }
+
+  @override
+  String get sessionPreviewUnavailable => 'プレビューなし';
+
+  @override
+  String get sessionPreviewEnded => '終了';
+
+  @override
+  String get remoteAccessSettingsPreview => 'プレビュー';
 }

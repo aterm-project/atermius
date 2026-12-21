@@ -46,6 +46,11 @@ abstract final class RemoteFeature {
 
   /// The target opens saved SSH/Telnet Hosts itself (`spawn.session`).
   static const spawnSession = 'spawn_session';
+
+  /// The target answers `client_hello{mode: preview}`: a PIN-less,
+  /// view-only link that shows its shared sessions as live thumbnails
+  /// (design §7.8a).
+  static const sessionPreview = 'session_preview';
 }
 
 /// Stable codes shared by HTTP errors, handshake rejects, channel REJECT,
@@ -71,6 +76,9 @@ abstract final class RemoteErrorCode {
   static const peerKeyChanged = 'PEER_KEY_CHANGED';
   static const peerDenied = 'PEER_DENIED';
   static const peerNotAllowed = 'PEER_NOT_ALLOWED';
+  /// A preview handshake from a device the target has not authenticated
+  /// in full under its current revocation epoch and PIN (design §7.8a).
+  static const previewNotAllowed = 'PREVIEW_NOT_ALLOWED';
   static const helloReplayed = 'HELLO_REPLAYED';
   static const badSignature = 'BAD_SIGNATURE';
   static const unsupportedSuite = 'UNSUPPORTED_SUITE';
@@ -443,7 +451,10 @@ abstract interface class RemoteAccessRequester {
   });
 }
 
-enum RemoteRequesterTier { strong, limited }
+/// `strong`: full access. `limited`: Web requesters, view-only attach and
+/// egress (design §7.13). `preview`: a PIN-less preview link, which may only
+/// attach in view mode (design §7.8a).
+enum RemoteRequesterTier { strong, limited, preview }
 
 /// Host and port bound into a consumed server grant token.
 @immutable
@@ -662,6 +673,7 @@ class RemoteLinkContext {
     required this.selfPlatform,
     required this.peerDeviceId,
     this.peerInstanceId,
+    this.preview = false,
   });
 
   /// Canonical lowercase UUID.
@@ -674,6 +686,10 @@ class RemoteLinkContext {
   /// Resumption secrets are kept per target instance (grants are per
   /// instance, I12); null keys them by device only.
   final String? peerInstanceId;
+
+  /// Requester side: a preview handshake (`client_hello{mode: preview}`,
+  /// design §7.8a): no PIN, no prompt, view-only, never resumable.
+  final bool preview;
 }
 
 /// Seals and opens post-handshake frames of one link (C1).
@@ -685,7 +701,7 @@ abstract interface class RemoteFrameCipher {
   Uint8List open(Uint8List header, Uint8List body);
 }
 
-enum RemoteLinkAuth { none, approval, pin, resume }
+enum RemoteLinkAuth { none, approval, pin, resume, preview }
 
 @immutable
 class RemoteSecuredLink {
@@ -775,6 +791,23 @@ abstract interface class RemoteRequesterGate {
   Future<bool?> approve(RemoteAllowRequest request);
   /// Records the requester as `known` (name, platform, fingerprint).
   Future<void> remember(RemoteAllowRequest request);
+
+  /// Whether [deviceId] authenticated in full (PIN, approval or allowed)
+  /// under [epoch] and PIN [generation], so it may preview without the PIN
+  /// (design §7.8a).
+  Future<bool> previewTrusted(
+    String deviceId, {
+    required int epoch,
+    required int generation,
+  });
+
+  /// Records a full authentication of [deviceId] under [epoch] and PIN
+  /// [generation] (see [previewTrusted]).
+  Future<void> trustPreview(
+    String deviceId, {
+    required int epoch,
+    required int generation,
+  });
 }
 
 /// Requester side: what C knows about the target before the handshake.

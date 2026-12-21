@@ -436,7 +436,7 @@ Clients ignore unknown server frame types.
 - `seq` is a strictly increasing integer of at least 1. It is persisted on the device in its remote-access settings file, which is scoped by server space, account and device id.
 - `locked: true` means the workspace on the device is locked (design §7.3b). The server treats the device as not accepting, exactly as for `remote_access: false`.
 - `pin_locked: true` means new PIN handshakes are refused now: during a temporary lockout (`PIN_LOCKED`) and after a hard lock (`PIN_HARD_LOCKED`) (design §7.11). The target advertises again when a temporary lockout ends. Requesters show it but still dial: the handshake `reject` says which lock applies, and a resumable grant still connects.
-- `features` is a sorted set drawn from `attach_desktop`, `attach_terminal`, `console`, `egress`, `serial`, `server_desktop` and `spawn_session` (§14.8; native targets only); unknown values are ignored by readers, and requesters treat a missing `spawn_session` as an older target. (`attach_files` is reserved and not sent in v1.) The server validates only the name syntax and count, so a new feature needs no server change. (The example above is the §18 advert vector and keeps its original feature set.)
+- `features` is a sorted set drawn from `attach_desktop`, `attach_terminal`, `console`, `egress`, `serial`, `server_desktop`, `session_preview` (§10.2b; native targets only) and `spawn_session` (§14.8; native targets only); unknown values are ignored by readers, and requesters treat a missing `spawn_session` or `session_preview` as an older target. (`attach_files` is reserved and not sent in v1.) The server validates only the name syntax and count, so a new feature needs no server change. (The example above is the §18 advert vector and keeps its original feature set.)
 - `device_name` is 1–64 characters with no control characters.
 - `remote_access: false` requires `session_sync: false`.
 - The JCS form of the advert must be at most 4096 bytes.
@@ -622,7 +622,7 @@ The handshake runs in HELLO frames on channel 0. Each body is the JCS encoding o
 }
 ```
 
-- `mode` is `"full"` or `"resume"`.
+- `mode` is `"full"`, `"resume"` or `"preview"`. A requester sends `"preview"` only to a target whose advert lists the `session_preview` feature (§7); older targets would reject it with `PROTOCOL_ERROR`. See §10.2b.
 - `grant_id` is present if and only if `mode` is `"resume"`. Like every HELLO body it is plaintext, so the server sees it; it is useless without the grant secret.
 - `requester_platform` is the requester's own `platform` value (§1).
 - `sig = Ed25519(requester_signing_sk, "atermius-ra-v1 client_hello\x00" || JCS(object without "sig"))`.
@@ -678,6 +678,7 @@ A link may carry at most 3 `client_hello` messages. Each one restarts the transc
   | `"approval"` | full mode, PIN off, requester not yet allowed: the target asks its local user (≤ 60 s) | no |
   | `"pin"` | full mode, PIN on | yes |
   | `"resume"` | valid grant | no |
+  | `"preview"` | preview mode, the requester may preview (§10.2b) | no |
 
 - `policy.grant_ttl` is `0` for Web requesters: no resumable grant is issued (§12).
 - `sig = Ed25519(target_signing_sk, "atermius-ra-v1 target_hello\x00" || JCS(object without "sig"))`.
@@ -692,6 +693,16 @@ A link may carry at most 3 `client_hello` messages. Each one restarts the transc
 | `pinned.confirmed` is false (key learnt from the directory, never PIN-verified, never confirmed) | Ask the user, pane-scoped: "Unverified device <name> · <fingerprint>" (`RemotePromptKind.unverifiedDevice`). Decline → `UNVERIFIED_DECLINED`. Confirm → set `confirmed`. |
 
 With `auth: "pin"` no confirmation is needed: a successful SRP exchange proves that the target holds the verifier, so it authenticates the target to the requester as well. On success the requester sets `pin_seen` and `confirmed`.
+
+### 10.2b Preview links (`mode: "preview"`, design §7.8a)
+
+A preview link shows the target's shared sessions as live, view-only thumbnails without asking for the PIN.
+
+- The target answers `auth: "preview"` only to a **native** requester (never Web) that is not denied and that **authenticated in full** on this target (PIN, approval or allow list, or a resume of such a grant) under the target's current revocation epoch and PIN generation. The target records that pair per requester (`settings.json` `requesters.<id>.preview`) after every successful full or resumed handshake. With the PIN off, a requester on the allow list may also preview. Anything else is rejected with `PREVIEW_NOT_ALLOWED`. The target never prompts its user for a preview.
+- No PIN and no prompt on the requester either: the keys come from the X25519 exchange alone (`ikm = X25519(eph)`), both sides still sign their HELLO with their pinned keys, and `finished` follows `target_hello` directly.
+- `policy.grant_ttl` is `0` and no CTRL `grant` is sent: a preview link never leaves a resumable grant behind. The target issues a non-resumable grant of tier `preview` for the link.
+- A preview grant may only `OPEN` `attach.terminal` or `attach.desktop` with `mode: "view"`; anything else is REJECTed with `FEATURE_OFF`, and CTRL `control` requests are denied. Preview viewers are kept apart from ordinary viewers: they do not replace the requester's ordinary viewer of the same session (only another preview), they are not counted in the session state's `viewers`, and each session allows 8 of them besides the 4 ordinary viewers.
+- The requester keeps preview links apart from its ordinary links (the link pool keys them separately) and never reuses one for another channel.
 
 ### 10.2a `approval_ok` (target → requester, `auth: "approval"` only)
 
@@ -1280,6 +1291,7 @@ The maximum WebSocket message is 96 KiB.
 | `PEER_KEY_CHANGED` | handshake (both sides) | The directory key differs from the pinned key |
 | `PEER_DENIED` | handshake, LINK_CLOSE, CTRL `revoked` | The requester is on the target's deny list |
 | `PEER_NOT_ALLOWED` | handshake | PIN off and the target's user did not allow the requester within 60 s |
+| `PREVIEW_NOT_ALLOWED` | handshake | A preview from a requester that has not authenticated in full under the current epoch and PIN generation, or from a Web requester (§10.2b) |
 | `HELLO_REPLAYED` | handshake | `client_hello` nonce or `link_id` seen before (§10.1) |
 | `BAD_SIGNATURE` | handshake | Signature or Finished verification failed |
 | `UNSUPPORTED_SUITE` | handshake | Unknown `v`, `suite` or PIN method |

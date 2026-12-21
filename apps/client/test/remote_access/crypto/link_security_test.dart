@@ -91,6 +91,7 @@ void main() {
     bool advertPinRequired = false,
     HelloPipe? pipe,
     String? linkId,
+    bool preview = false,
   }) => runLink(
     requester: from ?? requester,
     target: to ?? target,
@@ -99,6 +100,7 @@ void main() {
     advertPinRequired: advertPinRequired,
     pipe: pipe,
     linkId: linkId,
+    preview: preview,
   );
 
   int clientHellos(LinkResult result) =>
@@ -436,6 +438,114 @@ void main() {
         expect(r.nextReceiveSeq, 2);
       },
     );
+  });
+
+  group('preview handshakes (design §7.8a)', () {
+    test(
+      'a device that never authenticated in full is PREVIEW_NOT_ALLOWED, without a prompt',
+      () async {
+        await target.authority.setPin(_pin);
+        final prompt = TestPrompt();
+        final result = await link(prompt: prompt, preview: true);
+        expect(
+          (result.requester.error as RemoteAccessException?)?.code,
+          RemoteErrorCode.previewNotAllowed,
+        );
+        expect(result.pipe.messages, ['R:client_hello', 'T:reject']);
+        expect(prompt.requests, isEmpty);
+        expect(gate.asked, isEmpty);
+        expect(target.grants.active, isEmpty);
+      },
+    );
+
+    test(
+      'after one PIN handshake a preview needs no PIN, is view-only and leaves no grant to resume',
+      () async {
+        await target.authority.setPin(_pin);
+        final first = await link(prompt: TestPrompt(pins: [_pin]));
+        expect(first.requester.error, isNull);
+        expect(gate.previewTrust[testRequesterId], isNotNull);
+        final prompt = TestPrompt();
+        final result = await link(prompt: prompt, preview: true);
+        expect(result.requester.error, isNull);
+        expect(result.target.error, isNull);
+        expect(result.pipe.messages, [
+          'R:client_hello',
+          'T:target_hello',
+          'R:finished',
+          'T:finished',
+        ]);
+        expect(prompt.requests, isEmpty);
+        expect(result.requester.link!.auth, RemoteLinkAuth.preview);
+        expect(result.requester.link!.tier, RemoteRequesterTier.preview);
+        expect(result.requester.link!.acceptGrant, isNull);
+        final t = result.target.link!;
+        expect(t.auth, RemoteLinkAuth.preview);
+        expect(t.tier, RemoteRequesterTier.preview);
+        final grant = target.grants.grant(t.grantId!)!;
+        expect(grant.tier, RemoteRequesterTier.preview);
+        expect(grant.resumable, isFalse);
+        expect(grant.pinVerified, isFalse);
+        expectCiphersMatch(result);
+      },
+    );
+
+    test('a PIN change ends preview trust until the next full handshake', () async {
+      await target.authority.setPin(_pin);
+      await link(prompt: TestPrompt(pins: [_pin]));
+      await target.authority.setPin('975310');
+      final refused = await link(preview: true);
+      expect(
+        (refused.requester.error as RemoteAccessException?)?.code,
+        RemoteErrorCode.previewNotAllowed,
+      );
+      await link(prompt: TestPrompt(pins: ['975310']));
+      final allowed = await link(preview: true);
+      expect(allowed.requester.error, isNull);
+    });
+
+    test('a new revocation epoch ends preview trust', () async {
+      await target.authority.setPin(_pin);
+      await link(prompt: TestPrompt(pins: [_pin]));
+      target.epoch++;
+      final refused = await link(preview: true);
+      expect(
+        (refused.requester.error as RemoteAccessException?)?.code,
+        RemoteErrorCode.previewNotAllowed,
+      );
+    });
+
+    test('PIN off: an allowed device previews, an unknown one is refused', () async {
+      final unknown = await link(preview: true);
+      expect(
+        (unknown.requester.error as RemoteAccessException?)?.code,
+        RemoteErrorCode.previewNotAllowed,
+      );
+      expect(gate.asked, isEmpty);
+      gate.decisions[testRequesterId] = RemoteRequesterDecision.allowed;
+      final allowed = await link(preview: true);
+      expect(allowed.requester.error, isNull);
+      expect(allowed.target.link!.tier, RemoteRequesterTier.preview);
+    });
+
+    test('a denied device never previews', () async {
+      await target.authority.setPin(_pin);
+      await link(prompt: TestPrompt(pins: [_pin]));
+      gate.decisions[testRequesterId] = RemoteRequesterDecision.denied;
+      final result = await link(preview: true);
+      expect(result.requester.error, isA<RemoteAccessException>());
+      expect(result.target.link, isNull);
+    });
+
+    test('a Web requester never previews', () async {
+      final web = device(uuidN(0x34), 0x70, platform: 'web');
+      gate.decisions[web.deviceId] = RemoteRequesterDecision.allowed;
+      final result = await link(from: web, preview: true);
+      expect(
+        (result.requester.error as RemoteAccessException?)?.code,
+        RemoteErrorCode.previewNotAllowed,
+      );
+    });
   });
 
   group('hostile transport', () {

@@ -58,6 +58,9 @@ enum RemoteSecurityEventKind {
 
   /// A handshake was refused for another reason (`code`).
   rejected,
+
+  /// A preview link (view-only thumbnails, design §7.8a) authenticated.
+  previewed,
 }
 
 /// Target-side handshake events for C2's activity ring and AppNotices
@@ -319,7 +322,11 @@ final class RemoteLinkSecurityImpl implements RemoteLinkSecurity {
     final io = _CountingTransport(transport);
     final linkSalt = RemoteCodec.uuidBytes(context.linkId);
     var pinned = await _requesterPin(peerId);
-    var resumption = _liveResumption(peerId, context.peerInstanceId);
+    final preview = context.preview;
+    // A preview link never resumes nor leaves a grant behind (§7.8a).
+    var resumption = preview
+        ? null
+        : _liveResumption(peerId, context.peerInstanceId);
     var autoRetryUsed = false;
     String? lastError;
     int? attemptsLeft;
@@ -334,7 +341,9 @@ final class RemoteLinkSecurityImpl implements RemoteLinkSecurity {
           deviceId: peerId,
         );
       }
-      final mode = resumption != null
+      final mode = preview
+          ? RemoteHelloMode.preview
+          : resumption != null
           ? RemoteHelloMode.resume
           : RemoteHelloMode.full;
       final ephSecret = _entropy.ephemeralSecret();
@@ -402,7 +411,9 @@ final class RemoteLinkSecurityImpl implements RemoteLinkSecurity {
             deviceId: peerId,
           );
         }
-        final expectedAuth = mode == RemoteHelloMode.resume
+        final expectedAuth = mode == RemoteHelloMode.preview
+            ? {RemoteLinkAuth.preview}
+            : mode == RemoteHelloMode.resume
             ? {RemoteLinkAuth.resume}
             : {
                 RemoteLinkAuth.none,
@@ -420,6 +431,11 @@ final class RemoteLinkSecurityImpl implements RemoteLinkSecurity {
           switch (targetHello.auth) {
             case RemoteLinkAuth.resume:
               ikm = Uint8List.fromList([...shared, ...resumption!.secret]);
+            case RemoteLinkAuth.preview:
+              // View-only thumbnails: no PIN and no prompt. The target
+              // decided from its own records (§7.8a); nothing is confirmed
+              // or remembered here.
+              ikm = Uint8List.fromList(shared);
             case RemoteLinkAuth.none:
             case RemoteLinkAuth.approval:
               // Downgrade and first-contact rules (protocol §10.2).
@@ -630,6 +646,7 @@ final class RemoteLinkSecurityImpl implements RemoteLinkSecurity {
           final selfWeb = context.selfPlatform == 'web';
           void Function(Map<String, Object?>)? acceptGrant;
           if (targetHello.auth != RemoteLinkAuth.resume &&
+              targetHello.auth != RemoteLinkAuth.preview &&
               targetHello.grantTtl > 0 &&
               !selfWeb) {
             final secret = Uint8List.fromList(keys.grantSecret);
@@ -649,7 +666,9 @@ final class RemoteLinkSecurityImpl implements RemoteLinkSecurity {
           return RemoteSecuredLink(
             cipher: cipher,
             auth: targetHello.auth,
-            tier: selfWeb
+            tier: targetHello.auth == RemoteLinkAuth.preview
+                ? RemoteRequesterTier.preview
+                : selfWeb
                 ? RemoteRequesterTier.limited
                 : RemoteRequesterTier.strong,
             peerPlatform: pinned.parsedAdvert?.platform ?? pinned.platform,
@@ -942,6 +961,7 @@ final class RemoteLinkSecurityImpl implements RemoteLinkSecurity {
       linkId: context.linkId,
       continuingLink: state.linkRecorded,
       denied: decision == RemoteRequesterDecision.denied,
+      preview: hello.mode == RemoteHelloMode.preview,
     );
     if (admitted?.code != RemoteErrorCode.helloReplayed) {
       state.linkRecorded = true;
@@ -982,7 +1002,33 @@ final class RemoteLinkSecurityImpl implements RemoteLinkSecurity {
     ({Uint8List secret, RemoteGrantView view})? resumed;
     int generation;
 
-    if (hello.mode == RemoteHelloMode.resume) {
+    if (hello.mode == RemoteHelloMode.preview) {
+      // A PIN-less, view-only link for thumbnails (design §7.8a): only for
+      // a native device that authenticated in full under the current
+      // revocation epoch and PIN generation (or, with the PIN off, one the
+      // user allowed). Never prompts on this device.
+      final status = await authority.status();
+      generation = status.generation;
+      final trusted =
+          !web &&
+          ((status.state == RemotePinState.off && allowed) ||
+              await gate.previewTrusted(
+                requesterId,
+                epoch: epoch,
+                generation: generation,
+              ));
+      if (!trusted) {
+        _event(
+          RemoteSecurityEventKind.rejected,
+          requesterId,
+          code: RemoteErrorCode.previewNotAllowed,
+          web: web,
+        );
+        return _reject(RemoteErrorCode.previewNotAllowed);
+      }
+      auth = RemoteLinkAuth.preview;
+      tier = RemoteRequesterTier.preview;
+    } else if (hello.mode == RemoteHelloMode.resume) {
       generation = await authority.generation();
       resumed = _grants.resume(
         grantId: hello.grantId!,
@@ -1035,7 +1081,7 @@ final class RemoteLinkSecurityImpl implements RemoteLinkSecurity {
                 b: challenge.publicB!,
               )
             : null,
-        grantTtl: web ? 0 : grantTtlSeconds,
+        grantTtl: web || auth == RemoteLinkAuth.preview ? 0 : grantTtlSeconds,
         idleTtl: web ? webIdleTtlSeconds : idleTtlSeconds,
       );
       final targetHelloBody = targetHello.encode(
@@ -1051,6 +1097,7 @@ final class RemoteLinkSecurityImpl implements RemoteLinkSecurity {
           ikm = Uint8List.fromList([...shared, ...resumed!.secret]);
           remoteWipe(resumed.secret);
         case RemoteLinkAuth.none:
+        case RemoteLinkAuth.preview:
           ikm = Uint8List.fromList(shared);
         case RemoteLinkAuth.approval:
           _event(RemoteSecurityEventKind.approvalAsked, requesterId, web: web);
@@ -1150,15 +1197,17 @@ final class RemoteLinkSecurityImpl implements RemoteLinkSecurity {
         if (auth == RemoteLinkAuth.resume) {
           grant = resumed!.view;
         } else {
+          final preview = auth == RemoteLinkAuth.preview;
           grant = _grants.issue(
             requesterDeviceId: requesterId,
             tier: tier,
             pinVerified: pinVerified,
-            resumable: !web,
+            resumable: !web && !preview,
             revocationEpoch: epoch,
             pinGeneration: generation,
-            // Web requesters get no resumable grant, so no secret is kept.
-            grantSecret: web ? Uint8List(0) : keys.grantSecret,
+            // Web requesters and previews get no resumable grant, so no
+            // secret is kept.
+            grantSecret: web || preview ? Uint8List(0) : keys.grantSecret,
           );
         }
         _grants.linkOpened(grant.grantId);
@@ -1169,7 +1218,24 @@ final class RemoteLinkSecurityImpl implements RemoteLinkSecurity {
             // Informational.
           }
         }
-        _event(RemoteSecurityEventKind.authenticated, requesterId, web: web);
+        if (!web && auth != RemoteLinkAuth.preview) {
+          // Previews from this device need no PIN until the epoch or the
+          // PIN changes (design §7.8a).
+          try {
+            await gate.trustPreview(
+              requesterId,
+              epoch: epoch,
+              generation: generation,
+            );
+          } on Object {
+            // Only previews depend on it.
+          }
+        }
+        if (auth == RemoteLinkAuth.preview) {
+          _event(RemoteSecurityEventKind.previewed, requesterId);
+        } else {
+          _event(RemoteSecurityEventKind.authenticated, requesterId, web: web);
+        }
         return _TargetOutcome.ok(
           RemoteSecuredLink(
             cipher: RemoteXChaChaFrameCipher(

@@ -5879,5 +5879,13 @@
   "mpSyncSignIn": "Данные входа",
   "mpSyncCertificate": "Сертификат",
   "mpSyncInventoryNoSsh": "Этот хост больше не поддерживает SSH, поэтому он оставлен без изменений.",
-  "mpConnPropertyOtherProtocols": "Другие протоколы"
+  "mpConnPropertyOtherProtocols": "Другие протоколы",
+  "hostChooseSession": "Выберите сеанс",
+  "hostNewSession": "Новый сеанс",
+  "hostSessionPinToOperate": "Для работы в этом сеансе нужен PIN устройства",
+  "sessionPreviewNeedsPin": "Войдите в сеанс один раз с PIN, чтобы видеть живое превью",
+  "sessionPreviewUpdate": "Обновите Atermius на {device}, чтобы видеть превью",
+  "sessionPreviewUnavailable": "Нет превью",
+  "sessionPreviewEnded": "Завершён",
+  "remoteAccessSettingsPreview": "Превью"
 }

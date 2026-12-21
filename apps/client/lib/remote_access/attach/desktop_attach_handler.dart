@@ -92,8 +92,13 @@ class RemoteDesktopAttachments extends ChangeNotifier
   final Map<String, RemoteControlLease> _leases = {};
   bool _disposed = false;
 
+  /// Viewers of [sessionId], previews (design §7.8a) left out.
   @override
-  int viewerCount(String sessionId) => _viewers[sessionId]?.length ?? 0;
+  int viewerCount(String sessionId) =>
+      _viewers[sessionId]?.where((viewer) => !viewer.preview).length ?? 0;
+
+  int _previewCount(String sessionId) =>
+      _viewers[sessionId]?.where((viewer) => viewer.preview).length ?? 0;
 
   @override
   bool remoteController(String sessionId) => _leases[sessionId]?.held ?? false;
@@ -142,21 +147,28 @@ class RemoteDesktopAttachments extends ChangeNotifier
       throw const RemoteAccessException(RemoteErrorCode.sessionNotAttachable);
     }
     final sessionId = desktop.sessionId;
-    // A newer channel from the same device replaces the older (§8.4).
+    final preview = open.tier == RemoteRequesterTier.preview;
+    // A newer channel from the same device replaces the older (§8.4); a
+    // preview only replaces a preview of the same link.
     for (final older in List.of(
       _viewers[sessionId] ?? const <_DesktopViewer>[],
     )) {
-      if (older.requesterDeviceId == open.requesterDeviceId) {
+      if (older.requesterDeviceId == open.requesterDeviceId &&
+          older.preview == preview &&
+          (!preview || older.linkId == open.linkId)) {
         older.close(RemoteAttachCloseCode.replaced);
       }
     }
-    if (viewerCount(sessionId) >= maxViewers) {
+    if (preview
+        ? _previewCount(sessionId) >= maxViewers * 2
+        : viewerCount(sessionId) >= maxViewers) {
       throw const RemoteAccessException(RemoteErrorCode.channelLimit);
     }
     final viewer = _DesktopViewer(
       this,
       desktop,
       requesterDeviceId: open.requesterDeviceId,
+      linkId: open.linkId,
       tier: open.tier,
       maxFps: maxFps,
       deflate: deflate,
@@ -260,6 +272,7 @@ class _DesktopViewer {
     this.owner,
     this.desktop, {
     required this.requesterDeviceId,
+    required this.linkId,
     required this.tier,
     required this.maxFps,
     required this.deflate,
@@ -279,10 +292,14 @@ class _DesktopViewer {
   final RemoteAttachableDesktop desktop;
   final DesktopSession session;
   final String requesterDeviceId;
+  final String linkId;
   final RemoteRequesterTier tier;
   final int maxFps;
   final bool deflate;
   late final DesktopFrameFeed feed;
+
+  /// A thumbnail on a preview link (design §7.8a).
+  bool get preview => tier == RemoteRequesterTier.preview;
 
   /// The size announced to the viewer (ACCEPT, then CTRL `size`).
   int _width, _height;

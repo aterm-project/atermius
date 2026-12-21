@@ -1,6 +1,8 @@
+import 'dart:async';
+
 // Hosts open in a tab on another device of this account (Session Sync) are
 // listed first on Home and tinted like running Server Sync windows; opening
-// one attaches to that tab, several offer a chooser with a new connection.
+// one shows a chooser with live thumbnails and "New session" first.
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/domain/connection_source.dart';
@@ -9,6 +11,7 @@ import 'package:aterm_client/l10n/l10n.dart';
 import 'package:aterm_client/remote_access/contracts.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
+import 'package:aterm_client/terminal/session_preview.dart';
 import 'package:aterm_client/ui/app_shell.dart';
 import 'package:aterm_client/ui/app_theme.dart';
 import 'package:aterm_client/ui/device_host_windows.dart';
@@ -17,6 +20,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium_sumo.dart';
+import 'package:xterm/xterm.dart';
 
 const _vault = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const _self = '11111111-1111-4111-8111-111111111111';
@@ -132,6 +136,26 @@ class _Controller extends AppController {
   final _Directory directory;
   final attached = <(String, String, bool)>[];
   final connected = <String>[];
+  final previewed = <String>[];
+  final closedPreviews = <String>[];
+  final previews = <String, SessionPreview>{};
+
+  /// A thumbnail that shows one line at the session's 40×10 grid.
+  @override
+  SessionPreview previewDeviceSession(
+    String deviceId,
+    RemoteSessionInfo session,
+  ) {
+    previewed.add(session.sessionId);
+    return previews[session.sessionId] = SessionPreview.terminal((resize) async {
+      resize(40, 10);
+      return TerminalPreviewSource(
+        output: Stream.value('hello from ${session.sessionId}'),
+        done: Completer<void>().future,
+        close: () async => closedPreviews.add(session.sessionId),
+      );
+    });
+  }
 
   @override
   RemoteDirectory get remoteDirectory => directory;
@@ -315,10 +339,36 @@ void main() {
         findsOneWidget,
       );
 
+      // Nothing opens at once: the chooser shows the tab with a live
+      // thumbnail at its own grid, and "New session" above it.
       await tester.tap(card('zulu'));
+      await tester.pumpAndSettle();
+      expect(app.attached, isEmpty);
+      expect(find.text('Choose a session'), findsOneWidget);
+      final sessionCard = find.byKey(
+        const ValueKey('device-host-window-$_office-s1'),
+      );
+      expect(app.previewed, ['s1']);
+      final thumbnail = find.descendant(
+        of: sessionCard,
+        matching: find.byType(TerminalView),
+      );
+      expect(thumbnail, findsOneWidget);
+      final terminal = tester.widget<TerminalView>(thumbnail).terminal;
+      expect((terminal.viewWidth, terminal.viewHeight), (40, 10));
+      expect(terminal.buffer.lines[0].toString(), startsWith('hello from s1'));
+      final newSession = find.byKey(const ValueKey('host-window-new'));
+      expect(
+        tester.getTopLeft(newSession).dy,
+        lessThan(tester.getTopLeft(sessionCard).dy),
+      );
+      await tester.tap(sessionCard);
       await tester.pumpAndSettle();
       expect(app.attached, [(_office, 's1', true)]);
       expect(app.connected, isEmpty);
+      await tester.pump(const Duration(seconds: 1));
+      expect(app.previews['s1']!.isClosed, isTrue);
+      expect(app.closedPreviews, ['s1']);
 
       // The tab closes there: the Host goes back to its sorted place.
       app.directory.update([_device(_office, 'Office PC', const [])]);
@@ -344,7 +394,8 @@ void main() {
       ]);
       await tester.tap(card('zulu'));
       await tester.pumpAndSettle();
-      expect(find.text('Choose a window'), findsOneWidget);
+      expect(find.text('Choose a session'), findsOneWidget);
+      expect(app.previewed, ['s1', 's2']);
       expect(find.text('root@zulu'), findsOneWidget);
       expect(
         find.text('On Office PC · Controlled from another device'),
@@ -361,7 +412,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('host-window-new')));
       await tester.pumpAndSettle();
-      expect(find.text('Choose a window'), findsNothing);
+      expect(find.text('Choose a session'), findsNothing);
       expect(app.connected, ['zulu']);
       expect(app.attached, hasLength(1));
     });

@@ -5879,5 +5879,13 @@
   "mpSyncSignIn": "登录信息",
   "mpSyncCertificate": "证书",
   "mpSyncInventoryNoSsh": "此主机已不再提供 SSH，未作更改。",
-  "mpConnPropertyOtherProtocols": "其他协议"
+  "mpConnPropertyOtherProtocols": "其他协议",
+  "hostChooseSession": "选择会话",
+  "hostNewSession": "新建会话",
+  "hostSessionPinToOperate": "进入此会话操作时需要输入设备 PIN",
+  "sessionPreviewNeedsPin": "用 PIN 进入一次后即可看到实时预览",
+  "sessionPreviewUpdate": "将 {device} 上的 Atermius 更新后即可预览",
+  "sessionPreviewUnavailable": "无法预览",
+  "sessionPreviewEnded": "已结束",
+  "remoteAccessSettingsPreview": "预览"
 }

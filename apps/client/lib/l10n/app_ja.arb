@@ -5879,5 +5879,13 @@
   "mpSyncSignIn": "サインイン情報",
   "mpSyncCertificate": "証明書",
   "mpSyncInventoryNoSsh": "このホストは SSH を提供しなくなったため、変更していません。",
-  "mpConnPropertyOtherProtocols": "ほかのプロトコル"
+  "mpConnPropertyOtherProtocols": "ほかのプロトコル",
+  "hostChooseSession": "セッションを選択",
+  "hostNewSession": "新しいセッション",
+  "hostSessionPinToOperate": "このセッションで操作するにはデバイスの PIN が必要です",
+  "sessionPreviewNeedsPin": "一度 PIN でこのセッションに入るとライブプレビューが表示されます",
+  "sessionPreviewUpdate": "{device} の Atermius を更新するとプレビューが表示されます",
+  "sessionPreviewUnavailable": "プレビューなし",
+  "sessionPreviewEnded": "終了",
+  "remoteAccessSettingsPreview": "プレビュー"
 }

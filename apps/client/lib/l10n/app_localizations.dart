@@ -34971,6 +34971,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Other protocols'**
   String get mpConnPropertyOtherProtocols;
+
+  /// No description provided for @hostChooseSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a session'**
+  String get hostChooseSession;
+
+  /// No description provided for @hostNewSession.
+  ///
+  /// In en, this message translates to:
+  /// **'New session'**
+  String get hostNewSession;
+
+  /// No description provided for @hostSessionPinToOperate.
+  ///
+  /// In en, this message translates to:
+  /// **'Entering this session to work in it asks for the device PIN'**
+  String get hostSessionPinToOperate;
+
+  /// No description provided for @sessionPreviewNeedsPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter this session once with the PIN to see live previews'**
+  String get sessionPreviewNeedsPin;
+
+  /// No description provided for @sessionPreviewUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Update Atermius on {device} to see a preview'**
+  String sessionPreviewUpdate(String device);
+
+  /// No description provided for @sessionPreviewUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No preview'**
+  String get sessionPreviewUnavailable;
+
+  /// No description provided for @sessionPreviewEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended'**
+  String get sessionPreviewEnded;
+
+  /// No description provided for @remoteAccessSettingsPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview'**
+  String get remoteAccessSettingsPreview;
 }
 
 class _AppLocalizationsDelegate

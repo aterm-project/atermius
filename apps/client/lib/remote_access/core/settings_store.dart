@@ -40,6 +40,8 @@ class RemoteRequesterRecord {
     this.platform = 'unknown',
     this.keyFingerprint = '',
     this.decidedAt,
+    this.previewEpoch,
+    this.previewGeneration,
   });
 
   final String state;
@@ -50,18 +52,34 @@ class RemoteRequesterRecord {
   /// RFC 3339 UTC, set when the user allowed or denied the device.
   final String? decidedAt;
 
+  /// The revocation epoch and PIN generation of the device's last full
+  /// authentication (PIN, approval or allowed): while both are current it
+  /// may preview without the PIN (design §7.8a).
+  final int? previewEpoch;
+  final int? previewGeneration;
+
+  /// Whether a preview is allowed under [epoch] and PIN [generation].
+  bool previewTrusted(int epoch, int generation) =>
+      state != RemoteRequesterStateName.denied &&
+      previewEpoch == epoch &&
+      previewGeneration == generation;
+
   RemoteRequesterRecord copyWith({
     String? state,
     String? name,
     String? platform,
     String? keyFingerprint,
     String? decidedAt,
+    int? previewEpoch,
+    int? previewGeneration,
   }) => RemoteRequesterRecord(
     state: state ?? this.state,
     name: name ?? this.name,
     platform: platform ?? this.platform,
     keyFingerprint: keyFingerprint ?? this.keyFingerprint,
     decidedAt: decidedAt ?? this.decidedAt,
+    previewEpoch: previewEpoch ?? this.previewEpoch,
+    previewGeneration: previewGeneration ?? this.previewGeneration,
   );
 
   Map<String, Object?> toJson() => {
@@ -70,6 +88,8 @@ class RemoteRequesterRecord {
     'platform': platform,
     'key_fingerprint': keyFingerprint,
     'decided_at': decidedAt,
+    if (previewEpoch != null && previewGeneration != null)
+      'preview': {'epoch': previewEpoch, 'generation': previewGeneration},
   };
 
   static RemoteRequesterRecord? fromJson(Object? json) {
@@ -83,6 +103,14 @@ class RemoteRequesterRecord {
     String text(Object? value, int max) =>
         value is String && value.length <= max ? value : '';
     final decided = json['decided_at'];
+    final preview = json['preview'];
+    int? counter(Object? value) =>
+        value is int && value >= 0 && value < 1 << 53 ? value : null;
+    final previewEpoch = preview is Map ? counter(preview['epoch']) : null;
+    final previewGeneration = preview is Map
+        ? counter(preview['generation'])
+        : null;
+    final previewValid = previewEpoch != null && previewGeneration != null;
     return RemoteRequesterRecord(
       state: state as String,
       name: text(json['name'], 120),
@@ -91,6 +119,8 @@ class RemoteRequesterRecord {
           : text(json['platform'], 16),
       keyFingerprint: text(json['key_fingerprint'], 80),
       decidedAt: decided is String && decided.length <= 40 ? decided : null,
+      previewEpoch: previewValid ? previewEpoch : null,
+      previewGeneration: previewValid ? previewGeneration : null,
     );
   }
 
@@ -101,11 +131,20 @@ class RemoteRequesterRecord {
       other.name == name &&
       other.platform == platform &&
       other.keyFingerprint == keyFingerprint &&
-      other.decidedAt == decidedAt;
+      other.decidedAt == decidedAt &&
+      other.previewEpoch == previewEpoch &&
+      other.previewGeneration == previewGeneration;
 
   @override
-  int get hashCode =>
-      Object.hash(state, name, platform, keyFingerprint, decidedAt);
+  int get hashCode => Object.hash(
+    state,
+    name,
+    platform,
+    keyFingerprint,
+    decidedAt,
+    previewEpoch,
+    previewGeneration,
+  );
 }
 
 /// A Disconnect that the owning instance enforces even when the server does

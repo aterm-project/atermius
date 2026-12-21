@@ -62,6 +62,7 @@ import 'ssh/ssh_keepalive_policy.dart';
 import 'ssh/ssh_service.dart';
 import 'ssh/tmux_service.dart';
 import 'ssh/cloud_ssh.dart';
+import 'terminal/session_preview.dart';
 import 'terminal/terminal_collaboration_service.dart';
 import 'terminal/mirrored_terminal.dart';
 import 'terminal/live_terminal_window.dart';
@@ -2165,6 +2166,121 @@ class AppController extends ChangeNotifier {
       session.withLabel(host.name),
       control: control,
     );
+  }
+
+  /// Replaces [RemoteAccessController.openPreviewChannel] (tests).
+  @visibleForTesting
+  Future<RemoteChannel> Function(
+    RemoteTargetRef target,
+    Map<String, Object?> open, {
+    Future<void>? cancel,
+  })?
+  remotePreviewChannelForTesting;
+
+  /// A live, view-only thumbnail of [session], a tab device [deviceId]
+  /// shares (design §7.8a). It opens on a preview link: no PIN and no
+  /// prompt; a device that has not authenticated there in full yet gets
+  /// [SessionPreviewStatus.unavailable] (`PREVIEW_NOT_ALLOWED`).
+  SessionPreview previewDeviceSession(
+    String deviceId,
+    RemoteSessionInfo session,
+  ) {
+    if (kIsWeb) {
+      return SessionPreview.unavailable(RemoteErrorCode.platformUnsupported);
+    }
+    final ref = RemoteTargetRef(deviceId, instanceId: session.instanceId);
+    final cancel = Completer<void>();
+    Future<RemoteChannel> open(Map<String, Object?> params) {
+      final override = remotePreviewChannelForTesting;
+      if (override != null) {
+        return override(ref, params, cancel: cancel.future);
+      }
+      return remoteAccess.openPreviewChannel(
+        ref,
+        params,
+        cancel: cancel.future,
+      );
+    }
+
+    void cancelOpen() {
+      if (!cancel.isCompleted) cancel.complete();
+    }
+
+    switch (session.protocol) {
+      case RemoteSessionProtocol.rdp || RemoteSessionProtocol.vnc:
+        return SessionPreview.desktop(() async {
+          final channel = await open(
+            remoteDesktopAttachOpen(
+              sessionId: session.sessionId,
+              control: false,
+              maxFps: 2,
+            ),
+          );
+          final mirror = RemoteMirroredDesktop.attach(channel);
+          return DesktopPreviewSource(
+            display: mirror.display,
+            done: channel.done,
+            close: () async {
+              cancelOpen();
+              await mirror.close();
+              mirror.dispose();
+            },
+          );
+        }, onClose: cancelOpen);
+      case RemoteSessionProtocol.ssh || RemoteSessionProtocol.telnet:
+        return SessionPreview.terminal((resize) async {
+          final channel = await open({
+            'kind': RemoteChannelKind.attachTerminal,
+            'session_id': session.sessionId,
+            'mode': 'view',
+            'encoding': 'utf8',
+            'window': 262144,
+          });
+          final console = RemoteAttachedConsole(channel, raw: false);
+          void onSize() {
+            final size = console.size.value;
+            if (size != null) resize(size.columns, size.rows);
+          }
+
+          console.size.addListener(onSize);
+          final size = console.size.value;
+          return TerminalPreviewSource(
+            output: console.output,
+            done: channel.done,
+            columns: size?.columns,
+            rows: size?.rows,
+            close: () async {
+              cancelOpen();
+              console.size.removeListener(onSize);
+              await console.close();
+            },
+          );
+        }, onClose: cancelOpen);
+      case RemoteSessionProtocol.console || RemoteSessionProtocol.serial:
+        return SessionPreview.unavailable(RemoteErrorCode.unsupportedKind);
+    }
+  }
+
+  /// A live, view-only thumbnail of the Server Sync window [window]: it
+  /// joins the window's output and never types into or resizes it.
+  SessionPreview previewCloudSshSession(CloudSshSession window) {
+    final api = this.api, vaultId = currentVaultId;
+    if (api == null || vaultId.isEmpty || !cloudSshAvailable) {
+      return SessionPreview.unavailable();
+    }
+    return SessionPreview.terminal((resize) async {
+      final attachment = await CloudSshApi(
+        api,
+        vaultId,
+      ).attach(window.id, onResize: resize);
+      return TerminalPreviewSource(
+        output: attachment.output,
+        done: attachment.done,
+        columns: attachment.columns,
+        rows: attachment.rows,
+        close: attachment.close,
+      );
+    });
   }
 
   /// Requester side: starts a shell ([serialPort] null) or opens a serial

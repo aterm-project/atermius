@@ -19946,4 +19946,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mpConnPropertyOtherProtocols => '其他协议';
+
+  @override
+  String get hostChooseSession => '选择会话';
+
+  @override
+  String get hostNewSession => '新建会话';
+
+  @override
+  String get hostSessionPinToOperate => '进入此会话操作时需要输入设备 PIN';
+
+  @override
+  String get sessionPreviewNeedsPin => '用 PIN 进入一次后即可看到实时预览';
+
+  @override
+  String sessionPreviewUpdate(String device) {
+    return '将 $device 上的 Atermius 更新后即可预览';
+  }
+
+  @override
+  String get sessionPreviewUnavailable => '无法预览';
+
+  @override
+  String get sessionPreviewEnded => '已结束';
+
+  @override
+  String get remoteAccessSettingsPreview => '预览';
 }

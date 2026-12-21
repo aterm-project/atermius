@@ -280,6 +280,7 @@ class RemoteInboundDispatcher {
     mux.ctrlFilter = (channel, message) => _filterCtrl(link, channel, message);
     connection.secure(secured.cipher);
     if (secured.auth != RemoteLinkAuth.resume &&
+        secured.auth != RemoteLinkAuth.preview &&
         secured.peerPlatform != 'web') {
       final expires =
           secured.grantExpiresAt ?? clock.now().add(const Duration(hours: 8));
@@ -294,7 +295,10 @@ class RemoteInboundDispatcher {
     connection.linkControl.listen(
       (message) => _onLinkControl(link, security, message),
     );
-    onEvent?.call('connected', link.requesterDeviceId);
+    onEvent?.call(
+      secured.tier == RemoteRequesterTier.preview ? 'previewing' : 'connected',
+      link.requesterDeviceId,
+    );
     onAuthenticated?.call(link);
     onChanged?.call();
   }
@@ -340,6 +344,11 @@ class RemoteInboundDispatcher {
     final attach =
         kind == RemoteChannelKind.attachTerminal ||
         kind == RemoteChannelKind.attachDesktop;
+    // A preview link only ever watches a shared session (design §7.8a).
+    if (link.tier == RemoteRequesterTier.preview &&
+        (!attach || params['mode'] != 'view')) {
+      throw const RemoteAccessException(RemoteErrorCode.featureOff);
+    }
     if (link.tier == RemoteRequesterTier.limited &&
         (kind == RemoteChannelKind.spawnConsole ||
             kind == RemoteChannelKind.spawnSession ||
@@ -378,7 +387,7 @@ class RemoteInboundDispatcher {
     MuxChannel channel,
     Map<String, Object?> message,
   ) {
-    if (link.tier == RemoteRequesterTier.limited &&
+    if (link.tier != RemoteRequesterTier.strong &&
         message['t'] == 'control' &&
         message['action'] == 'request') {
       unawaited(

@@ -1039,6 +1039,41 @@ class FakeLinkSecurity implements RemoteLinkSecurity {
     final pin = await suite.pinStore.read();
     RemoteLinkAuth auth;
     RemoteRequesterTier tier;
+    if (hello['preview'] == true) {
+      // A preview (design §7.8a): no PIN, only after a full handshake under
+      // this PIN generation, or with the PIN off for an allowed device.
+      final trusted =
+          !web &&
+          ((!pin.enabled && decision == RemoteRequesterDecision.allowed) ||
+              await gate.previewTrusted(
+                context.peerDeviceId,
+                epoch: 0,
+                generation: pin.generation,
+              ));
+      if (!trusted) reject(RemoteErrorCode.previewNotAllowed);
+      _send(transport, {
+        'msg': 'target_hello',
+        'auth': 'preview',
+        'platform': context.selfPlatform,
+        'tier': RemoteRequesterTier.preview.name,
+      });
+      final finished = _json(await transport.receiveHello());
+      if (finished['msg'] != 'finished') reject(RemoteErrorCode.protocolError);
+      _send(transport, {'msg': 'finished'});
+      final grantId = grants.issue(
+        context.peerDeviceId,
+        RemoteRequesterTier.preview,
+        web: web,
+      );
+      grants.linkOpened(grantId);
+      return RemoteSecuredLink(
+        cipher: FakeCipher(context.linkId, requester: false),
+        auth: RemoteLinkAuth.preview,
+        tier: RemoteRequesterTier.preview,
+        peerPlatform: platform,
+        grantId: grantId,
+      );
+    }
     if (pin.status.state == RemotePinState.locked) {
       // Rejected before any PIN is asked for (§7.11).
       reject(RemoteErrorCode.pinLocked);
@@ -1087,6 +1122,13 @@ class FakeLinkSecurity implements RemoteLinkSecurity {
     final finished = _json(await transport.receiveHello());
     if (finished['msg'] != 'finished') reject(RemoteErrorCode.protocolError);
     _send(transport, {'msg': 'finished'});
+    if (!web) {
+      await gate.trustPreview(
+        context.peerDeviceId,
+        epoch: 0,
+        generation: pin.generation,
+      );
+    }
     final grantId = grants.issue(context.peerDeviceId, tier, web: web);
     grants.linkOpened(grantId);
     return RemoteSecuredLink(

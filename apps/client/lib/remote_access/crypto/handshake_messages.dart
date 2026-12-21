@@ -92,7 +92,9 @@ String _platform(Object? value) {
   return platforms.contains(text) ? text : _bad();
 }
 
-enum RemoteHelloMode { full, resume }
+/// `preview`: a PIN-less, view-only link (design §7.8a); sent only to
+/// targets that advertise `session_preview`.
+enum RemoteHelloMode { full, resume, preview }
 
 /// `client_hello` (protocol §10.1).
 @immutable
@@ -183,6 +185,7 @@ class RemoteClientHello {
     final mode = switch (map['mode']) {
       'full' => RemoteHelloMode.full,
       'resume' => RemoteHelloMode.resume,
+      'preview' => RemoteHelloMode.preview,
       _ => _bad(),
     };
     final grantId = map['grant_id'];
@@ -343,6 +346,7 @@ class RemoteTargetHello {
       'approval' => RemoteLinkAuth.approval,
       'pin' => RemoteLinkAuth.pin,
       'resume' => RemoteLinkAuth.resume,
+      'preview' => RemoteLinkAuth.preview,
       _ => _bad(),
     };
     if ((auth == RemoteLinkAuth.pin) != map.containsKey('pin')) _bad();

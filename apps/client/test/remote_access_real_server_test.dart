@@ -49,6 +49,7 @@ import 'package:aterm_client/remote_access/contracts.dart';
 import 'package:aterm_client/remote_access/core/remote_access_api.dart';
 import 'package:aterm_client/remote_access/egress/route_tunnel.dart';
 import 'package:aterm_client/ssh/scp_transfer_service.dart';
+import 'package:aterm_client/terminal/session_preview.dart';
 import 'package:aterm_client/ui/device_host_windows.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -1215,6 +1216,70 @@ void main() {
     expect(again, tabId, reason: 'the attached tab is selected, not doubled');
     noteLinks();
     await b.app.detachRemote(tab.id);
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(aTab.state, 'connected');
+  }, timeout: _long);
+
+  test('B previews A\'s SSH tab with no PIN prompt after the earlier PIN '
+      'handshakes; the preview is view-only and leaves A\'s tab alone', () async {
+    if (aSshTabId == null) {
+      markTestSkipped('A has no SSH tab (sshd unavailable)');
+      return;
+    }
+    final prompts = <RemotePromptKind>[];
+    b.onPin = (tabId, request) async {
+      prompts.add(request.kind);
+      return null;
+    };
+    await b.app.remoteAccess.directory.refresh();
+    final view = b.app.remoteAccess.directory.device(aId())!;
+    expect(view.features, contains(RemoteFeature.sessionPreview));
+    final session = view.sessions.firstWhere((s) => s.sessionId == aSshTabId);
+    final aTab = a.app.terminalTabFor(aSshTabId)!;
+    a.app.sendTerminalInputFor(aTab.id, 'echo PREVIEW-MARK-\$((5*5))\r');
+    await waitUntil(
+      'A prints the mark',
+      () => text(aTab).contains('PREVIEW-MARK-25'),
+    );
+    final preview = b.app.previewDeviceSession(aId(), session);
+    try {
+      await waitUntil(
+        'the preview shows A\'s screen',
+        () =>
+            preview.status == SessionPreviewStatus.live &&
+            preview.terminal!.buffer.lines
+                .toList()
+                .any((line) => line.toString().contains('PREVIEW-MARK-25')),
+      );
+      expect(prompts, isEmpty, reason: 'a preview never asks for the PIN');
+      expect(
+        (preview.terminal!.viewWidth, preview.terminal!.viewHeight),
+        (aTab.terminal.viewWidth, aTab.terminal.viewHeight),
+        reason: 'the thumbnail keeps the session\'s own grid',
+      );
+      // On A the preview is not a viewer and the link is tagged preview.
+      await waitUntil(
+        'A lists the preview link',
+        () => a.app.remoteAccess.inboundLinks.any(
+          (link) =>
+              link.requesterDeviceId == b.app.session?.deviceId &&
+              link.tier == RemoteRequesterTier.preview,
+        ),
+      );
+      expect(a.app.remoteTerminalAttachments.viewerCount(aSshTabId!), 0);
+      // A preview link cannot open anything else.
+      await expectLater(
+        b.app.remoteAccess.openPreviewChannel(RemoteTargetRef(aId()), {
+          'kind': RemoteChannelKind.spawnConsole,
+          'shell': true,
+          'window': 65536,
+        }),
+        throwsA(_code(RemoteErrorCode.featureOff)),
+      );
+    } finally {
+      await preview.close();
+      preview.dispose();
+    }
     await Future<void>.delayed(const Duration(seconds: 1));
     expect(aTab.state, 'connected');
   }, timeout: _long);

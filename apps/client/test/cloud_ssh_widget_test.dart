@@ -7,8 +7,10 @@ import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/domain/connection_source.dart';
 import 'package:aterm_client/domain/models.dart';
+import 'package:aterm_client/domain/vault_preference.dart';
 import 'package:aterm_client/ssh/cloud_ssh.dart';
 import 'package:aterm_client/storage/secure_store.dart';
+import 'package:aterm_client/terminal/session_preview.dart';
 import 'package:aterm_client/platform/server_hosted.dart';
 import 'package:aterm_client/ui/cloud_ssh.dart';
 import 'package:aterm_client/ui/workspace_tab_bar.dart';
@@ -23,6 +25,17 @@ const _host = HostRecord(id: 'host', name: 'Server', address: 'server.test');
 
 class _App extends Fake implements AppController {
   final actions = <String>[];
+
+  @override
+  SessionPreview previewCloudSshSession(CloudSshSession window) =>
+      SessionPreview.unavailable();
+
+  @override
+  VaultTerminalThemeChoice get terminalTheme =>
+      VaultTerminalThemeChoice.atermDark;
+
+  @override
+  int get terminalFontSize => 14;
   bool preferCloud = false;
   Completer<bool>? preferenceGate;
   HostRecord savedHost = _host;

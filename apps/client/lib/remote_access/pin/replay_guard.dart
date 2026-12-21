@@ -11,6 +11,8 @@ import 'pin_store.dart';
 ///   entries evicted;
 /// - at most 10 handshakes in flight, 30 per minute in total and 10 per
 ///   minute per requester device.
+const _previewSuffix = '|preview';
+
 final class RemoteReplayGuard {
   RemoteReplayGuard({
     required this._store,
@@ -23,6 +25,11 @@ final class RemoteReplayGuard {
   static const maxInFlight = 10;
   static const maxPerMinute = 30;
   static const maxPerRequesterPerMinute = 10;
+
+  /// Preview handshakes (design §7.8a) have a budget of their own, so
+  /// opening the session chooser never uses up the requester's real
+  /// handshakes; they still count as in flight and in the replay guard.
+  static const maxPreviewsPerRequesterPerMinute = 20;
   static const rateWindow = Duration(minutes: 1);
 
   /// A handshake in flight is forgotten after this even if its instance
@@ -46,6 +53,7 @@ final class RemoteReplayGuard {
     required String linkId,
     required bool continuingLink,
     required bool denied,
+    bool preview = false,
   }) => _store.locked(() async {
     final now = _clock();
     final guard = _GuardState.parse(await _store.readGuard(), _store.deviceId)
@@ -77,10 +85,18 @@ final class RemoteReplayGuard {
       await _store.writeGuard(guard.toJson(_store.deviceId));
       return const RemoteAccessException(RemoteErrorCode.peerDenied);
     }
+    final rateKey = preview ? '$requesterDeviceId$_previewSuffix' : requesterDeviceId;
     final recent = guard.rate
-        .where((e) => now.difference(e.time) < rateWindow)
+        .where(
+          (e) =>
+              now.difference(e.time) < rateWindow &&
+              e.device.endsWith(_previewSuffix) == preview,
+        )
         .toList();
-    final mine = recent.where((e) => e.device == requesterDeviceId).toList();
+    final mine = recent.where((e) => e.device == rateKey).toList();
+    final perRequester = preview
+        ? maxPreviewsPerRequesterPerMinute
+        : maxPerRequesterPerMinute;
     final inFlight = guard.inFlight
         .where((e) => !(e.instance == instanceId && e.link == linkId))
         .toList();
@@ -93,19 +109,19 @@ final class RemoteReplayGuard {
         RemoteErrorCode.handshakeRateLimited,
         retryAfter: _seconds(first.difference(now)),
       );
-    } else if (recent.length >= maxPerMinute) {
+    } else if (!preview && recent.length >= maxPerMinute) {
       limited = RemoteAccessException(
         RemoteErrorCode.handshakeRateLimited,
         retryAfter: _seconds(recent.first.time.add(rateWindow).difference(now)),
       );
-    } else if (mine.length >= maxPerRequesterPerMinute) {
+    } else if (mine.length >= perRequester) {
       limited = RemoteAccessException(
         RemoteErrorCode.handshakeRateLimited,
         retryAfter: _seconds(mine.first.time.add(rateWindow).difference(now)),
       );
     }
     if (limited == null) {
-      guard.rate.add(_RateEntry(requesterDeviceId, now));
+      guard.rate.add(_RateEntry(rateKey, now));
       guard.inFlight
         ..removeWhere((e) => e.instance == instanceId && e.link == linkId)
         ..add(_InFlightEntry(instanceId, linkId, now.add(inFlightTtl)));

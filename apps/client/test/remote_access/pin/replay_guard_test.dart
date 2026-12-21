@@ -54,13 +54,40 @@ void main() {
     String? linkId,
     bool continuing = false,
     bool denied = false,
+    bool preview = false,
   }) async => (await g.admit(
     requesterDeviceId: device,
     nonce: withNonce ?? nonce(),
     linkId: linkId ?? link(),
     continuingLink: continuing,
     denied: denied,
+    preview: preview,
   ))?.code;
+
+  test('previews (design §7.8a) have a budget of their own: many '
+      'thumbnails never use up the real handshakes of a requester', () async {
+    final g = guard();
+    for (var i = 0; i < RemoteReplayGuard.maxPreviewsPerRequesterPerMinute; i++) {
+      final id = link();
+      expect(await admit(g, linkId: id, preview: true), isNull);
+      await g.release(id);
+    }
+    expect(
+      await admit(g, preview: true),
+      RemoteErrorCode.handshakeRateLimited,
+    );
+    for (var i = 0; i < RemoteReplayGuard.maxPerRequesterPerMinute; i++) {
+      final id = link();
+      expect(await admit(g, linkId: id), isNull, reason: 'real handshake $i');
+      await g.release(id);
+    }
+    expect(await admit(g), RemoteErrorCode.handshakeRateLimited);
+    // A denied requester is still refused in preview mode.
+    expect(
+      await admit(g, device: uuidN(0x78), preview: true, denied: true),
+      RemoteErrorCode.peerDenied,
+    );
+  });
 
   test('a nonce is accepted once per requester for 15 minutes', () async {
     final g = guard();

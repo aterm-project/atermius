@@ -22265,4 +22265,32 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get mpConnPropertyOtherProtocols => 'Другие протоколы';
+
+  @override
+  String get hostChooseSession => 'Выберите сеанс';
+
+  @override
+  String get hostNewSession => 'Новый сеанс';
+
+  @override
+  String get hostSessionPinToOperate =>
+      'Для работы в этом сеансе нужен PIN устройства';
+
+  @override
+  String get sessionPreviewNeedsPin =>
+      'Войдите в сеанс один раз с PIN, чтобы видеть живое превью';
+
+  @override
+  String sessionPreviewUpdate(String device) {
+    return 'Обновите Atermius на $device, чтобы видеть превью';
+  }
+
+  @override
+  String get sessionPreviewUnavailable => 'Нет превью';
+
+  @override
+  String get sessionPreviewEnded => 'Завершён';
+
+  @override
+  String get remoteAccessSettingsPreview => 'Превью';
 }

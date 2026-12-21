@@ -358,6 +358,12 @@ class _LinkRow extends StatelessWidget {
                 text: l10n.remoteAccessSettingsLimited,
                 color: palette.muted,
               ),
+            if (link.tier == RemoteRequesterTier.preview)
+              _RemoteTag(
+                key: ValueKey('remote_link_preview_$id'),
+                text: l10n.remoteAccessSettingsPreview,
+                color: palette.muted,
+              ),
           ],
         ),
         const SizedBox(height: 2),

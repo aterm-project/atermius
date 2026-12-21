@@ -69,16 +69,24 @@ class RemoteLinkPool {
 
   Iterable<RemoteOutboundLink> get links => _links.values;
 
-  static String _key(RemoteTargetRef target) =>
-      '${target.deviceId}|${target.instanceId ?? ''}';
+  /// A preview link (design §7.8a) is a link of its own: its grant only
+  /// watches, so it never carries an ordinary channel and the reverse.
+  static String _key(RemoteTargetRef target, {bool preview = false}) =>
+      '${target.deviceId}|${target.instanceId ?? ''}${preview ? '|preview' : ''}';
 
   Future<RemoteChannel> openChannel(
     RemoteTargetRef target,
     Map<String, Object?> open, {
     RemotePinPrompt? pinPrompt,
     Future<void>? cancel,
+    bool preview = false,
   }) async {
-    final link = await _link(target, pinPrompt: pinPrompt, cancel: cancel);
+    final link = await _link(
+      target,
+      pinPrompt: preview ? null : pinPrompt,
+      cancel: cancel,
+      preview: preview,
+    );
     link._linger?.cancel();
     link._linger = null;
     try {
@@ -153,14 +161,15 @@ class RemoteLinkPool {
     RemoteTargetRef target, {
     RemotePinPrompt? pinPrompt,
     Future<void>? cancel,
+    bool preview = false,
   }) async {
     if (_closed) throw RemoteAccessException(_closeCode);
-    final key = _key(target);
+    final key = _key(target, preview: preview);
     final existing = _links[key];
     if (existing != null && !existing.isClosed) return existing;
     final pending = _connecting[key];
     if (pending != null) return pending;
-    final future = _establish(key, target, pinPrompt, cancel);
+    final future = _establish(key, target, pinPrompt, cancel, preview);
     _connecting[key] = future;
     try {
       return await future;
@@ -174,13 +183,16 @@ class RemoteLinkPool {
     RemoteTargetRef target,
     RemotePinPrompt? pinPrompt,
     Future<void>? cancel,
+    bool preview,
   ) async {
     var retriedStaleAdvert = false;
     while (true) {
       try {
-        return await _attempt(key, target, pinPrompt, cancel);
+        return await _attempt(key, target, pinPrompt, cancel, preview);
       } on RemoteAccessException catch (error) {
-        if (error.code == RemoteErrorCode.pinRequired && !retriedStaleAdvert) {
+        if (error.code == RemoteErrorCode.pinRequired &&
+            !retriedStaleAdvert &&
+            !preview) {
           // The downgrade rule failed against our cached advert: refresh the
           // directory once and retry once on a new link (design §7.5).
           retriedStaleAdvert = true;
@@ -221,6 +233,7 @@ class RemoteLinkPool {
     RemoteTargetRef target,
     RemotePinPrompt? pinPrompt,
     Future<void>? cancel,
+    bool preview,
   ) async {
     final ticket = await _createLink(target);
     if (_closed) throw RemoteAccessException(_closeCode);
@@ -255,6 +268,7 @@ class RemoteLinkPool {
               selfPlatform: selfPlatform,
               peerDeviceId: target.deviceId,
               peerInstanceId: connection.peerInstanceId,
+              preview: preview,
             ),
             transport: connection,
             expectation: expectation(target.deviceId),
@@ -303,9 +317,10 @@ class RemoteLinkPool {
       connection.done.then((code) {
         link._linger?.cancel();
         if (identical(_links[key], link)) _links.remove(key);
-        if (code == RemoteErrorCode.grantRevoked ||
-            code == RemoteErrorCode.peerDenied ||
-            link.revokedCode != null) {
+        if (!preview &&
+            (code == RemoteErrorCode.grantRevoked ||
+                code == RemoteErrorCode.peerDenied ||
+                link.revokedCode != null)) {
           suite().linkSecurity.forgetResumption(target.deviceId);
         }
         onChanged?.call();

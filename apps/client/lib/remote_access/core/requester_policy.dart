@@ -113,6 +113,40 @@ class RemoteRequesterPolicy implements RemoteRequesterGate {
     );
   });
 
+  @override
+  Future<bool> previewTrusted(
+    String deviceId, {
+    required int epoch,
+    required int generation,
+  }) async =>
+      (await _read()).requesters[deviceId]?.previewTrusted(epoch, generation) ??
+      false;
+
+  @override
+  Future<void> trustPreview(
+    String deviceId, {
+    required int epoch,
+    required int generation,
+  }) => _update((current) {
+    final previous = current.requesters[deviceId];
+    // A denied device is never trusted; an unknown one is remembered first
+    // by the handshake, so a missing record means it was dropped meanwhile.
+    if (previous == null ||
+        previous.state == RemoteRequesterStateName.denied ||
+        previous.previewTrusted(epoch, generation)) {
+      return current;
+    }
+    return current.copyWith(
+      requesters: {
+        ...current.requesters,
+        deviceId: previous.copyWith(
+          previewEpoch: epoch,
+          previewGeneration: generation,
+        ),
+      },
+    );
+  });
+
   static String _clip(String name, String? fallback) {
     final cleaned = String.fromCharCodes(
       name.runes.where((rune) => rune >= 32 && (rune < 127 || rune > 159)),

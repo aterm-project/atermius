@@ -1039,6 +1039,8 @@ class RemoteAccessController extends ChangeNotifier
 
   void _onInboundAuthenticated(_Scope scope, RemoteInboundLink link) {
     final grantId = link.grantId;
+    // A preview link only shows thumbnails; the Sessions list labels it.
+    if (link.tier == RemoteRequesterTier.preview) return;
     if (grantId != null && scope.noticedGrants.add(grantId)) {
       final name = _describe(scope, link.requesterDeviceId).name;
       host.showNotice(currentL10n.remoteAccessErrorConnectedNotice(name));
@@ -1132,6 +1134,12 @@ class RemoteAccessController extends ChangeNotifier
     }
     if (has(RemoteChannelKind.spawnSession) && platform != 'web') {
       features.add(RemoteFeature.spawnSession);
+    }
+    if ((has(RemoteChannelKind.attachTerminal) ||
+            has(RemoteChannelKind.attachDesktop)) &&
+        platform != 'web') {
+      // PIN-less, view-only thumbnails of the shared sessions (§7.8a).
+      features.add(RemoteFeature.sessionPreview);
     }
     return features;
   }
@@ -1422,12 +1430,66 @@ class RemoteAccessController extends ChangeNotifier
   }) async {
     final scope = _requireScope();
     await _checkAvailability(target.deviceId);
-    return scope.pool.openChannel(
+    final channel = await scope.pool.openChannel(
       target,
       open,
       pinPrompt: _prompt(pinPrompt),
       cancel: cancel,
     );
+    // An ordinary link authenticated in full: previews may work now.
+    _previewRefusedAt.remove(target.deviceId);
+    return channel;
+  }
+
+  /// When a target last refused a preview (PREVIEW_NOT_ALLOWED): asking again
+  /// within [_previewRefusalMemory] only spends its handshake budget.
+  final Map<String, DateTime> _previewRefusedAt = {};
+  static const _previewRefusalMemory = Duration(minutes: 1);
+
+  /// Opens a view-only `attach.*` channel on a preview link (design §7.8a):
+  /// no PIN and no prompt, for thumbnails of another device's sessions.
+  /// Throws [RemoteAccessException]: `FEATURE_UNAVAILABLE` when the target
+  /// does not offer previews, `PREVIEW_NOT_ALLOWED` until this device
+  /// authenticated there in full (PIN, approval or allowed).
+  Future<RemoteChannel> openPreviewChannel(
+    RemoteTargetRef target,
+    Map<String, Object?> open, {
+    Future<void>? cancel,
+  }) async {
+    final scope = _requireScope();
+    if (host.platform == 'web') {
+      throw const RemoteAccessException(RemoteErrorCode.platformUnsupported);
+    }
+    await _checkAvailability(target.deviceId);
+    final features = _directory.device(target.deviceId)?.features;
+    if (features == null ||
+        !features.contains(RemoteFeature.sessionPreview)) {
+      throw RemoteAccessException(
+        RemoteErrorCode.featureUnavailable,
+        deviceId: target.deviceId,
+      );
+    }
+    final refused = _previewRefusedAt[target.deviceId];
+    if (refused != null &&
+        clock.now().difference(refused) < _previewRefusalMemory) {
+      throw RemoteAccessException(
+        RemoteErrorCode.previewNotAllowed,
+        deviceId: target.deviceId,
+      );
+    }
+    try {
+      return await scope.pool.openChannel(
+        target,
+        {...open, 'mode': 'view'},
+        cancel: cancel,
+        preview: true,
+      );
+    } on RemoteAccessException catch (error) {
+      if (error.code == RemoteErrorCode.previewNotAllowed) {
+        _previewRefusedAt[target.deviceId] = clock.now();
+      }
+      rethrow;
+    }
   }
 
   @override

@@ -168,6 +168,25 @@ final class TestGate implements RemoteRequesterGate {
   @override
   Future<void> remember(RemoteAllowRequest request) async =>
       remembered.add(request);
+
+  /// Full authentications: device -> (epoch, generation).
+  final Map<String, (int, int)> previewTrust = {};
+
+  @override
+  Future<bool> previewTrusted(
+    String deviceId, {
+    required int epoch,
+    required int generation,
+  }) async =>
+      decisions[deviceId] != RemoteRequesterDecision.denied &&
+      previewTrust[deviceId] == (epoch, generation);
+
+  @override
+  Future<void> trustPreview(
+    String deviceId, {
+    required int epoch,
+    required int generation,
+  }) async => previewTrust[deviceId] = (epoch, generation);
 }
 
 /// One device with its security engine over in-memory scope files.
@@ -466,6 +485,7 @@ Future<LinkResult> runLink({
   bool advertPinRequired = false,
   String? requesterLinkId,
   String? peerInstanceId,
+  bool preview = false,
 }) async {
   final link = pipe ?? HelloPipe();
   final id = linkId ?? uuidN(0x100 + _linkCounter++);
@@ -502,6 +522,7 @@ Future<LinkResult> runLink({
         selfPlatform: requester.platform,
         peerDeviceId: target.deviceId,
         peerInstanceId: peerInstanceId,
+        preview: preview,
       ),
       transport: link.requester,
       expectation: RemotePeerExpectation(

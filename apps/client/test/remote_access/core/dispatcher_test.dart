@@ -146,19 +146,22 @@ class _Peer {
     String platform = 'linux',
     String? pin,
     String requester = 'dev-b',
+    bool preview = false,
   }) async {
     hello({
       'msg': 'client_hello',
       'device_id': requester,
       'platform': platform,
       'link_id': linkId,
+      if (preview) 'preview': true,
     });
     final targetHello = await nextOf(LinkFrameType.hello);
     if (targetHello['msg'] == 'reject') return targetHello;
     if (targetHello['auth'] == 'pin') {
       hello({'msg': 'pin_proof', 'pin': pin});
     }
-    final second = targetHello['auth'] == 'none'
+    final second =
+        targetHello['auth'] == 'none' || targetHello['auth'] == 'preview'
         ? targetHello
         : body(
             await next(
@@ -709,6 +712,72 @@ void main() {
               peer.body(f)['t'] == 'server_grant.denied',
         );
         expect(peer.body(denied)['code'], RemoteErrorCode.targetForbidden);
+      });
+    });
+
+    group('preview links (design §7.8a)', () {
+      Future<_Peer> previewLink() async {
+        await rig.suite.pinStore.update(
+          (r) => r.copyWith(enabled: true, pin: '123456'),
+        );
+        final full = await rig.link();
+        expect((await full.handshake(pin: '123456'))['tier'], 'strong');
+        final peer = await rig.link();
+        final hello = await peer.handshake(preview: true);
+        expect(hello['tier'], 'preview');
+        return peer;
+      }
+
+      test('need one full handshake first and never ask on this device', () async {
+        await rig.suite.pinStore.update(
+          (r) => r.copyWith(enabled: true, pin: '123456'),
+        );
+        final peer = await rig.link();
+        expect(
+          await peer.handshake(preview: true),
+          _code(RemoteErrorCode.previewNotAllowed),
+        );
+        expect(rig.prompts, isEmpty);
+      });
+
+      test('only attach in view mode and never take control', () async {
+        final peer = await previewLink();
+        await pump();
+        // No resumable grant is offered.
+        expect(
+          peer.frames.where(
+            (f) => f.type == LinkFrameType.ctrl && f.channel == 0,
+          ),
+          isEmpty,
+        );
+        for (final (channel, open) in [
+          (1, {'kind': 'spawn.console', 'window': 65536}),
+          (3, {'kind': 'egress.tcp', 'window': 65536, 'host': 'h', 'port': 22}),
+          (5, {'kind': 'attach.terminal', 'window': 65536, 'mode': 'control'}),
+          (
+            7,
+            {'kind': 'session.end', 'window': 65536, 'session_id': fakeUuid()},
+          ),
+        ]) {
+          peer.sendJson(LinkFrameType.open, channel, open);
+          expect(
+            await peer.nextOf(LinkFrameType.reject, channel: channel),
+            _code(RemoteErrorCode.featureOff),
+          );
+        }
+        peer.sendJson(LinkFrameType.open, 9, {
+          'kind': 'attach.terminal',
+          'window': 65536,
+          'mode': 'view',
+        });
+        await peer.nextOf(LinkFrameType.accept, channel: 9);
+        peer.sendJson(LinkFrameType.ctrl, 9, {
+          't': 'control',
+          'action': 'request',
+        });
+        final answer = await peer.nextOf(LinkFrameType.ctrl, channel: 9);
+        expect(answer['state'], 'denied');
+        expect(answer['code'], RemoteErrorCode.featureOff);
       });
     });
 

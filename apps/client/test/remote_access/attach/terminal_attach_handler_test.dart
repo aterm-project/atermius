@@ -171,6 +171,58 @@ void main() {
       expect(attachments.viewerCount('s1'), 1);
     });
 
+    test('a preview (design §7.8a) neither replaces nor counts as the '
+        'device\'s viewer, and only another preview replaces it', () async {
+      host.add(FakeSession('s1'));
+      final viewer = await loopOpen(handler, _attach('s1'));
+      final preview = await loopOpen(
+        handler,
+        _attach('s1'),
+        tier: RemoteRequesterTier.preview,
+      );
+      await _settle();
+      expect(viewer.isClosed, isFalse);
+      expect(attachments.viewerCount('s1'), 1);
+      expect(attachments.viewerDevices('s1'), {'dev-b'});
+      final again = await loopOpen(
+        handler,
+        _attach('s1'),
+        tier: RemoteRequesterTier.preview,
+      );
+      expect(await preview.done, RemoteAttachCloseCode.replaced);
+      expect(again.isClosed, isFalse);
+      expect(viewer.isClosed, isFalse);
+    });
+
+    test('a preview never gets the lease, even in control mode', () async {
+      host.add(FakeSession('s1'));
+      await expectLater(
+        handler.accept(
+          inboundOpen(
+            _attach('s1', mode: 'control'),
+            tier: RemoteRequesterTier.preview,
+          ),
+        ),
+        _code(RemoteErrorCode.featureOff),
+      );
+    });
+
+    test('previews do not take the 4 viewer places', () async {
+      host.add(FakeSession('s1'));
+      for (var i = 0; i < 4; i++) {
+        await loopOpen(
+          handler,
+          _attach('s1'),
+          requester: 'dev-$i',
+          tier: RemoteRequesterTier.preview,
+        );
+      }
+      for (var i = 0; i < 4; i++) {
+        await loopOpen(handler, _attach('s1'), requester: 'dev-$i');
+      }
+      expect(attachments.viewerCount('s1'), 4);
+    });
+
     test('at most 4 viewers per session', () async {
       host.add(FakeSession('s1'));
       for (var i = 0; i < 4; i++) {

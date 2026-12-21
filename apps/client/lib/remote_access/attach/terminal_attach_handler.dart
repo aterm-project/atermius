@@ -60,6 +60,7 @@ class RemoteTerminalAttachments extends ChangeNotifier
   RemoteTerminalAttachments({
     required this.host,
     this.maxViewers = 4,
+    this.maxPreviews = 8,
     this.maxSpawned = 8,
     this.spawnTtl = const Duration(minutes: 30),
     this.backlogBytes = 512 * 1024,
@@ -73,6 +74,9 @@ class RemoteTerminalAttachments extends ChangeNotifier
 
   final RemoteAttachHost host;
   final int maxViewers;
+
+  /// Preview viewers (design §7.8a) per session, besides [maxViewers].
+  final int maxPreviews;
   final int maxSpawned;
   final Duration spawnTtl;
   final int backlogBytes;
@@ -95,8 +99,14 @@ class RemoteTerminalAttachments extends ChangeNotifier
   final Map<String, _Viewer> _sizeTakers = {};
   bool _disposed = false;
 
+  /// Viewers of [sessionId], previews (thumbnails, design §7.8a) left out:
+  /// they are neither reported nor shown as watching.
   @override
-  int viewerCount(String sessionId) => _viewers[sessionId]?.length ?? 0;
+  int viewerCount(String sessionId) =>
+      _viewers[sessionId]?.where((viewer) => !viewer.preview).length ?? 0;
+
+  int _previewCount(String sessionId) =>
+      _viewers[sessionId]?.where((viewer) => viewer.preview).length ?? 0;
 
   /// Whether a viewer has taken [sessionId]'s size.
   @visibleForTesting
@@ -118,7 +128,7 @@ class RemoteTerminalAttachments extends ChangeNotifier
   /// The devices attached to [sessionId] now.
   Set<String> viewerDevices(String sessionId) => {
     for (final viewer in _viewers[sessionId] ?? const <_Viewer>[])
-      viewer.requesterDeviceId,
+      if (!viewer.preview) viewer.requesterDeviceId,
   };
 
   @override
@@ -156,19 +166,28 @@ class RemoteTerminalAttachments extends ChangeNotifier
       throw const RemoteAccessException(RemoteErrorCode.remoteAccessOff);
     }
     final sessionId = session.sessionId;
-    // A newer channel from the same device replaces the older (§8.4).
+    final preview = open.tier == RemoteRequesterTier.preview;
+    // A newer channel from the same device replaces the older (§8.4); a
+    // preview only replaces a preview of the same link (one window's
+    // chooser), so a thumbnail never ends a tab or another window's
+    // thumbnail.
     for (final older in List.of(_viewers[sessionId] ?? const <_Viewer>[])) {
-      if (older.requesterDeviceId == open.requesterDeviceId) {
+      if (older.requesterDeviceId == open.requesterDeviceId &&
+          older.preview == preview &&
+          (!preview || older.linkId == open.linkId)) {
         older.close(RemoteAttachCloseCode.replaced);
       }
     }
-    if (viewerCount(sessionId) >= maxViewers) {
+    if (preview
+        ? _previewCount(sessionId) >= maxPreviews
+        : viewerCount(sessionId) >= maxViewers) {
       throw const RemoteAccessException(RemoteErrorCode.channelLimit);
     }
     final viewer = _Viewer(
       this,
       session,
       requesterDeviceId: open.requesterDeviceId,
+      linkId: open.linkId,
       tier: open.tier,
       raw: raw,
       extension: extension,
@@ -185,7 +204,7 @@ class RemoteTerminalAttachments extends ChangeNotifier
     }
     viewer.subscribe();
     _viewers.putIfAbsent(sessionId, () => []).add(viewer);
-    _spawned[sessionId]?.attached();
+    if (!preview) _spawned[sessionId]?.attached();
     if (granted) viewer._broadcastHolder(except: viewer);
     final terminal = session.terminal;
     viewer._sentSize = (columns: terminal.viewWidth, rows: terminal.viewHeight);
@@ -290,7 +309,10 @@ class RemoteTerminalAttachments extends ChangeNotifier
     if (lease != null && !lease.held && !_viewers.containsKey(sessionId)) {
       _leases.remove(sessionId);
     }
-    if (viewerCount(sessionId) == 0) _spawned[sessionId]?.detached();
+    // A preview never held the spawned session's clock (design §7.8a).
+    if (!viewer.preview && viewerCount(sessionId) == 0) {
+      _spawned[sessionId]?.detached();
+    }
     _notify();
   }
 
@@ -366,6 +388,7 @@ class _Viewer {
     this.owner,
     this.session, {
     required this.requesterDeviceId,
+    required this.linkId,
     required this.tier,
     required this.raw,
     this.extension,
@@ -375,10 +398,14 @@ class _Viewer {
   final RemoteTerminalAttachments owner;
   final RemoteAttachableTerminal session;
   final String requesterDeviceId;
+  final String linkId;
   final RemoteRequesterTier tier;
   final bool raw;
   final RemoteAttachExtension? extension;
   bool _extensionStarted = false;
+
+  /// A thumbnail on a preview link (design §7.8a).
+  bool get preview => tier == RemoteRequesterTier.preview;
 
   final TerminalOutputBacklog _backlog;
   final TerminalInputMeter _meter;

@@ -6,6 +6,7 @@ import 'package:aterm_client/domain/models.dart';
 import 'package:aterm_client/l10n/l10n.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
+import 'package:aterm_client/terminal/session_preview.dart';
 import 'package:aterm_client/ui/app_shell.dart';
 import 'package:aterm_client/ui/app_theme.dart';
 import 'package:aterm_client/ui/connection_source_field.dart';
@@ -61,6 +62,13 @@ class _Controller extends AppController {
   @override
   Future<void> joinCloudSshSession(CloudSshSession session) async {
     joined.add(session.id);
+  }
+
+  final previewed = <String>[];
+  @override
+  SessionPreview previewCloudSshSession(CloudSshSession window) {
+    previewed.add(window.id);
+    return SessionPreview.unavailable();
   }
 
   @override
@@ -262,7 +270,16 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Cloud running servers'), findsNothing);
+    // One running window is not re-entered at once: the chooser offers it
+    // with its thumbnail, and a new session first.
     await tester.tap(card());
+    await tester.pumpAndSettle();
+    expect(app.joined, isEmpty);
+    expect(app.previewed, ['running-window']);
+    expect(find.byKey(const ValueKey('host-window-new')), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('cloud-ssh-window-running-window')),
+    );
     await tester.pumpAndSettle();
     expect(app.joined, ['running-window']);
     expect(app.connections, isEmpty);
