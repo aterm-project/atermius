@@ -78,6 +78,86 @@ done:
   return ok;
 }
 
+typedef struct {
+  BYTE op;
+  const BYTE* data;
+  UINT32 size;
+  const RECTANGLE_16* rects;
+  UINT32 count;
+  const BYTE* aux;
+  UINT32 aux_size;
+  const RECTANGLE_16* aux_rects;
+  UINT32 aux_count;
+} Command;
+
+// Odd edges inside the area the P-frame changes, so a part read back too
+// small would leave the previous picture's samples in the output.
+static const RECTANGLE_16 parts[] = {{33, 17, 61, 47}, {63, 18, 64, 19}, {65, 49, 95, 79}};
+static const RECTANGLE_16 corners[] = {{3, 5, 41, 31}, {77, 51, 125, 95}};
+
+// Decodes like gfx.c. scoped sets the region scope that atermius_rdp.c sets
+// for each RDPGFX AVC command, so only the rectangles are read back.
+static BOOL decode_commands(UINT32 mode, UINT32 codec, const Command* commands, size_t n,
+                            BOOL scoped, BYTE* out, UINT32* backend) {
+  BOOL ok = FALSE;
+  AtermDecoderStats stats = {0};
+  H264_CONTEXT* decoder = h264_context_new(FALSE);
+  if (!decoder || !h264_context_reset(decoder, WIDTH, HEIGHT)) goto done;
+  memset(pixels, 0, sizeof(pixels));
+  aterm_mf_decode_scope(mode, &stats);
+  for (size_t i = 0; i < n; i++) {
+    const Command* c = &commands[i];
+    if (scoped)
+      aterm_mf_region_scope(codec != RDPGFX_CODECID_AVC420, c->rects, c->count, c->aux_rects,
+                            c->aux_count);
+    const INT32 rc = codec == RDPGFX_CODECID_AVC420
+        ? avc420_decompress(decoder, c->data, c->size, pixels, PIXEL_FORMAT_BGRA32, STRIDE,
+                            WIDTH, HEIGHT, c->rects, c->count)
+        : avc444_decompress(decoder, c->op, c->rects, c->count, c->data, c->size, c->aux_rects,
+                            c->aux_count, c->aux, c->aux_size, pixels, PIXEL_FORMAT_BGRA32,
+                            STRIDE, WIDTH, HEIGHT, codec);
+    aterm_mf_region_scope_end();
+    if (rc < 0) goto done;
+  }
+  memcpy(out, pixels, sizeof(pixels));
+  *backend = stats.backend;
+  ok = !stats.error && stats.hardware_frames + stats.software_frames + stats.other_gpu_frames > 0;
+done:
+  aterm_mf_decode_scope(ATERM_GRAPHICS_LEGACY, NULL);
+  h264_context_free(decoder);
+  return ok;
+}
+
+// Reading back only the region rectangles must not change any output pixel.
+static BOOL test_regions(UINT32 mode, UINT32 codec, const Command* commands, size_t n,
+                         const char* name) {
+  static BYTE whole[STRIDE * HEIGHT], regions[STRIDE * HEIGHT];
+  UINT32 whole_backend = 0, regions_backend = 0;
+  const BOOL decoded = decode_commands(mode, codec, commands, n, FALSE, whole, &whole_backend) &&
+                       decode_commands(mode, codec, commands, n, TRUE, regions, &regions_backend);
+  const BOOL ok = decoded && whole_backend == regions_backend &&
+                  memcmp(whole, regions, sizeof(whole)) == 0;
+  printf("regions mode=%u codec=0x%x %s backend=%u/%u %s\n", mode, codec, name, whole_backend,
+         regions_backend, ok ? "PASS" : "FAIL");
+  return ok;
+}
+
+static BOOL test_all_regions(UINT32 mode) {
+  const Command avc420[] = {
+    {0, idr, sizeof(idr), &full, 1, NULL, 0, NULL, 0},
+    {0, predicted, sizeof(predicted), parts, ARRAYSIZE(parts), NULL, 0, NULL, 0},
+  };
+  // The second command decodes two bitstreams with different rectangles.
+  const Command avc444[] = {
+    {1, idr, sizeof(idr), &full, 1, NULL, 0, NULL, 0},
+    {0, predicted, sizeof(predicted), &center, 1, idr, sizeof(idr), corners, ARRAYSIZE(corners)},
+  };
+  BOOL ok = test_regions(mode, RDPGFX_CODECID_AVC420, avc420, ARRAYSIZE(avc420), "avc420");
+  ok &= test_regions(mode, RDPGFX_CODECID_AVC444, avc444, ARRAYSIZE(avc444), "luma+chroma");
+  ok &= test_regions(mode, RDPGFX_CODECID_AVC444v2, avc444, ARRAYSIZE(avc444), "luma+chroma");
+  return ok;
+}
+
 int main(int argc, char** argv) {
   const BOOL require_hardware = argc == 2 && strcmp(argv[1], "--require-dxva") == 0;
   if (argc != 1 && !require_hardware) return 2;
@@ -95,5 +175,7 @@ int main(int argc, char** argv) {
   ok &= test_decode(ATERM_GRAPHICS_AUTO, RDPGFX_CODECID_AVC420, require_hardware);
   ok &= test_decode(ATERM_GRAPHICS_AUTO, RDPGFX_CODECID_AVC444, require_hardware);
   ok &= test_decode(ATERM_GRAPHICS_AUTO, RDPGFX_CODECID_AVC444v2, require_hardware);
+  ok &= test_all_regions(ATERM_GRAPHICS_AVC444_SOFTWARE);
+  ok &= test_all_regions(ATERM_GRAPHICS_AUTO);
   return ok ? 0 : 1;
 }

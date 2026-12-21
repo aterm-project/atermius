@@ -457,8 +457,10 @@ void main() {
         regionWidth: 2,
         regionHeight: 2,
       );
-      final image = display.layer(0).image!;
       expect(display.layer(0).settled, isTrue);
+      // The patch stays over the image (see DesktopDisplay.frame); a snapshot
+      // has both.
+      final image = display.layer(0).snapshot()!;
       expect(await pixel(image, 0, 0), 0xff0000ff);
       expect(await pixel(image, 3, 3), 0x0000ffff);
     });

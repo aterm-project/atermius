@@ -38,7 +38,8 @@ static bool verify(ID3D11Device* consumer, ID3D11Texture2D* frame, UINT width, U
   return correct;
 }
 
-static bool run() {
+// use_fence false drops the D3D11 fence so that the event query is tested.
+static bool run(bool use_fence) {
   // WARP keeps this test independent of a video decode adapter. A second
   // D3D11 device represents ANGLE importing the immutable DXGI handle.
   ComPtr<ID3D11Device> producer, consumer;
@@ -51,6 +52,8 @@ static bool run() {
   constexpr UINT32 base = 0xff1020b0, patch = 0xffc04010;
   RdpSharedTexture desktop;
   if (FAILED(desktop.Prepare(producer.Get(), 8, 8))) return false;
+  if (!use_fence) desktop.fence.Reset();
+  printf("Snapshot wait: %s\n", desktop.fence ? "D3D11 fence event" : "event query");
   UINT32 initial[64];
   for (auto& pixel : initial) pixel = base;
   desktop.context->UpdateSubresource(desktop.canvas.Get(), 0, nullptr, initial, 8 * 4, 0);
@@ -61,11 +64,24 @@ static bool run() {
   if (!verify(consumer.Get(), old.Get(), 8, 8, base, base) ||
       !verify(consumer.Get(), increment.Get(), 8, 8, base, patch)) return false;
 
+  // Held snapshots keep their own pixels while later ones are taken.
+  ComPtr<ID3D11Texture2D> held[6];
+  UINT32 colors[6];
+  for (UINT32 i = 0; i < 6; ++i) {
+    colors[i] = 0xff000000 | (0x203040 * (i + 1));
+    desktop.context->UpdateSubresource(desktop.canvas.Get(), 0, &rect, &colors[i], 4, 0);
+    held[i] = desktop.Snapshot();
+  }
+  for (UINT32 i = 0; i < 6; ++i)
+    if (!verify(consumer.Get(), held[i].Get(), 8, 8, base, colors[i])) return false;
+
   if (FAILED(desktop.Prepare(producer.Get(), 4, 6))) return false;
+  if (!use_fence) desktop.fence.Reset();
   desktop.context->UpdateSubresource(desktop.canvas.Get(), 0, nullptr, initial, 4 * 4, 0);
   auto resized = desktop.Snapshot();
   if (!verify(consumer.Get(), resized.Get(), 4, 6, base, base) ||
-      !verify(consumer.Get(), increment.Get(), 8, 8, base, patch)) return false;
+      !verify(consumer.Get(), increment.Get(), 8, 8, base, patch) ||
+      !verify(consumer.Get(), held[0].Get(), 8, 8, base, colors[0])) return false;
 
   // Simulate the error returned by GetDeviceRemovedReason in the producer.
   // The previously imported snapshot must survive rejection of a new frame.
@@ -76,7 +92,7 @@ static bool run() {
 }
 
 int main() {
-  const bool ok = run();
+  const bool ok = run(true) && run(false);
   puts(ok ? "DXGI sharing, incremental pixels, resize, lifetime and device removal PASS"
           : "DXGI shared texture test FAILED");
   return ok ? 0 : 1;

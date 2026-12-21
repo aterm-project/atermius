@@ -38,6 +38,14 @@ void aterm_mf_texture_scope(AtermGpuDesktop* desktop, UINT32 width, UINT32 heigh
 
 UINT32 aterm_mf_probe(void);
 void aterm_mf_decode_scope(UINT32 mode, AtermDecoderStats* stats);
+// Region rectangles of the RDPGFX AVC command decoded next on this thread, one
+// list per H.264 bitstream in decode order (AVC444 can carry two). FreeRDP
+// converts only these, so the decoder reads back only their part of each
+// picture; whole_rows keeps complete rows (AVC444). Without a scope, or after
+// aterm_mf_region_scope_end, whole pictures are read back.
+void aterm_mf_region_scope(BOOL whole_rows, const RECTANGLE_16* rects, UINT32 count,
+                           const RECTANGLE_16* aux_rects, UINT32 aux_count);
+void aterm_mf_region_scope_end(void);
 
 #ifdef __cplusplus
 }

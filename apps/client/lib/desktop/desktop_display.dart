@@ -125,6 +125,10 @@ class DesktopDisplay extends ChangeNotifier {
   /// Apply a native desktop framebuffer update. Without a region, [bgra]
   /// replaces the whole desktop; with one it updates only that rectangle of an
   /// existing desktop of the same size. Caller serializes image decoding.
+  ///
+  /// A partial update costs its own size, not the desktop's: it stays a patch
+  /// over the desktop image, in [paint] and [DesktopLayer.snapshot] once this
+  /// returns, until a merge in the background draws the patches into it.
   Future<void> frame(
     int width,
     int height,
@@ -164,38 +168,29 @@ class DesktopDisplay extends ChangeNotifier {
       done.complete,
     );
     final image = await done.future;
-    try {
-      if (closed) return;
-      if (full) {
-        // Decoded pixels already own a raster image. Keep a handle to it,
-        // without recording and rasterizing another full-screen copy.
-        base._replaceRaster(image.clone(), width, height);
-      } else {
-        // Rasterize the patch and the previous screen once. Unlike
-        // toImageSync, toImage does not retain the previous frame's picture,
-        // so continuous dragging cannot build a chain of old screens.
-        final recorder = ui.PictureRecorder();
-        final canvas = ui.Canvas(recorder);
-        final previous = base.snapshot();
-        final paint = ui.Paint()..blendMode = ui.BlendMode.src;
-        if (previous != null) canvas.drawImage(previous, ui.Offset.zero, paint);
-        canvas.drawImage(image, ui.Offset(x.toDouble(), y.toDouble()), paint);
-        final picture = recorder.endRecording();
-        final ui.Image next;
-        try {
-          next = await picture.toImage(width, height);
-        } finally {
-          picture.dispose();
-        }
-        if (closed) {
-          next.dispose();
-          return;
-        }
-        base._replaceRaster(next, width, height);
-      }
-      notifyListeners();
-    } finally {
+    if (closed) {
       image.dispose();
+      return;
+    }
+    if (full) {
+      // Decoded pixels already own a raster image. Keep it, without
+      // recording and rasterizing another full-screen copy.
+      base._replaceRaster(image, width, height);
+      notifyListeners();
+      return;
+    }
+    base._addPatch(image, x, y);
+    notifyListeners();
+    // One merge at a time, which this update does not wait for unless the
+    // merges fall behind, or a snapshot left the desktop a recording: each
+    // such snapshot would keep the one before it (see DesktopLayer.settle).
+    while (!closed && base._mergeDue) {
+      final merging = base._merging ?? base._merge();
+      if (!base._deferred && !base._mergeBehind) {
+        merging.ignore();
+        break;
+      }
+      await merging;
     }
   }
 
@@ -608,6 +603,7 @@ class DesktopDisplay extends ChangeNotifier {
       }
       if (l.image != null)
         canvas.drawImage(l.image!, ui.Offset.zero, ui.Paint());
+      l._paintPatches(canvas);
       final children =
           layers.values.where((c) => c.id > 0 && c.parent == id).toList()
             ..sort((a, b) => a.z.compareTo(b.z));
@@ -765,19 +761,51 @@ class DesktopLayer {
   /// Whether [image] came from [snapshot] and keeps its recording.
   bool _deferred = false;
 
-  /// Counts the images [image] has been; [settle] replaces only the one it
-  /// started from.
+  /// Counts the images [image] has been, and patches taken off it other than
+  /// by a merge; [settle] and [_merge] apply only to the state they started
+  /// from.
   int _revision = 0;
+
+  /// Partial native frames over [image], in order (see
+  /// [DesktopDisplay.frame]). Drawing each into a new full-size image cost a
+  /// full-screen rasterization per update, however small.
+  final List<(ui.Image, ui.Offset)> _patches = [];
+  Future<void>? _merging;
+
+  /// A merge starts at this many patches, or once they add up to the
+  /// desktop's area; updates wait for it at twice that.
+  static const _mergePatches = 16;
 
   /// Whether [image] keeps no recording, or there is none.
   @visibleForTesting
   bool get settled => !_deferred;
+
+  /// Patches drawn over [image], not merged into it yet.
+  @visibleForTesting
+  List<ui.Image> get patches => [for (final (patch, _) in _patches) patch];
+
+  /// The merge of [patches] into [image] in progress, if any.
+  @visibleForTesting
+  Future<void>? get merging => _merging;
+
+  int get _patchArea =>
+      _patches.fold(0, (sum, p) => sum + p.$1.width * p.$1.height);
+
+  bool get _mergeDue =>
+      _recorder == null &&
+      (_deferred ||
+          _patches.length >= _mergePatches ||
+          _patchArea >= width * height);
+
+  bool get _mergeBehind =>
+      _patches.length >= 2 * _mergePatches || _patchArea >= 2 * width * height;
 
   /// Takes ownership of an already rasterized native desktop frame.
   void _replaceRaster(ui.Image next, int w, int h) {
     if (_recorder != null) _recorder!.endRecording().dispose();
     _recorder = null;
     _canvas = null;
+    _dropPatches();
     image?.dispose();
     image = next;
     _deferred = false;
@@ -787,6 +815,72 @@ class DesktopLayer {
       height = h;
       reset();
     }
+  }
+
+  /// Takes ownership of [patch], the desktop's pixels at ([x], [y]) now.
+  void _addPatch(ui.Image patch, int x, int y) {
+    // A recording (resize, instructions) becomes the image under it.
+    if (_recorder != null) snapshot();
+    _patches.add((patch, ui.Offset(x.toDouble(), y.toDouble())));
+  }
+
+  /// Without anti-aliasing a scaled patch covers the very pixels it does in
+  /// the merged image, as desktops are drawn unfiltered.
+  void _paintPatches(ui.Canvas canvas) {
+    if (_patches.isEmpty) return;
+    final paint = ui.Paint()..isAntiAlias = false;
+    for (final (patch, offset) in _patches) {
+      canvas.drawImage(patch, offset, paint);
+    }
+  }
+
+  /// Rasterizes [image] and the patches over it into one image that keeps no
+  /// recording. Patches added meanwhile stay over the new image; any other
+  /// change of the layer first drops the result.
+  Future<void> _merge() {
+    final base = image, revision = _revision, count = _patches.length;
+    final w = math.max(1, width), h = math.max(1, height);
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    final paint = ui.Paint()..blendMode = ui.BlendMode.src;
+    if (base != null) canvas.drawImage(base, ui.Offset.zero, paint);
+    for (final (patch, offset) in _patches) {
+      canvas.drawImage(patch, offset, paint);
+    }
+    final picture = recorder.endRecording();
+    Future<void> apply() async {
+      final ui.Image next;
+      try {
+        next = await picture.toImage(w, h);
+      } finally {
+        picture.dispose();
+      }
+      if (revision != _revision || _recorder != null) {
+        next.dispose();
+        return;
+      }
+      image?.dispose();
+      image = next;
+      _deferred = false;
+      _revision++;
+      for (final (patch, _) in _patches.take(count)) {
+        patch.dispose();
+      }
+      _patches.removeRange(0, count);
+    }
+
+    late final Future<void> merging;
+    merging = _merging = apply().whenComplete(() {
+      if (identical(_merging, merging)) _merging = null;
+    });
+    return merging;
+  }
+
+  void _dropPatches() {
+    for (final (patch, _) in _patches) {
+      patch.dispose();
+    }
+    _patches.clear();
   }
 
   ui.Path get pathForDrawing {
@@ -801,12 +895,16 @@ class DesktopLayer {
     if (_canvas == null) {
       _recorder = ui.PictureRecorder();
       _canvas = ui.Canvas(_recorder!);
-      if (image != null)
-        _canvas!.drawImage(
-          image!,
-          ui.Offset.zero,
-          ui.Paint()..blendMode = ui.BlendMode.src,
-        );
+      final paint = ui.Paint()..blendMode = ui.BlendMode.src;
+      if (image != null) _canvas!.drawImage(image!, ui.Offset.zero, paint);
+      if (_patches.isNotEmpty) {
+        // The recording holds the patches from now on.
+        for (final (patch, offset) in _patches) {
+          _canvas!.drawImage(patch, offset, paint);
+        }
+        _dropPatches();
+        _revision++;
+      }
       _canvas!.save();
       for (final op in _context) {
         op(_canvas!);
@@ -822,7 +920,13 @@ class DesktopLayer {
     _context.add(op);
   }
 
+  /// The layer as one image. Patches over a native desktop are drawn into it
+  /// like a recording; the next update merges the result (see
+  /// [DesktopDisplay.frame]).
   ui.Image? snapshot() {
+    if (_patches.isNotEmpty) {
+      final _ = canvas;
+    }
     if (_recorder != null) {
       final picture = _recorder!.endRecording();
       final next = picture.toImageSync(math.max(1, width), math.max(1, height));
@@ -900,6 +1004,7 @@ class DesktopLayer {
 
   void dispose() {
     if (_recorder != null) _recorder!.endRecording().dispose();
+    _dropPatches();
     image?.dispose();
     image = null;
     _deferred = false;

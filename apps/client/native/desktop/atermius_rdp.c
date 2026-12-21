@@ -730,6 +730,23 @@ static BOOL gfx_texture_eligible(AtermContext* c, const RDPGFX_SURFACE_COMMAND* 
       surface->outputTargetHeight == surface->mappedHeight;
 }
 
+// FreeRDP converts only the region rectangles of each bitstream, so the
+// decoder reads back only that part of a decoded picture.
+static void gfx_region_scope(const RDPGFX_SURFACE_COMMAND* cmd) {
+  if (!cmd->extra) return;
+  if (cmd->codecId == RDPGFX_CODECID_AVC420) {
+    const RDPGFX_AVC420_BITMAP_STREAM* stream = cmd->extra;
+    aterm_mf_region_scope(FALSE, stream->meta.regionRects, stream->meta.numRegionRects, NULL, 0);
+  } else {
+    // Luma and chroma bitstreams are decoded in this order (avc444_decompress).
+    const RDPGFX_AVC444_BITMAP_STREAM* stream = cmd->extra;
+    aterm_mf_region_scope(TRUE, stream->bitstream[0].meta.regionRects,
+                          stream->bitstream[0].meta.numRegionRects,
+                          stream->bitstream[1].meta.regionRects,
+                          stream->bitstream[1].meta.numRegionRects);
+  }
+}
+
 static UINT gfx_surface_command(RdpgfxClientContext* gfx, const RDPGFX_SURFACE_COMMAND* cmd) {
   AtermContext* c = gfx_session(gfx);
   const BOOL avc = cmd->codecId == RDPGFX_CODECID_AVC420 ||
@@ -738,7 +755,10 @@ static UINT gfx_surface_command(RdpgfxClientContext* gfx, const RDPGFX_SURFACE_C
   const UINT32 previous_backend = c->decoder.backend;
   const UINT32 previous_codec = c->gfx_codec;
   c->gfx_codec = cmd->codecId;
-  if (avc) aterm_mf_decode_scope(c->graphics_active, &c->decoder);
+  if (avc) {
+    aterm_mf_decode_scope(c->graphics_active, &c->decoder);
+    gfx_region_scope(cmd);
+  }
   c->gpu_command = gfx_texture_eligible(c, cmd);
   if (c->gpu_command) {
     const RDPGFX_AVC420_BITMAP_STREAM* stream = cmd->extra;
@@ -755,6 +775,7 @@ static UINT gfx_surface_command(RdpgfxClientContext* gfx, const RDPGFX_SURFACE_C
   if (status != CHANNEL_RC_OK || c->decoder.error)
     aterm_gpu_desktop_invalidate(c->gpu_desktop);
   if (avc) {
+    aterm_mf_region_scope_end();
     aterm_mf_decode_scope(ATERM_GRAPHICS_LEGACY, NULL);
     // FreeRDP ignores decoder errors so a bad update can be dropped. A failed
     // transform has lost its reference pictures. Request a fresh connection
@@ -1408,6 +1429,22 @@ API int aterm_rdp_poll(void* handle) {
   if (status == WAIT_FAILED) return 0;
   if (status == WAIT_TIMEOUT) return 1;
   return freerdp_check_event_handles(&c->context) ? 1 : 0;
+}
+// Optional export: 1 when a poll would find work right now, 0 otherwise. Each
+// poll reads at most one PDU, so the worker can keep polling while this holds.
+// Only looks: every FreeRDP event handle is manual-reset, and a zero wait
+// consumes no signal.
+API int aterm_rdp_pending(void* handle) {
+  AtermContext* c = (AtermContext*)handle;
+  if (!c || !c->connected || freerdp_shall_disconnect_context(&c->context)) return 0;
+#if defined(ATERMIUS_RDP_WINDOWS_AVC)
+  if (c->gfx_failure) return 0;
+#endif
+  HANDLE events[MAXIMUM_WAIT_OBJECTS];
+  DWORD count = freerdp_get_event_handles(&c->context, events, MAXIMUM_WAIT_OBJECTS);
+  if (!count) return 0;
+  DWORD status = WaitForMultipleObjects(count, events, FALSE, 0);
+  return status != WAIT_TIMEOUT && status != WAIT_FAILED ? 1 : 0;
 }
 #if defined(ATERMIUS_RDP_WINDOWS_AVC)
 API void aterm_rdp_enable_texture(void* handle, UINT64 luid) {

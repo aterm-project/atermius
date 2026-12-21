@@ -21,6 +21,11 @@
 #include <cstring>
 #include <new>
 
+#if defined(_M_X64) || defined(__SSE2__) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
+#include <emmintrin.h>
+#define ATERM_SSE2 1
+#endif
+
 #include <winpr/crt.h>
 #include <winpr/wlog.h>
 
@@ -53,6 +58,28 @@ struct SurfaceUpdate {
 };
 
 thread_local SurfaceUpdate texture_update = {};
+
+// RDPGFX region rectangles of the AVC command decoded on this thread, one
+// list per H.264 bitstream in decode order.
+struct RegionScope {
+  bool set, whole_rows;
+  const RECTANGLE_16* rects[2];
+  UINT32 counts[2];
+  UINT32 next;
+};
+
+thread_local RegionScope region_scope = {};
+
+constexpr UINT32 kMaxBoxes = 16;
+
+// Parts of a decoded picture to read back, in luma samples. Their edges are
+// even, so each box covers its 4:2:0 chroma samples too. whole reads back
+// the full picture.
+struct CopyPlan {
+  bool whole = true;
+  UINT32 count = 0;
+  D3D11_BOX boxes[kMaxBoxes] = {};
+};
 
 constexpr GUID kH264Decoder = {
     0x62ce7e72, 0x4c71, 0x4d20, {0xb1, 0x5d, 0x45, 0x28, 0x31, 0xa8, 0x7d, 0x9d}};
@@ -323,28 +350,130 @@ HRESULT receive(Decoder& decoder, ComPtr<IMFSample>& sample) {
   return hr;
 }
 
-// FreeRDP's CPU AVC444 compositor expects planar I420 from both bitstreams.
+bool contains(const D3D11_BOX& outer, const D3D11_BOX& inner) {
+  return outer.left <= inner.left && inner.right <= outer.right &&
+         outer.top <= inner.top && inner.bottom <= outer.bottom;
+}
+
+D3D11_BOX bounds(const D3D11_BOX& a, const D3D11_BOX& b) {
+  return {a.left < b.left ? a.left : b.left, a.top < b.top ? a.top : b.top, 0,
+          a.right > b.right ? a.right : b.right, a.bottom > b.bottom ? a.bottom : b.bottom, 1};
+}
+
+// Joins boxes whose union is itself a box, so no sample is read back twice.
+void add_box(CopyPlan& plan, D3D11_BOX box) {
+  for (UINT32 i = 0; i < plan.count;) {
+    const D3D11_BOX& other = plan.boxes[i];
+    if (contains(other, box)) return;
+    const bool stacked = other.left == box.left && other.right == box.right &&
+                         other.top <= box.bottom && box.top <= other.bottom;
+    const bool adjacent = other.top == box.top && other.bottom == box.bottom &&
+                          other.left <= box.right && box.left <= other.right;
+    if (contains(box, other) || stacked || adjacent) {
+      box = bounds(box, other);
+      plan.boxes[i] = plan.boxes[--plan.count];
+      i = 0;
+    } else {
+      ++i;
+    }
+  }
+  if (plan.count < kMaxBoxes) {
+    plan.boxes[plan.count++] = box;
+    return;
+  }
+  // Too many separate parts: read back their common bounds instead.
+  for (UINT32 i = 0; i < plan.count; ++i) box = bounds(box, plan.boxes[i]);
+  plan.count = 1;
+  plan.boxes[0] = box;
+}
+
+// FreeRDP converts only the region rectangles of each bitstream
+// (yuv420_context_decode, yuv444_context_decode). Its YUV primitives (generic,
+// SSE4.1, NEON) read luma inside a rectangle and chroma inside its
+// even-aligned bounds, so pixels elsewhere in the planes never reach the
+// output. AVC444v2 also reads the right half of auxiliary rows, so AVC444
+// keeps whole rows. A two-sample margin does not depend on how a primitive
+// rounds odd edges.
+CopyPlan plan_copy(UINT32 stream, UINT width, UINT height) {
+  CopyPlan plan;
+  const RegionScope& scope = region_scope;
+  if (!scope.set || stream >= 2) return plan;
+  plan.whole = false;
+  for (UINT32 i = 0; i < scope.counts[stream]; ++i) {
+    const RECTANGLE_16& r = scope.rects[stream][i];
+    // FreeRDP rejects this update after decoding it. Keep the full copy.
+    if (r.left >= r.right || r.top >= r.bottom || r.right > width || r.bottom > height)
+      return CopyPlan{};
+    const UINT left = r.left & ~1u, top = r.top & ~1u;
+    const UINT right = (r.right + 1u) & ~1u, bottom = (r.bottom + 1u) & ~1u;
+    D3D11_BOX box = {left > 2 ? left - 2 : 0, top > 2 ? top - 2 : 0, 0,
+                     right + 2 < width ? right + 2 : width,
+                     bottom + 2 < height ? bottom + 2 : height, 1};
+    if (scope.whole_rows) {
+      box.left = 0;
+      box.right = width;
+    }
+    add_box(plan, box);
+  }
+  return plan;
+}
+
+// Sizes FreeRDP's I420 planes. Reallocated planes hold no earlier picture,
+// so the read back then covers the whole picture.
+HRESULT ensure_planes(H264_CONTEXT* h264, const Decoder& decoder, CopyPlan& plan) {
+  const BYTE* const planes[3] = {h264->pYUVData[0], h264->pYUVData[1], h264->pYUVData[2]};
+  const UINT32 stride = h264->iStride[0], width = h264->width, height = h264->height;
+  if (!avc420_ensure_buffer(h264, decoder.width, decoder.width, decoder.height))
+    return E_OUTOFMEMORY;
+  if (planes[0] != h264->pYUVData[0] || planes[1] != h264->pYUVData[1] ||
+      planes[2] != h264->pYUVData[2] || stride != h264->iStride[0] ||
+      width != h264->width || height != h264->height)
+    plan = CopyPlan{};
+  return S_OK;
+}
+
+// De-interleaves NV12 chroma (UVUV...) into two I420 planes.
+void split_uv(const BYTE* uv, BYTE* u, BYTE* v, UINT count) {
+  UINT i = 0;
+#if defined(ATERM_SSE2)
+  const __m128i low = _mm_set1_epi16(0x00ff);
+  for (; i + 16 <= count; i += 16) {
+    const __m128i a = _mm_loadu_si128(reinterpret_cast<const __m128i*>(uv + 2 * i));
+    const __m128i b = _mm_loadu_si128(reinterpret_cast<const __m128i*>(uv + 2 * i + 16));
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(u + i),
+                     _mm_packus_epi16(_mm_and_si128(a, low), _mm_and_si128(b, low)));
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(v + i),
+                     _mm_packus_epi16(_mm_srli_epi16(a, 8), _mm_srli_epi16(b, 8)));
+  }
+#endif
+  for (; i < count; ++i) {
+    u[i] = uv[2 * i];
+    v[i] = uv[2 * i + 1];
+  }
+}
+
+// FreeRDP's CPU AVC420 and AVC444 conversion expects planar I420 from both
+// bitstreams. Call ensure_planes first.
 HRESULT copy_planes(H264_CONTEXT* h264, const Decoder& decoder, const BYTE* source,
-                    UINT pitch, UINT storage_height, size_t size) {
+                    UINT pitch, UINT storage_height, size_t size, const CopyPlan& plan) {
   if (!source || pitch < decoder.width || storage_height < decoder.height ||
       size < static_cast<size_t>(pitch) * (storage_height + decoder.height / 2))
     return MF_E_BUFFERTOOSMALL;
-  if (!avc420_ensure_buffer(h264, decoder.width, decoder.width, decoder.height))
-    return E_OUTOFMEMORY;
 
-  for (UINT row = 0; row < decoder.height; ++row)
-    memcpy(h264->pYUVData[0] + h264->iStride[0] * row,
-           source + static_cast<size_t>(pitch) * row, decoder.width);
-
-  source += static_cast<size_t>(pitch) * storage_height;
-  for (UINT row = 0; row < decoder.height / 2; ++row) {
-    const BYTE* uv = source + static_cast<size_t>(pitch) * row;
-    BYTE* u = h264->pYUVData[1] + h264->iStride[1] * row;
-    BYTE* v = h264->pYUVData[2] + h264->iStride[2] * row;
-    for (UINT column = 0; column < decoder.width / 2; ++column) {
-      u[column] = uv[column * 2];
-      v[column] = uv[column * 2 + 1];
-    }
+  const D3D11_BOX whole = {0, 0, 0, decoder.width, decoder.height, 1};
+  const D3D11_BOX* boxes = plan.whole ? &whole : plan.boxes;
+  const UINT32 count = plan.whole ? 1 : plan.count;
+  const BYTE* chroma = source + static_cast<size_t>(pitch) * storage_height;
+  for (UINT32 i = 0; i < count; ++i) {
+    const D3D11_BOX& box = boxes[i];
+    for (UINT row = box.top; row < box.bottom; ++row)
+      memcpy(h264->pYUVData[0] + static_cast<size_t>(h264->iStride[0]) * row + box.left,
+             source + static_cast<size_t>(pitch) * row + box.left, box.right - box.left);
+    for (UINT row = box.top / 2; row < box.bottom / 2; ++row)
+      split_uv(chroma + static_cast<size_t>(pitch) * row + box.left,
+               h264->pYUVData[1] + static_cast<size_t>(h264->iStride[1]) * row + box.left / 2,
+               h264->pYUVData[2] + static_cast<size_t>(h264->iStride[2]) * row + box.left / 2,
+               (box.right - box.left) / 2);
   }
   h264->YUVWidth = decoder.width;
   h264->YUVHeight = decoder.height;
@@ -447,7 +576,7 @@ HRESULT compose_texture(Decoder& decoder, ID3D11Texture2D* source, UINT slice,
 }
 
 HRESULT copy_texture(H264_CONTEXT* h264, Decoder& decoder, IMFDXGIBuffer* buffer,
-                     UINT32& backend) {
+                     const CopyPlan& plan, UINT32& backend) {
   ComPtr<ID3D11Texture2D> source;
   HRESULT hr = buffer->GetResource(IID_PPV_ARGS(&source));
   if (FAILED(hr)) return hr;
@@ -492,19 +621,30 @@ HRESULT copy_texture(H264_CONTEXT* h264, Decoder& decoder, IMFDXGIBuffer* buffer
     if (FAILED(hr)) return hr;
   }
 
-  decoder.context->CopySubresourceRegion(decoder.staging.Get(), 0, 0, 0, 0,
-                                         source.Get(), subresource, nullptr);
+  if (plan.whole) {
+    decoder.context->CopySubresourceRegion(decoder.staging.Get(), 0, 0, 0, 0,
+                                           source.Get(), subresource, nullptr);
+  } else {
+    // Staging samples outside the boxes are stale and are never read. NV12
+    // boxes need even edges; each also copies its chroma rows.
+    for (UINT32 i = 0; i < plan.count; ++i) {
+      const D3D11_BOX& box = plan.boxes[i];
+      decoder.context->CopySubresourceRegion(decoder.staging.Get(), 0, box.left, box.top, 0,
+                                             source.Get(), subresource, &box);
+    }
+  }
   D3D11_MAPPED_SUBRESOURCE map = {};
   hr = decoder.context->Map(decoder.staging.Get(), 0, D3D11_MAP_READ, 0, &map);
   if (FAILED(hr)) return hr;
   hr = copy_planes(h264, decoder, static_cast<BYTE*>(map.pData), map.RowPitch, desc.Height,
-                   static_cast<size_t>(map.RowPitch) * (desc.Height + desc.Height / 2));
+                   static_cast<size_t>(map.RowPitch) * (desc.Height + desc.Height / 2), plan);
   decoder.context->Unmap(decoder.staging.Get(), 0);
   backend = decode_target ? ATERM_DECODER_MF_DXVA : ATERM_DECODER_MF_GPU_SURFACE;
   return hr;
 }
 
-HRESULT decode(H264_CONTEXT* h264, Decoder& decoder, const BYTE* data, UINT32 length) {
+HRESULT decode(H264_CONTEXT* h264, Decoder& decoder, const BYTE* data, UINT32 length,
+               UINT32 stream) {
   if (decoder.device) {
     const HRESULT removed = decoder.device->GetDeviceRemovedReason();
     if (FAILED(removed)) return removed;
@@ -522,20 +662,23 @@ HRESULT decode(H264_CONTEXT* h264, Decoder& decoder, const BYTE* data, UINT32 le
   }
   if (FAILED(hr)) return hr;
 
+  CopyPlan plan = plan_copy(stream, decoder.width, decoder.height);
+  hr = ensure_planes(h264, decoder, plan);
+  if (FAILED(hr)) return hr;
   ComPtr<IMFMediaBuffer> buffer;
   hr = sample->GetBufferByIndex(0, &buffer);
   if (FAILED(hr)) return hr;
   ComPtr<IMFDXGIBuffer> dxgi;
   UINT32 backend = ATERM_DECODER_MF_SOFTWARE;
   if (SUCCEEDED(buffer.As(&dxgi))) {
-    hr = copy_texture(h264, decoder, dxgi.Get(), backend);
+    hr = copy_texture(h264, decoder, dxgi.Get(), plan, backend);
   } else {
     aterm_gpu_desktop_invalidate(texture_update.desktop);
     BYTE* source = nullptr;
     DWORD bytes = 0;
     hr = buffer->Lock(&source, nullptr, &bytes);
     if (FAILED(hr)) return hr;
-    hr = copy_planes(h264, decoder, source, decoder.stride, decoder.height, bytes);
+    hr = copy_planes(h264, decoder, source, decoder.stride, decoder.height, bytes, plan);
     const HRESULT unlocked = buffer->Unlock();
     if (SUCCEEDED(hr)) hr = unlocked;
   }
@@ -595,13 +738,15 @@ HRESULT ensure_decoder(H264_CONTEXT* h264) {
 }
 
 int mf_decompress(H264_CONTEXT* h264, const BYTE* data, UINT32 length) {
+  // FreeRDP decodes the bitstreams of a command in order, one call each.
+  const UINT32 stream = region_scope.next++;
   if (length == 0) return 0;
   Apartment apartment;
   HRESULT hr = apartment.result;
   if (SUCCEEDED(hr)) {
     hr = length <= kMaxAccessUnit && data ? ensure_decoder(h264) : E_INVALIDARG;
     if (SUCCEEDED(hr))
-      hr = decode(h264, *static_cast<Decoder*>(h264->pSystemData), data, length);
+      hr = decode(h264, *static_cast<Decoder*>(h264->pSystemData), data, length, stream);
   }
   if (hr == MF_E_TRANSFORM_NEED_MORE_INPUT) return 0;
   if (FAILED(hr)) {
@@ -659,4 +804,17 @@ void* aterm_gpu_desktop_snapshot(AtermGpuDesktop* desktop) {
 void aterm_mf_texture_scope(AtermGpuDesktop* desktop, UINT32 width, UINT32 height,
                             const RECTANGLE_16* rects, UINT32 count) {
   texture_update = {desktop, width, height, rects, count};
+}
+
+void aterm_mf_region_scope(BOOL whole_rows, const RECTANGLE_16* rects, UINT32 count,
+                           const RECTANGLE_16* aux_rects, UINT32 aux_count) {
+  if ((!rects && count) || (!aux_rects && aux_count)) {
+    region_scope = {};
+    return;
+  }
+  region_scope = {true, whole_rows != FALSE, {rects, aux_rects}, {count, aux_count}, 0};
+}
+
+void aterm_mf_region_scope_end(void) {
+  region_scope = {};
 }

@@ -20,6 +20,7 @@ import '../rdp_file_clipboard.dart';
 import 'connection.dart';
 import 'rdp_file_transfer_io.dart';
 import 'rdp_graphics.dart';
+import 'rdp_pump.dart';
 import '../../l10n/l10n.dart';
 
 // Windows packages ship the engine beside the executable. Android APKs, macOS
@@ -386,6 +387,11 @@ void _rdpWorker(List<dynamic> args) {
   bool closed = false, framePending = false;
   int revision = -1, clipboardRevision = 0, filesRevision = 0;
   int lastWidth = -1, lastHeight = -1;
+  // Framebuffer changes the main isolate has not received yet, and the time
+  // since the last BGRA frame (rate-limited while a texture shows the desktop).
+  final dirty = RdpDirtyRegion();
+  final packer = RdpBgraPacker();
+  Stopwatch? sinceBgra;
   int cursorRevision = -1, pointerRevision = 0;
   bool canResize = false;
   bool? canTouch;
@@ -818,9 +824,24 @@ void _rdpWorker(List<dynamic> args) {
     }
 
     final graphicsLog = Stopwatch()..start();
-    timer = Timer.periodic(const Duration(milliseconds: 16), (_) {
+    final drainClock = Stopwatch();
+    int drainElapsed() => drainClock.elapsedMicroseconds;
+    void tick() {
+      var next = rdpTickPeriod;
       try {
-        if (api!.poll(handle) != 1) {
+        final native = api!, pending = native.pending;
+        drainClock
+          ..reset()
+          ..start();
+        // The closures read [handle] when called: retryLegacy replaces it.
+        final drained = rdpDrain(
+          poll: () => native.poll(handle),
+          pending: pending == null ? null : () => pending(handle),
+          elapsedMicroseconds: drainElapsed,
+        );
+        // Input is still queued: present this tick, then continue at once.
+        if (drained.more) next = Duration.zero;
+        if (drained.result != 1) {
           if (!retryLegacy()) {
             close();
             return;
@@ -834,6 +855,8 @@ void _rdpWorker(List<dynamic> args) {
           output.send(['remoteFiles', <String>[], 0, 0]);
           revision = lastWidth = lastHeight = cursorRevision = -1;
           clipboardRevision = filesRevision = pointerRevision = buttons = 0;
+          dirty.reset();
+          sinceBgra = null;
         }
         if (canRetryGraphics && graphicsLog.elapsedMilliseconds >= 5000) {
           graphicsLog.reset();
@@ -886,11 +909,15 @@ void _rdpWorker(List<dynamic> args) {
           canResize = resizable;
           output.send(['resizeStatus', canResize, null]);
         }
-        if (!framePending) {
+        // An external texture is presented in every tick the desktop changed,
+        // without waiting for the main isolate to apply the previous BGRA
+        // frame. Without one the frame is only read when BGRA can go out, and
+        // the engine keeps accumulating the dirty rectangle meanwhile.
+        if ((textureId != null && presenter != null) || !framePending) {
           final frame = api.frameEx != null
               ? api.frameEx!(handle, info)
               : api.frame(handle, info);
-          if (frame != nullptr && info[3] != revision) {
+          if (frame != nullptr) {
             final w = info[0], h = info[1], stride = info[2];
             if (w < 1 ||
                 h < 1 ||
@@ -901,31 +928,30 @@ void _rdpWorker(List<dynamic> args) {
                 stride > 65536) {
               throw StateError(currentL10n.invalidRdpImageSize);
             }
-            var x = 0, y = 0, rw = w, rh = h;
-            if (api.frameEx != null && w == lastWidth && h == lastHeight) {
-              x = info[4];
-              y = info[5];
-              rw = info[6];
-              rh = info[7];
-              if (x + rw > w || y + rh > h) {
-                x = 0;
-                y = 0;
-                rw = w;
-                rh = h;
+            // This tick's change. aterm_rdp_frame_ex hands each dirty
+            // rectangle out once: it goes to the texture now and stays in
+            // [dirty] until a BGRA frame carries it.
+            var x = 0, y = 0, rw = 0, rh = 0;
+            if (info[3] != revision) {
+              revision = info[3];
+              rw = w;
+              rh = h;
+              if (api.frameEx != null && w == lastWidth && h == lastHeight) {
+                x = info[4];
+                y = info[5];
+                rw = info[6];
+                rh = info[7];
+                if (x + rw > w || y + rh > h) {
+                  x = 0;
+                  y = 0;
+                  rw = w;
+                  rh = h;
+                }
               }
-            }
-            revision = info[3];
-            if (rw > 0 && rh > 0) {
-              final bytes = Uint8List(rw * rh * 4),
-                  source = frame.asTypedList(stride * h);
-              for (var row = 0; row < rh; row++) {
-                final from = (y + row) * stride + x * 4;
-                bytes.setRange(row * rw * 4, (row + 1) * rw * 4, source, from);
-              }
-              for (var i = 3; i < bytes.length; i += 4) {
-                bytes[i] = 255;
-              }
-              if (textureId != null && presenter != null) {
+              lastWidth = w;
+              lastHeight = h;
+              // The CPU upload path refuses an empty rectangle.
+              if (rw > 0 && rh > 0 && textureId != null && presenter != null) {
                 info[4] = x;
                 info[5] = y;
                 info[6] = rw;
@@ -946,24 +972,46 @@ void _rdpWorker(List<dynamic> args) {
                   api.disableTexture?.call(handle);
                 }
               }
-              lastWidth = w;
-              lastHeight = h;
+            }
+            dirty.add(w, h, x, y, rw, rh);
+            if (!framePending &&
+                !dirty.isEmpty &&
+                rdpBgraDue(
+                  texture: textureId != null && presenter != null,
+                  since: sinceBgra?.elapsed,
+                )) {
+              final region = dirty.take()!;
+              // Copied now, so changes skipped since the last frame are
+              // current in the primary buffer.
+              final bytes = packer.pack(
+                frame.asTypedList(stride * h),
+                stride,
+                region.x,
+                region.y,
+                region.width,
+                region.height,
+              );
               framePending = true;
+              sinceBgra = Stopwatch()..start();
               output.send([
                 'frame',
                 w,
                 h,
-                x,
-                y,
-                rw,
-                rh,
+                region.x,
+                region.y,
+                region.width,
+                region.height,
                 TransferableTypedData.fromList([bytes]),
                 textureId,
               ]);
             }
           }
         }
-        final length = api.clipboard(handle, clipBuffer, 131074, clipRevision);
+        // Read the revision alone first: an idle tick then copies no text.
+        api.clipboard(handle, nullptr, 0, clipRevision);
+        final length = clipRevision.value == clipboardRevision
+            ? 0
+            : api.clipboard(handle, clipBuffer, 131074, clipRevision);
         if (clipRevision.value != clipboardRevision &&
             length <= 131074 &&
             length.isEven) {
@@ -981,8 +1029,12 @@ void _rdpWorker(List<dynamic> args) {
       } catch (_) {
         output.send(['error', currentL10n.theRdpSessionDisconnected]);
         close();
+      } finally {
+        if (!closed) timer = Timer(next, tick);
       }
-    });
+    }
+
+    timer = Timer(rdpTickPeriod, tick);
   } catch (e) {
     output.send([
       'error',
@@ -1219,6 +1271,13 @@ class _RdpNative {
             Int32 Function(Pointer<Void>),
             int Function(Pointer<Void>)
           >('aterm_rdp_poll'),
+      // Absent from engines built before the worker drained input per tick.
+      pending = library.providesSymbol('aterm_rdp_pending')
+          ? library.lookupFunction<
+              Int32 Function(Pointer<Void>),
+              int Function(Pointer<Void>)
+            >('aterm_rdp_pending')
+          : null,
       graphics = library.providesSymbol('aterm_rdp_graphics')
           ? library.lookupFunction<
               Int32 Function(Pointer<Void>, Pointer<Uint32>, Uint32),
@@ -1364,6 +1423,10 @@ class _RdpNative {
   final _CreateEx? createEx;
   final int Function(Pointer<Void>) connect, error, poll;
   final int Function(Pointer<Void>)? serverOs;
+
+  /// 1 while an engine event is signalled, so [poll] has input to handle;
+  /// null in engines older than that export (see [rdpDrain]).
+  final int Function(Pointer<Void>)? pending;
   final int Function(Pointer<Void>, Pointer<Uint32>, int)? graphics;
   final _Buffer rejectedCertificate, paste;
   final _Frame frame;

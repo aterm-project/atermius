@@ -12,11 +12,32 @@
 #include <vector>
 #include <cstring>
 
+#if defined(_M_X64)
+#include <emmintrin.h>
+#endif
+
 #include "../../native/desktop/rdp_shared_texture.h"
 
 namespace {
 using Microsoft::WRL::ComPtr;
 using flutter::EncodableValue;
+
+// GDI orders can leave the alpha byte undefined. ANGLE samples premultiplied
+// BGRA, so each copied pixel gets an opaque alpha.
+void CopyOpaque(uint8_t* dst, const uint8_t* src, uint32_t pixels) {
+  uint32_t i = 0;
+#if defined(_M_X64)
+  const __m128i alpha = _mm_set1_epi32(static_cast<int>(0xff000000u));
+  for (; i + 4 <= pixels; i += 4) {
+    const __m128i bgra = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + i * 4));
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + i * 4), _mm_or_si128(bgra, alpha));
+  }
+#endif
+  for (; i < pixels; ++i) {
+    std::memcpy(dst + i * 4, src + i * 4, 3);
+    dst[i * 4 + 3] = 255;
+  }
+}
 
 struct Frame {
   ComPtr<ID3D11Texture2D> texture;
@@ -191,14 +212,10 @@ extern "C" __declspec(dllexport) int aterm_rdp_texture_present(
   const uint32_t rw = full ? w : info[6], rh = full ? h : info[7];
   if (!rw || !rh || x >= w || y >= h || rw > w - x || rh > h - y) return 0;
   const D3D11_BOX bounds = {x, y, 0, x + rw, y + rh, 1};
-  // GDI orders can leave the alpha byte undefined. ANGLE samples premultiplied
-  // BGRA, so give each updated pixel an opaque alpha before uploading.
   texture->pixels.resize(static_cast<size_t>(rw) * rh * 4);
-  for (UINT row = 0; row < rh; ++row) {
-    auto* dst = texture->pixels.data() + static_cast<size_t>(row) * rw * 4;
-    std::memcpy(dst, bgra + static_cast<size_t>(stride) * (y + row) + x * 4, rw * 4);
-    for (UINT column = 0; column < rw; ++column) dst[column * 4 + 3] = 255;
-  }
+  for (UINT row = 0; row < rh; ++row)
+    CopyOpaque(texture->pixels.data() + static_cast<size_t>(row) * rw * 4,
+               bgra + static_cast<size_t>(stride) * (y + row) + x * 4, rw);
   texture->upload.context->UpdateSubresource(texture->upload.canvas.Get(), 0, &bounds,
                                             texture->pixels.data(), rw * 4, 0);
   auto snapshot = texture->upload.Snapshot();
