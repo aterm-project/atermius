@@ -7,6 +7,7 @@ import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/auth/session_credentials.dart';
 import 'package:aterm_client/crypto/jcs.dart';
 import 'package:aterm_client/crypto/vault_crypto.dart';
+import 'package:aterm_client/domain/vault_managers.dart';
 import 'package:aterm_client/domain/conflict_feed.dart';
 import 'package:aterm_client/domain/known_host.dart';
 import 'package:aterm_client/domain/models.dart';
@@ -3972,6 +3973,432 @@ void main() {
       await database.close();
     }
   });
+
+  _vaultManagerTests(() => sodium);
+}
+
+const _bossAccountId = '12121212-1212-4212-8212-121212121212';
+const _peerManagerAccountId = '13131313-1313-4313-8313-131313131313';
+const _viewerAccountId = '14141414-1414-4414-8414-141414141414';
+const _managerCapability = 'membership_roles_v2';
+
+/// A signed-in account in a Vault with other people. With [asManager] the
+/// Vault belongs to somebody else and this account is one of its two
+/// managers; without, this account owns it.
+class _ManagedVault {
+  _ManagedVault(this.harness, this.devices);
+
+  final _RegisteredSyncHarness harness;
+  final Map<String, DeviceIdentity> devices;
+  AppController get app => harness.app;
+  _RegistrationApi get api => harness.api;
+  String get me => api.accountId;
+
+  Map<String, dynamic> member(String userId) =>
+      (api.membershipManifest['members'] as List)
+          .cast<Map>()
+          .map(Map<String, dynamic>.from)
+          .singleWhere((item) => item['user_id'] == userId);
+
+  Future<void> dispose() async {
+    app.dispose();
+    for (final device in devices.values) {
+      device.dispose();
+    }
+    await harness.database.close();
+  }
+}
+
+Future<_ManagedVault> _managedVault(
+  SodiumSumo sodium, {
+  required bool asManager,
+  bool capability = true,
+}) async {
+  final harness = await _createRegisteredSyncHarness(sodium);
+  final app = harness.app;
+  final api = harness.api;
+  final devices = {
+    for (final id in [
+      _bossAccountId,
+      _peerManagerAccountId,
+      _editorAccountId,
+      _viewerAccountId,
+    ])
+      id: DeviceIdentity.create(sodium),
+  };
+  Future<String> fingerprint(DeviceIdentity identity) async => encodeBase64Url(
+    (await cryptography.Sha256().hash(identity.encryption.publicKey)).bytes,
+  );
+  Future<Map<String, Object?>> entry(
+    String userId,
+    String role, {
+    bool manager = false,
+  }) async => {
+    'user_id': userId,
+    'role': role,
+    'state': 'active',
+    'encryption_key_fingerprint': await fingerprint(
+      devices[userId] ?? app.identity!,
+    ),
+    if (manager) 'manager': true,
+  };
+
+  final me = api.accountId;
+  final owner = asManager ? _bossAccountId : me;
+  final signer = asManager ? devices[_bossAccountId]! : app.identity!;
+  final members = [
+    await entry(owner, 'owner'),
+    if (asManager) await entry(me, 'editor', manager: true),
+    await entry(_peerManagerAccountId, 'editor', manager: asManager),
+    await entry(_editorAccountId, 'editor'),
+    await entry(_viewerAccountId, 'viewer'),
+  ];
+  final manifest = Map<String, Object?>.from(api.membershipManifest)
+    ..['members'] = members
+    ..['signer_device_id'] = signer.deviceId;
+  final signed = app.crypto.createMembershipGrant(
+    vaultId: api.vaultId,
+    membershipVersion: 1,
+    previousDigest: null,
+    manifest: manifest,
+    signer: signer,
+  );
+  api.membershipManifest = manifest.cast<String, dynamic>();
+  api.membershipRecords = [
+    {
+      'membership_version': 1,
+      'previous_digest': null,
+      'manifest': api.membershipManifest,
+      'signature': signed['signature'],
+      'signer_device_id': signer.deviceId,
+    },
+  ];
+  if (asManager) {
+    final key = app.vaultKeyForTesting(api.vaultId)!;
+    final envelope = app.crypto.createDeviceKeyEnvelope(
+      vaultId: api.vaultId,
+      vaultKey: key,
+      keyEpoch: 1,
+      membershipVersion: 1,
+      recipientDeviceId: app.identity!.deviceId,
+      recipientEncryptionPublicKey: app.identity!.encryption.publicKey,
+      signer: signer,
+    )..remove('vault_id');
+    api.keyEnvelope = {...envelope, 'signer_device_id': signer.deviceId};
+    api.deviceEnvelopes[app.identity!.deviceId] = [api.keyEnvelope];
+  }
+  api.ownerAccountId = owner;
+  api.members = [
+    for (final member in members)
+      {
+        'user_id': member['user_id'],
+        'username': '${member['user_id']}@example.test',
+        'role': member['role'],
+        'state': 'active',
+      },
+  ];
+  api.additionalMembers = const [];
+  api.additionalDevices = [
+    for (final MapEntry(key: userId, value: device) in devices.entries)
+      {
+        ...device.registrationProof(sodium, accountId: userId, name: 'Device'),
+        'user_id': userId,
+        'status': 'active',
+        'created_at': '2026-09-27T00:00:00Z',
+      },
+  ];
+  app.instance = InstanceInfo(
+    instanceId: app.instance!.instanceId,
+    serverSpaceId: app.instance!.serverSpaceId,
+    generation: app.instance!.generation,
+    protocolVersion: 1,
+    setupRequired: false,
+    capabilities: [
+      'ciphertext_sync',
+      'snapshots',
+      if (capability) _managerCapability,
+    ],
+  );
+  await app.reloadVaultsForTesting();
+  return _ManagedVault(harness, devices);
+}
+
+void _vaultManagerTests(SodiumSumo Function() sodium) {
+  test('a manager changes, removes and invites editors and viewers', () async {
+    final vault = await _managedVault(sodium(), asManager: true);
+    final app = vault.app;
+    final api = vault.api;
+    try {
+      expect(app.activeVault!.role, 'editor');
+      expect(app.isVaultManager(api.vaultId, vault.me), isTrue);
+      expect(app.canManageVaultMembers(app.activeVault), isTrue);
+
+      await app.changeVaultMemberRole(userId: _editorAccountId, role: 'viewer');
+      await _waitForSyncIdle(app);
+      expect(vault.member(_editorAccountId)['role'], 'viewer');
+      expect(api.membershipManifest.keys.toSet(), {
+        'key_epoch',
+        'display_name_envelope',
+        'members',
+        'signer_device_id',
+      });
+      expect(app.activeVault!.activeKeyEpoch, '2');
+      expect(
+        api.lastRotationEnvelopes.map((item) => item['signer_device_id']),
+        everyElement(app.identity!.deviceId),
+      );
+
+      await app.revokeVaultMember(_viewerAccountId);
+      await _waitForSyncIdle(app);
+      expect(vault.member(_viewerAccountId)['state'], 'revoked');
+      expect(
+        api.lastRotationEnvelopes.map((item) => item['recipient_device_id']),
+        isNot(contains(vault.devices[_viewerAccountId]!.deviceId)),
+      );
+
+      const invited = '15151515-1515-4515-8515-151515151515';
+      final device = DeviceIdentity.create(sodium());
+      try {
+        final recipient = app.verifyVaultShareRequest(
+          app.crypto.createVaultShareRequest(
+            accountId: invited,
+            instanceId: app.instance!.instanceId,
+            identity: device,
+            name: 'New device',
+          ),
+        );
+        await app.createVaultInvitation(recipient: recipient, role: 'viewer');
+      } finally {
+        device.dispose();
+      }
+      expect(api.invitations, 1);
+      expect(vault.member(invited)['role'], 'viewer');
+    } finally {
+      await vault.dispose();
+    }
+  });
+
+  test('a manager can do nothing that stays with the owner', () async {
+    final vault = await _managedVault(sodium(), asManager: true);
+    final app = vault.app;
+    final api = vault.api;
+    try {
+      for (final attempt in <Future<void> Function()>[
+        () => app.transferVaultOwnership(newOwnerUserId: _editorAccountId),
+        () => app.setVaultManager(_editorAccountId, true),
+        () => app.setVaultManager(_peerManagerAccountId, false),
+        () => app.revokeVaultMember(_bossAccountId),
+        () => app.revokeVaultMember(_peerManagerAccountId),
+        () => app.changeVaultMemberRole(
+          userId: _peerManagerAccountId,
+          role: 'viewer',
+        ),
+        () => app.revokeVaultMember(vault.me),
+        // The owner's account is active.
+        () => app.takeOverVault(),
+      ]) {
+        await expectLater(attempt(), throwsA(isA<StateError>()));
+        await _waitForSyncIdle(app);
+      }
+      expect(api.rotationWrites, 0);
+      expect(api.transferCalls, 0);
+      expect(api.managerPuts, isEmpty);
+      expect(api.successions, 0);
+    } finally {
+      await vault.dispose();
+    }
+  });
+
+  test('without the server capability nothing is offered', () async {
+    final vault = await _managedVault(
+      sodium(),
+      asManager: true,
+      capability: false,
+    );
+    try {
+      expect(vault.app.vaultManagersAvailable, isFalse);
+      expect(vault.app.canManageVaultMembers(vault.app.activeVault), isFalse);
+      await expectLater(
+        vault.app.revokeVaultMember(_viewerAccountId),
+        throwsA(isA<StateError>()),
+      );
+      expect(vault.api.rotationWrites, 0);
+    } finally {
+      await vault.dispose();
+    }
+  });
+
+  test('the owner appoints once every device is ready, and removes', () async {
+    final vault = await _managedVault(sodium(), asManager: false);
+    final app = vault.app;
+    final api = vault.api;
+    try {
+      const unready = {'username': 'e@example.test', 'device_name': 'Old'};
+      api.unreadyDevices = [unready];
+      await expectLater(
+        app.setVaultManager(_editorAccountId, true),
+        throwsA(
+          isA<VaultManagerDevicesNotReady>().having(
+            (error) => error.devices.single.deviceName,
+            'device',
+            'Old',
+          ),
+        ),
+      );
+      expect(api.managerPuts, isEmpty);
+      await _waitForSyncIdle(app);
+
+      api.unreadyDevices = const [];
+      final before = Map<String, dynamic>.from(api.membershipManifest);
+      await app.setVaultManager(_editorAccountId, true);
+      await _waitForSyncIdle(app);
+      expect(app.isVaultManager(api.vaultId, _editorAccountId), isTrue);
+      expect(api.membershipManifest['key_epoch'], before['key_epoch']);
+      expect(app.activeVault!.membershipVersion, '2');
+      expect(vault.member(_editorAccountId)['manager'], true);
+      expect(
+        canonicalJson({
+          ...api.membershipManifest,
+          'members': [
+            for (final member in api.membershipManifest['members'] as List)
+              Map<String, dynamic>.from(member as Map)..remove('manager'),
+          ],
+        }),
+        canonicalJson(before),
+      );
+
+      // An owner's rotation keeps the appointment.
+      await app.changeVaultMemberRole(userId: _viewerAccountId, role: 'editor');
+      await _waitForSyncIdle(app);
+      expect(app.isVaultManager(api.vaultId, _editorAccountId), isTrue);
+
+      // Taking it away needs no ready devices.
+      api.unreadyDevices = [unready];
+      await app.setVaultManager(_editorAccountId, false);
+      await _waitForSyncIdle(app);
+      expect(app.isVaultManager(api.vaultId, _editorAccountId), isFalse);
+      expect(api.managerPuts, hasLength(2));
+    } finally {
+      await vault.dispose();
+    }
+  });
+
+  test('a manager takes over from a disabled owner', () async {
+    final vault = await _managedVault(sodium(), asManager: true);
+    final app = vault.app;
+    final api = vault.api;
+    try {
+      api.canSucceed = true;
+      // Another disabled member keeps their entry and gets no key.
+      api.unavailableUserIds = [_viewerAccountId];
+      await app.takeOverVault();
+      await _waitForSyncIdle(app);
+
+      expect(api.successions, 1);
+      expect(api.membershipManifest['succession'], {
+        'from_user_id': _bossAccountId,
+        'to_user_id': vault.me,
+      });
+      expect(vault.member(_bossAccountId)['state'], 'revoked');
+      expect(vault.member(_bossAccountId)['role'], 'editor');
+      expect(vault.member(vault.me)['role'], 'owner');
+      expect(vault.member(vault.me).containsKey('manager'), isFalse);
+      expect(vault.member(_viewerAccountId)['state'], 'active');
+      expect(
+        api.lastRotationEnvelopes.map((item) => item['recipient_device_id']),
+        unorderedEquals([
+          app.identity!.deviceId,
+          vault.devices[_peerManagerAccountId]!.deviceId,
+          vault.devices[_editorAccountId]!.deviceId,
+        ]),
+      );
+      expect(app.activeVault!.role, 'owner');
+      expect(app.activeVault!.activeKeyEpoch, '2');
+      final succession = app.vaultSuccessions(api.vaultId).single;
+      expect(succession.fromUserId, _bossAccountId);
+      expect(succession.toUserId, vault.me);
+    } finally {
+      await vault.dispose();
+    }
+  });
+
+  test('the entry of a purged account stays and stops nothing', () async {
+    // The server no longer lists the viewer; the signed membership does.
+    void purge(_ManagedVault vault) => vault.api.members = [
+      for (final member in vault.api.members)
+        if (member['user_id'] != _viewerAccountId) member,
+    ];
+    final managed = await _managedVault(sodium(), asManager: true);
+    try {
+      purge(managed);
+      await managed.app.revokeVaultMember(_editorAccountId);
+      await _waitForSyncIdle(managed.app);
+      // A manager may not touch more than what was asked for.
+      expect(managed.member(_viewerAccountId)['state'], 'active');
+    } finally {
+      await managed.dispose();
+    }
+    final owned = await _managedVault(sodium(), asManager: false);
+    try {
+      purge(owned);
+      await owned.app.revokeVaultMember(_editorAccountId);
+      await _waitForSyncIdle(owned.app);
+      expect(owned.member(_viewerAccountId)['state'], 'revoked');
+      expect(owned.member(_peerManagerAccountId)['state'], 'active');
+    } finally {
+      await owned.dispose();
+    }
+  });
+
+  test('the former owner loses the Vault after a succession', () async {
+    final vault = await _managedVault(sodium(), asManager: false);
+    try {
+      expect(vault.app.vaultKeyForTesting(vault.api.vaultId), isNotNull);
+      vault.api.hideAllVaults = true;
+      await vault.app.reloadVaultsForTesting();
+      expect(vault.app.vaults, isEmpty);
+      expect(vault.app.vaultKeyForTesting(vault.api.vaultId), isNull);
+      expect(vault.app.isVaultManager(vault.api.vaultId, vault.me), isFalse);
+    } finally {
+      await vault.dispose();
+    }
+  });
+
+  test('a key envelope from a plain editor or viewer is refused', () async {
+    final vault = await _managedVault(sodium(), asManager: true);
+    final app = vault.app;
+    final api = vault.api;
+    try {
+      // A copy: a reload wipes the buffer it replaces.
+      final key = Uint8List.fromList(app.vaultKeyForTesting(api.vaultId)!);
+      Map<String, dynamic> from(String userId) {
+        final signer = vault.devices[userId]!;
+        final envelope = app.crypto.createDeviceKeyEnvelope(
+          vaultId: api.vaultId,
+          vaultKey: key,
+          keyEpoch: 1,
+          membershipVersion: 1,
+          recipientDeviceId: app.identity!.deviceId,
+          recipientEncryptionPublicKey: app.identity!.encryption.publicKey,
+          signer: signer,
+        )..remove('vault_id');
+        return {...envelope, 'signer_device_id': signer.deviceId};
+      }
+
+      for (final accepted in [_bossAccountId, _peerManagerAccountId]) {
+        api.deviceEnvelopes[app.identity!.deviceId] = [from(accepted)];
+        await app.reloadVaultsForTesting();
+      }
+      // Refusing ends the session, so it comes last.
+      api.deviceEnvelopes[app.identity!.deviceId] = [from(_editorAccountId)];
+      await expectLater(
+        app.reloadVaultsForTesting(),
+        throwsA(isA<FormatException>()),
+      );
+    } finally {
+      await vault.dispose();
+    }
+  });
 }
 
 Future<_RegisteredSyncHarness> _createRegisteredSyncHarness(
@@ -4466,6 +4893,12 @@ class _RegistrationApi extends ApiClient {
   String currentDeviceId = '';
   Map<String, Object?>? registrationKdf;
   int transferCalls = 0;
+  int invitations = 0;
+  int successions = 0;
+  bool canSucceed = false;
+  List<String> unavailableUserIds = const [];
+  List<Map<String, String>> unreadyDevices = const [];
+  final List<Map<String, dynamic>> managerPuts = [];
   String? userName;
   String? membershipSignature;
   Map<String, dynamic> membershipManifest = const {};
@@ -4888,6 +5321,78 @@ class _RegistrationApi extends ApiClient {
       'owner_user_id': ownerAccountId,
       'status': 'active',
     };
+  }
+
+  @override
+  Future<Map<String, dynamic>> put(
+    String path,
+    Map<String, Object?> body,
+  ) async => const {'accepted': true};
+
+  @override
+  Future<Map<String, dynamic>> vaultManagers(String id) async => {
+    'managers': const [],
+    'unready_devices': unreadyDevices,
+    'owner': {
+      'user_id': ownerAccountId,
+      'username': 'owner@example.test',
+      'status': canSucceed ? 'disabled' : 'active',
+    },
+    'can_succeed': canSucceed,
+    'unavailable_user_ids': unavailableUserIds,
+  };
+
+  void _appendMembership(Map<String, Object?> body) {
+    final membership = Map<String, dynamic>.from(body['membership']! as Map);
+    membershipManifest = Map<String, dynamic>.from(
+      membership['manifest']! as Map,
+    );
+    activeMembershipVersion = membership['membership_version']! as int;
+    membershipRecords = [
+      ...membershipRecords,
+      {
+        'membership_version': activeMembershipVersion,
+        'previous_digest': membership['previous_digest'],
+        'manifest': membershipManifest,
+        'signature': membership['signature'],
+        'signer_device_id': deviceId,
+      },
+    ];
+  }
+
+  @override
+  Future<Map<String, dynamic>> putVaultManagers(
+    String id,
+    Map<String, Object?> body,
+  ) async {
+    managerPuts.add(Map<String, dynamic>.from(body));
+    _appendMembership(body);
+    return {'membership_version': activeMembershipVersion};
+  }
+
+  @override
+  Future<Map<String, dynamic>> invite(
+    String id,
+    Map<String, Object?> body,
+  ) async {
+    invitations++;
+    _appendMembership(body);
+    return {
+      'invitation_id': 'synthetic-invitation',
+      'token': 'synthetic-token',
+      'membership_version': activeMembershipVersion,
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> succeedVaultOwner(
+    String id,
+    Map<String, Object?> body,
+  ) async {
+    successions++;
+    final result = await rotateVaultKey(id, body);
+    ownerAccountId = accountId;
+    return {...result, 'owner_user_id': accountId};
   }
 
   @override

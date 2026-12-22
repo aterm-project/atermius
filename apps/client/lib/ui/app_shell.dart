@@ -12,11 +12,14 @@ import 'host_sort_menu.dart';
 import 'terminal_font_zoom.dart';
 import 'terminal_size_frame.dart';
 import '../terminal/terminal_size_follow.dart';
+import 'cloud_access/credential_replacement_panel.dart';
+import 'cloud_access/vault_managers_dialog.dart';
 import 'cloud_access/organizations_page.dart' show CloudAccessAccountCard;
 import 'cloud_access/share_host_dialog.dart' show showCloudShareDialog;
 import 'cloud_access/team_vaults.dart';
 import '../cloud/cloud_access_service.dart' show CloudAccessService;
 import '../cloud/team_key_monitor.dart' show TeamKeyNotices;
+import 'vault_succession_notice.dart';
 import 'app_menu.dart';
 import '../desktop/desktop_keyboard_mode.dart';
 import '../platform/file_window_tracking.dart';
@@ -439,6 +442,12 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
   int _controllerNotificationGeneration = 0;
   int _archiveValidationGeneration = 0;
 
+  /// A manager took over a Vault: said once, on every device.
+  late final _successions = VaultSuccessionNotices(
+    app,
+    context: () => mounted ? context : null,
+  );
+
   /// Team Vault keys arrive on their own; owners are told who waits.
   late final _teamKeys = TeamKeyNotices(
     app,
@@ -489,6 +498,7 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
   void initState() {
     super.initState();
     _teamKeys.start();
+    _successions.start();
     _unregisterTrackedFileProvider = registerTrackedFileProvider(
       _trackedFileDescriptor,
       scopeEpoch: () => _scopeGeneration,
@@ -589,6 +599,7 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
   @override
   void dispose() {
     _teamKeys.dispose();
+    _successions.dispose();
     _unregisterTabTransfer?.call();
     dialogFrames.dispose();
     _unregisterTrackedFileProvider?.call();
@@ -8775,6 +8786,30 @@ class _CloudKeychainDetails extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Opens the usual editor for a Host or a credential of the open Vault.
+Future<void> editRecordOfOpenVault(
+  BuildContext context,
+  AppController app, {
+  required String recordId,
+  HostProtocol? hostProtocol,
+}) async {
+  if (hostProtocol != null) {
+    final host = app.hosts.where((item) => item.id == recordId).firstOrNull;
+    if (host == null) return;
+    await _showCloudHostEditor(
+      context,
+      app,
+      existing: host,
+      initialProtocol: hostProtocol,
+    );
+    return;
+  }
+  final credential = app.credentials
+      .where((item) => item.id == recordId)
+      .firstOrNull;
+  if (credential != null) await _editCredential(context, app, credential);
 }
 
 Future<void> _editCredential(
@@ -20491,7 +20526,8 @@ class _SettingsPage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  if (app.activeVault?.role == 'owner')
+                  if (app.activeVault?.role == 'owner' ||
+                      app.isActingVaultManager(app.activeVault))
                     OutlinedButton.icon(
                       onPressed: app.activeVault?.canWrite == true
                           ? () => _inviteVaultMember(context, app)
@@ -20507,8 +20543,7 @@ class _SettingsPage extends StatelessWidget {
                           : () => _manageVaultMembers(context, app),
                       icon: const Icon(Icons.manage_accounts_outlined),
                       label: Text(
-                        app.activeVault?.role == 'owner' &&
-                                app.activeVault?.canWrite == true
+                        app.canManageVaultMembers(app.activeVault)
                             ? context.l10n.manageVaultMembers
                             : context.l10n.viewVaultMembers,
                       ),
@@ -29131,6 +29166,7 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
   void initState() {
     super.initState();
     app.addListener(_handleAppChanged);
+    unawaited(_checkTakeOver());
     _presenceRefreshTimer = Timer.periodic(
       app.membersPresenceRefreshIntervalForTesting,
       (_) => _refreshPresenceOnly(),
@@ -29385,6 +29421,46 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
     if (completed && mounted) Navigator.of(context).pop();
   }
 
+  /// Set once the server says this manager may take over from the owner.
+  bool _canTakeOver = false;
+
+  Future<void> _checkTakeOver() async {
+    final vault = app.activeVault;
+    if (vault == null || !app.isActingVaultManager(vault)) return;
+    try {
+      final overview = await app.loadVaultManagers(vault.id);
+      if (mounted && app.activeVault?.id == vault.id) {
+        setState(() => _canTakeOver = overview.canSucceed);
+      }
+    } catch (_) {
+      // No button: the owner is taken to be there.
+    }
+  }
+
+  Future<void> _takeOver() async {
+    if (!await confirmVaultTakeOver(context, app.currentVaultName) ||
+        !mounted) {
+      return;
+    }
+    if (_membershipChangeBlocked) {
+      setState(() => _error = context.l10n.waitForVaultSyncOrRecovery);
+      return;
+    }
+    final completed = await _runChange(
+      app.currentAccountId!,
+      app.takeOverVault,
+    );
+    if (completed && mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _setManager(Map<String, dynamic> member, bool manager) async {
+    final userId = member['user_id']! as String;
+    await _runChange(
+      userId,
+      () => changeVaultManager(context, app, userId: userId, manager: manager),
+    );
+  }
+
   Future<bool> _runChange(String userId, Future<void> Function() change) async {
     var completed = false;
     setState(() {
@@ -29406,7 +29482,9 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
   @override
   Widget build(BuildContext context) {
     final vault = app.activeVault;
-    final canManageMembers = vault?.role == 'owner' && vault?.canWrite == true;
+    final canManageMembers = app.canManageVaultMembers(vault);
+    final owns = vault?.role == 'owner';
+    final managers = vault != null && app.vaultManagersAvailable;
     final members = [...app.vaultMembers]
       ..sort((left, right) {
         final leftOwner = left['role'] == 'owner';
@@ -29476,6 +29554,14 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
                           final state = member['state']! as String;
                           final isOwner = role == 'owner';
                           final isActive = state == 'active';
+                          final isManager =
+                              managers &&
+                              app.isVaultManager(vault.id, userId);
+                          // A manager looks after editors and viewers who
+                          // are not managers, and never themselves.
+                          final actionable =
+                              owns ||
+                              (!isManager && userId != app.currentAccountId);
                           final invitationDetail = _invitationDetail(member);
                           final busy =
                               _busyUserId == userId || app.vaultMembershipBusy;
@@ -29490,6 +29576,8 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
                                   subtitle: Text(
                                     [
                                       '${role.toUpperCase()} · ${_memberStateLabel(member)}',
+                                      if (isManager)
+                                        context.l10n.vaultManagerBadge,
                                       if (invitationDetail != null)
                                         invitationDetail,
                                       if (isActive) _presenceLine(userId),
@@ -29506,6 +29594,7 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
                                   ),
                                 ),
                                 if (canManageMembers &&
+                                    actionable &&
                                     !isOwner &&
                                     state != 'revoked')
                                   Wrap(
@@ -29533,7 +29622,34 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
                                                 : context.l10n.makeEditor,
                                           ),
                                         ),
-                                      if (isActive &&
+                                      if (owns &&
+                                          managers &&
+                                          isActive &&
+                                          role == 'editor')
+                                        OutlinedButton.icon(
+                                          key: ValueKey(
+                                            'vault-manager-toggle-$userId',
+                                          ),
+                                          onPressed:
+                                              busy || _membershipChangeBlocked
+                                              ? null
+                                              : () => _setManager(
+                                                  member,
+                                                  !isManager,
+                                                ),
+                                          icon: const Icon(
+                                            Icons.manage_accounts_outlined,
+                                          ),
+                                          label: Text(
+                                            isManager
+                                                ? context
+                                                      .l10n
+                                                      .vaultManagerRemove
+                                                : context.l10n.vaultManagerMake,
+                                          ),
+                                        ),
+                                      if (owns &&
+                                          isActive &&
                                           const {
                                             'editor',
                                             'viewer',
@@ -29542,7 +29658,6 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
                                           onPressed:
                                               busy ||
                                                   _membershipChangeBlocked ||
-                                                  vault?.role != 'owner' ||
                                                   vault?.canWrite != true
                                               ? null
                                               : () =>
@@ -29578,6 +29693,27 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
                                       ),
                                     ],
                                   ),
+                                if (canManageMembers &&
+                                    actionable &&
+                                    !isOwner &&
+                                    state == 'revoked')
+                                  TextButton(
+                                    key: ValueKey(
+                                      'vault-replace-credentials-$userId',
+                                    ),
+                                    onPressed: () => unawaited(
+                                      showCredentialReplacementPanel(
+                                        context,
+                                        app: app,
+                                        userId: userId,
+                                        username: _label(member),
+                                        knownVaultIds: {vault!.id},
+                                      ),
+                                    ),
+                                    child: Text(
+                                      context.l10n.credReplaceAction,
+                                    ),
+                                  ),
                                 if (_busyUserId == userId) ...[
                                   const SizedBox(height: 8),
                                   const LinearProgressIndicator(),
@@ -29593,6 +29729,12 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
         ),
       ),
       actions: [
+        if (_canTakeOver && app.isActingVaultManager(vault))
+          FilledButton(
+            key: const ValueKey('vault-takeover'),
+            onPressed: _membershipChangeBlocked ? null : _takeOver,
+            child: Text(context.l10n.vaultManagerTakeOver),
+          ),
         TextButton(
           onPressed: app.vaultMembershipBusy
               ? null

@@ -5,7 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../api/api_client.dart' show ApiException;
+import '../../api/api_client.dart' show ApiException, VaultDescriptor;
 import '../../app_controller.dart';
 import '../../cloud/cloud_access_service.dart';
 import '../../cloud/host_share_plan.dart';
@@ -16,6 +16,7 @@ import '../app_notice.dart';
 import '../app_theme.dart';
 import '../credential_visibility/credential_visibility_widgets.dart';
 import 'cloud_access_common.dart';
+import 'credential_replacement_panel.dart';
 import 'organizations_page.dart';
 import '../app_motion.dart';
 import '../surfaces.dart';
@@ -1167,6 +1168,16 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
 
   CloudAccessService get service => widget.service;
 
+  VaultDescriptor? get _vault => service.app.vaults
+      .where((vault) => vault.id == widget.vaultId)
+      .firstOrNull;
+
+  /// A manager looks after keys and members, never the organization grants.
+  bool get _managerOnly => service.app.isActingVaultManager(_vault);
+
+  /// People removed while this view was open: user ID to name.
+  final Map<String, String> _removed = {};
+
   @override
   void initState() {
     super.initState();
@@ -1175,6 +1186,17 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
 
   Future<void> _load() async {
     try {
+      if (_managerOnly) {
+        final dist = await service.api.keyDistribution(widget.vaultId);
+        if (mounted) {
+          setState(() {
+            grants = const {};
+            distribution = dist;
+            error = null;
+          });
+        }
+        return;
+      }
       final g = await service.api.grants(widget.vaultId);
       final list = await service.api.orgs();
       Map<String, dynamic>? detail;
@@ -1251,8 +1273,9 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
         child: error == null ? const LinearProgressIndicator() : Text(error!),
       );
     }
+    final managerOnly = _managerOnly;
     final attached = g['organization'] as Map?;
-    if (attached == null) {
+    if (!managerOnly && attached == null) {
       final managed = orgs
           .where((o) => o['role'] == 'owner' || o['role'] == 'admin')
           .toList();
@@ -1295,7 +1318,7 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
         ],
       );
     }
-    final revision = g['grants_revision'] as int;
+    final revision = managerOnly ? 0 : g['grants_revision'] as int;
     final members = (org?['members'] as List? ?? const []).cast<Map>();
     final teams = (org?['teams'] as List? ?? const []).cast<Map>();
     final dist = distribution;
@@ -1305,7 +1328,7 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
         .where((v) => v['vault_id'] == widget.vaultId)
         .firstOrNull?['owner_username'];
     final granted = {
-      for (final grant in (g['grants'] as List).cast<Map>())
+      for (final grant in (g['grants'] as List? ?? const []).cast<Map>())
         '${grant['principal_type']}:${grant['principal_id']}',
     };
     final choices = <((String, String), String)>[
@@ -1323,88 +1346,106 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        CloudAccessSection(
-          title: l10n.cloudAccessGrantsIn('${attached['name']}'),
-          trailing: PopupMenuButton<(String, String)>(
-            key: const ValueKey('vault-add-grant'),
-            enabled: !busy && choices.isNotEmpty,
-            tooltip: l10n.cloudAccessAddGrant,
-            icon: const Icon(Icons.person_add_alt),
-            onSelected: (choice) => _run(
-              () => service.api.setGrant(
-                widget.vaultId,
-                choice.$1,
-                choice.$2,
-                'viewer',
-                revision,
-              ),
-            ),
-            itemBuilder: (context) => [
-              for (final (value, label) in choices)
-                PopupMenuItem(value: value, child: Text(label)),
-            ],
-          ),
-          children: [
-            for (final grant in (g['grants'] as List).cast<Map>())
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  grant['principal_type'] == 'team'
-                      ? Icons.groups_outlined
-                      : Icons.person_outline,
-                  size: 18,
+        if (!managerOnly)
+          CloudAccessSection(
+            title: l10n.cloudAccessGrantsIn('${attached!['name']}'),
+            trailing: PopupMenuButton<(String, String)>(
+              key: const ValueKey('vault-add-grant'),
+              enabled: !busy && choices.isNotEmpty,
+              tooltip: l10n.cloudAccessAddGrant,
+              icon: const Icon(Icons.person_add_alt),
+              onSelected: (choice) => _run(
+                () => service.api.setGrant(
+                  widget.vaultId,
+                  choice.$1,
+                  choice.$2,
+                  'viewer',
+                  revision,
                 ),
-                title: Text('${grant['name'] ?? grant['principal_id']}'),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    DropdownWell(
-                      child: DropdownButton<String>(
-                        isDense: true,
-                        value: grant['role'] as String,
-                        items: [
-                          DropdownMenuItem(
-                            value: 'viewer',
-                            child: Text(l10n.cloudAccessRoleViewer),
-                          ),
-                          DropdownMenuItem(
-                            value: 'editor',
-                            child: Text(l10n.cloudAccessRoleEditor),
-                          ),
-                        ],
-                        onChanged: busy
+              ),
+              itemBuilder: (context) => [
+                for (final (value, label) in choices)
+                  PopupMenuItem(value: value, child: Text(label)),
+              ],
+            ),
+            children: [
+              for (final grant in (g['grants'] as List).cast<Map>())
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    grant['principal_type'] == 'team'
+                        ? Icons.groups_outlined
+                        : Icons.person_outline,
+                    size: 18,
+                  ),
+                  title: Text('${grant['name'] ?? grant['principal_id']}'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DropdownWell(
+                        child: DropdownButton<String>(
+                          isDense: true,
+                          value: grant['role'] as String,
+                          items: [
+                            DropdownMenuItem(
+                              value: 'viewer',
+                              child: Text(l10n.cloudAccessRoleViewer),
+                            ),
+                            DropdownMenuItem(
+                              value: 'editor',
+                              child: Text(l10n.cloudAccessRoleEditor),
+                            ),
+                          ],
+                          onChanged: busy
+                              ? null
+                              : (role) => _run(
+                                  () => service.api.setGrant(
+                                    widget.vaultId,
+                                    grant['principal_type'] as String,
+                                    grant['principal_id'] as String,
+                                    role!,
+                                    revision,
+                                  ),
+                                ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: l10n.cloudAccessRemove,
+                        onPressed: busy
                             ? null
-                            : (role) => _run(
-                                () => service.api.setGrant(
+                            : () => _run(
+                                () => service.api.removeGrant(
                                   widget.vaultId,
                                   grant['principal_type'] as String,
                                   grant['principal_id'] as String,
-                                  role!,
                                   revision,
                                 ),
                               ),
+                        icon: const Icon(Icons.close, size: 18),
                       ),
-                    ),
-                    IconButton(
-                      tooltip: l10n.cloudAccessRemove,
-                      onPressed: busy
-                          ? null
-                          : () => _run(
-                              () => service.api.removeGrant(
-                                widget.vaultId,
-                                grant['principal_type'] as String,
-                                grant['principal_id'] as String,
-                                revision,
-                              ),
-                            ),
-                      icon: const Icon(Icons.close, size: 18),
-                    ),
-                  ],
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        for (final MapEntry(key: userId, value: name) in _removed.entries)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: ValueKey('vault-replace-credentials-$userId'),
+              onPressed: () => unawaited(
+                showCredentialReplacementPanel(
+                  context,
+                  app: service.app,
+                  userId: userId,
+                  username: name,
+                  knownVaultIds: {widget.vaultId},
                 ),
               ),
-          ],
-        ),
+              child: Text('${l10n.credReplaceAction} · $name'),
+            ),
+          ),
         if (dist != null)
           CloudAccessSection(
             title: l10n.cloudAccessKeyDistribution,
@@ -1449,17 +1490,18 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
                   trailing: Wrap(
                     spacing: 4,
                     children: [
-                      TextButton(
-                        onPressed: busy
-                            ? null
-                            : () => _run(
-                                () => service.api.makeDirect(
-                                  widget.vaultId,
-                                  removal['user_id'] as String,
+                      if (!managerOnly)
+                        TextButton(
+                          onPressed: busy
+                              ? null
+                              : () => _run(
+                                  () => service.api.makeDirect(
+                                    widget.vaultId,
+                                    removal['user_id'] as String,
+                                  ),
                                 ),
-                              ),
-                        child: Text(l10n.cloudAccessKeepDirect),
-                      ),
+                          child: Text(l10n.cloudAccessKeepDirect),
+                        ),
                       FilledButton(
                         onPressed: busy
                             ? null
@@ -1470,12 +1512,14 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
                                   message: l10n.cloudAccessRemovalPending,
                                   action: l10n.cloudAccessRotateToRemove,
                                 )) {
-                                  await _run(
-                                    () => service.removeMember(
+                                  await _run(() async {
+                                    await service.removeMember(
                                       vaultId: widget.vaultId,
                                       userId: removal['user_id'] as String,
-                                    ),
-                                  );
+                                    );
+                                    _removed['${removal['user_id']}'] =
+                                        '${removal['username'] ?? removal['user_id']}';
+                                  });
                                 }
                               },
                         child: Text(l10n.cloudAccessRotateToRemove),
@@ -1507,7 +1551,7 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
               style: TextButton.styleFrom(foregroundColor: context.palette.red),
               onPressed: busy
                   ? null
-                  : () => _detach('${attached['name']}'),
+                  : () => _detach('${attached!['name']}'),
               child: Text(l10n.orgManageDetach),
             ),
           ),

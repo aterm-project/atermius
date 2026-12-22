@@ -16,7 +16,9 @@ import '../l10n/l10n.dart';
 import 'admin_reauth.dart';
 import 'app_theme.dart';
 import 'cloud_access/cloud_access_common.dart';
+import 'cloud_access/credential_replacement_panel.dart';
 import 'cloud_access/team_vaults.dart' show showVaultAccessDialog;
+import 'cloud_access/vault_managers_dialog.dart';
 
 Future<void> showOffboardingPanel(
   BuildContext context, {
@@ -214,6 +216,18 @@ class _OffboardingPanelState extends State<OffboardingPanel> {
     (vault) => vault.id == vaultId && vault.role == 'owner',
   );
 
+  /// The owner, or a manager: both may rotate a Vault's keys.
+  bool _looksAfter(String vaultId) =>
+      _ownsVault(vaultId) ||
+      app.vaults.any(
+        (vault) => vault.id == vaultId && app.isActingVaultManager(vault),
+      );
+
+  Future<void> _appointManager(String vaultId) async {
+    await showVaultManagersDialog(context, app: app, vaultId: vaultId);
+    if (mounted) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -376,8 +390,27 @@ class _OffboardingPanelState extends State<OffboardingPanel> {
                 vault['other_key_holders'] == 0
                     ? l10n.offboardOnlyKeyHolder
                     : l10n.offboardKeyHolders('${vault['other_key_holders']}'),
+                if (app.vaultManagersAvailable)
+                  if (vault['managers'] case final List names)
+                    names.isEmpty
+                        ? l10n.vaultManagerNobodyCanTakeOver
+                        : l10n.vaultManagerCanTakeOver(names.join(', ')),
               ],
               key: ValueKey('offboard_vault_${vault['vault_id']}'),
+              trailing:
+                  app.vaultManagersAvailable &&
+                      vault['other_key_holders'] == 0 &&
+                      _ownsVault('${vault['vault_id']}')
+                  ? TextButton(
+                      key: ValueKey('offboard_appoint_${vault['vault_id']}'),
+                      onPressed: _busy
+                          ? null
+                          : () => unawaited(
+                              _appointManager('${vault['vault_id']}'),
+                            ),
+                      child: Text(l10n.vaultManagerAppoint),
+                    )
+                  : null,
             ),
         ],
       ),
@@ -422,13 +455,13 @@ class _OffboardingPanelState extends State<OffboardingPanel> {
         done: rotations.isEmpty && direct.isEmpty,
         children: [
           if (rotations.isEmpty && direct.isEmpty) none(),
-          // Rotating stays the Vault owner's own confirmed action.
+          // Rotating stays a confirmed action of the owner or a manager.
           for (final rotation in rotations)
             line(
               _vaultName('${rotation['vault_id']}'),
               [l10n.offboardOwner('${rotation['owner_username']}')],
               key: ValueKey('offboard_rotation_${rotation['vault_id']}'),
-              trailing: _ownsVault('${rotation['vault_id']}')
+              trailing: _looksAfter('${rotation['vault_id']}')
                   ? TextButton(
                       key: ValueKey('offboard_open_${rotation['vault_id']}'),
                       onPressed: _busy
@@ -456,6 +489,25 @@ class _OffboardingPanelState extends State<OffboardingPanel> {
                 key: ValueKey('offboard_direct_${vault['vault_id']}'),
               ),
           ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+              key: const ValueKey('offboard_replace_credentials'),
+              onPressed: () => unawaited(
+                showCredentialReplacementPanel(
+                  context,
+                  app: app,
+                  userId: widget.userId,
+                  username: widget.username,
+                  knownVaultIds: {
+                    for (final vault in [...owned, ...rotations, ...direct])
+                      '${vault['vault_id']}',
+                  },
+                ),
+              ),
+              child: Text(l10n.credReplaceAction),
+            ),
+          ),
         ],
       ),
     ];

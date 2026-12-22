@@ -6,6 +6,7 @@ import 'package:sodium/sodium_sumo.dart';
 
 import '../api/api_client.dart';
 import '../crypto/jcs.dart';
+import '../crypto/key_envelope_rules.dart';
 import '../crypto/membership_rules.dart';
 import '../crypto/vault_crypto.dart';
 import '../storage/client_database.dart';
@@ -304,12 +305,11 @@ class PortableVaultArchiveService {
           signerKey == null ||
           membership == null ||
           (membership.manifest['key_epoch'] as num?)?.toInt() != epoch ||
-          !_isMemberAt(
-            trust.memberships,
+          !_maySignKeyEnvelope(
+            membership,
             trust.directory,
-            membershipVersion,
-            signerId,
-            requireOwner: false,
+            signerId: signerId,
+            recipientId: recipientId,
           )) {
         throw FormatException(currentL10n.theCurrentDevicesKeyEnvelopeSource);
       }
@@ -960,12 +960,11 @@ class PortableVaultArchiveService {
             signerKey == null ||
             membership == null ||
             (membership.manifest['key_epoch'] as num?)?.toInt() != epoch ||
-            !_isMemberAt(
-              trust.memberships,
+            !_maySignKeyEnvelope(
+              membership,
               trust.directory,
-              membershipVersion,
-              signerId,
-              requireOwner: false,
+              signerId: signerId,
+              recipientId: recipientId,
             )) {
           throw FormatException(currentL10n.invalidArchiveKeyEnvelopeContextOr);
         }
@@ -2286,6 +2285,22 @@ throw FormatException(currentL10n.aRecordEnvelopeIsMissingIts);
       throw FormatException(currentL10n.theSignedObjectRefsDontMatch);
     }
     return (clear, refs.toSet());
+  }
+
+  static bool _maySignKeyEnvelope(
+    VerifiedMembership membership,
+    Map<String, Map<String, dynamic>> directory, {
+    required String signerId,
+    required String recipientId,
+  }) {
+    String? account(String deviceId) =>
+        directory[deviceId]?['user_id'] as String?;
+    return mayHaveSignedKeyEnvelope(
+      membership: membership,
+      signerUserId: account(signerId),
+      manifestSignerUserId: account(membership.signerDeviceId),
+      recipientUserId: account(recipientId),
+    );
   }
 
   static bool _isMemberAt(

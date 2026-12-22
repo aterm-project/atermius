@@ -909,6 +909,17 @@ pub(crate) async fn offboarding_tx(
     .fetch_all(&mut **tx)
     .await
     .map_err(ApiError::internal)?;
+    let mut owned = Vec::with_capacity(vaults.len());
+    for row in &vaults {
+        let vault_id: String = row.get("vault_id");
+        owned.push(json!({
+            "managers": crate::vault_managers::manager_names_tx(tx, &vault_id).await?,
+            "vault_id": vault_id,
+            "org_id": row.get::<String, _>("org_id"),
+            "org_name": row.get::<String, _>("name"),
+            "other_key_holders": row.get::<i64, _>("holders"),
+        }));
+    }
     let mut rotations = Vec::new();
     for row in &sourced {
         let vault_id: String = row.get("vault_id");
@@ -928,12 +939,7 @@ pub(crate) async fn offboarding_tx(
             "role": row.get::<String, _>("role"),
             "sole_active_owner": row.get::<bool, _>("sole"),
         })).collect::<Vec<_>>(),
-        "owned_team_vaults": vaults.iter().map(|row| json!({
-            "vault_id": row.get::<String, _>("vault_id"),
-            "org_id": row.get::<String, _>("org_id"),
-            "org_name": row.get::<String, _>("name"),
-            "other_key_holders": row.get::<i64, _>("holders"),
-        })).collect::<Vec<_>>(),
+        "owned_team_vaults": owned,
         "rotations": rotations,
     }))
 }
@@ -993,7 +999,10 @@ pub async fn org_todo(
             single.push(entry.clone());
         }
         if row.get::<String, _>("owner_status") != "active" && inactive.len() < MAX_TODO_ENTRIES {
-            inactive.push(entry.clone());
+            let mut entry = entry.clone();
+            entry["managers"] =
+                json!(crate::vault_managers::manager_names_tx(&mut tx, &vault_id).await?);
+            inactive.push(entry);
         }
         if waiting.len() < MAX_TODO_ENTRIES {
             let usernames: Vec<String> = pending_additions_tx(&mut tx, &vault_id, now)
@@ -2121,7 +2130,18 @@ pub async fn key_distribution(
     let user = crate::current_user(&state, &headers).await?;
     let now = cloud::now_epoch();
     let mut tx = read_tx(&state, &user).await?;
-    crate::share_gateway::require_owner_read_tx(&mut tx, &user.user_id, &vault_id).await?;
+    match crate::share_gateway::require_owner_read_tx(&mut tx, &user.user_id, &vault_id).await {
+        Err(error)
+            if error.body.code == "VAULT_ROLE_REQUIRED"
+                && crate::vault_managers::is_manager(
+                    &mut *tx,
+                    &vault_id,
+                    &user.user_id,
+                    Some(&user.device_id),
+                )
+                .await? => {}
+        other => other?,
+    }
     let mut additions = Vec::new();
     for addition in pending_additions_tx(&mut tx, &vault_id, now).await? {
         let cards = sqlx::query(
@@ -2206,9 +2226,7 @@ pub async fn create_delivery(
     let now = cloud::now_epoch();
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
     let (role, _, _) = crate::require_authenticated_vault_write_tx(&mut tx, &user, &vault_id).await?;
-    if role != "owner" {
-        return Err(ApiError::forbidden("VAULT_ROLE_REQUIRED", "owner role is required"));
-    }
+    crate::vault_managers::require_owner_or_manager(&mut *tx, &role, &vault_id, &user).await?;
     let invitation = sqlx::query(
         "SELECT recipient_user_id,recipient_device_id,created_by,expires_at,accepted_at FROM invitations WHERE invitation_id=? AND vault_id=?",
     )
@@ -2360,10 +2378,10 @@ pub async fn key_status(State(state): State<AppState>, headers: HeaderMap) -> Re
         .fetch_one(&mut *tx)
         .await
         .map_err(ApiError::internal)?;
-    // Only owned Vaults with an attachment or grant-derived members can need
-    // anything from their owner.
+    // Only Vaults with an attachment or grant-derived members can need anything
+    // from their owner or a manager.
     let vaults: Vec<String> = sqlx::query_scalar(
-        "SELECT v.vault_id FROM vault_members vm JOIN vaults v ON v.vault_id=vm.vault_id WHERE vm.user_id=? AND vm.role='owner' AND vm.state='active' AND v.state='active' \
+        "SELECT v.vault_id FROM vault_members vm JOIN vaults v ON v.vault_id=vm.vault_id WHERE vm.user_id=? AND (vm.role='owner' OR vm.manager=1) AND vm.state='active' AND v.state='active' \
          AND (EXISTS(SELECT 1 FROM cloud_vault_orgs o WHERE o.vault_id=v.vault_id) OR EXISTS(SELECT 1 FROM cloud_vault_member_sources s WHERE s.vault_id=v.vault_id)) ORDER BY v.vault_id",
     )
     .bind(&user.user_id)
@@ -2372,6 +2390,26 @@ pub async fn key_status(State(state): State<AppState>, headers: HeaderMap) -> Re
     .map_err(ApiError::internal)?;
     let mut owner_actions = Vec::new();
     for vault_id in vaults {
+        // A manager whose authority lapsed is not asked for anything.
+        let owned: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM vaults WHERE vault_id=? AND owner_user_id=?)",
+        )
+        .bind(&vault_id)
+        .bind(&user.user_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?;
+        if !owned
+            && !crate::vault_managers::is_manager(
+                &mut *tx,
+                &vault_id,
+                &user.user_id,
+                Some(&user.device_id),
+            )
+            .await?
+        {
+            continue;
+        }
         let waiting = pending_additions_tx(&mut tx, &vault_id, now)
             .await?
             .iter()

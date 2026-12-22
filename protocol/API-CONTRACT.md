@@ -444,7 +444,7 @@ Membership display metadata follows the signed epoch chain. New clients include 
 
 ### Membership signing rules
 
-Clients verify every step of the chain, from the previous manifest `P` to the next manifest `N`, after its signature, digest and contiguous version. A **Vault manager** is a member entry `{"role":"editor","state":"active","manager":true}`. `manager`, when present, is the boolean `true` on an active editor; any other value or place refuses the chain. The server currently accepts only owner-signed manifests and nothing creates managers yet.
+Clients verify every step of the chain, from the previous manifest `P` to the next manifest `N`, after its signature, digest and contiguous version. A **Vault manager** is a member entry `{"role":"editor","state":"active","manager":true}`. `manager`, when present, is the boolean `true` on an active editor; any other value or place refuses the chain. The server enforces the same rules on what it stores (see Vault managers below).
 
 1. **Signed by a device of `P`'s active owner:** everything allowed before (including `ownership_transfer`), plus setting or clearing `manager` on active editors. A new owner of a transfer loses `manager`; no other field may differ.
 2. **Signed by a device of an account that is an active manager in `P`** (being appointed in `N` does not count): `N` has only `key_epoch`, `members`, `signer_device_id` and `display_name_envelope` (kept if `P` had it), and no `ownership_transfer`. The owner entry and every entry that is a manager in `P` or `N` are identical in `P` and `N`. No entry is dropped. Added or changed entries are editors or viewers with only `user_id`, `role`, `state` and `encryption_key_fingerprint`. `key_epoch` stays or advances by one, and must advance when an entry that was not `revoked` changes.
@@ -452,7 +452,26 @@ Clients verify every step of the chain, from the previous manifest `P` to the ne
 
 Everything else is refused. A later owner-signed or manager-signed manifest must not repeat `succession` or `ownership_transfer`.
 
-A device that verifies these rules publishes, only to a server that advertises the instance capability `membership_roles_v2`, `PUT /api/v1/devices/membership-roles` with `{format:"atermius-membership-roles-v2",account_id,device_id,signature}`; the Ed25519 signature by the device signing key covers the UTF-8 JCS of the other three fields. It is not part of `/api/v1/devices/capabilities`: servers reject unknown fields there and clients require its exact field set. **No server implements this route yet.**
+Purging an account leaves its signed entry in place. The server ignores entries of accounts that no longer exist when it compares a manifest with its members; the owner's next rotation marks them `revoked`.
+
+A device that verifies these rules publishes, only to a server that advertises the instance capability `membership_roles_v2`, `PUT /api/v1/devices/membership-roles` with `{format:"atermius-membership-roles-v2",account_id,device_id,signature}`; the Ed25519 signature by the device signing key covers the UTF-8 JCS of the other three fields. It is not part of `/api/v1/devices/capabilities`: servers reject unknown fields there and clients require its exact field set.
+
+### Vault managers (`membership_roles_v2`)
+
+SQLite only; PostgreSQL deployments never advertise it and their routes are closed.
+
+**Authority.** A manager is an active member with `role: "editor"` whose signed entry has `manager: true`, with no organization restriction on that member, an active account and device, and an active Vault. An organization that lowers or withdraws the grant ends the authority at once, without a new manifest. `role` stays `editor` everywhere.
+
+**Besides what an editor may do**, a manager may `POST /vaults/{id}/invitations`, `POST /vaults/{id}/keys/rotate` (roles of editors and viewers, revocation, plain rotation), `POST /vaults/{id}/key-deliveries` for their own invitations to people with an organization grant, and read `GET /vaults/{id}/key-distribution`; `GET /cloud/key-status` lists those Vaults for them. Everything else that needs the owner still does, including `make-direct`, attaching and detaching, share links and the share gateway, deletion, ownership transfer, permanent record purge and `PUT …/managers`. Each manifest a manager signs is checked against the previous stored one with rule 2 above, and the key envelopes must be signed by the manager's own device. An invitation created by a manager who has since lost the authority answers `409 INVITATION_STALE` on acceptance.
+
+**The flag follows the signed manifest** of every accepted step. An owner-signed rotation or invitation that drops `manager` (as older apps do) removes the appointment; only `PUT …/managers` can add it (`400 INVALID_ENVELOPE`). An ownership transfer removes it from the new owner and must keep the others.
+
+- `PUT /devices/membership-roles` answers `{"accepted":true}`.
+- `GET /vaults/{id}/managers` (any active member) returns `{managers:[{user_id,username}],unready_devices:[{user_id,username,device_name}],owner:{user_id,username,status},can_succeed,unavailable_user_ids}`. `unready_devices` are active devices of active members without a report, shown to the owner and managers only. `can_succeed` is true for a manager while the owner's account is disabled. `unavailable_user_ids` are members whose account is not active, shown to managers only: a succession sends them no key.
+- `PUT /vaults/{id}/managers` `{membership}` (owner only): the manifest differs from the previous one only in `manager` on active editors and in `signer_device_id`; same epoch, no key envelopes. Appointing needs `unready_devices` empty (`409 MANAGER_DEVICES_NOT_READY`), an active unrestricted editor (`409 MANAGER_NOT_ELIGIBLE`) and at most 10 managers (`409 MANAGER_LIMIT`). Removing needs none of these. Returns the GET body plus `membership_version`.
+- `POST /vaults/{id}/succession` `{new_epoch,membership,key_envelopes}` (manager only): rule 3 above, with the former owner `revoked`. Only while the owner's account is `disabled` (`409 VAULT_OWNER_ACTIVE`). Members whose account is not active keep their entry and get no key envelope. Returns the same body as an ownership transfer.
+
+Vault audit: `vault.manager_appointed`, `vault.manager_removed`, `vault.succession` (actor the new owner, subject the former owner). Organization log: `org.vault_owner_succeeded` (`vault_id`, subject the former owner). Change notices: a change of owner sends every member `sync_required`. Offboarding `owned_team_vaults[]` and organization to-do `inactive_owner[]` carry `managers`, the usernames of managers who can act now.
 
 ### Host activity and maintenance (`host_activity_v1`)
 

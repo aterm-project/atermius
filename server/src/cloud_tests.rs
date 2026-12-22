@@ -1062,6 +1062,10 @@ fn postgres_runtime_never_allows_cloud_routes() {
         (Method::GET, "/api/v1/admin/accounts/123e4567-e89b-12d3-a456-426614174000/offboarding"),
         (Method::GET, "/api/v1/orgs/123e4567-e89b-12d3-a456-426614174000/todo"),
         (Method::GET, "/api/v1/orgs/123e4567-e89b-12d3-a456-426614174000/members/123e4567-e89b-12d3-a456-426614174000/offboarding"),
+        (Method::PUT, "/api/v1/devices/membership-roles"),
+        (Method::GET, "/api/v1/vaults/123e4567-e89b-12d3-a456-426614174000/managers"),
+        (Method::PUT, "/api/v1/vaults/123e4567-e89b-12d3-a456-426614174000/managers"),
+        (Method::POST, "/api/v1/vaults/123e4567-e89b-12d3-a456-426614174000/succession"),
     ] {
         assert!(!crate::pg_sync_route_is_supported(&method, path), "{path}");
     }

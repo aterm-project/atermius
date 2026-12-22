@@ -22806,6 +22806,172 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionJoinYou => 'You';
 
   @override
+  String get vaultManagerBadge => 'Manager';
+
+  @override
+  String get vaultManagerMake => 'Make manager';
+
+  @override
+  String get vaultManagerRemove => 'Remove as manager';
+
+  @override
+  String get vaultManagerDevicesTitle => 'Devices to update first';
+
+  @override
+  String get vaultManagerColumnPerson => 'Person';
+
+  @override
+  String get vaultManagerColumnDevice => 'Device';
+
+  @override
+  String get vaultManagerColumnRole => 'Role';
+
+  @override
+  String get vaultManagerTakeOver => 'Take over as owner';
+
+  @override
+  String vaultManagerTakeOverTitle(String vault) {
+    return 'Take over $vault?';
+  }
+
+  @override
+  String vaultManagerTakeOverType(String vault) {
+    return 'Type $vault to confirm';
+  }
+
+  @override
+  String get vaultManagerTakeOverDone => 'You are now the owner of this Vault';
+
+  @override
+  String get vaultManagerSuccessionTitle => 'Vault owner changed';
+
+  @override
+  String vaultManagerSuccession(String successor, String former) {
+    return '$successor took over from $former';
+  }
+
+  @override
+  String vaultManagerSuccessionDated(
+    String successor,
+    String former,
+    String date,
+  ) {
+    return '$successor took over from $former on $date';
+  }
+
+  @override
+  String get vaultManagerStepRefused =>
+      'A Vault manager can\'t make this change';
+
+  @override
+  String get vaultManagerCantTakeOver => 'The owner can\'t be replaced now';
+
+  @override
+  String get vaultManagerAppoint => 'Appoint a manager';
+
+  @override
+  String vaultManagerDialogTitle(String vault) {
+    return 'Managers of $vault';
+  }
+
+  @override
+  String get vaultManagerNoEditors => 'Add an editor first';
+
+  @override
+  String vaultManagerCanTakeOver(String names) {
+    return 'Can take over: $names';
+  }
+
+  @override
+  String get vaultManagerNobodyCanTakeOver => 'No manager';
+
+  @override
+  String credReplaceTitle(String name) {
+    return 'Credentials to replace · $name';
+  }
+
+  @override
+  String get credReplaceAction => 'Credentials to replace';
+
+  @override
+  String credReplaceOpen(String count) {
+    return 'Open ($count)';
+  }
+
+  @override
+  String credReplaceDone(String count) {
+    return 'Done ($count)';
+  }
+
+  @override
+  String get credReplaceColumnName => 'Credential';
+
+  @override
+  String get credReplaceColumnHosts => 'Hosts';
+
+  @override
+  String get credReplaceColumnVault => 'Vault';
+
+  @override
+  String get credReplaceEmpty => 'Nothing here';
+
+  @override
+  String get credReplaceRefresh => 'Refresh';
+
+  @override
+  String get credReplaceCopy => 'Copy as text';
+
+  @override
+  String get credReplaceCopied => 'Copied';
+
+  @override
+  String credReplaceUnopened(String count) {
+    return 'Vaults not readable on this device: $count';
+  }
+
+  @override
+  String credReplaceUnreadable(String count) {
+    return 'Records not readable: $count';
+  }
+
+  @override
+  String get credReplaceStillHasAccess => 'Access not removed yet';
+
+  @override
+  String get credReplaceAddedLater => 'Added after access ended';
+
+  @override
+  String get credReplaceChanged => 'Changed';
+
+  @override
+  String get credReplaceTicked => 'Marked done';
+
+  @override
+  String get credReplacePending => 'Open';
+
+  @override
+  String get credReplaceMarkDone => 'Mark done';
+
+  @override
+  String get credReplaceMarkOpen => 'Mark open';
+
+  @override
+  String get credReplaceEdit => 'Edit';
+
+  @override
+  String get credReplacePassword => 'Password';
+
+  @override
+  String get credReplaceKey => 'Private key';
+
+  @override
+  String get vaultManagerLimit => 'A Vault can have at most 10 managers';
+
+  @override
+  String get vaultManagerNotEligible =>
+      'This person can\'t be a manager of this Vault';
+
+  @override
   String get adminRoleNoTwoStepServer =>
       'This server has no two-step sign-in, so administrators and auditors cannot use their role.';
 }

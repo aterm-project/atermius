@@ -92,5 +92,8 @@ jobs:
       - name: Administrator roles, removing people, Host activity and joined sessions
         run: flutter test --concurrency=2 test/admin_instance_roles_test.dart test/admin_accounts_test.dart test/host_activity_test.dart test/host_activity_ui_test.dart test/cloud_ssh_join_test.dart
         working-directory: apps/client
+      - name: Vault managers and credentials to replace
+        run: flutter test --concurrency=2 test/key_envelope_rules_test.dart test/vault_managers_ui_test.dart test/vault_members_dialog_test.dart test/registration_vault_hydration_test.dart test/credential_replacement_test.dart test/credential_replacement_panel_test.dart
+        working-directory: apps/client
       - run: flutter test --concurrency=2 test/session_recovery_test.dart test/desktop_reconnect_test.dart test/telnet_app_controller_test.dart test/terminal_tabs_controller_test.dart test/telnet_local_profile_widget_test.dart test/terminal_tabs_widget_test.dart
         working-directory: apps/client

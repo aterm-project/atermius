@@ -35998,6 +35998,286 @@ abstract class AppLocalizations {
   /// **'You'**
   String get sessionJoinYou;
 
+  /// No description provided for @vaultManagerBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Manager'**
+  String get vaultManagerBadge;
+
+  /// No description provided for @vaultManagerMake.
+  ///
+  /// In en, this message translates to:
+  /// **'Make manager'**
+  String get vaultManagerMake;
+
+  /// No description provided for @vaultManagerRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove as manager'**
+  String get vaultManagerRemove;
+
+  /// No description provided for @vaultManagerDevicesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices to update first'**
+  String get vaultManagerDevicesTitle;
+
+  /// No description provided for @vaultManagerColumnPerson.
+  ///
+  /// In en, this message translates to:
+  /// **'Person'**
+  String get vaultManagerColumnPerson;
+
+  /// No description provided for @vaultManagerColumnDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Device'**
+  String get vaultManagerColumnDevice;
+
+  /// No description provided for @vaultManagerColumnRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Role'**
+  String get vaultManagerColumnRole;
+
+  /// No description provided for @vaultManagerTakeOver.
+  ///
+  /// In en, this message translates to:
+  /// **'Take over as owner'**
+  String get vaultManagerTakeOver;
+
+  /// No description provided for @vaultManagerTakeOverTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Take over {vault}?'**
+  String vaultManagerTakeOverTitle(String vault);
+
+  /// No description provided for @vaultManagerTakeOverType.
+  ///
+  /// In en, this message translates to:
+  /// **'Type {vault} to confirm'**
+  String vaultManagerTakeOverType(String vault);
+
+  /// No description provided for @vaultManagerTakeOverDone.
+  ///
+  /// In en, this message translates to:
+  /// **'You are now the owner of this Vault'**
+  String get vaultManagerTakeOverDone;
+
+  /// No description provided for @vaultManagerSuccessionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault owner changed'**
+  String get vaultManagerSuccessionTitle;
+
+  /// No description provided for @vaultManagerSuccession.
+  ///
+  /// In en, this message translates to:
+  /// **'{successor} took over from {former}'**
+  String vaultManagerSuccession(String successor, String former);
+
+  /// No description provided for @vaultManagerSuccessionDated.
+  ///
+  /// In en, this message translates to:
+  /// **'{successor} took over from {former} on {date}'**
+  String vaultManagerSuccessionDated(
+    String successor,
+    String former,
+    String date,
+  );
+
+  /// No description provided for @vaultManagerStepRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'A Vault manager can\'t make this change'**
+  String get vaultManagerStepRefused;
+
+  /// No description provided for @vaultManagerCantTakeOver.
+  ///
+  /// In en, this message translates to:
+  /// **'The owner can\'t be replaced now'**
+  String get vaultManagerCantTakeOver;
+
+  /// No description provided for @vaultManagerAppoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Appoint a manager'**
+  String get vaultManagerAppoint;
+
+  /// No description provided for @vaultManagerDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Managers of {vault}'**
+  String vaultManagerDialogTitle(String vault);
+
+  /// No description provided for @vaultManagerNoEditors.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an editor first'**
+  String get vaultManagerNoEditors;
+
+  /// No description provided for @vaultManagerCanTakeOver.
+  ///
+  /// In en, this message translates to:
+  /// **'Can take over: {names}'**
+  String vaultManagerCanTakeOver(String names);
+
+  /// No description provided for @vaultManagerNobodyCanTakeOver.
+  ///
+  /// In en, this message translates to:
+  /// **'No manager'**
+  String get vaultManagerNobodyCanTakeOver;
+
+  /// No description provided for @credReplaceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Credentials to replace · {name}'**
+  String credReplaceTitle(String name);
+
+  /// No description provided for @credReplaceAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Credentials to replace'**
+  String get credReplaceAction;
+
+  /// No description provided for @credReplaceOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open ({count})'**
+  String credReplaceOpen(String count);
+
+  /// No description provided for @credReplaceDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done ({count})'**
+  String credReplaceDone(String count);
+
+  /// No description provided for @credReplaceColumnName.
+  ///
+  /// In en, this message translates to:
+  /// **'Credential'**
+  String get credReplaceColumnName;
+
+  /// No description provided for @credReplaceColumnHosts.
+  ///
+  /// In en, this message translates to:
+  /// **'Hosts'**
+  String get credReplaceColumnHosts;
+
+  /// No description provided for @credReplaceColumnVault.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault'**
+  String get credReplaceColumnVault;
+
+  /// No description provided for @credReplaceEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing here'**
+  String get credReplaceEmpty;
+
+  /// No description provided for @credReplaceRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get credReplaceRefresh;
+
+  /// No description provided for @credReplaceCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy as text'**
+  String get credReplaceCopy;
+
+  /// No description provided for @credReplaceCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get credReplaceCopied;
+
+  /// No description provided for @credReplaceUnopened.
+  ///
+  /// In en, this message translates to:
+  /// **'Vaults not readable on this device: {count}'**
+  String credReplaceUnopened(String count);
+
+  /// No description provided for @credReplaceUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'Records not readable: {count}'**
+  String credReplaceUnreadable(String count);
+
+  /// No description provided for @credReplaceStillHasAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Access not removed yet'**
+  String get credReplaceStillHasAccess;
+
+  /// No description provided for @credReplaceAddedLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Added after access ended'**
+  String get credReplaceAddedLater;
+
+  /// No description provided for @credReplaceChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed'**
+  String get credReplaceChanged;
+
+  /// No description provided for @credReplaceTicked.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked done'**
+  String get credReplaceTicked;
+
+  /// No description provided for @credReplacePending.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get credReplacePending;
+
+  /// No description provided for @credReplaceMarkDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark done'**
+  String get credReplaceMarkDone;
+
+  /// No description provided for @credReplaceMarkOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark open'**
+  String get credReplaceMarkOpen;
+
+  /// No description provided for @credReplaceEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit'**
+  String get credReplaceEdit;
+
+  /// No description provided for @credReplacePassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get credReplacePassword;
+
+  /// No description provided for @credReplaceKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Private key'**
+  String get credReplaceKey;
+
+  /// No description provided for @vaultManagerLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'A Vault can have at most 10 managers'**
+  String get vaultManagerLimit;
+
+  /// No description provided for @vaultManagerNotEligible.
+  ///
+  /// In en, this message translates to:
+  /// **'This person can\'t be a manager of this Vault'**
+  String get vaultManagerNotEligible;
+
   /// No description provided for @adminRoleNoTwoStepServer.
   ///
   /// In en, this message translates to:

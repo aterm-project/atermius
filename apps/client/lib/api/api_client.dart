@@ -5120,6 +5120,19 @@ class ApiClient {
     body,
   );
 
+  Future<Map<String, dynamic>> vaultManagers(String vaultId) =>
+      get('/api/v1/vaults/${Uri.encodeComponent(vaultId)}/managers');
+
+  Future<Map<String, dynamic>> putVaultManagers(
+    String vaultId,
+    Map<String, Object?> body,
+  ) => put('/api/v1/vaults/${Uri.encodeComponent(vaultId)}/managers', body);
+
+  Future<Map<String, dynamic>> succeedVaultOwner(
+    String vaultId,
+    Map<String, Object?> body,
+  ) => post('/api/v1/vaults/${Uri.encodeComponent(vaultId)}/succession', body);
+
   Future<Map<String, dynamic>> deleteVault(
     String vaultId,
     Map<String, Object?> body,

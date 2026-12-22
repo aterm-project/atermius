@@ -155,6 +155,9 @@ mod relay;
 mod remote_access;
 // Remote access data plane: links, frame pump and the desktop bridge.
 mod remote_link;
+mod vault_managers;
+#[cfg(test)]
+mod vault_managers_tests;
 mod workspace_admin;
 mod secure_file;
 mod security_policy;
@@ -1501,6 +1504,18 @@ pub async fn router(state: AppState) -> Router {
         .route(
             "/api/v1/vaults/{vault_id}/ownership/transfer",
             post(control::transfer_ownership),
+        )
+        .route(
+            "/api/v1/vaults/{vault_id}/succession",
+            post(control::succeed_owner),
+        )
+        .route(
+            "/api/v1/vaults/{vault_id}/managers",
+            get(vault_managers::get_managers).put(vault_managers::put_managers),
+        )
+        .route(
+            "/api/v1/devices/membership-roles",
+            put(vault_managers::put_device_report),
         )
         .route("/api/v1/vaults/{vault_id}", delete(control::delete_vault))
         .route(
@@ -3150,6 +3165,7 @@ async fn instance_info(
             }
             if !state.pg_sync_only {
                 c.push("instance_roles_v1");
+                c.push("membership_roles_v2");
             }
             if cloud::share_links_ready(&state) {
                 c.push("share_links");

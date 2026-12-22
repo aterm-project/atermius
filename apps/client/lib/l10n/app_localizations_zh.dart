@@ -20560,5 +20560,169 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionJoinYou => '你';
 
   @override
+  String get vaultManagerBadge => '管理员';
+
+  @override
+  String get vaultManagerMake => '设为管理员';
+
+  @override
+  String get vaultManagerRemove => '取消管理员';
+
+  @override
+  String get vaultManagerDevicesTitle => '需要先更新的设备';
+
+  @override
+  String get vaultManagerColumnPerson => '成员';
+
+  @override
+  String get vaultManagerColumnDevice => '设备';
+
+  @override
+  String get vaultManagerColumnRole => '角色';
+
+  @override
+  String get vaultManagerTakeOver => '接任所有者';
+
+  @override
+  String vaultManagerTakeOverTitle(String vault) {
+    return '接任 $vault？';
+  }
+
+  @override
+  String vaultManagerTakeOverType(String vault) {
+    return '输入 $vault 确认';
+  }
+
+  @override
+  String get vaultManagerTakeOverDone => '你现在是此保险库的所有者';
+
+  @override
+  String get vaultManagerSuccessionTitle => '保险库所有者已更换';
+
+  @override
+  String vaultManagerSuccession(String successor, String former) {
+    return '$successor 接任了 $former';
+  }
+
+  @override
+  String vaultManagerSuccessionDated(
+    String successor,
+    String former,
+    String date,
+  ) {
+    return '$successor 于 $date 接任了 $former';
+  }
+
+  @override
+  String get vaultManagerStepRefused => '仓库管理员不能做这项修改';
+
+  @override
+  String get vaultManagerCantTakeOver => '现在不能接任';
+
+  @override
+  String get vaultManagerAppoint => '任命管理员';
+
+  @override
+  String vaultManagerDialogTitle(String vault) {
+    return '$vault 的管理员';
+  }
+
+  @override
+  String get vaultManagerNoEditors => '请先添加编辑者';
+
+  @override
+  String vaultManagerCanTakeOver(String names) {
+    return '可接任：$names';
+  }
+
+  @override
+  String get vaultManagerNobodyCanTakeOver => '没有管理员';
+
+  @override
+  String credReplaceTitle(String name) {
+    return '需更换的凭据 · $name';
+  }
+
+  @override
+  String get credReplaceAction => '需更换的凭据';
+
+  @override
+  String credReplaceOpen(String count) {
+    return '待处理（$count）';
+  }
+
+  @override
+  String credReplaceDone(String count) {
+    return '已完成（$count）';
+  }
+
+  @override
+  String get credReplaceColumnName => '凭据';
+
+  @override
+  String get credReplaceColumnHosts => '主机';
+
+  @override
+  String get credReplaceColumnVault => '仓库';
+
+  @override
+  String get credReplaceEmpty => '没有内容';
+
+  @override
+  String get credReplaceRefresh => '刷新';
+
+  @override
+  String get credReplaceCopy => '复制为文本';
+
+  @override
+  String get credReplaceCopied => '已复制';
+
+  @override
+  String credReplaceUnopened(String count) {
+    return '本机无法读取的仓库：$count';
+  }
+
+  @override
+  String credReplaceUnreadable(String count) {
+    return '无法读取的记录：$count';
+  }
+
+  @override
+  String get credReplaceStillHasAccess => '访问权限尚未移除';
+
+  @override
+  String get credReplaceAddedLater => '访问结束后新增';
+
+  @override
+  String get credReplaceChanged => '已更换';
+
+  @override
+  String get credReplaceTicked => '已标记完成';
+
+  @override
+  String get credReplacePending => '待处理';
+
+  @override
+  String get credReplaceMarkDone => '标记完成';
+
+  @override
+  String get credReplaceMarkOpen => '改回待处理';
+
+  @override
+  String get credReplaceEdit => '编辑';
+
+  @override
+  String get credReplacePassword => '密码';
+
+  @override
+  String get credReplaceKey => '私钥';
+
+  @override
+  String get vaultManagerLimit => '一个保险库最多 10 名管理员';
+
+  @override
+  String get vaultManagerNotEligible => '此成员不能担任该保险库的管理员';
+
+  @override
   String get adminRoleNoTwoStepServer => '这台服务器没有配置两步验证，管理员和审计员角色不会生效。';
 }

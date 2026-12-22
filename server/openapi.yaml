@@ -2291,6 +2291,27 @@ paths:
                 platform: {type: string, enum: [web, windows, macos, ios, android, linux]}
                 device_name: {type: string, maxLength: 120, description: Reported operating-system name for native clients}
       responses: {'200': {description: Activity recorded}, '401': {description: AUTH_REQUIRED}}
+  /devices/membership-roles:
+    put:
+      summary: Report that this device verifies manager-signed Vault membership
+      description: SQLite only, capability membership_roles_v2. The Ed25519 signature of the device signing key covers the UTF-8 JCS of the other three fields. Repeating it is accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [format, account_id, device_id, signature]
+              properties:
+                format: {type: string, const: atermius-membership-roles-v2}
+                account_id: {type: string, format: uuid}
+                device_id: {type: string, format: uuid}
+                signature: {type: string}
+      responses:
+        '200': {description: '{"accepted":true}'}
+        '400': {description: INVALID_MEMBERSHIP_ROLES_REPORT; not the current account and device}
+        '403': {description: DEVICE_REVOKED}
   /devices/capabilities:
     put:
       summary: Publish the authenticated device's signed client capability report
@@ -2966,6 +2987,71 @@ paths:
         '403': {description: Current active Owner membership and device are required}
         '409': {description: KEY_EPOCH_OUTDATED, MEMBERSHIP_VERSION_CONFLICT, OWNER_TRANSFER_TARGET_INVALID, OWNER_TRANSFER_STALE, or VAULT_DELETION_PENDING}
         '422': {description: Invalid signed owner transition or incomplete/invalid key envelope set}
+  /vaults/{vault_id}/managers:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Vault managers, the owner's state and devices not ready for managers
+      description: SQLite only, capability membership_roles_v2. Any active member. unready_devices is filled for the owner and managers only.
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VaultManagers'}
+          description: Current managers
+        '404': {description: Vault not found or not accessible}
+    put:
+      summary: Appoint or remove Vault managers
+      description: >-
+        SQLite only. Owner only. The owner-signed manifest differs from the
+        previous one only in the manager flag of active editors and in
+        signer_device_id; no key changes. Appointing needs every active member
+        device to have reported membership_roles_v2.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [membership]
+              properties:
+                membership: {type: object, required: [membership_version, previous_digest, manifest, signature]}
+      responses:
+        '200': {description: The GET body plus membership_version}
+        '403': {description: VAULT_ROLE_REQUIRED}
+        '404': {description: Vault not found or not accessible}
+        '409': {description: MANAGER_DEVICES_NOT_READY, MANAGER_NOT_ELIGIBLE, MANAGER_LIMIT, MEMBERSHIP_VERSION_CONFLICT, MEMBERSHIP_CHAIN_CONFLICT or VAULT_DELETION_PENDING}
+        '422': {description: INVALID_ENVELOPE; the manifest changes more than manager flags or is not validly signed}
+  /vaults/{vault_id}/succession:
+    post:
+      summary: A Vault manager takes over from an owner whose account is disabled
+      description: >-
+        SQLite only, capability membership_roles_v2. Signed by the manager who
+        becomes owner; the manifest carries succession {from_user_id,to_user_id},
+        the former owner becomes a revoked editor, the key epoch advances by one
+        and nothing else changes. One key envelope, signed by the caller's
+        device, for every active device of every member who is active in the
+        manifest and whose account is active.
+      parameters:
+        - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [new_epoch, membership, key_envelopes]
+              properties:
+                new_epoch: {type: integer, minimum: 2}
+                membership: {type: object, required: [membership_version, previous_digest, manifest, signature]}
+                key_envelopes: {type: array, minItems: 1, maxItems: 1000, items: {type: object}}
+      responses:
+        '200': {description: 'vault_id, owner_user_id, active_key_epoch, membership_version, status'}
+        '403': {description: VAULT_ROLE_REQUIRED; the caller is not a Vault manager}
+        '404': {description: Vault not found or not accessible}
+        '409': {description: VAULT_OWNER_ACTIVE, KEY_EPOCH_OUTDATED, MEMBERSHIP_VERSION_CONFLICT or VAULT_DELETION_PENDING}
+        '422': {description: Invalid succession manifest or key envelope set}
   /vaults/{vault_id}:
     delete:
       summary: Begin or inspect the current owner-requested vault deletion grace period
@@ -6253,6 +6339,7 @@ components:
               org_id: {type: string, format: uuid}
               org_name: {type: string}
               other_key_holders: {type: integer}
+              managers: {type: array, description: Usernames of Vault managers who can act now, items: {type: string}}
         rotations:
           type: array
           items:
@@ -6288,6 +6375,37 @@ components:
         vault_id: {type: string, format: uuid}
         owner_username: {type: string}
         usernames: {type: array, description: Present in waiting_for_owner and rotations, items: {type: string}}
+        managers: {type: array, description: Present in inactive_owner, items: {type: string}}
+    VaultManagers:
+      type: object
+      required: [managers, unready_devices, owner, can_succeed, unavailable_user_ids]
+      properties:
+        managers:
+          type: array
+          items:
+            type: object
+            required: [user_id, username]
+            properties:
+              user_id: {type: string, format: uuid}
+              username: {type: string}
+        unready_devices:
+          type: array
+          items:
+            type: object
+            required: [user_id, username, device_name]
+            properties:
+              user_id: {type: string, format: uuid}
+              username: {type: string}
+              device_name: {type: string}
+        owner:
+          type: object
+          required: [user_id, username, status]
+          properties:
+            user_id: {type: string, format: uuid}
+            username: {type: string}
+            status: {type: string, enum: [active, disabled, deleting]}
+        can_succeed: {type: boolean}
+        unavailable_user_ids: {type: array, description: Members whose account is not active; filled for managers only, items: {type: string, format: uuid}}
     AdminOverview:
       type: object
       required: [instance, counts, relay, database_encryption, generated_at]
@@ -6946,7 +7064,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [ciphertext_sync, instance_signing_key, instance_key_transitions, snapshots, revision_history, conflict_history, encrypted_objects, signed_membership, device_capability_reports, notifications, relay, web_static, credential_visibility, server_desktop, remote_access, remote_access_server_desktop, organizations, organizations_v2, instance_roles_v1]
+            enum: [ciphertext_sync, instance_signing_key, instance_key_transitions, snapshots, revision_history, conflict_history, encrypted_objects, signed_membership, device_capability_reports, notifications, relay, web_static, credential_visibility, server_desktop, remote_access, remote_access_server_desktop, organizations, organizations_v2, instance_roles_v1, membership_roles_v2]
         credential_visibility_default:
           $ref: '#/components/schemas/CredentialVisibilityMode'
           description: Present only with the credential_visibility capability (SQLite runtime); the mode new accounts receive unless their invitation names one. Clients show the admin_visible notice before registration.

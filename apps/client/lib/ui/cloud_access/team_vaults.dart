@@ -883,7 +883,8 @@ class OrganizationTeamVaultsSection extends StatelessWidget {
                 trailing: Wrap(
                   spacing: 4,
                   children: [
-                    if (vault.role == 'owner')
+                    if (vault.role == 'owner' ||
+                        app.isActingVaultManager(vault))
                       TextButton(
                         onPressed: () => showVaultAccessDialog(
                           context,

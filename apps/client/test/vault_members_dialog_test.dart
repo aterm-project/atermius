@@ -22,6 +22,75 @@ const _ownerDeviceId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('the owner sees who is a manager and may change it', (
+    tester,
+  ) async {
+    final (controller, database) = await _createController();
+    try {
+      _withManagers(
+        controller,
+        me: _ownerId,
+        role: 'owner',
+        managers: {_editorId},
+      );
+      await _openMembers(tester, controller);
+      await _ensureMemberVisible(tester, 'editor@example.test');
+      expect(find.textContaining('Manager'), findsWidgets);
+      expect(
+        find.byKey(const ValueKey('vault-manager-toggle-$_editorId')),
+        findsOneWidget,
+      );
+      expect(find.text('Remove as manager'), findsOneWidget);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await database.close();
+    }
+  });
+
+  testWidgets('a manager gets member actions, not the owner ones', (
+    tester,
+  ) async {
+    final (controller, database) = await _createController();
+    const me = '66666666-6666-4666-8666-666666666666';
+    try {
+      _withManagers(controller, me: me, role: 'editor', managers: {me});
+      await _openMembers(tester, controller);
+      await _ensureMemberVisible(tester, 'editor@example.test');
+      expect(find.text('Make viewer'), findsWidgets);
+      expect(find.text('Revoke access'), findsWidgets);
+      expect(find.text('Transfer ownership'), findsNothing);
+      expect(find.text('Make manager'), findsNothing);
+      expect(find.byKey(const ValueKey('vault-takeover')), findsNothing);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await database.close();
+    }
+  });
+
+  testWidgets('without the capability managers are not shown', (tester) async {
+    final (controller, database) = await _createController();
+    try {
+      _withManagers(
+        controller,
+        me: _ownerId,
+        role: 'owner',
+        managers: {_editorId},
+        capability: false,
+      );
+      await _openMembers(tester, controller);
+      await _ensureMemberVisible(tester, 'editor@example.test');
+      expect(find.text('Make viewer'), findsWidgets);
+      expect(find.textContaining('Manager'), findsNothing);
+      expect(find.textContaining('manager'), findsNothing);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await database.close();
+    }
+  });
+
   testWidgets('pending invitation displays its expiration time', (
     tester,
   ) async {
@@ -402,6 +471,12 @@ void main() {
         'revoked',
       );
       expect(find.text('Make viewer'), findsNothing);
+      // What the removed person could read has to be replaced.
+      await _ensureMemberVisible(tester, 'editor@example.test');
+      expect(
+        find.byKey(const ValueKey('vault-replace-credentials-$_editorId')),
+        findsOneWidget,
+      );
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();
@@ -586,9 +661,7 @@ Future<void> _openMembers(
     await openSettingsCategory(tester, 'vaults', ifAvailable: true);
   }
   await tester.pumpAndSettle();
-  final label =
-      controller.activeVault?.role == 'owner' &&
-          controller.activeVault?.canWrite == true
+  final label = controller.canManageVaultMembers(controller.activeVault)
       ? 'Manage Vault members'
       : 'View Vault members';
   final membersButton = find.text(label);
@@ -596,6 +669,41 @@ Future<void> _openMembers(
   await tester.pumpAndSettle();
   await tester.tap(membersButton);
   await tester.pumpAndSettle();
+}
+
+void _withManagers(
+  _MemberController controller, {
+  required String me,
+  required String role,
+  required Set<String> managers,
+  bool capability = true,
+}) {
+  controller
+    ..instance = InstanceInfo(
+      instanceId: _vaultId,
+      serverSpaceId: _vaultId,
+      generation: _vaultId,
+      protocolVersion: 1,
+      setupRequired: false,
+      capabilities: [if (capability) 'membership_roles_v2'],
+    )
+    ..account = AccountProfile(
+      accountId: me,
+      deviceId: _ownerDeviceId,
+      accountKeyEnvelopeVersion: 1,
+      accountKeyEnvelope: const {},
+    )
+    ..activeVault = VaultDescriptor(
+      id: _vaultId,
+      role: role,
+      activeKeyEpoch: '3',
+      membershipVersion: '7',
+    )
+    ..setVaultAuthorityForTesting(
+      _vaultId,
+      owner: _ownerId,
+      managers: managers,
+    );
 }
 
 Future<(_MemberController, ClientDatabase)> _createController({

@@ -41,6 +41,7 @@ import 'crypto/membership_rules.dart';
 import 'crypto/account_recovery_crypto.dart'
     hide decodeBase64Url, encodeBase64Url;
 import 'crypto/host_attachment_crypto.dart';
+import 'crypto/key_envelope_rules.dart';
 import 'crypto/vault_crypto.dart';
 import 'mcp/mcp_ui.dart';
 import 'domain/credential_conflict_merge.dart';
@@ -49,6 +50,7 @@ import 'domain/device_redaction_capability.dart';
 import 'domain/host_security_conflict_merge.dart';
 import 'domain/known_host.dart';
 import 'domain/models.dart';
+import 'domain/vault_managers.dart';
 import 'ssh/host_operating_system_persistence.dart';
 import 'ssh/port_forward_rule_change.dart';
 import 'domain/record_redaction.dart';
@@ -3330,7 +3332,57 @@ class AppController extends ChangeNotifier {
   final Map<String, List<MembershipSuccession>> _vaultSuccessions = {};
   List<MembershipSuccession> vaultSuccessions(String vaultId) =>
       List.unmodifiable(_vaultSuccessions[vaultId] ?? const []);
+
+  /// Owner and managers of each Vault, only from its last verified signed
+  /// manifest.
+  final Map<String, ({String owner, Set<String> managers})> _vaultAuthority =
+      {};
+
+  bool get vaultManagersAvailable =>
+      instance?.capabilities.contains('membership_roles_v2') == true;
+
+  bool isVaultManager(String vaultId, String userId) =>
+      _vaultAuthority[vaultId]?.managers.contains(userId) == true;
+
+  @visibleForTesting
+  void setVaultAuthorityForTesting(
+    String vaultId, {
+    required String owner,
+    Set<String> managers = const {},
+  }) => _vaultAuthority[vaultId] = (owner: owner, managers: {...managers});
+
+  /// This account looks after [vault]'s members as a manager, not as owner.
+  bool isActingVaultManager(VaultDescriptor? vault) {
+    final accountId = account?.accountId;
+    return vault != null &&
+        accountId != null &&
+        vaultManagersAvailable &&
+        vault.role == 'editor' &&
+        vault.status == 'active' &&
+        vault.canWrite &&
+        isVaultManager(vault.id, accountId);
+  }
+
+  /// Inviting, delivering keys, changing roles and removing people. Everything
+  /// else about a Vault stays with its owner.
+  bool canManageVaultMembers(VaultDescriptor? vault) =>
+      vault != null &&
+      ((vault.role == 'owner' && vault.status == 'active' && vault.canWrite) ||
+          isActingVaultManager(vault));
   final Map<String, Map<String, Uint8List>> _vaultEpochKeys = {};
+
+  /// Copies of an open Vault's keys for reading it without selecting it:
+  /// `epoch:membershipVersion` to key, `''` for the current one. Empty while
+  /// locked. The caller wipes them.
+  Map<String, Uint8List> vaultReadKeys(String vaultId) {
+    final key = _vaultKeys[vaultId];
+    if (key == null || workspaceLocked) return {};
+    return {
+      '': Uint8List.fromList(key),
+      for (final entry in (_vaultEpochKeys[vaultId] ?? const {}).entries)
+        entry.key: Uint8List.fromList(entry.value),
+    };
+  }
   final Map<String, String> _revisionIds = {};
   final Set<String> pendingKnownHostRecordIds = {};
   final Map<String, String> _knownNames = {};
@@ -7386,6 +7438,7 @@ class AppController extends ChangeNotifier {
     final loadedVaultKeys = <String, Uint8List>{};
     final loadedSoloOwnedVaultIds = <String>{};
     final loadedSuccessions = <String, List<MembershipSuccession>>{};
+    final loadedAuthority = <String, ({String owner, Set<String> managers})>{};
     final loadedEpochKeys = <String, Map<String, Uint8List>>{};
     final loadedNames = <String, String>{};
     final loadedSignerDirectories = <String, Map<String, Uint8List>>{};
@@ -7493,6 +7546,7 @@ class AppController extends ChangeNotifier {
           // The repository can still retry an online refresh later.
         }
         final latestMembership = verifiedMemberships.last;
+        loadedAuthority[vault.id] = _signedVaultAuthority(latestMembership);
         if ((latestMembership.manifest['key_epoch'] as num?)?.toInt() !=
             int.tryParse(vault.activeKeyEpoch)) {
           throw FormatException(
@@ -7558,16 +7612,14 @@ class AppController extends ChangeNotifier {
               membership.signerDeviceId;
           final signerDevice = directory[signerId];
           final signerUserId = signerDevice?['user_id'] as String?;
-          final signerWasMember = (membership.manifest['members'] as List).any(
-            (member) =>
-                member is Map &&
-                member['user_id'] == signerUserId &&
-                member['state'] == 'active' &&
-                const {'owner', 'editor', 'viewer'}.contains(member['role']),
-          );
           if (signerDevice == null ||
-              signerUserId == null ||
-              !signerWasMember) {
+              !mayHaveSignedKeyEnvelope(
+                membership: membership,
+                signerUserId: signerUserId,
+                manifestSignerUserId:
+                    directory[membership.signerDeviceId]?['user_id'] as String?,
+                recipientUserId: currentAccountId,
+              )) {
             throw FormatException(
               currentL10n.vaultIdKeyEnvelopeSignerIs(vault.id),
             );
@@ -7751,6 +7803,9 @@ class AppController extends ChangeNotifier {
       _vaultSuccessions
         ..clear()
         ..addAll(loadedSuccessions);
+      _vaultAuthority
+        ..clear()
+        ..addAll(loadedAuthority);
       _vaultEpochKeys
         ..clear()
         ..addAll(loadedEpochKeys);
@@ -19301,7 +19356,7 @@ class AppController extends ChangeNotifier {
     if (vault == null || currentIdentity == null || currentAccount == null) {
       throw StateError(currentL10n.unlockTheVaultFirst2);
     }
-    if (vault.role != 'owner') {
+    if (vault.role != 'owner' && !isActingVaultManager(vault)) {
       throw StateError(currentL10n.onlyTheVaultOwnerCanInvite);
     }
     if (recipient.instanceId != instance?.instanceId) {
@@ -19422,6 +19477,13 @@ class AppController extends ChangeNotifier {
         'members': members,
         'signer_device_id': currentIdentity.deviceId,
       };
+      _checkMembershipStep(
+        chain: chain,
+        manifest: manifest,
+        signer: currentIdentity,
+        accountId: currentAccount.accountId,
+        directory: directory,
+      );
       final signedMembership = crypto.createMembershipGrant(
         vaultId: vault.id,
         membershipVersion: nextVersion,
@@ -19516,11 +19578,224 @@ class AppController extends ChangeNotifier {
     );
   }
 
+  /// A manager replaces an owner whose account is disabled. The server alone
+  /// knows that it is, so every member is told afterwards.
+  Future<void> takeOverVault() async {
+    final accountId = account?.accountId;
+    if (accountId == null) throw StateError(currentL10n.unlockTheVaultFirst2);
+    await _rotateVaultMembership(
+      userId: accountId,
+      revoke: false,
+      succession: true,
+    );
+  }
+
+  /// What the server says about the managers of [vaultId].
+  Future<VaultManagersOverview> loadVaultManagers(String vaultId) async =>
+      VaultManagersOverview.fromJson(
+        await _requireApi().vaultManagers(vaultId),
+      );
+
+  /// Appoints or removes a manager: the owner signs the same members at the
+  /// same key epoch with only the `manager` flag changed. Throws
+  /// [VaultManagerDevicesNotReady] when a member device is too old.
+  Future<void> setVaultManager(String userId, bool manager) async {
+    _assertEditsAllowed(requireWritableVault: true);
+    if (vaultMembershipBusy) {
+      throw StateError(currentL10n.aVaultMemberChangeIsIn);
+    }
+    final vault = activeVault;
+    final currentIdentity = identity;
+    final currentAccount = account;
+    if (vault == null || currentIdentity == null || currentAccount == null) {
+      throw StateError(currentL10n.unlockTheVaultFirst2);
+    }
+    if (vault.role != 'owner' || !vaultManagersAvailable) {
+      throw StateError(currentL10n.onlyTheVaultOwnerCanManage2);
+    }
+    if (vault.status != 'active' || !vault.canWrite) {
+      throw StateError(currentL10n.thisVaultIsCurrentlyReadOnly);
+    }
+    if (syncing) {
+      throw StateError(currentL10n.theCurrentSyncHasntFinishedWait2);
+    }
+    vaultMembershipBusy = true;
+    _automaticSync.stop();
+    notifyListeners();
+    var reload = false;
+    try {
+      await synchronize();
+      await refreshSyncStatus();
+      if (pendingCount != 0) {
+        throw StateError(currentL10n.thereAreUncommittedLocalChangesRotate);
+      }
+      _vaultMembershipChangeActive = true;
+      final client = _requireApi();
+      if (manager) {
+        final overview = await loadVaultManagers(vault.id);
+        if (overview.unreadyDevices.isNotEmpty) {
+          throw VaultManagerDevicesNotReady(overview.unreadyDevices);
+        }
+      }
+      final directory = <String, Map<String, dynamic>>{};
+      final signerKeys = <String, Uint8List>{};
+      for (final device in [
+        ...await client.devices(),
+        ...await client.vaultDevices(vault.id),
+      ]) {
+        final id = device['device_id'] as String?;
+        final key = device['signing_public_key'] as String?;
+        if (id == null || key == null) continue;
+        directory[id] = device;
+        signerKeys[id] = decodeBase64Url(key);
+      }
+      signerKeys[currentIdentity.deviceId] = currentIdentity.signing.publicKey;
+      final response = await client.membership(vault.id);
+      final entries =
+          ((response['manifests'] ??
+                          response['memberships'] ??
+                          response['entries'] ??
+                          response['chain'])
+                      as List<dynamic>? ??
+                  const [])
+              .map((item) => Map<String, dynamic>.from(item as Map))
+              .toList(growable: false);
+      final chain = await crypto.verifyMembershipChain(
+        vaultId: vault.id,
+        entries: entries,
+        signerPublicKeys: signerKeys,
+        expectedLatestVersion: int.parse(vault.membershipVersion),
+      );
+      _validateMembershipOwnerChain(
+        vaultId: vault.id,
+        chain: chain,
+        directory: directory,
+      );
+      final latest = chain.last;
+      var found = false;
+      final members = <Map<String, Object?>>[];
+      for (final raw in latest.manifest['members'] as List) {
+        final member = Map<String, Object?>.from(raw as Map);
+        if (member['user_id'] == userId) {
+          if ((member['manager'] == true) == manager) return;
+          if (member['role'] != 'editor' || member['state'] != 'active') {
+            throw StateError(currentL10n.vaultManagerStepRefused);
+          }
+          found = true;
+          if (manager) {
+            member['manager'] = true;
+          } else {
+            member.remove('manager');
+          }
+        }
+        members.add(member);
+      }
+      if (!found) throw StateError(currentL10n.thisAccountIsntAMemberOf);
+      final manifest = Map<String, Object?>.from(latest.manifest)
+        ..remove('ownership_transfer')
+        ..remove('succession')
+        ..['members'] = members
+        ..['signer_device_id'] = currentIdentity.deviceId;
+      _checkMembershipStep(
+        chain: chain,
+        manifest: manifest,
+        signer: currentIdentity,
+        accountId: currentAccount.accountId,
+        directory: directory,
+      );
+      final signed = crypto.createMembershipGrant(
+        vaultId: vault.id,
+        membershipVersion: latest.version + 1,
+        previousDigest: latest.digest,
+        manifest: manifest,
+        signer: currentIdentity,
+      );
+      final Map<String, dynamic> result;
+      reload = true;
+      try {
+        result = await client.putVaultManagers(vault.id, {
+          'membership': signed,
+        });
+      } on ApiException catch (error) {
+        if (error.code == 'MANAGER_LIMIT') {
+          throw StateError(currentL10n.vaultManagerLimit);
+        }
+        if (error.code == 'MANAGER_NOT_ELIGIBLE') {
+          throw StateError(currentL10n.vaultManagerNotEligible);
+        }
+        if (error.code != 'MANAGER_DEVICES_NOT_READY') rethrow;
+        // A device was added or changed since the check above.
+        throw VaultManagerDevicesNotReady(
+          (await loadVaultManagers(vault.id)).unreadyDevices,
+        );
+      }
+      if (_membershipCounter(result['membership_version']) !=
+          latest.version + 1) {
+        throw FormatException(currentL10n.theMembershipVersionReturnedByThe);
+      }
+    } finally {
+      try {
+        // Also after a failure: the server may have stored the step.
+        if (reload) await _reloadVaultsForMembershipHintInternal();
+      } finally {
+        _vaultMembershipChangeActive = false;
+        vaultMembershipBusy = false;
+        _automaticSync.start();
+        notifyListeners();
+      }
+    }
+  }
+
+  ({String owner, Set<String> managers}) _signedVaultAuthority(
+    VerifiedMembership membership,
+  ) {
+    var owner = '';
+    final managers = <String>{};
+    for (final member in membership.manifest['members'] as List) {
+      if (member is! Map || member['state'] != 'active') continue;
+      if (member['role'] == 'owner') owner = '${member['user_id']}';
+      if (member['role'] == 'editor' && member['manager'] == true) {
+        managers.add('${member['user_id']}');
+      }
+    }
+    return (owner: owner, managers: managers);
+  }
+
+  /// Refuses, before anything is sent, a step this or any other client would
+  /// refuse to accept.
+  void _checkMembershipStep({
+    required List<VerifiedMembership> chain,
+    required Map<String, Object?> manifest,
+    required DeviceIdentity signer,
+    required String accountId,
+    required Map<String, Map<String, dynamic>> directory,
+  }) {
+    try {
+      validateMembershipChainRules(
+        chain: [
+          ...chain,
+          VerifiedMembership(
+            version: chain.last.version + 1,
+            digest: '',
+            signerDeviceId: signer.deviceId,
+            manifest: Map<String, dynamic>.from(manifest),
+          ),
+        ],
+        signerUserId: (deviceId) => deviceId == signer.deviceId
+            ? accountId
+            : directory[deviceId]?['user_id'] as String?,
+      );
+    } on MembershipRuleException {
+      throw StateError(currentL10n.vaultManagerStepRefused);
+    }
+  }
+
   Future<void> _rotateVaultMembership({
     required String userId,
     String? role,
     required bool revoke,
     bool transferOwnership = false,
+    bool succession = false,
   }) async {
     _assertEditsAllowed(requireWritableVault: true);
     if (vaultMembershipBusy) {
@@ -19532,7 +19807,11 @@ class AppController extends ChangeNotifier {
     if (vault == null || currentIdentity == null || currentAccount == null) {
       throw StateError(currentL10n.unlockTheVaultFirst2);
     }
-    if (vault.role != 'owner') {
+    // Transfer is the owner's alone, succession a manager's alone.
+    final actingManager = isActingVaultManager(vault);
+    if (succession
+        ? !actingManager
+        : vault.role != 'owner' && (transferOwnership || !actingManager)) {
       throw StateError(currentL10n.onlyTheVaultOwnerCanManage2);
     }
     if (vault.status != 'active' || !vault.canWrite) {
@@ -19541,7 +19820,7 @@ class AppController extends ChangeNotifier {
     if (!_isCanonicalUuid(userId)) {
       throw FormatException(currentL10n.invalidMemberAccountIdFormat);
     }
-    if (userId == currentAccount.accountId) {
+    if (!succession && userId == currentAccount.accountId) {
       throw StateError(currentL10n.theCurrentVaultOwnerCantBe);
     }
     if (syncing) {
@@ -19597,7 +19876,7 @@ class AppController extends ChangeNotifier {
       }
       final targetRole = target['role']! as String;
       final targetState = target['state']! as String;
-      if (targetRole == 'owner') {
+      if (!succession && targetRole == 'owner') {
         throw StateError(currentL10n.theVaultOwnerCantBeRevoked);
       }
       if (targetState == 'revoked') {
@@ -19612,8 +19891,13 @@ class AppController extends ChangeNotifier {
       if (transferOwnership && targetState != 'active') {
         throw StateError(currentL10n.ownershipCanOnlyBeTransferredTo);
       }
-      if (!transferOwnership && !revoke && targetRole == role) return;
-      expectedTargetRole = transferOwnership
+      if (!succession &&
+          !transferOwnership &&
+          !revoke &&
+          targetRole == role) {
+        return;
+      }
+      expectedTargetRole = transferOwnership || succession
           ? 'owner'
           : revoke
           ? targetRole
@@ -19687,9 +19971,17 @@ class AppController extends ChangeNotifier {
       if (latestEpoch != currentEpoch) {
         throw FormatException(currentL10n.theVaultsCurrentKeyEpochDoesnt);
       }
+      final signedOwner = _signedVaultAuthority(latest).owner;
+      var unavailable = const <String>{};
+      if (succession) {
+        final overview = await loadVaultManagers(vault.id);
+        if (!overview.canSucceed) {
+          throw StateError(currentL10n.vaultManagerCantTakeOver);
+        }
+        unavailable = overview.unavailableUserIds;
+      }
       final signedMembers = latest.manifest['members'];
-      if (signedMembers is! List ||
-          signedMembers.length != membersByUser.length) {
+      if (signedMembers is! List) {
         throw FormatException(currentL10n.theSignedMembershipListDoesntMatch2);
       }
       final memberEntries = <Map<String, Object?>>[];
@@ -19710,14 +20002,26 @@ class AppController extends ChangeNotifier {
             currentL10n.theSignedMembershipListContainsInvalid,
           );
         }
+        // The server no longer lists purged accounts; their entries stay.
         final serverMember = membersByUser[memberId];
-        if (serverMember == null ||
-            serverMember['role'] != memberRole ||
-            memberState !=
-                (serverMember['state'] == 'revoked' ? 'revoked' : 'active')) {
+        if (serverMember != null &&
+            (serverMember['role'] != memberRole ||
+                memberState !=
+                    (serverMember['state'] == 'revoked'
+                        ? 'revoked'
+                        : 'active'))) {
           throw FormatException(currentL10n.theSignedMembershipListDoesntMatch);
         }
-        if (memberId == userId) {
+        if (succession) {
+          if (memberId == signedOwner) {
+            signedMember['role'] = 'editor';
+            signedMember['state'] = 'revoked';
+            signedMember.remove('manager');
+          } else if (memberId == currentAccount.accountId) {
+            signedMember['role'] = 'owner';
+            signedMember.remove('manager');
+          }
+        } else if (memberId == userId) {
           signedMember['role'] = transferOwnership
               ? 'owner'
               : revoke
@@ -19731,6 +20035,11 @@ class AppController extends ChangeNotifier {
         } else if (transferOwnership && memberId == currentAccount.accountId) {
           signedMember['role'] = 'editor';
           signedMember['state'] = 'active';
+        } else if (serverMember == null &&
+            !transferOwnership &&
+            !actingManager) {
+          signedMember['state'] = 'revoked';
+          signedMember.remove('manager');
         }
         memberEntries.add(signedMember);
       }
@@ -19752,7 +20061,10 @@ class AppController extends ChangeNotifier {
       );
       final nextManifest = Map<String, Object?>.from(latest.manifest)
         ..remove('ownership_transfer')
-        ..remove('succession')
+        ..remove('succession');
+      // A manager's step carries only the fields every client allows in it.
+      if (actingManager) nextManifest.clear();
+      nextManifest
         ..['key_epoch'] = nextEpoch
         ..['display_name_envelope'] = nextDisplayNameEnvelope
         ..['members'] = memberEntries
@@ -19763,6 +20075,19 @@ class AppController extends ChangeNotifier {
           'to_user_id': userId,
         };
       }
+      if (succession) {
+        nextManifest['succession'] = {
+          'from_user_id': signedOwner,
+          'to_user_id': currentAccount.accountId,
+        };
+      }
+      _checkMembershipStep(
+        chain: chain,
+        manifest: nextManifest,
+        signer: currentIdentity,
+        accountId: currentAccount.accountId,
+        directory: directory,
+      );
       final signedMembership = crypto.createMembershipGrant(
         vaultId: vault.id,
         membershipVersion: nextVersion,
@@ -19775,6 +20100,7 @@ class AppController extends ChangeNotifier {
       for (final member in memberEntries) {
         if (member['state'] != 'active') continue;
         final memberId = member['user_id']! as String;
+        if (unavailable.contains(memberId)) continue;
         for (final device in directory.values) {
           if (device['user_id'] != memberId || device['status'] != 'active') {
             continue;
@@ -19836,13 +20162,15 @@ class AppController extends ChangeNotifier {
               ...rotationBody,
               'new_owner_user_id': userId,
             })
+          : succession
+          ? await client.succeedVaultOwner(vault.id, rotationBody)
           : await client.rotateVaultKey(vault.id, rotationBody);
       _traceSafeTeamLifecycle('rotation.commit.done');
       if (response['vault_id'] != vault.id ||
           _membershipCounter(response['active_key_epoch']) != nextEpoch ||
           _membershipCounter(response['membership_version']) != nextVersion ||
           response['owner_user_id'] !=
-              (transferOwnership ? userId : currentAccount.accountId)) {
+              (transferOwnership || succession ? userId : signedOwner)) {
         throw FormatException(currentL10n.theServerRotationResultDoesntMatch);
       }
 
@@ -19857,7 +20185,11 @@ class AppController extends ChangeNotifier {
         userId: userId,
         targetRole: expectedTargetRole,
         targetState: revoke ? 'revoked' : 'active',
-        currentActorRole: transferOwnership ? 'editor' : 'owner',
+        currentActorRole: transferOwnership
+            ? 'editor'
+            : succession
+            ? 'owner'
+            : vault.role,
         epoch: nextEpoch,
         version: nextVersion,
         key: nextVaultKey,
@@ -19867,7 +20199,9 @@ class AppController extends ChangeNotifier {
       }
       errorMessage = null;
       _setNotice(
-        transferOwnership
+        succession
+            ? currentL10n.vaultManagerTakeOverDone
+            : transferOwnership
             ? currentL10n.vaultOwnershipWasTransferredThisAccount
             : revoke
             ? pendingInvitations == 0
@@ -19904,7 +20238,11 @@ class AppController extends ChangeNotifier {
               userId: userId,
               targetRole: expectedTargetRole!,
               targetState: revoke ? 'revoked' : 'active',
-              currentActorRole: transferOwnership ? 'editor' : 'owner',
+              currentActorRole: transferOwnership
+                  ? 'editor'
+                  : succession
+                  ? 'owner'
+                  : vault.role,
               epoch: oldEpoch + 1,
               version: oldVersion + 1,
               key: nextVaultKey,
@@ -19916,7 +20254,9 @@ class AppController extends ChangeNotifier {
             }
             errorMessage = null;
             _setNotice(
-              transferOwnership
+              succession
+                  ? currentL10n.vaultManagerTakeOverDone
+                  : transferOwnership
                   ? currentL10n.theServerCommittedTheVaultOwnership
                   : revoke
                   ? currentL10n.memberAccessWasRevokedAndThe2
@@ -27883,6 +28223,7 @@ class AppController extends ChangeNotifier {
     _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
     _vaultSuccessions.clear();
+    _vaultAuthority.clear();
     _vaultEpochKeys.clear();
     _pendingVaultKeyBufferWipes.clear();
     _accountKey?.fillRange(0, _accountKey!.length, 0);
@@ -28035,6 +28376,7 @@ class AppController extends ChangeNotifier {
     _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
     _vaultSuccessions.clear();
+    _vaultAuthority.clear();
     _vaultEpochKeys.clear();
     _pendingVaultKeyBufferWipes.clear();
     final endingAccountKey = _accountKey;
@@ -28329,6 +28671,7 @@ class AppController extends ChangeNotifier {
     _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
     _vaultSuccessions.clear();
+    _vaultAuthority.clear();
     _vaultEpochKeys.clear();
     _pendingVaultKeyBufferWipes.clear();
     final accountKey = _accountKey;
@@ -28494,6 +28837,7 @@ class AppController extends ChangeNotifier {
       _vaultKeys.clear();
       _soloOwnedVaultIds.clear();
       _vaultSuccessions.clear();
+      _vaultAuthority.clear();
       _vaultEpochKeys.clear();
       _accountKey?.fillRange(0, _accountKey!.length, 0);
       _accountKey = null;
@@ -28959,6 +29303,7 @@ class AppController extends ChangeNotifier {
     _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
     _vaultSuccessions.clear();
+    _vaultAuthority.clear();
     _vaultEpochKeys.clear();
     _pendingVaultKeyBufferWipes.clear();
     final retiredAccountKey = _accountKey;

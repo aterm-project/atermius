@@ -577,6 +577,11 @@ pub(crate) fn validate_initial_vault(
         .ok_or_else(|| {
             ApiError::invalid_envelope("initial membership manifest must contain an active owner")
         })?;
+    if owner.get("manager").is_some() {
+        return Err(ApiError::invalid_envelope(
+            "the vault owner cannot be marked as a manager",
+        ));
+    }
     if owner.get("user_id").and_then(Value::as_str) != Some(account_id) {
         return Err(ApiError::invalid_envelope(
             "initial owner id does not match account id",

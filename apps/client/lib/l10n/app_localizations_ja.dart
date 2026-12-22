@@ -21530,6 +21530,170 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sessionJoinYou => 'あなた';
 
   @override
+  String get vaultManagerBadge => '管理者';
+
+  @override
+  String get vaultManagerMake => '管理者にする';
+
+  @override
+  String get vaultManagerRemove => '管理者から外す';
+
+  @override
+  String get vaultManagerDevicesTitle => '先に更新が必要なデバイス';
+
+  @override
+  String get vaultManagerColumnPerson => 'メンバー';
+
+  @override
+  String get vaultManagerColumnDevice => 'デバイス';
+
+  @override
+  String get vaultManagerColumnRole => '役割';
+
+  @override
+  String get vaultManagerTakeOver => 'オーナーを引き継ぐ';
+
+  @override
+  String vaultManagerTakeOverTitle(String vault) {
+    return '$vault を引き継ぎますか？';
+  }
+
+  @override
+  String vaultManagerTakeOverType(String vault) {
+    return '確認のため $vault と入力';
+  }
+
+  @override
+  String get vaultManagerTakeOverDone => 'この保管庫のオーナーになりました';
+
+  @override
+  String get vaultManagerSuccessionTitle => '保管庫のオーナーが変わりました';
+
+  @override
+  String vaultManagerSuccession(String successor, String former) {
+    return '$successor が $former から引き継ぎました';
+  }
+
+  @override
+  String vaultManagerSuccessionDated(
+    String successor,
+    String former,
+    String date,
+  ) {
+    return '$date に $successor が $former から引き継ぎました';
+  }
+
+  @override
+  String get vaultManagerStepRefused => '保管庫の管理者はこの変更を行えません';
+
+  @override
+  String get vaultManagerCantTakeOver => '現在は引き継げません';
+
+  @override
+  String get vaultManagerAppoint => '管理者を任命';
+
+  @override
+  String vaultManagerDialogTitle(String vault) {
+    return '$vault の管理者';
+  }
+
+  @override
+  String get vaultManagerNoEditors => '先に編集者を追加してください';
+
+  @override
+  String vaultManagerCanTakeOver(String names) {
+    return '引き継げる人：$names';
+  }
+
+  @override
+  String get vaultManagerNobodyCanTakeOver => '管理者なし';
+
+  @override
+  String credReplaceTitle(String name) {
+    return '交換が必要な認証情報 · $name';
+  }
+
+  @override
+  String get credReplaceAction => '交換が必要な認証情報';
+
+  @override
+  String credReplaceOpen(String count) {
+    return '未対応（$count）';
+  }
+
+  @override
+  String credReplaceDone(String count) {
+    return '完了（$count）';
+  }
+
+  @override
+  String get credReplaceColumnName => '認証情報';
+
+  @override
+  String get credReplaceColumnHosts => 'ホスト';
+
+  @override
+  String get credReplaceColumnVault => '保管庫';
+
+  @override
+  String get credReplaceEmpty => '項目はありません';
+
+  @override
+  String get credReplaceRefresh => '更新';
+
+  @override
+  String get credReplaceCopy => 'テキストとしてコピー';
+
+  @override
+  String get credReplaceCopied => 'コピーしました';
+
+  @override
+  String credReplaceUnopened(String count) {
+    return 'この端末で読めない保管庫: $count';
+  }
+
+  @override
+  String credReplaceUnreadable(String count) {
+    return '読めないレコード: $count';
+  }
+
+  @override
+  String get credReplaceStillHasAccess => 'アクセス権は未削除';
+
+  @override
+  String get credReplaceAddedLater => 'アクセス終了後に追加';
+
+  @override
+  String get credReplaceChanged => '変更済み';
+
+  @override
+  String get credReplaceTicked => '完了にした項目';
+
+  @override
+  String get credReplacePending => '未対応';
+
+  @override
+  String get credReplaceMarkDone => '完了にする';
+
+  @override
+  String get credReplaceMarkOpen => '未対応に戻す';
+
+  @override
+  String get credReplaceEdit => '編集';
+
+  @override
+  String get credReplacePassword => 'パスワード';
+
+  @override
+  String get credReplaceKey => '秘密鍵';
+
+  @override
+  String get vaultManagerLimit => '保管庫の管理者は 10 人までです';
+
+  @override
+  String get vaultManagerNotEligible => 'このメンバーはこの保管庫の管理者になれません';
+
+  @override
   String get adminRoleNoTwoStepServer =>
       'このサーバーには2段階認証が設定されていないため、管理者と監査担当はロールを使えません。';
 }

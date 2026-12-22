@@ -675,7 +675,7 @@ async fn offboarding_and_todo_follow_the_server_state() {
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     let (_, work) = world.bearer(&owner, Method::GET, &todo, None).await;
-    assert_eq!(work["inactive_owner"], json!([{"vault_id": owned, "owner_username": "leaver@example.test"}]), "{work}");
+    assert_eq!(work["inactive_owner"], json!([{"vault_id": owned, "owner_username": "leaver@example.test", "managers": []}]), "{work}");
     // A disabled account is not a usable second key holder.
     assert_eq!(work["single_key_holder"].as_array().unwrap().len(), 2, "{work}");
 

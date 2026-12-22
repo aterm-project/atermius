@@ -525,6 +525,31 @@ class ClientSecureStore {
     value: enabled ? 'true' : 'false',
   );
 
+  /// The newest Vault succession this device has shown, as its membership
+  /// version. Kept here only: every device tells its own user once.
+  Future<int> seenVaultSuccession(
+    String baseUrl,
+    String accountId,
+    String vaultId,
+  ) async =>
+      int.tryParse(
+        await _storage.read(
+              key: _key(baseUrl, 'vault-succession.v1.$accountId.$vaultId'),
+            ) ??
+            '',
+      ) ??
+      0;
+
+  Future<void> saveSeenVaultSuccession(
+    String baseUrl,
+    String accountId,
+    String vaultId,
+    int membershipVersion,
+  ) => _storage.write(
+    key: _key(baseUrl, 'vault-succession.v1.$accountId.$vaultId'),
+    value: '$membershipVersion',
+  );
+
   Future<bool> prefersCloudSsh(String baseUrl, String accountId) async =>
       await _storage.read(
         key: _key(baseUrl, 'cloud-ssh-default.v1.$accountId'),

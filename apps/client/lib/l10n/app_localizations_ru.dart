@@ -22900,6 +22900,173 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionJoinYou => 'Вы';
 
   @override
+  String get vaultManagerBadge => 'Администратор';
+
+  @override
+  String get vaultManagerMake => 'Сделать администратором';
+
+  @override
+  String get vaultManagerRemove => 'Снять администратора';
+
+  @override
+  String get vaultManagerDevicesTitle => 'Сначала обновите устройства';
+
+  @override
+  String get vaultManagerColumnPerson => 'Участник';
+
+  @override
+  String get vaultManagerColumnDevice => 'Устройство';
+
+  @override
+  String get vaultManagerColumnRole => 'Роль';
+
+  @override
+  String get vaultManagerTakeOver => 'Стать владельцем';
+
+  @override
+  String vaultManagerTakeOverTitle(String vault) {
+    return 'Принять сейф $vault?';
+  }
+
+  @override
+  String vaultManagerTakeOverType(String vault) {
+    return 'Введите $vault для подтверждения';
+  }
+
+  @override
+  String get vaultManagerTakeOverDone => 'Теперь вы владелец этого сейфа';
+
+  @override
+  String get vaultManagerSuccessionTitle => 'Владелец сейфа изменён';
+
+  @override
+  String vaultManagerSuccession(String successor, String former) {
+    return '$successor принял сейф от $former';
+  }
+
+  @override
+  String vaultManagerSuccessionDated(
+    String successor,
+    String former,
+    String date,
+  ) {
+    return '$date: $successor принял сейф от $former';
+  }
+
+  @override
+  String get vaultManagerStepRefused =>
+      'Администратор сейфа не может внести это изменение';
+
+  @override
+  String get vaultManagerCantTakeOver => 'Сейчас заменить владельца нельзя';
+
+  @override
+  String get vaultManagerAppoint => 'Назначить администратора';
+
+  @override
+  String vaultManagerDialogTitle(String vault) {
+    return 'Администраторы сейфа $vault';
+  }
+
+  @override
+  String get vaultManagerNoEditors => 'Сначала добавьте редактора';
+
+  @override
+  String vaultManagerCanTakeOver(String names) {
+    return 'Могут принять: $names';
+  }
+
+  @override
+  String get vaultManagerNobodyCanTakeOver => 'Нет администратора';
+
+  @override
+  String credReplaceTitle(String name) {
+    return 'Учётные данные для замены · $name';
+  }
+
+  @override
+  String get credReplaceAction => 'Учётные данные для замены';
+
+  @override
+  String credReplaceOpen(String count) {
+    return 'Открытые ($count)';
+  }
+
+  @override
+  String credReplaceDone(String count) {
+    return 'Готовые ($count)';
+  }
+
+  @override
+  String get credReplaceColumnName => 'Учётные данные';
+
+  @override
+  String get credReplaceColumnHosts => 'Хосты';
+
+  @override
+  String get credReplaceColumnVault => 'Хранилище';
+
+  @override
+  String get credReplaceEmpty => 'Ничего нет';
+
+  @override
+  String get credReplaceRefresh => 'Обновить';
+
+  @override
+  String get credReplaceCopy => 'Копировать как текст';
+
+  @override
+  String get credReplaceCopied => 'Скопировано';
+
+  @override
+  String credReplaceUnopened(String count) {
+    return 'Хранилища, недоступные на этом устройстве: $count';
+  }
+
+  @override
+  String credReplaceUnreadable(String count) {
+    return 'Нечитаемые записи: $count';
+  }
+
+  @override
+  String get credReplaceStillHasAccess => 'Доступ ещё не отозван';
+
+  @override
+  String get credReplaceAddedLater => 'Добавлено после отзыва доступа';
+
+  @override
+  String get credReplaceChanged => 'Изменено';
+
+  @override
+  String get credReplaceTicked => 'Отмечено как готовое';
+
+  @override
+  String get credReplacePending => 'Открыто';
+
+  @override
+  String get credReplaceMarkDone => 'Отметить готовым';
+
+  @override
+  String get credReplaceMarkOpen => 'Вернуть в открытые';
+
+  @override
+  String get credReplaceEdit => 'Изменить';
+
+  @override
+  String get credReplacePassword => 'Пароль';
+
+  @override
+  String get credReplaceKey => 'Закрытый ключ';
+
+  @override
+  String get vaultManagerLimit =>
+      'В сейфе может быть не более 10 администраторов';
+
+  @override
+  String get vaultManagerNotEligible =>
+      'Этот участник не может быть администратором сейфа';
+
+  @override
   String get adminRoleNoTwoStepServer =>
       'На этом сервере не настроен двухэтапный вход, поэтому роли администратора и аудитора не действуют.';
 }

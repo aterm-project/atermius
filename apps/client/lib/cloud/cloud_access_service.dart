@@ -169,6 +169,7 @@ class CloudAccessService {
     OwnerScope scope, {
     bool active = false,
     bool requireOwner = true,
+    bool memberManagement = false,
   }) {
     if (app.authScopeToken != scope.authToken ||
         app.account?.accountId != scope.accountId ||
@@ -184,7 +185,10 @@ class CloudAccessService {
           app.vaultSelectionToken != scope.selection ||
           vault?.id != scope.vaultId)
         throw const CloudAccessException('selection_superseded');
-      if (requireOwner && vault?.role != 'owner')
+      // Owner or Vault manager, for the member operations below.
+      if (memberManagement
+          ? !app.canManageVaultMembers(vault)
+          : requireOwner && vault?.role != 'owner')
         throw const CloudAccessException('owner_required');
     }
   }
@@ -196,6 +200,7 @@ class CloudAccessService {
   Future<String?> _enterVault(
     OwnerScope scope, {
     bool requireOwner = true,
+    bool memberManagement = false,
   }) async {
     verifyScope(scope);
     final previous = app.activeVault?.id;
@@ -203,7 +208,12 @@ class CloudAccessService {
     if (selection == null)
       throw const CloudAccessException('selection_superseded');
     scope.selection = selection;
-    verifyScope(scope, active: true, requireOwner: requireOwner);
+    verifyScope(
+      scope,
+      active: true,
+      requireOwner: requireOwner,
+      memberManagement: memberManagement,
+    );
     return previous;
   }
 
@@ -214,10 +224,16 @@ class CloudAccessService {
     OwnerScope scope,
     String? previous, {
     bool requireOwner = true,
+    bool memberManagement = false,
   }) async {
     if (previous == null || previous == scope.vaultId) return;
     try {
-      verifyScope(scope, active: true, requireOwner: requireOwner);
+      verifyScope(
+        scope,
+        active: true,
+        requireOwner: requireOwner,
+        memberManagement: memberManagement,
+      );
     } on CloudAccessException {
       return;
     }
@@ -837,10 +853,12 @@ class CloudAccessService {
     required String role,
   }) async {
     final s = captureScope(vaultId: vaultId);
-    final previous = await _enterVault(s);
+    final previous = await _enterVault(s, memberManagement: true);
+    void stillMine() =>
+        verifyScope(s, active: true, memberManagement: true);
     try {
       final verified = app.verifyVaultShareRequest(jsonEncode(card));
-      verifyScope(s, active: true);
+      stillMine();
       final invitation = await _controllerStep(
         () => app.createVaultInvitation(recipient: verified, role: role),
       );
@@ -849,22 +867,22 @@ class CloudAccessService {
       // undelivered invitation stays pending until it expires or is revoked.
       await _afterCommit(() async {
         await _checkpoint('delivery_invited');
-        verifyScope(s, active: true);
+        stillMine();
         final sealed = sealTokenForDevice(
           app.sodium,
           invitation['token'] as String,
           Uint8List.fromList(verified.encryptionPublicKey),
         );
-        verifyScope(s, active: true);
+        stillMine();
         await _api(s).createDelivery(
           s.vaultId,
           invitationId: invitation['invitation_id'] as String,
           recipientDeviceId: verified.deviceId,
           sealedToken: sealed,
         );
-      }, inScope: () => verifyScope(s, active: true));
+      }, inScope: stillMine);
     } finally {
-      await _leaveVault(s, previous);
+      await _leaveVault(s, previous, memberManagement: true);
     }
   }
 
@@ -876,12 +894,12 @@ class CloudAccessService {
     required String role,
   }) async {
     final s = captureScope(vaultId: vaultId);
-    final previous = await _enterVault(s);
+    final previous = await _enterVault(s, memberManagement: true);
     try {
-      verifyScope(s, active: true);
+      verifyScope(s, active: true, memberManagement: true);
       await app.changeVaultMemberRole(userId: userId, role: role);
     } finally {
-      await _leaveVault(s, previous);
+      await _leaveVault(s, previous, memberManagement: true);
     }
   }
 
@@ -891,12 +909,12 @@ class CloudAccessService {
     required String userId,
   }) async {
     final s = captureScope(vaultId: vaultId);
-    final previous = await _enterVault(s);
+    final previous = await _enterVault(s, memberManagement: true);
     try {
-      verifyScope(s, active: true);
+      verifyScope(s, active: true, memberManagement: true);
       await app.revokeVaultMember(userId);
     } finally {
-      await _leaveVault(s, previous);
+      await _leaveVault(s, previous, memberManagement: true);
     }
   }
 

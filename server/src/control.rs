@@ -373,12 +373,25 @@ fn validate_owner_transfer_member_transition(
 async fn signer_public(state: &AppState, user: &AuthUser) -> Result<String, ApiError> {
     sqlx::query_scalar("SELECT signing_public_key FROM devices WHERE device_id=? AND user_id=? AND status='active'").bind(&user.device_id).bind(&user.user_id).fetch_optional(&state.db).await.map_err(ApiError::internal)?.ok_or_else(||ApiError::forbidden("DEVICE_REVOKED","device is not active"))
 }
-async fn signed_manifest(
+/// Which route a manifest arrives on; it decides who may sign it.
+#[derive(Clone, Copy)]
+pub(crate) enum Step<'a> {
+    /// An invitation or rotation, by the owner or a Vault manager.
+    Members,
+    /// By the owner, to the named account.
+    Transfer(&'a str),
+    /// By the owner: appointing or removing Vault managers.
+    Appointment,
+    /// By a Vault manager who takes over from a disabled owner.
+    Succession,
+}
+
+pub(crate) async fn signed_manifest(
     state: &AppState,
     user: &AuthUser,
     vault_id: &str,
     input: &ManifestInput,
-    transfer_to: Option<&str>,
+    step: Step<'_>,
 ) -> Result<(String, String), ApiError> {
     if input.membership_version < 1
         || !input.manifest.is_object()
@@ -390,10 +403,38 @@ async fn signed_manifest(
         ));
     }
     let Some((role,owner_id))=sqlx::query_as::<_,(String,String)>("SELECT vm.role,v.owner_user_id FROM vault_members vm JOIN vaults v ON v.vault_id=vm.vault_id WHERE vm.vault_id=? AND vm.user_id=? AND vm.state='active'").bind(vault_id).bind(&user.user_id).fetch_optional(&state.db).await.map_err(ApiError::internal)? else{return Err(ApiError::not_found());};
-    if role != "owner" || owner_id != user.user_id {
+    let owner = role == "owner" && owner_id == user.user_id;
+    let allowed = match step {
+        Step::Transfer(_) | Step::Appointment => owner,
+        Step::Members if owner => true,
+        Step::Members | Step::Succession => {
+            crate::vault_managers::is_manager(
+                &state.db,
+                vault_id,
+                &user.user_id,
+                Some(&user.device_id),
+            )
+            .await?
+        }
+    };
+    if !allowed {
         return Err(ApiError::forbidden(
             "VAULT_ROLE_REQUIRED",
-            "only the active vault owner may change membership",
+            "this account may not change the vault membership",
+        ));
+    }
+    let transfer_to = match step {
+        Step::Transfer(new_owner) => Some(new_owner),
+        _ => None,
+    };
+    let expected_owner = match step {
+        Step::Transfer(new_owner) => new_owner,
+        Step::Succession => user.user_id.as_str(),
+        _ => owner_id.as_str(),
+    };
+    if !matches!(step, Step::Succession) && input.manifest.get("succession").is_some() {
+        return Err(ApiError::invalid_envelope(
+            "succession requires the dedicated succession endpoint",
         ));
     }
     if input
@@ -433,6 +474,9 @@ async fn signed_manifest(
             || !ids.insert(id)
             || !["owner", "editor", "viewer"].contains(&member_role)
             || !["active", "invited", "revoked"].contains(&status)
+            || member.get("manager").is_some_and(|flag| {
+                flag != &Value::Bool(true) || member_role != "editor" || status != "active"
+            })
         {
             return Err(ApiError::invalid_envelope(
                 "membership manifest contains an invalid or duplicate member",
@@ -446,7 +490,7 @@ async fn signed_manifest(
             }
         }
     }
-    if active_owner_id != Some(transfer_to.unwrap_or(owner_id.as_str())) {
+    if active_owner_id != Some(expected_owner) {
         return Err(ApiError::invalid_envelope(
             "membership manifest owner does not match the authorized owner transition",
         ));
@@ -540,7 +584,7 @@ async fn signed_manifest(
     )?;
     Ok((digest, full))
 }
-async fn persist_manifest(
+pub(crate) async fn persist_manifest(
     tx: &mut Transaction<'_, Sqlite>,
     vault_id: &str,
     user: &AuthUser,
@@ -1106,12 +1150,7 @@ pub async fn create_invitation(
     }
     let (role, epoch, version) =
         crate::require_vault(&state, &user.user_id, &vault_id, true).await?;
-    if role != "owner" {
-        return Err(ApiError::forbidden(
-            "VAULT_ROLE_REQUIRED",
-            "owner role is required",
-        ));
-    }
+    crate::vault_managers::require_owner_or_manager(&state.db, &role, &vault_id, &user).await?;
     if !["editor", "viewer"].contains(&req.role.as_str()) {
         return Err(ApiError::bad_request(
             "INVALID_ROLE",
@@ -1189,14 +1228,15 @@ pub async fn create_invitation(
         ));
     }
     let key_payload = json!({"vault_id":vault_id,"recipient_device_id":req.recipient_device_id,"key_epoch":req.key_envelope.key_epoch,"membership_version":req.key_envelope.membership_version,"envelope":req.key_envelope.envelope});
-    let owner_public = signer_public(&state, &user).await?;
+    let signer_key = signer_public(&state, &user).await?;
     auth::verify_key_signature(
-        &owner_public,
+        &signer_key,
         &req.key_envelope.signature,
         &jcs(&key_payload)?,
     )?;
     let key = serde_json::to_string(&req.key_envelope).map_err(ApiError::internal)?;
-    let (digest, full) = signed_manifest(&state, &user, &vault_id, &req.membership, None).await?;
+    let (digest, full) =
+        signed_manifest(&state, &user, &vault_id, &req.membership, Step::Members).await?;
     if req.membership.membership_version != version + 1 {
         return Err(ApiError::conflict(
             "MEMBERSHIP_VERSION_CONFLICT",
@@ -1212,12 +1252,9 @@ pub async fn create_invitation(
     // the same membership version and both commit.
     let (tx_role, tx_epoch, tx_version) =
         crate::require_authenticated_vault_write_tx(&mut tx, &user, &vault_id).await?;
-    if tx_role != "owner" {
-        return Err(ApiError::forbidden(
-            "VAULT_ROLE_REQUIRED",
-            "owner role is required",
-        ));
-    }
+    let as_manager =
+        crate::vault_managers::require_owner_or_manager(&mut *tx, &tx_role, &vault_id, &user)
+            .await?;
     if req.key_envelope.key_epoch.as_i64() != Some(tx_epoch)
         || req.membership.membership_version != tx_version + 1
     {
@@ -1260,12 +1297,26 @@ pub async fn create_invitation(
         .get("members")
         .and_then(Value::as_array)
         .ok_or_else(|| ApiError::invalid_envelope("membership manifest member list is invalid"))?;
+    let previous =
+        crate::vault_managers::stored_manifest_tx(&mut tx, &vault_id, tx_version).await?;
+    let purged = crate::vault_managers::purged_accounts_tx(&mut tx, previous.as_ref()).await?;
+    let manifest_members: Vec<Value> = manifest_members
+        .iter()
+        .filter(|member| {
+            !member
+                .get("user_id")
+                .and_then(Value::as_str)
+                .is_some_and(|id| purged.contains(id))
+        })
+        .cloned()
+        .collect();
     validate_invitation_membership(
-        manifest_members,
+        &manifest_members,
         &current_members,
         &recipient_user,
         &req.role,
     )?;
+    check_step(previous.as_ref(), &req.membership.manifest, as_manager)?;
     let recipient_already_counted = current_members.iter().any(|(member_id, _, state)| {
         member_id == &recipient_user && matches!(state.as_str(), "active" | "invited")
     });
@@ -1283,6 +1334,8 @@ pub async fn create_invitation(
     }
     persist_manifest(&mut tx, &vault_id, &user, &req.membership, &digest, &full).await?;
     sqlx::query("INSERT INTO vault_members(vault_id,user_id,role,state,added_at) VALUES(?,?,?,'invited',?) ON CONFLICT(vault_id,user_id) DO UPDATE SET role=excluded.role,state='invited'").bind(&vault_id).bind(&recipient_user).bind(&req.role).bind(now.to_rfc3339()).execute(&mut *tx).await.map_err(ApiError::internal)?;
+    crate::vault_managers::apply_managers_tx(&mut tx, &vault_id, &req.membership.manifest, &user)
+        .await?;
     sqlx::query("INSERT INTO vault_key_envelopes(vault_id,epoch,recipient_user_id,recipient_device_id,envelope,envelope_signature,signer_device_id,membership_version) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(vault_id,epoch,recipient_device_id) DO UPDATE SET envelope=excluded.envelope,envelope_signature=excluded.envelope_signature,signer_device_id=excluded.signer_device_id,membership_version=excluded.membership_version").bind(&vault_id).bind(epoch).bind(&recipient_user).bind(&req.recipient_device_id).bind(req.key_envelope.envelope.to_string()).bind(&req.key_envelope.signature).bind(&user.device_id).bind(req.membership.membership_version).execute(&mut *tx).await.map_err(ApiError::internal)?;
     sqlx::query("INSERT INTO invitations(invitation_id,vault_id,token_hash,role,key_envelope,recipient_user_id,recipient_device_id,signer_device_id,created_by,expires_at,created_at,issuance_order) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(&id).bind(&vault_id).bind(token_hash).bind(&req.role).bind(key).bind(&recipient_user).bind(&req.recipient_device_id).bind(&user.device_id).bind(&user.user_id).bind(&expiry).bind(&created_at).bind(issuance_order).execute(&mut *tx).await.map_err(ApiError::internal)?;
     crate::audit::record_vault_event_tx(
@@ -1381,7 +1434,7 @@ pub async fn accept_invitation(
     if locked.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
-    let row=sqlx::query("SELECT invitation_id,vault_id,role,key_envelope,recipient_user_id,recipient_device_id,signer_device_id,expires_at,accepted_at FROM invitations WHERE token_hash=? AND vault_id=?").bind(hash).bind(&vault_hint).fetch_optional(&mut *tx).await.map_err(ApiError::internal)?.ok_or_else(ApiError::not_found)?;
+    let row=sqlx::query("SELECT invitation_id,vault_id,role,key_envelope,recipient_user_id,recipient_device_id,signer_device_id,created_by,expires_at,accepted_at FROM invitations WHERE token_hash=? AND vault_id=?").bind(hash).bind(&vault_hint).fetch_optional(&mut *tx).await.map_err(ApiError::internal)?.ok_or_else(ApiError::not_found)?;
     let id: String = row.get("invitation_id");
     let vault: String = row.get("vault_id");
     let role: String = row.get("role");
@@ -1444,6 +1497,25 @@ pub async fn accept_invitation(
         return Err(ApiError::conflict(
             "INVITATION_STALE",
             "vault key or membership changed; request an updated invitation",
+        ));
+    }
+    // A manager's invitation lapses with their authority, also when an
+    // organization ended it without a new manifest.
+    let creator: String = row.get("created_by");
+    let creator_is_owner: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM vaults WHERE vault_id=? AND owner_user_id=?)",
+    )
+    .bind(&vault)
+    .bind(&creator)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?;
+    if !creator_is_owner
+        && !crate::vault_managers::is_manager(&mut *tx, &vault, &creator, None).await?
+    {
+        return Err(ApiError::conflict(
+            "INVITATION_STALE",
+            "the inviter may no longer add members; request a new invitation",
         ));
     }
     let now = now_rfc3339();
@@ -1549,7 +1621,18 @@ pub async fn rotate_key(
     if let Some(repository) = state.pg_account_onboarding.as_ref() {
         return Ok(Json(repository.rotate_vault_key(&user, &vault, req).await?));
     }
-    rotate_key_request(state, user, vault, req, None).await
+    rotate_key_request(state, user, vault, req, Step::Members).await
+}
+
+/// A Vault manager takes over from an owner whose account is disabled.
+pub async fn succeed_owner(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(vault): Path<String>,
+    Json(req): Json<RotateRequest>,
+) -> Result<Json<Value>, ApiError> {
+    let user = crate::current_user(&state, &headers).await?;
+    rotate_key_request(state, user, vault, req, Step::Succession).await
 }
 
 pub async fn transfer_ownership(
@@ -1572,7 +1655,104 @@ pub async fn transfer_ownership(
                 .await?,
         ));
     }
-    rotate_key_request(state, user, vault, rotation, Some(transfer_to)).await
+    rotate_key_request(state, user, vault, rotation, Step::Transfer(&transfer_to)).await
+}
+
+/// Whether the caller may sign this step. True when they do so as a manager.
+async fn require_step_role<'e>(
+    db: impl sqlx::Executor<'e, Database = Sqlite>,
+    step: Step<'_>,
+    role: &str,
+    vault_id: &str,
+    user: &AuthUser,
+) -> Result<bool, ApiError> {
+    let allowed = match step {
+        Step::Members => {
+            return crate::vault_managers::require_owner_or_manager(db, role, vault_id, user).await;
+        }
+        Step::Succession => {
+            crate::vault_managers::is_manager(db, vault_id, &user.user_id, Some(&user.device_id))
+                .await?
+        }
+        Step::Transfer(_) | Step::Appointment => role == "owner",
+    };
+    if !allowed {
+        return Err(ApiError::forbidden(
+            "VAULT_ROLE_REQUIRED",
+            match step {
+                Step::Succession => "Vault manager role is required",
+                _ => "owner role is required",
+            },
+        ));
+    }
+    Ok(matches!(step, Step::Succession))
+}
+
+/// An invitation or rotation: it can never make someone a manager, and what a
+/// manager signs is checked entry by entry.
+fn check_step(previous: Option<&Value>, next: &Value, as_manager: bool) -> Result<(), ApiError> {
+    if !crate::vault_managers::managers_in(Some(next))
+        .is_subset(&crate::vault_managers::managers_in(previous))
+    {
+        return Err(ApiError::bad_request(
+            "INVALID_ENVELOPE",
+            "only the manager settings can appoint a Vault manager",
+        ));
+    }
+    if as_manager {
+        let previous = previous.ok_or_else(|| {
+            ApiError::invalid_envelope("Vault has no signed membership to build on")
+        })?;
+        crate::vault_managers::validate_manager_step(previous, next)
+            .map_err(ApiError::invalid_envelope)?;
+    }
+    Ok(())
+}
+
+/// What a succession leaves behind besides the ownership move itself.
+async fn record_succession_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    vault_id: &str,
+    user: &AuthUser,
+    former_owner: &str,
+) -> Result<(), ApiError> {
+    let now = Utc::now().timestamp();
+    // The new owner holds the Vault directly, not through a grant.
+    sqlx::query("DELETE FROM cloud_vault_member_sources WHERE vault_id=? AND user_id=?")
+        .bind(vault_id)
+        .bind(&user.user_id)
+        .execute(&mut **tx)
+        .await
+        .map_err(ApiError::internal)?;
+    let org: Option<String> =
+        sqlx::query_scalar("SELECT org_id FROM cloud_vault_orgs WHERE vault_id=?")
+            .bind(vault_id)
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(ApiError::internal)?;
+    if let Some(org_id) = org {
+        crate::cloud_orgs::reconcile_vault_tx(tx, vault_id, now).await?;
+        crate::cloud::audit_tx(
+            tx,
+            crate::cloud::AuditEntry::org(&org_id, "org.vault_owner_succeeded")
+                .actor(&user.user_id)
+                .detail(format!("vault_id={vault_id} user_id={former_owner}")),
+            now,
+        )
+        .await?;
+    }
+    crate::audit::record_vault_event_tx(
+        tx,
+        vault_id,
+        Some(&user.user_id),
+        Some(&user.device_id),
+        "vault.succession",
+        "membership",
+        Some(former_owner),
+        crate::audit::AuditSource::Api,
+        now,
+    )
+    .await
 }
 
 async fn rotate_key_request(
@@ -1580,8 +1760,13 @@ async fn rotate_key_request(
     user: AuthUser,
     vault: String,
     req: RotateRequest,
-    transfer_to: Option<String>,
+    step: Step<'_>,
 ) -> Result<Json<Value>, ApiError> {
+    let transfer_to = match step {
+        Step::Transfer(new_owner) => Some(new_owner.to_owned()),
+        _ => None,
+    };
+    let succession = matches!(step, Step::Succession);
     if transfer_to
         .as_deref()
         .is_some_and(|target| !crate::is_canonical_uuid(target) || target == user.user_id)
@@ -1592,12 +1777,7 @@ async fn rotate_key_request(
         ));
     }
     let (role, epoch, version) = crate::require_vault(&state, &user.user_id, &vault, true).await?;
-    if role != "owner" {
-        return Err(ApiError::forbidden(
-            "VAULT_ROLE_REQUIRED",
-            "owner role is required",
-        ));
-    }
+    require_step_role(&state.db, step, &role, &vault, &user).await?;
     if req.new_epoch != epoch + 1 {
         return Err(ApiError::conflict(
             "KEY_EPOCH_OUTDATED",
@@ -1610,15 +1790,7 @@ async fn rotate_key_request(
             "key envelope list is invalid",
         ));
     }
-    let owner = user.user_id.clone();
-    let (digest, full) = signed_manifest(
-        &state,
-        &user,
-        &vault,
-        &req.membership,
-        transfer_to.as_deref(),
-    )
-    .await?;
+    let (digest, full) = signed_manifest(&state, &user, &vault, &req.membership, step).await?;
     if req.membership.membership_version != version + 1 {
         return Err(ApiError::conflict(
             "MEMBERSHIP_VERSION_CONFLICT",
@@ -1649,17 +1821,48 @@ async fn rotate_key_request(
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
     let (tx_role, tx_epoch, tx_version) =
         crate::require_authenticated_vault_write_tx(&mut tx, &user, &vault).await?;
-    if tx_role != "owner" {
-        return Err(ApiError::forbidden(
-            "VAULT_ROLE_REQUIRED",
-            "owner role is required",
-        ));
-    }
+    let as_manager = require_step_role(&mut *tx, step, &tx_role, &vault, &user).await?;
     if req.new_epoch != tx_epoch + 1 || req.membership.membership_version != tx_version + 1 {
         return Err(ApiError::conflict(
             "KEY_EPOCH_OUTDATED",
             "vault epoch or membership changed; retry with a current signed manifest",
         ));
+    }
+    let (owner, owner_status): (String, String) = sqlx::query_as(
+        "SELECT v.owner_user_id,u.status FROM vaults v JOIN users u ON u.user_id=v.owner_user_id WHERE v.vault_id=?",
+    )
+    .bind(&vault)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?;
+    if succession && owner_status != "disabled" {
+        return Err(ApiError::conflict(
+            "VAULT_OWNER_ACTIVE",
+            "a manager can only take over while the owner's account is disabled",
+        ));
+    }
+    let previous = crate::vault_managers::stored_manifest_tx(&mut tx, &vault, tx_version).await?;
+    let next = &req.membership.manifest;
+    match step {
+        Step::Succession => {
+            let previous = previous.as_ref().ok_or_else(|| {
+                ApiError::invalid_envelope("Vault has no signed membership to build on")
+            })?;
+            crate::vault_managers::validate_succession_step(previous, next, &user.user_id, &owner)
+                .map_err(ApiError::invalid_envelope)?;
+        }
+        Step::Transfer(new_owner) => {
+            let mut kept = crate::vault_managers::managers_in(previous.as_ref());
+            kept.remove(new_owner);
+            if crate::vault_managers::managers_in(Some(next)) != kept {
+                return Err(ApiError::invalid_envelope(
+                    "ownership transfer must keep the other Vault managers",
+                ));
+            }
+        }
+        Step::Members | Step::Appointment => {
+            check_step(previous.as_ref(), next, as_manager)?;
+        }
     }
     let current_rows = sqlx::query("SELECT user_id,role,state FROM vault_members WHERE vault_id=?")
         .bind(&vault)
@@ -1704,6 +1907,8 @@ async fn rotate_key_request(
             ));
         }
     }
+    let purged = crate::vault_managers::purged_accounts_tx(&mut tx, previous.as_ref()).await?;
+    desired.retain(|id, _| !purged.contains(id));
     if current_users != desired.keys().cloned().collect() {
         return Err(ApiError::invalid_envelope(
             "rotation must describe every existing member; add new accounts through invitations first",
@@ -1754,6 +1959,11 @@ async fn rotate_key_request(
                 .fetch_optional(&mut *tx)
                 .await
                 .map_err(ApiError::internal)?;
+        // Succession changes nobody else: an unavailable account keeps its
+        // entry and gets no key.
+        if succession && account_status.as_deref() != Some("active") {
+            continue;
+        }
         if account_status.is_none()
             || (*status == "active" && account_status.as_deref() != Some("active"))
         {
@@ -1818,14 +2028,14 @@ async fn rotate_key_request(
                 "rotation key envelope context is invalid",
             ));
         }
-        let signer=sqlx::query("SELECT d.user_id,d.signing_public_key,d.status,vm.role FROM devices d JOIN vault_members vm ON vm.user_id=d.user_id WHERE d.device_id=? AND vm.vault_id=? AND vm.state='active'").bind(&item.signer_device_id).bind(&vault).fetch_optional(&mut *tx).await.map_err(ApiError::internal)?.ok_or_else(||ApiError::forbidden("VAULT_ROLE_REQUIRED","key envelope signer is not a vault member"))?;
-        if signer.get::<String, _>("user_id") != owner
+        let signer=sqlx::query("SELECT d.user_id,d.signing_public_key,d.status FROM devices d JOIN vault_members vm ON vm.user_id=d.user_id WHERE d.device_id=? AND vm.vault_id=? AND vm.state='active'").bind(&item.signer_device_id).bind(&vault).fetch_optional(&mut *tx).await.map_err(ApiError::internal)?.ok_or_else(||ApiError::forbidden("VAULT_ROLE_REQUIRED","key envelope signer is not a vault member"))?;
+        // The owner or manager making the change, never anyone else.
+        if signer.get::<String, _>("user_id") != user.user_id
             || signer.get::<String, _>("status") != "active"
-            || signer.get::<String, _>("role") != "owner"
         {
             return Err(ApiError::forbidden(
                 "VAULT_ROLE_REQUIRED",
-                "only an owner device can sign a rotation key envelope",
+                "only a device of the signing account can sign a rotation key envelope",
             ));
         }
         let signed = json!({"vault_id":vault,"recipient_device_id":item.recipient_device_id,"key_epoch":item.key_epoch,"membership_version":item.membership_version,"envelope":item.envelope});
@@ -1853,10 +2063,17 @@ async fn rotate_key_request(
             .await
             .map_err(ApiError::internal)?;
     }
+    crate::vault_managers::apply_managers_tx(&mut tx, &vault, &req.membership.manifest, &user)
+        .await?;
     // Credential visibility: a revocation may remove the Vault's last
     // admin_visible member; its escrow deposits must not outlive that.
     crate::credential_visibility::prune_orphaned_escrow_tx(&mut tx, &vault).await?;
-    if let Some(new_owner_id) = transfer_to.as_deref() {
+    let new_owner = if succession {
+        Some(user.user_id.as_str())
+    } else {
+        transfer_to.as_deref()
+    };
+    if let Some(new_owner_id) = new_owner {
         let changed = sqlx::query(
             "UPDATE vaults SET active_epoch=?,owner_user_id=? WHERE vault_id=? AND owner_user_id=?",
         )
@@ -1924,7 +2141,10 @@ async fn rotate_key_request(
         )
         .await?;
     }
-    let resulting_owner = transfer_to.as_deref().unwrap_or(&owner);
+    if succession {
+        record_succession_tx(&mut tx, &vault, &user, &owner).await?;
+    }
+    let resulting_owner = new_owner.unwrap_or(&owner);
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(Json(
         json!({"vault_id":vault,"owner_user_id":resulting_owner,"active_key_epoch":req.new_epoch,"membership_version":req.membership.membership_version,"status":"active"}),

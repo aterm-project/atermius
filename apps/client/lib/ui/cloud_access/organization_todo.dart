@@ -10,12 +10,16 @@ import '../admin_reauth.dart';
 import '../app_theme.dart';
 import 'cloud_access_common.dart';
 import 'team_vaults.dart' show showVaultAccessDialog;
+import 'vault_managers_dialog.dart';
 
 typedef _Item = ({
   String kind,
   String vaultId,
   String owner,
   List<String> people,
+
+  /// Managers who can take over, when the server names them.
+  List<String>? managers,
 });
 
 const _kinds = [
@@ -73,6 +77,7 @@ class _OrganizationTodoSectionState extends State<OrganizationTodoSection> {
               vaultId: entry['vault_id'] as String,
               owner: entry['owner_username'] as String,
               people: (entry['usernames'] as List? ?? const []).cast<String>(),
+              managers: (entry['managers'] as List?)?.cast<String>(),
             ),
       ];
       if (!mounted || request != _request) return;
@@ -152,27 +157,69 @@ class _OrganizationTodoSectionState extends State<OrganizationTodoSection> {
                         ],
                       ),
                     ),
-                    _cell(Text(item.people.join(', '), style: muted)),
-                    // Only the Vault's owner can act on it.
-                    app.vaults.any(
-                          (vault) =>
-                              vault.id == item.vaultId && vault.role == 'owner',
-                        )
-                        ? TextButton(
-                            onPressed: () async {
-                              await showVaultAccessDialog(
-                                context,
-                                service: widget.service,
-                                vaultId: item.vaultId,
-                              );
-                              if (mounted) await _load();
-                            },
-                            child: Text(l10n.offboardOpen),
-                          )
-                        : const SizedBox.shrink(),
+                    _cell(
+                      Text(
+                        switch (item.managers) {
+                          final names? when app.vaultManagersAvailable =>
+                            names.isEmpty
+                                ? l10n.vaultManagerNobodyCanTakeOver
+                                : l10n.vaultManagerCanTakeOver(
+                                    names.join(', '),
+                                  ),
+                          _ => item.people.join(', '),
+                        },
+                        style: muted,
+                      ),
+                    ),
+                    _actions(context, item),
                   ],
                 ),
             ],
+          ),
+      ],
+    );
+  }
+
+  /// Only the Vault's owner or a manager can act on it.
+  Widget _actions(BuildContext context, _Item item) {
+    final l10n = context.l10n;
+    final app = widget.service.app;
+    final vault = app.vaults
+        .where((vault) => vault.id == item.vaultId)
+        .firstOrNull;
+    final owns = vault?.role == 'owner';
+    if (!owns && !app.isActingVaultManager(vault)) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        TextButton(
+          onPressed: () async {
+            await showVaultAccessDialog(
+              context,
+              service: widget.service,
+              vaultId: item.vaultId,
+            );
+            if (mounted) await _load();
+          },
+          child: Text(l10n.offboardOpen),
+        ),
+        if (owns &&
+            item.kind == 'single_key_holder' &&
+            app.vaultManagersAvailable)
+          TextButton(
+            key: ValueKey('org-todo-appoint-${item.vaultId}'),
+            onPressed: () async {
+              await showVaultManagersDialog(
+                context,
+                app: app,
+                vaultId: item.vaultId,
+              );
+              if (mounted) await _load();
+            },
+            child: Text(l10n.vaultManagerAppoint),
           ),
       ],
     );
