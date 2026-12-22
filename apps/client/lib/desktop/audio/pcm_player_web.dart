@@ -66,6 +66,11 @@ class _WebAudioPlayer implements PcmPlayer {
     final frames = pcm.length ~/ (2 * _channels);
     if (frames == 0) return;
     try {
+      final next = _schedule.add(
+        context.currentTime,
+        frames / context.sampleRate,
+      );
+      if (next.skip) return;
       final buffer = context.createBuffer(_channels, frames, context.sampleRate);
       final samples = ByteData.sublistView(pcm);
       for (var channel = 0; channel < _channels; channel++) {
@@ -77,8 +82,6 @@ class _WebAudioPlayer implements PcmPlayer {
         }
         buffer.copyToChannel(data.toJS, channel);
       }
-      final next = _schedule.add(context.currentTime, buffer.duration);
-      if (next.flush) _stopQueued();
       final source = context.createBufferSource()
         ..buffer = buffer
         ..connect(gain);

@@ -45,7 +45,7 @@ abstract class QueuedPcmPlayer implements PcmPlayer {
     final bytes = pcm.length - pcm.length % frame;
     if (bytes == 0) return;
     final next = _schedule.add(_now(), bytes / frame / _rate);
-    if (next.flush) flush();
+    if (next.skip) return;
     if (next.silence > 0) {
       write(Uint8List((next.silence * _rate).round() * frame));
     }

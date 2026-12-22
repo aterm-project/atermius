@@ -166,19 +166,53 @@ void main() {
     final schedule = PcmSchedule(lead: 0.1, maxAhead: 0.35);
     var next = schedule.add(1, 0.1);
     expect(next.start, closeTo(1.1, 1e-9));
-    expect((next.flush, next.silence), (false, 0.1));
+    expect((next.skip, next.silence), (false, 0.1));
     next = schedule.add(1.01, 0.1);
     expect(next.start, closeTo(1.2, 1e-9));
-    expect((next.flush, next.silence), (false, 0));
-    schedule.add(1.02, 0.1);
-    // 0.37 s queued: the old sound is thrown away.
-    next = schedule.add(1.03, 0.1);
-    expect(next.flush, true);
-    expect(next.start, closeTo(1.13, 1e-9));
-    // After a silence it starts afresh, with nothing to throw away.
+    expect((next.skip, next.silence), (false, 0));
+    // 0.38 s would be queued: this chunk is left out, the queue plays on.
+    expect(schedule.add(1.02, 0.1).skip, true);
+    next = schedule.add(1.1, 0.1);
+    expect(next.skip, false);
+    expect(next.start, closeTo(1.3, 1e-9));
+    // After a silence it starts afresh.
     next = schedule.add(9, 0.1);
-    expect((next.flush, next.silence), (false, 0.1));
+    expect((next.skip, next.silence), (false, 0.1));
     expect(next.start, closeTo(9.1, 1e-9));
+  });
+
+  test('sound that arrives in bursts plays without holes', () {
+    const chunk = 0.034;
+    final schedule = PcmSchedule();
+    var holes = 0, skipped = 0;
+    var ahead = 0.0;
+    // Chunks recorded from [from] to [to]; what falls into a stall arrives
+    // together at its end.
+    void play(double from, double to, {double every = 1, double stall = 0}) {
+      holes = skipped = 0;
+      for (var made = from; made < to; made += chunk) {
+        final into = (made - from) % every;
+        final now = into < stall ? made - into + stall : made;
+        final next = schedule.add(now, chunk);
+        if (next.silence > 0) holes++;
+        if (next.skip) skipped++;
+        if (!next.skip) ahead = next.start + chunk - now;
+        expect(ahead, lessThanOrEqualTo(0.6 + 1e-9));
+      }
+    }
+
+    play(1, 4, every: 1, stall: 0.35);
+    expect(holes, lessThanOrEqualTo(2), reason: 'only until a stall is known');
+    play(4, 34, every: 1, stall: 0.35);
+    expect((holes, skipped), (0, 0));
+    // A line that has become steady: sound moves back to the picture.
+    play(34, 60);
+    expect(holes, 0);
+    expect(ahead, lessThan(0.2));
+    expect(skipped, inInclusiveRange(1, 20));
+    // Three seconds at once: a jump, and no more than the limit waits.
+    play(60, 66, every: 6, stall: 3);
+    expect(holes, 1);
   });
 
   test('a native output buffers, scales and empties when muted', () async {
