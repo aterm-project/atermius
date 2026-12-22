@@ -13,7 +13,7 @@ flutter build web --release --no-web-resources-cdn
 dart run tool/web_cache_manifest.dart build/web
 ```
 
-第二条命令生成 `atermius-cache-manifest.json`（构建标识和每个文件的 SHA-256）。有了它，浏览器会保存一份完整的网页包：
+第二条命令生成 `atermius-cache-manifest.json`（构建标识和每个文件的 SHA-256），以及内容相同、文件名带构建标识的 `atermius-cache-manifest.<构建标识>.json`；即使 CDN 还留着旧清单，浏览器也能取到新的。有了清单，浏览器会保存一份完整的网页包：
 
 - 再次打开时直接从浏览器缓存启动，不再重新下载。只缓存清单里列出的文件，并逐个校验哈希；API 响应、访客分享页和加入链接从不缓存。
 - 服务器有新版本时，已打开的页面继续运行当前版本，同时在后台下载新版本。新版本完整保存之后才提示更新；用户确认重新加载后，页面从已保存的新版本启动。在此之前刷新仍是旧版本。

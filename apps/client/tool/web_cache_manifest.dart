@@ -1,7 +1,9 @@
 // Writes `atermius-cache-manifest.json` into a built Web bundle: the build
 // identifier and the SHA-256 of every file. The cache worker
 // (web/atermius-sw.js) stores a build only from this list and checks each
-// download against it. Run after `flutter build web`:
+// download against it. The same list is also written under a name with the
+// build identifier, which no CDN can hold an older version of. Run after
+// `flutter build web`:
 //
 //   dart run tool/web_cache_manifest.dart build/web
 //
@@ -30,6 +32,7 @@ void main(List<String> arguments) {
     return;
   }
   final buildId = match.group(1)!;
+  final versionedName = 'atermius-cache-manifest.$buildId.json';
   _versionBrowserEntrypoints(root, bootstrap, buildId);
   final prefix = root.absolute.path.endsWith(Platform.pathSeparator)
       ? root.absolute.path
@@ -40,17 +43,22 @@ void main(List<String> arguments) {
     final relative = entity.absolute.path
         .substring(prefix.length)
         .replaceAll(Platform.pathSeparator, '/');
-    if (relative == manifestName) continue;
+    if (relative == manifestName || relative == versionedName) continue;
     files[relative] = sha256.convert(entity.readAsBytesSync()).toString();
   }
   final sorted = {
     for (final key in files.keys.toList()..sort()) key: files[key],
   };
-  File('${root.path}/$manifestName').writeAsStringSync(
-    jsonEncode({'version': 1, 'build_id': buildId, 'files': sorted}),
-  );
+  final manifest = jsonEncode({
+    'version': 1,
+    'build_id': buildId,
+    'files': sorted,
+  });
+  for (final name in [manifestName, versionedName]) {
+    File('${root.path}/$name').writeAsStringSync(manifest);
+  }
   stdout.writeln(
-    'Wrote $manifestName: build $buildId, ${sorted.length} files.',
+    'Wrote $manifestName and $versionedName: build $buildId, ${sorted.length} files.',
   );
 }
 

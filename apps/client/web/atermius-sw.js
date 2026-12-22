@@ -8,10 +8,10 @@
 // own: the page asks for `prepare` (download), and only the user's confirmed
 // reload sends `activate`.
 //
-// Only files listed in the build's `atermius-cache-manifest.json` are ever
-// stored, each checked against its SHA-256 from that manifest, so two builds
-// are never mixed and no API answer, guest page or other dynamic response
-// can end up in the cache.
+// Only files listed in the build's `atermius-cache-manifest.json` (or the copy
+// of it named after the build) are ever stored, each checked against its
+// SHA-256 from that manifest, so two builds are never mixed and no API answer,
+// guest page or other dynamic response can end up in the cache.
 
 const CACHE_PREFIX = 'atermius-web-build-';
 const META_CACHE = 'atermius-web-meta';
@@ -30,7 +30,7 @@ const NETWORK_ONLY = /^(?:api|relay|desktop|cloud-ssh|collaboration|gateway|remo
 // for them (each browser loads one of several renderer variants).
 const LAZY = /^canvaskit\//;
 // Never stored.
-const SKIP = /(?:\.map|\.dart|\.symbols)$|^flutter_service_worker\.js$|^atermius-sw(?:\.[A-Za-z0-9_-]+)?\.js$|^atermius-cache-manifest\.json$/;
+const SKIP = /(?:\.map|\.dart|\.symbols)$|^flutter_service_worker\.js$|^atermius-sw(?:\.[A-Za-z0-9_-]+)?\.js$|^atermius-cache-manifest(?:\.[A-Za-z0-9_-]+)?\.json$/;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -174,24 +174,43 @@ async function serve(event, request, relative) {
 
 const preparing = new Map();
 
-async function prepare(buildId, report) {
+/// The manifest at the build's own path. A CDN may keep an earlier one at the
+/// stable path. Null when the server has none there (an older bundle).
+async function versionedManifest(buildId) {
+  try {
+    const response = await fetch(
+      SCOPE + MANIFEST_FILE.replace(/\.json$/, '.' + buildId + '.json'),
+      { cache: 'no-store', credentials: 'same-origin', redirect: 'error' },
+    );
+    const manifest = response.ok ? await response.json() : null;
+    return manifest && manifest.build_id === buildId ? manifest : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Null when this bundle was built without a cache manifest.
+async function stableManifest() {
   const response = await fetch(SCOPE + MANIFEST_FILE, {
     cache: 'no-store',
     credentials: 'same-origin',
     redirect: 'error',
   });
-  if (response.status === 404) return { ok: true, state: 'unsupported' };
+  if (response.status === 404) return null;
   if (!response.ok) throw new Error('manifest ' + response.status);
-  let manifest;
   try {
-    manifest = await response.json();
+    return await response.json();
   } catch (_) {
-    // A server that answers unknown paths with the application page: this
-    // bundle was built without a cache manifest.
-    return { ok: true, state: 'unsupported' };
+    // A server that answers unknown paths with the application page.
+    return null;
   }
-  const files = manifest && manifest.files;
-  if (!manifest || manifest.version !== 1 || !files || typeof files !== 'object') {
+}
+
+async function prepare(buildId, report) {
+  const manifest = (await versionedManifest(buildId)) || (await stableManifest());
+  if (!manifest) return { ok: true, state: 'unsupported' };
+  const files = manifest.files;
+  if (manifest.version !== 1 || !files || typeof files !== 'object') {
     throw new Error('manifest format');
   }
   // The server is serving another build than the page asked for (a deploy

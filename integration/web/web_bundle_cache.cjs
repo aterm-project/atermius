@@ -53,8 +53,9 @@ function bundle(buildId, { manifest = true } = {}) {
     for (const [name, body] of [...files].sort()) {
       hashes[name] = crypto.createHash('sha256').update(body).digest('hex');
     }
-    files.set('atermius-cache-manifest.json',
-      JSON.stringify({ version: 1, build_id: buildId, files: hashes }));
+    const list = JSON.stringify({ version: 1, build_id: buildId, files: hashes });
+    files.set('atermius-cache-manifest.json', list);
+    files.set(`atermius-cache-manifest.${buildId}.json`, list);
   }
   return files;
 }
@@ -179,6 +180,8 @@ async function main() {
 
     stage = 'a newer build downloads in the background; reloads keep the old one';
     state.files = bundle('build-b');
+    // A CDN still answers the stable name with the list of the build before.
+    state.files.set('atermius-cache-manifest.json', bundle('build-a').get('atermius-cache-manifest.json'));
     assertThat(await page.evaluate(() => globalThis.atermiusProbeWebBuild()) === 'build-b',
       'the update probe did not reach the server');
     let release;

@@ -27,6 +27,8 @@ for required in index.html main.dart.js flutter_bootstrap.js atermius-sw.js ater
   favicon.ico icons/apple-touch-icon.png icons/atermius-192.png icons/atermius-512.png; do
   [[ -f "$web/$required" ]] || die "web build lacks $required"
 done
+# The same list under a build-specific name, which no CDN can hold an old copy of.
+compgen -G "$web/atermius-cache-manifest.*.json" > /dev/null || die "web build lacks the versioned cache manifest"
 git -C "$ROOT" diff --quiet HEAD || { echo "::warning::the build modified tracked files:"; git -C "$ROOT" diff --stat HEAD; }
 
 cd "$ROOT"

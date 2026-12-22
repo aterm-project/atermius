@@ -13,7 +13,7 @@ flutter build web --release --no-web-resources-cdn
 dart run tool/web_cache_manifest.dart build/web
 ```
 
-The second command writes `atermius-cache-manifest.json` (build identifier and SHA-256 of every file). With it the browser keeps a complete copy of the bundle:
+The second command writes `atermius-cache-manifest.json` (build identifier and SHA-256 of every file) and the same list as `atermius-cache-manifest.<build id>.json`, so a CDN that still holds an older list cannot hold back a new build. With it the browser keeps a complete copy of the bundle:
 
 - A second visit starts from the browser's cache instead of downloading the bundle again. Only files named in the manifest are stored, each checked against its hash; API answers, guest share pages and join links are never cached.
 - When the server has a newer build, the open page keeps running its current build and downloads the new one in the background. Only once the new build is completely stored does the page offer the update; the reload the user confirms then starts from the stored new build. A reload before that still shows the old build.
