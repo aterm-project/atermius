@@ -21528,4 +21528,8 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get sessionJoinYou => 'あなた';
+
+  @override
+  String get adminRoleNoTwoStepServer =>
+      'このサーバーには2段階認証が設定されていないため、管理者と監査担当はロールを使えません。';
 }

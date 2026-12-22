@@ -425,6 +425,7 @@ async fn role_changes_need_root_the_password_and_an_ordinary_account() {
     assert_eq!(roles[0]["role"], "root");
     assert_eq!(roles[0]["granted_at"], Value::Null);
     assert_eq!(roles.len(), 6, "{list}");
+    assert_eq!(list["two_step_available"], false, "this instance has no key for it");
 
     let (status, body) = world
         .bearer(&cast.root, Method::DELETE, &path, Some(json!({"login_verifier": password()})))

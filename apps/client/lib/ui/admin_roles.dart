@@ -42,13 +42,27 @@ class InstanceRoleEntry {
   bool get isRoot => role == 'root';
 }
 
-Future<List<InstanceRoleEntry>> loadInstanceRoles(AppController app) async {
+typedef InstanceRoles = ({
+  List<InstanceRoleEntry> entries,
+
+  /// False when nobody can set two-step sign-in up on this server, so no
+  /// stored role takes effect.
+  bool twoStepAvailable,
+});
+
+Future<InstanceRoles> loadInstanceRolesPage(AppController app) async {
   final json = await CloudAccessService(app).api.adminRoles();
-  return [
-    for (final item in (json['roles'] as List))
-      InstanceRoleEntry((item as Map).cast<String, dynamic>()),
-  ];
+  return (
+    entries: [
+      for (final item in (json['roles'] as List))
+        InstanceRoleEntry((item as Map).cast<String, dynamic>()),
+    ],
+    twoStepAvailable: json['two_step_available'] != false,
+  );
 }
+
+Future<List<InstanceRoleEntry>> loadInstanceRoles(AppController app) async =>
+    (await loadInstanceRolesPage(app)).entries;
 
 /// Gives [role] to an account, or removes its role with null. Asks for the
 /// password, and for confirmation before removing. Errors are thrown.
@@ -223,6 +237,7 @@ class AdminRolesSection extends StatefulWidget {
 
 class _AdminRolesSectionState extends State<AdminRolesSection> {
   List<InstanceRoleEntry>? _roles;
+  bool _twoStepAvailable = true;
   Object? _error;
   bool _loading = false;
   String? _openId;
@@ -242,10 +257,10 @@ class _AdminRolesSectionState extends State<AdminRolesSection> {
       _loading = true;
       _error = null;
     });
-    List<InstanceRoleEntry>? roles;
+    InstanceRoles? loaded;
     Object? error;
     try {
-      roles = await loadInstanceRoles(app);
+      loaded = await loadInstanceRolesPage(app);
     } catch (caught) {
       error = caught;
     }
@@ -253,7 +268,10 @@ class _AdminRolesSectionState extends State<AdminRolesSection> {
     setState(() {
       _loading = false;
       _error = error;
-      if (roles != null) _roles = roles;
+      if (loaded != null) {
+        _roles = loaded.entries;
+        _twoStepAvailable = loaded.twoStepAvailable;
+      }
     });
   }
 
@@ -319,6 +337,12 @@ class _AdminRolesSectionState extends State<AdminRolesSection> {
                   Text(
                     adminErrorText(context, error),
                     style: TextStyle(color: palette.red),
+                  ),
+                if (!_twoStepAvailable)
+                  Text(
+                    l10n.adminRoleNoTwoStepServer,
+                    key: const ValueKey('admin_roles_no_two_step'),
+                    style: TextStyle(color: palette.orange, fontSize: 12),
                   ),
                 if (roles != null && roles.isEmpty)
                   Text(

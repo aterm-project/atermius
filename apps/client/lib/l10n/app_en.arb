@@ -18248,5 +18248,7 @@
   "sessionJoinStarter": "Host of the session",
   "@sessionJoinStarter": {},
   "sessionJoinYou": "You",
-  "@sessionJoinYou": {}
+  "@sessionJoinYou": {},
+  "adminRoleNoTwoStepServer": "This server has no two-step sign-in, so administrators and auditors cannot use their role.",
+  "@adminRoleNoTwoStepServer": {}
 }

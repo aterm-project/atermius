@@ -886,6 +886,9 @@ sudo chown 10001:10001 /srv/atermius-mfa-key/atermius-mfa.key
 chmod 600 /srv/atermius-mfa-key/atermius-mfa.key
 ```
 
+The administrator and auditor roles of the admin console work only for accounts
+with two-step sign-in, so an instance that gives them needs this key.
+
 Keep independently protected offline copies of this exact key. Set
 `ATERMIUS_MFA_KEY_HOST_DIR` in `deploy/.env`, then include the MFA overlay when
 starting the service:

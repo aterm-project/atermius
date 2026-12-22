@@ -6050,5 +6050,6 @@
   "sessionJoinGiveBack": "操作を返す",
   "sessionJoinRemove": "削除",
   "sessionJoinStarter": "開始した人",
-  "sessionJoinYou": "あなた"
+  "sessionJoinYou": "あなた",
+  "adminRoleNoTwoStepServer": "このサーバーには2段階認証が設定されていないため、管理者と監査担当はロールを使えません。"
 }

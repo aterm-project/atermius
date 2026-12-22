@@ -22804,4 +22804,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sessionJoinYou => 'You';
+
+  @override
+  String get adminRoleNoTwoStepServer =>
+      'This server has no two-step sign-in, so administrators and auditors cannot use their role.';
 }

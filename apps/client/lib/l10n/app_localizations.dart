@@ -35997,6 +35997,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You'**
   String get sessionJoinYou;
+
+  /// No description provided for @adminRoleNoTwoStepServer.
+  ///
+  /// In en, this message translates to:
+  /// **'This server has no two-step sign-in, so administrators and auditors cannot use their role.'**
+  String get adminRoleNoTwoStepServer;
 }
 
 class _AppLocalizationsDelegate

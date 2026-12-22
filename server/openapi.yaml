@@ -5140,7 +5140,7 @@ paths:
           description: Every account with an instance role
           content:
             application/json:
-              schema: {type: object, required: [roles], properties: {roles: {type: array, items: {$ref: '#/components/schemas/InstanceRoleEntry'}}}}
+              schema: {type: object, required: [roles, two_step_available], properties: {roles: {type: array, items: {$ref: '#/components/schemas/InstanceRoleEntry'}}, two_step_available: {type: boolean, description: False without ATERMIUS_MFA_ENCRYPTION_KEY_FILE; no stored role can take effect then}}}
         '401': {description: AUTH_REQUIRED}
         '403': {description: INSTANCE_ADMIN_REQUIRED or INSTANCE_ADMIN_MFA_REQUIRED}
   /admin/roles/{user_id}:

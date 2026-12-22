@@ -95,6 +95,7 @@ class _Server {
   Map<String, List<Object>> todo = {};
   List<String> teams = [];
   final Map<String, String> roles = {_root: 'root'};
+  bool? twoStepAvailable;
 
   List<http.Request> get writes => requests
       .where((r) => r.method != 'GET' && !r.url.path.endsWith('/prelogin'))
@@ -212,6 +213,7 @@ class _Server {
     return switch (path) {
       '/admin/roles' => _json({
         'roles': [for (final id in roles.keys) _role(id)],
+        'two_step_available': ?twoStepAvailable,
       }),
       '/admin/accounts' => _json({
         'accounts': [
@@ -603,6 +605,21 @@ void main() {
     expect(find.text(l10n.adminRoleServerConfigured), findsWidgets);
     expect(key('admin_role_make_admin'), findsNothing);
     expect(key('admin_role_remove'), findsNothing);
+  });
+
+  testWidgets('a server without two-step sign-in is named as such', (
+    tester,
+  ) async {
+    await start(tester, server: _Server()..twoStepAvailable = false);
+    await section(tester, 'roles');
+    expect(key('admin_roles_no_two_step'), findsOneWidget);
+  });
+
+  testWidgets('no such notice otherwise', (tester) async {
+    await start(tester, server: _Server()..twoStepAvailable = true);
+    await section(tester, 'roles');
+    expect(key('admin_roles_table'), findsOneWidget);
+    expect(key('admin_roles_no_two_step'), findsNothing);
   });
 
   for (final (status, code, text) in [

@@ -394,7 +394,12 @@ async fn list_roles(State(state): State<AppState>, headers: HeaderMap) -> Result
     require_instance_capability_read_tx(&mut tx, &state, &user, InstanceCapability::OverviewRead).await?;
     let roles = role_entries_tx(&mut tx, &state, None).await?;
     tx.commit().await.map_err(ApiError::internal)?;
-    Ok(Json(json!({ "roles": roles })))
+    Ok(Json(json!({
+        "roles": roles,
+        // Without the server's key nobody can set two-step sign-in up, and a
+        // stored role never takes effect.
+        "two_step_available": state.mfa_encryption_key.is_some(),
+    })))
 }
 
 #[derive(Deserialize)]

@@ -6050,5 +6050,6 @@
   "sessionJoinGiveBack": "Вернуть управление",
   "sessionJoinRemove": "Удалить",
   "sessionJoinStarter": "Начал сеанс",
-  "sessionJoinYou": "Вы"
+  "sessionJoinYou": "Вы",
+  "adminRoleNoTwoStepServer": "На этом сервере не настроен двухэтапный вход, поэтому роли администратора и аудитора не действуют."
 }

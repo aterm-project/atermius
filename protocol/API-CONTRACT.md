@@ -725,6 +725,7 @@ SQLite runtime only, advertised by `instance_roles_v1`. No role gives a Vault ke
 | `audit.read` | x | x | x | `GET /admin/audit` |
 | `roles.write` | x | | | `PUT`, `DELETE /admin/roles/{user_id}` |
 
+- `GET /admin/roles` returns `{roles,two_step_available}`; `two_step_available` is false on a server without `ATERMIUS_MFA_ENCRYPTION_KEY_FILE`, where no stored role can take effect.
 - A stored admin cannot change the status, sessions or organization membership of an account that is root or holds a stored role, nor create or revoke an account invitation for a root username (`403 INSTANCE_ROLE_PROTECTED`). Root accounts cannot get a stored role (`409 INSTANCE_ROLE_ROOT`).
 - `login_verifier` (the caller's own; it has a rate limit of its own, four times the sign-in limits, and never uses up sign-in attempts) is required for `PUT`/`DELETE /admin/roles/{user_id}`. Disabling an account, revoking all its sessions, organization owner take-over and member removal by the instance take it optionally from root and require it from a stored admin (`401 REAUTH_REQUIRED`). A wrong value is always `401 REAUTH_REQUIRED`.
 - `PUT /admin/roles/{user_id}` `{role,login_verifier}` returns the role entry; `DELETE` `{login_verifier}` returns `{user_id,removed}`. Instance audit: `instance.role_set`, `instance.role_removed`, `instance.organization_member_removed`.

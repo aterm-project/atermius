@@ -22898,4 +22898,8 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get sessionJoinYou => 'Вы';
+
+  @override
+  String get adminRoleNoTwoStepServer =>
+      'На этом сервере не настроен двухэтапный вход, поэтому роли администратора и аудитора не действуют.';
 }

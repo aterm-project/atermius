@@ -6050,5 +6050,6 @@
   "sessionJoinGiveBack": "交还控制",
   "sessionJoinRemove": "移出",
   "sessionJoinStarter": "发起人",
-  "sessionJoinYou": "你"
+  "sessionJoinYou": "你",
+  "adminRoleNoTwoStepServer": "这台服务器没有配置两步验证，管理员和审计员角色不会生效。"
 }

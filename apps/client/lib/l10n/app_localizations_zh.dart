@@ -20558,4 +20558,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sessionJoinYou => '你';
+
+  @override
+  String get adminRoleNoTwoStepServer => '这台服务器没有配置两步验证，管理员和审计员角色不会生效。';
 }
