@@ -144,6 +144,7 @@ mod pg_sync_snapshots;
 // SQLite. An explicitly selected restricted sync-core runtime constructs it
 // after schema and shared-key validation.
 mod desktop;
+mod desktop_sound;
 mod pg_sync_repository;
 mod pg_sync_runtime;
 mod presence;
@@ -3130,6 +3131,11 @@ async fn instance_info(
                 if state.config.guacd_address.is_some() {
                     c.push("server_desktop");
                 }
+            }
+            // The DesktopHello of this server accepts `audio` (desktop.rs);
+            // an older server refuses unknown fields.
+            if !state.pg_sync_only && state.config.guacd_address.is_some() {
+                c.push("desktop_audio_v1");
             }
             if state.config.public_origin.is_some() {
                 c.push("notifications");

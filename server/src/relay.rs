@@ -1043,6 +1043,8 @@ async fn relay_socket(mut socket: WebSocket, state: Arc<AppState>, desktop: bool
                 return;
             }
         };
+    // Set when a desktop session carries sound, which may have to be dropped.
+    let mut sound = None;
     if desktop {
         let setup = async {
             let Some(Ok(Message::Text(text))) = socket.recv().await else {
@@ -1053,11 +1055,22 @@ async fn relay_socket(mut socket: WebSocket, state: Arc<AppState>, desktop: bool
             drop(text);
             crate::desktop::handshake(&mut tcp, hello?, target.ip, target.port).await
         };
-        if !matches!(timeout(RELAY_CONNECT_TIMEOUT, setup).await, Ok(Ok(()))) {
-            send_close(&mut socket).await;
-            return;
+        match timeout(RELAY_CONNECT_TIMEOUT, setup).await {
+            Ok(Ok(offered)) => {
+                sound = offered.then(crate::desktop_sound::SoundShedder::default)
+            }
+            _ => {
+                send_close(&mut socket).await;
+                return;
+            }
         }
     }
+    // An hour of sound is most of the ordinary limit by itself.
+    let byte_limit = if sound.is_some() {
+        2 * MAX_RELAY_BYTES
+    } else {
+        MAX_RELAY_BYTES
+    };
     let mut target = target;
     let connection_id = uuid::Uuid::new_v4();
     match record_connected(&state, &target, connection_id).await {
@@ -1100,7 +1113,7 @@ async fn relay_socket(mut socket: WebSocket, state: Arc<AppState>, desktop: bool
                 Some(Ok(Message::Binary(bytes))) => {
                     if desktop && !crate::desktop::valid_input(&bytes) { break; }
                     transferred = transferred.saturating_add(bytes.len() as u64);
-                    if transferred > MAX_RELAY_BYTES {
+                    if transferred > byte_limit {
                         break;
                     }
                     if !matches!(
@@ -1132,6 +1145,11 @@ async fn relay_socket(mut socket: WebSocket, state: Arc<AppState>, desktop: bool
                         break;
                     }
                 }
+                Some(Ok(Message::Pong(payload))) if sound.is_some() => {
+                    if let Some(sound) = sound.as_mut() {
+                        sound.pong(&payload, std::time::Instant::now());
+                    }
+                }
                 Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,
                 Some(Ok(_)) => break,
             },
@@ -1145,13 +1163,37 @@ async fn relay_socket(mut socket: WebSocket, state: Arc<AppState>, desktop: bool
                     break;
                 }
                 Ok(count) => {
-                    transferred = transferred.saturating_add(count as u64);
-                    if transferred > MAX_RELAY_BYTES {
+                    let (ping, data) = match sound.as_mut() {
+                        Some(sound) => {
+                            let now = std::time::Instant::now();
+                            let data = sound.filter(&buf[..count], now);
+                            (sound.ping_due(now), axum::body::Bytes::from(data))
+                        }
+                        None => (None, axum::body::Bytes::copy_from_slice(&buf[..count])),
+                    };
+                    transferred = transferred.saturating_add(data.len() as u64);
+                    if transferred > byte_limit {
                         break;
                     }
-                    if !matches!(
+                    if let Some(ping) = ping
+                        && !matches!(
+                            relay_io_with_guards(
+                                ws_tx.send(Message::Ping(axum::body::Bytes::copy_from_slice(&ping))),
+                                &state,
+                                &target,
+                                deadline_at,
+                                &mut session_check,
+                            )
+                            .await,
+                            Ok(Ok(()))
+                        )
+                    {
+                        break;
+                    }
+                    // Nothing is left while sound is dropped or incomplete.
+                    if !data.is_empty() && !matches!(
                         relay_io_with_guards(
-                            ws_tx.send(Message::Binary(axum::body::Bytes::copy_from_slice(&buf[..count]))),
+                            ws_tx.send(Message::Binary(data)),
                             &state,
                             &target,
                             deadline_at,

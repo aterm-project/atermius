@@ -545,7 +545,7 @@ async fn serve(
         hello,
     )
     .await;
-    if let Some((guacd, bridge)) = setup {
+    if let Some((guacd, bridge, sound)) = setup {
         tracing::info!(link_id = %info.link_id, "remote desktop bridge established");
         audit(
             &state,
@@ -556,7 +556,7 @@ async fn serve(
         )
         .await;
         run_bridge(
-            &registry, &info, target, browser, guacd, bridge, pending, sessions,
+            &registry, &info, target, browser, guacd, bridge, pending, sessions, sound,
         )
         .await;
     } else {
@@ -579,7 +579,8 @@ async fn serve(
 }
 
 /// `server_open`, OPEN, ACCEPT, the one-shot listener and guacd. Returns the
-/// guacd connection and the accepted bridge connection.
+/// guacd connection, the accepted bridge connection and whether the session
+/// carries sound.
 #[allow(clippy::too_many_arguments)]
 async fn setup(
     registry: &Inner,
@@ -591,7 +592,7 @@ async fn setup(
     server_grant: Zeroizing<String>,
     protocol: &str,
     hello: crate::desktop::DesktopHello,
-) -> Option<(TcpStream, TcpStream)> {
+) -> Option<(TcpStream, TcpStream, bool)> {
     let close_tx = info.close_tx.clone();
     let fail = |command: CloseCmd| {
         decide(&close_tx, command);
@@ -745,9 +746,9 @@ async fn setup(
         &close_tx,
     )
     .await?;
-    if !matches!(handshake, Ok(Ok(()))) {
+    let Ok(Ok(sound)) = handshake else {
         return fail(upstream_failed("GUACD_HANDSHAKE"));
-    }
+    };
     let accepted = guarded(
         timeout(BRIDGE_ACCEPT_TIMEOUT, listener.accept()),
         browser,
@@ -769,7 +770,7 @@ async fn setup(
     };
     let _ = bridge.set_nodelay(true);
     target.send_window = send_window;
-    Some((guacd, bridge))
+    Some((guacd, bridge, sound))
 }
 
 fn canonical(ip: IpAddr) -> IpAddr {
@@ -857,7 +858,9 @@ async fn run_bridge(
     bridge: TcpStream,
     pending: PendingInput,
     mut sessions: [SessionWatch; 2],
+    sound: bool,
 ) {
+    let sound = sound.then(|| Mutex::new(crate::desktop_sound::SoundShedder::default()));
     let timings = registry.timings();
     let close_tx = info.close_tx.clone();
     let TargetLink {
@@ -937,7 +940,15 @@ async fn run_bridge(
                         return;
                     }
                 }
-                Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+                Some(Ok(Message::Pong(payload))) => {
+                    if let Some(sound) = &sound {
+                        sound
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner())
+                            .pong(&payload, std::time::Instant::now());
+                    }
+                }
+                Some(Ok(Message::Ping(_))) => {}
                 Some(Ok(Message::Close(_))) | None | Some(Err(_)) => {
                     decide(&close_tx, cmd(None, Some(NORMAL), "LINK_CLOSED"));
                     return;
@@ -970,11 +981,36 @@ async fn run_bridge(
                 }
                 Ok(count) => count,
             };
-            let message = Message::Binary(Bytes::copy_from_slice(&buffer[..count]));
+            let (ping, data) = match &sound {
+                Some(sound) => {
+                    let mut sound = sound
+                        .lock()
+                        .unwrap_or_else(|poisoned| poisoned.into_inner());
+                    let now = std::time::Instant::now();
+                    let data = sound.filter(&buffer[..count], now);
+                    (sound.ping_due(now), Bytes::from(data))
+                }
+                None => (None, Bytes::copy_from_slice(&buffer[..count])),
+            };
+            // Nothing is left while sound is dropped or incomplete.
+            if ping.is_none() && data.is_empty() {
+                continue;
+            }
+            let send = async {
+                if let Some(ping) = ping {
+                    browser_sink
+                        .feed(Message::Ping(Bytes::copy_from_slice(&ping)))
+                        .await?;
+                }
+                if !data.is_empty() {
+                    browser_sink.feed(Message::Binary(data)).await?;
+                }
+                browser_sink.flush().await
+            };
             let sent = tokio::select! {
                 biased;
                 _ = closed(&mut close) => return,
-                sent = timeout(timings.write_timeout, browser_sink.send(message)) => sent,
+                sent = timeout(timings.write_timeout, send) => sent,
             };
             match sent {
                 Ok(Ok(())) => {}

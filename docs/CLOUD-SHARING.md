@@ -106,6 +106,9 @@ directory or backups. Guests never receive the password or key through the
 sharing API or the rendered stream, but inside the session they can do
 anything the target account allows — use a dedicated low-privilege account.
 
+Links carry no sound: the gateway asks guacd for none, whatever the Host's
+audio setting is.
+
 ## Requirements (default SQLite deployment)
 
 * guacd 1.6.0 (`deploy/compose.desktop.yaml`), reachable only by the server.

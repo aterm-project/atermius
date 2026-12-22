@@ -1246,10 +1246,11 @@ Requires the `remote_access_server_desktop` capability. Only Web requesters use 
      "username": "…",
      "password": "…",
      "width": 1280,
-     "height": 800
+     "height": 800,
+     "audio": "local | remote | absent"
    }
    ```
-   The limits are those of `desktop::handshake`.
+   The limits are those of `desktop::handshake`. `audio` (RDP only, ignored for VNC) asks for the sound at this client (`local`: guacd `audio` with `audio/L16`) or on the remote computer (`remote`: `console-audio`); absent means no sound. A client sends it only to a server with the `desktop_audio_v1` capability, as other servers refuse unknown fields.
 3. Then the binary Guacamole stream flows in both directions. Input is filtered by `desktop::valid_input`.
 
 The maximum WebSocket message is 96 KiB.

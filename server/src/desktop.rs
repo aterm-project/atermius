@@ -21,6 +21,18 @@ pub(crate) struct DesktopHello {
     width: u16,
     #[serde(default = "default_height")]
     height: u16,
+    /// Where the sound of an RDP session goes; absent is nowhere, which is
+    /// also what clients from before sound send.
+    #[serde(default)]
+    audio: Option<DesktopHelloAudio>,
+}
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum DesktopHelloAudio {
+    /// Sent to the client that opened the session.
+    Local,
+    /// Played by the remote computer itself.
+    Remote,
 }
 fn default_width() -> u16 {
     1280
@@ -134,6 +146,7 @@ pub(crate) fn valid_input(bytes: &[u8]) -> bool {
                     && numeric(3, 31)
             }
             "size" => v.len() == 3 && numeric(1, 4096) && numeric(2, 4096),
+            // Also how the client answers sound blobs.
             "ack" => v.len() == 4 && numeric(1, u32::MAX as u64) && numeric(3, u16::MAX as u64),
             "clipboard" => v.len() == 3 && numeric(1, 65535) && v[2] == "text/plain",
             "blob" => v.len() == 3 && numeric(1, 65535) && v[2].len() <= 49152,
@@ -149,12 +162,13 @@ pub(crate) fn valid_input(bytes: &[u8]) -> bool {
     !bytes.is_empty()
 }
 
+/// Returns whether guacd was asked for sound.
 pub(crate) async fn handshake(
     tcp: &mut TcpStream,
     hello: DesktopHello,
     ip: std::net::IpAddr,
     port: u16,
-) -> Result<(), ()> {
+) -> Result<bool, ()> {
     if hello.certificate_sha256.as_ref().is_some_and(|pin| {
         hello.protocol != "rdp" || pin.len() != 64 || !pin.bytes().all(|b| b.is_ascii_hexdigit())
     }) {
@@ -191,6 +205,8 @@ pub(crate) async fn handshake(
     if args.first().map(String::as_str) != Some("args") {
         return Err(());
     }
+    let audio = hello.audio.filter(|_| hello.protocol == "rdp");
+    let sound = audio == Some(DesktopHelloAudio::Local);
     for fields in [
         vec![
             "size".to_owned(),
@@ -198,7 +214,12 @@ pub(crate) async fn handshake(
             hello.height.to_string(),
             "96".to_owned(),
         ],
-        vec!["audio".to_owned()],
+        // guacd encodes PCM for a client that names its mimetype.
+        if sound {
+            vec!["audio".to_owned(), "audio/L16".to_owned()]
+        } else {
+            vec!["audio".to_owned()]
+        },
         vec!["video".to_owned()],
         vec![
             "image".to_owned(),
@@ -237,7 +258,9 @@ pub(crate) async fn handshake(
             "dpi" => "96".to_owned(),
             "security" => "any".to_owned(),
             "resize-method" => "display-update".to_owned(),
-            "force-lossless" | "disable-audio" | "disable-gfx" => "true".to_owned(),
+            "force-lossless" | "disable-gfx" => "true".to_owned(),
+            "disable-audio" => (!sound).to_string(),
+            "console-audio" => (audio == Some(DesktopHelloAudio::Remote)).to_string(),
             "enable-drive" | "enable-printing" | "enable-sftp" | "ignore-cert" => {
                 "false".to_owned()
             }
@@ -245,7 +268,11 @@ pub(crate) async fn handshake(
         });
     }
     let mut instruction = encode(&values.iter().map(String::as_str).collect::<Vec<_>>());
-    let result = tcp.write_all(instruction.as_bytes()).await.map_err(|_| ());
+    let result = tcp
+        .write_all(instruction.as_bytes())
+        .await
+        .map(|()| sound)
+        .map_err(|_| ());
     instruction.zeroize();
     for v in &mut values {
         v.zeroize();
@@ -282,6 +309,72 @@ mod tests {
         }
         assert!(!valid_input(b"3.key,1.1,1.1"));
         assert!(!valid_input(encode(&["size", "9000", "500"]).as_bytes()));
+    }
+    /// What guacd is told for one hello: the `audio` instruction and the
+    /// values of `disable-audio` and `console-audio`.
+    async fn sound_of(hello: &str) -> (bool, Vec<String>, String, String) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let guacd = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let args = encode(&["args", "VERSION_1_5_0", "disable-audio", "console-audio"]);
+            stream.write_all(args.as_bytes()).await.unwrap();
+            let mut received = Vec::new();
+            stream.read_to_end(&mut received).await.unwrap();
+            let mut rest = received.as_slice();
+            let mut all = Vec::new();
+            while let Ok(Some((values, count))) = parse(rest) {
+                rest = &rest[count..];
+                all.push(values);
+            }
+            all
+        });
+        let hello = serde_json::from_str::<DesktopHello>(hello).unwrap();
+        let mut tcp = TcpStream::connect(address).await.unwrap();
+        let sound = handshake(&mut tcp, hello, "192.0.2.1".parse().unwrap(), 3389)
+            .await
+            .unwrap();
+        drop(tcp);
+        let all = guacd.await.unwrap();
+        let find = |name: &str| all.iter().find(|v| v[0] == name).unwrap().clone();
+        let connect = find("connect");
+        (sound, find("audio"), connect[2].clone(), connect[3].clone())
+    }
+
+    #[tokio::test]
+    async fn sound_follows_the_hello() {
+        // A client from before sound: none, as before.
+        for hello in [
+            r#"{"protocol":"rdp"}"#,
+            r#"{"protocol":"vnc","audio":"local"}"#,
+        ] {
+            let (sound, audio, disabled, console) = sound_of(hello).await;
+            assert!(!sound);
+            assert_eq!(audio, ["audio"]);
+            assert_eq!((disabled.as_str(), console.as_str()), ("true", "false"));
+        }
+        let (sound, audio, disabled, console) =
+            sound_of(r#"{"protocol":"rdp","audio":"local"}"#).await;
+        assert!(sound);
+        assert_eq!(audio, ["audio", "audio/L16"]);
+        assert_eq!((disabled.as_str(), console.as_str()), ("false", "false"));
+        let (sound, audio, disabled, console) =
+            sound_of(r#"{"protocol":"rdp","audio":"remote"}"#).await;
+        assert!(!sound);
+        assert_eq!(audio, ["audio"]);
+        assert_eq!((disabled.as_str(), console.as_str()), ("true", "true"));
+        assert!(serde_json::from_str::<DesktopHello>(r#"{"protocol":"rdp","audio":"x"}"#).is_err());
+    }
+    #[test]
+    fn acknowledging_sound_opens_nothing_else() {
+        assert!(valid_input(encode(&["ack", "1", "OK", "0"]).as_bytes()));
+        for bad in [
+            &["audio", "1", "audio/L16"][..],
+            &["ack", "1", "OK"],
+            &["ack", "x", "OK", "0"],
+        ] {
+            assert!(!valid_input(encode(bad).as_bytes()));
+        }
     }
     #[test]
     fn parsing_many_instructions_is_linear_and_rejects_bad_utf8() {
