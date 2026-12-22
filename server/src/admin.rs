@@ -4,11 +4,17 @@
 //! controls only. Credentials, private keys, encrypted names, record envelopes,
 //! session token hashes, and object payloads are never returned.
 
+use std::net::SocketAddr;
+
+use crate::instance_roles::{
+    InstanceCapability as Capability, InstanceRole, precheck_instance_capability,
+    require_instance_capability_read_tx, require_instance_capability_write_tx,
+};
 use crate::{ApiError, AppState, audit, auth, now_rfc3339};
 use axum::{
-    Json,
-    body::{Body, to_bytes},
-    extract::{Path, Query, State, rejection::JsonRejection},
+    Extension, Json,
+    body::{Body, Bytes, to_bytes},
+    extract::{ConnectInfo, Path, Query, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
@@ -213,6 +219,14 @@ enum AdminJobAuditStage {
 #[serde(deny_unknown_fields)]
 pub struct UpdateAdminAccountStatusRequest {
     status: AdminAccountStatus,
+    #[serde(default)]
+    login_verifier: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ReauthRequest {
+    #[serde(default)]
+    login_verifier: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
@@ -529,7 +543,7 @@ pub async fn overview(
         return crate::pg_admin_overview::overview(&state, &user).await;
     }
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
-    require_instance_admin_read_tx(&mut tx, &state, &user).await?;
+    require_instance_capability_read_tx(&mut tx, &state, &user, Capability::OverviewRead).await?;
     let now = now_rfc3339();
     let counts = sqlx::query(
         "SELECT \
@@ -2814,7 +2828,7 @@ pub async fn list_vaults(
     }
 
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
-    require_instance_admin_read_tx(&mut tx, &state, &user).await?;
+    require_instance_capability_read_tx(&mut tx, &state, &user, Capability::VaultsRead).await?;
     let now = now_rfc3339();
     let total: i64 =
         sqlx::query_scalar("SELECT COUNT(*) FROM vaults WHERE state IN ('active','deleting')")
@@ -2897,9 +2911,10 @@ pub async fn update_vault_quota(
 
     // Reject ordinary authenticated users before acquiring SQLite's global
     // writer. The allowlist is checked again together with the live session.
-    precheck_instance_admin(&state, &user.user_id).await?;
+    precheck_instance_capability(&state, &user.user_id, Capability::VaultsQuota).await?;
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
-    require_instance_admin_write_tx(&mut tx, &state, &user).await?;
+    require_instance_capability_write_tx(&mut tx, &state, &user, Capability::VaultsQuota)
+        .await?;
 
     // Acquire the SQLite writer before reading usage so quota decisions and
     // object reservations cannot race each other.
@@ -3011,7 +3026,7 @@ pub async fn list_accounts(
     }
 
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
-    require_instance_admin_read_tx(&mut tx, &state, &user).await?;
+    require_instance_capability_read_tx(&mut tx, &state, &user, Capability::AccountsRead).await?;
     let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
         .fetch_one(&mut *tx)
         .await
@@ -3091,7 +3106,7 @@ pub async fn list_account_invitations(
     }
 
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
-    require_instance_admin_read_tx(&mut tx, &state, &user).await?;
+    require_instance_capability_read_tx(&mut tx, &state, &user, Capability::AccountsRead).await?;
     let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM account_invitations")
         .fetch_one(&mut *tx)
         .await
@@ -3189,7 +3204,13 @@ pub async fn create_account_invitation(
         .execute(&mut *tx)
         .await
         .map_err(ApiError::internal)?;
-    require_instance_admin_write_tx(&mut tx, &state, &user).await?;
+    let actor = require_instance_capability_write_tx(&mut tx, &state, &user, Capability::AccountsWrite)
+        .await?;
+    // Whoever holds the token sets the password, so only root may invite a
+    // root username.
+    if actor != InstanceRole::Root && state.config.is_instance_admin(&username) {
+        return Err(crate::instance_roles::role_protected());
+    }
 
     let user_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
         .fetch_one(&mut *tx)
@@ -3318,7 +3339,19 @@ pub async fn revoke_account_invitation(
         .execute(&mut *tx)
         .await
         .map_err(ApiError::internal)?;
-    require_instance_admin_write_tx(&mut tx, &state, &user).await?;
+    let actor = require_instance_capability_write_tx(&mut tx, &state, &user, Capability::AccountsWrite)
+        .await?;
+    if actor != InstanceRole::Root {
+        let invited: Option<String> =
+            sqlx::query_scalar("SELECT username FROM account_invitations WHERE invitation_id=?")
+                .bind(&invitation_id)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(ApiError::internal)?;
+        if invited.is_some_and(|name| state.config.is_instance_admin(&name)) {
+            return Err(crate::instance_roles::role_protected());
+        }
+    }
     let row = sqlx::query(
         "SELECT expires_at,consumed_at,revoked_at FROM account_invitations WHERE invitation_id=?",
     )
@@ -3455,7 +3488,7 @@ pub async fn list_account_sessions(
     }
 
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
-    require_instance_admin_read_tx(&mut tx, &state, &user).await?;
+    require_instance_capability_read_tx(&mut tx, &state, &user, Capability::AccountsRead).await?;
     let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE user_id=?")
         .bind(&user_id)
         .fetch_one(&mut *tx)
@@ -3518,6 +3551,7 @@ pub async fn list_account_sessions(
 pub async fn update_account_status(
     State(state): State<AppState>,
     headers: HeaderMap,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
     Path(user_id): Path<String>,
     request: Result<Json<UpdateAdminAccountStatusRequest>, JsonRejection>,
 ) -> Result<Json<Value>, ApiError> {
@@ -3541,10 +3575,21 @@ pub async fn update_account_status(
             .await?,
         ));
     }
-    precheck_instance_admin(&state, &user.user_id).await?;
+    precheck_instance_capability(&state, &user.user_id, Capability::AccountsWrite).await?;
+    let step = crate::instance_roles::step_up(
+        &state,
+        &user,
+        request.login_verifier.as_deref(),
+        crate::instance_roles::peer_address(peer),
+    )
+    .await?;
 
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
-    require_instance_admin_write_tx(&mut tx, &state, &user).await?;
+    let actor = require_instance_capability_write_tx(&mut tx, &state, &user, Capability::AccountsWrite)
+        .await?;
+    if request.status == AdminAccountStatus::Disabled {
+        step.confirm_unless_root_tx(&mut tx, &user.user_id, actor).await?;
+    }
     reject_admin_self_target(&user.user_id, &user_id)?;
 
     let locked = sqlx::query("UPDATE users SET status=status WHERE user_id=?")
@@ -3555,6 +3600,7 @@ pub async fn update_account_status(
     if locked.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
+    crate::instance_roles::require_unprotected_target_tx(&mut tx, &state, actor, &user_id).await?;
     let (current_status, target_username): (String, String) =
         sqlx::query_as("SELECT status,username FROM users WHERE user_id=?")
             .bind(&user_id)
@@ -3637,7 +3683,9 @@ pub async fn update_account_status(
 pub async fn revoke_account_sessions(
     State(state): State<AppState>,
     headers: HeaderMap,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
     Path(user_id): Path<String>,
+    body: Bytes,
 ) -> Result<Json<Value>, ApiError> {
     let user = auth::authenticate(&state, &headers).await?;
     validate_admin_user_id(&user_id)?;
@@ -3652,10 +3700,27 @@ pub async fn revoke_account_sessions(
             .await?,
         ));
     }
-    precheck_instance_admin(&state, &user.user_id).await?;
+    precheck_instance_capability(&state, &user.user_id, Capability::AccountsWrite).await?;
+    // Older clients send no body.
+    let verifier = if body.iter().all(u8::is_ascii_whitespace) {
+        None
+    } else {
+        serde_json::from_slice::<ReauthRequest>(&body)
+            .map_err(|_| ApiError::bad_request("INVALID_REQUEST", "request body is invalid"))?
+            .login_verifier
+    };
+    let step = crate::instance_roles::step_up(
+        &state,
+        &user,
+        verifier.as_deref(),
+        crate::instance_roles::peer_address(peer),
+    )
+    .await?;
 
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
-    require_instance_admin_write_tx(&mut tx, &state, &user).await?;
+    let actor = require_instance_capability_write_tx(&mut tx, &state, &user, Capability::AccountsWrite)
+        .await?;
+    step.confirm_unless_root_tx(&mut tx, &user.user_id, actor).await?;
     reject_admin_self_target(&user.user_id, &user_id)?;
 
     let locked = sqlx::query("UPDATE users SET status=status WHERE user_id=?")
@@ -3666,6 +3731,7 @@ pub async fn revoke_account_sessions(
     if locked.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
+    crate::instance_roles::require_unprotected_target_tx(&mut tx, &state, actor, &user_id).await?;
     let status: String = sqlx::query_scalar("SELECT status FROM users WHERE user_id=?")
         .bind(&user_id)
         .fetch_one(&mut *tx)
@@ -3737,10 +3803,11 @@ pub async fn revoke_account_session(
             .await?,
         ));
     }
-    precheck_instance_admin(&state, &user.user_id).await?;
+    precheck_instance_capability(&state, &user.user_id, Capability::AccountsWrite).await?;
 
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
-    require_instance_admin_write_tx(&mut tx, &state, &user).await?;
+    let actor = require_instance_capability_write_tx(&mut tx, &state, &user, Capability::AccountsWrite)
+        .await?;
     reject_admin_self_target(&user.user_id, &user_id)?;
     let locked = sqlx::query("UPDATE users SET status=status WHERE user_id=?")
         .bind(&user_id)
@@ -3750,6 +3817,7 @@ pub async fn revoke_account_session(
     if locked.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
+    crate::instance_roles::require_unprotected_target_tx(&mut tx, &state, actor, &user_id).await?;
     let status: String = sqlx::query_scalar("SELECT status FROM users WHERE user_id=?")
         .bind(&user_id)
         .fetch_one(&mut *tx)

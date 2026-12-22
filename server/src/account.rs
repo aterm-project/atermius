@@ -1,4 +1,4 @@
-use crate::{ApiError, AppState, auth, now_rfc3339};
+use crate::{ApiError, AppState, auth, now_rfc3339, rate_limit::AuthOperation};
 use axum::{
     Json,
     extract::{ConnectInfo, State},
@@ -57,18 +57,19 @@ fn actor_hash(state: &AppState, user_id: &str, device_id: &str) -> Result<String
     Ok(hex::encode(mac.finalize().into_bytes()))
 }
 
-async fn consume_login_attempt(
+async fn consume_attempt(
     state: &AppState,
+    operation: AuthOperation,
     username: &str,
-    peer: SocketAddr,
+    peer: Option<std::net::IpAddr>,
 ) -> Result<(), ApiError> {
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
     let limited = crate::rate_limit::consume(
-        &state,
+        state,
         &mut tx,
-        crate::rate_limit::AuthOperation::Login,
+        operation,
         username,
-        Some(peer.ip()),
+        peer,
     )
     .await?;
     tx.commit().await.map_err(ApiError::internal)?;
@@ -78,11 +79,15 @@ async fn consume_login_attempt(
     Ok(())
 }
 
-async fn verify_account_delete_step_up(
+/// Password entered again for a sensitive operation, counted against the rate
+/// limit of `operation`. Returns the hash it matched, to recheck inside the
+/// transaction.
+pub(crate) async fn verify_step_up(
     state: &AppState,
+    operation: AuthOperation,
     user_id: &str,
     verifier: &str,
-    peer: SocketAddr,
+    peer: Option<SocketAddr>,
 ) -> Result<String, ApiError> {
     let username: Option<String> =
         sqlx::query_scalar("SELECT username FROM users WHERE user_id=? AND status='active'")
@@ -91,7 +96,7 @@ async fn verify_account_delete_step_up(
             .await
             .map_err(ApiError::internal)?;
     let username = username.ok_or_else(ApiError::unauthorized)?;
-    consume_login_attempt(state, &username, peer).await?;
+    consume_attempt(state, operation, &username, peer.map(|p| p.ip())).await?;
     match auth::verify_login_verifier_for_user(state, user_id, verifier).await {
         Ok(hash) => Ok(hash),
         Err(error) if error.status == StatusCode::UNAUTHORIZED => Err(ApiError::reauth_required()),
@@ -143,8 +148,14 @@ pub async fn delete_account(
             .await?;
         return Ok(Json(response));
     }
-    let verified_hash =
-        verify_account_delete_step_up(&state, &user.user_id, &request.login_verifier, peer).await?;
+    let verified_hash = verify_step_up(
+        &state,
+        AuthOperation::Login,
+        &user.user_id,
+        &request.login_verifier,
+        Some(peer),
+    )
+    .await?;
     let account_actor_hash = actor_hash(&state, &user.user_id, &user.device_id)?;
     let now = Utc::now().timestamp();
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
@@ -318,7 +329,7 @@ pub async fn cancel_account_deletion(
     }
     // The current access session has intentionally been revoked, so cancellation
     // proves the account verifier directly and returns no session.
-    consume_login_attempt(&state, &username, peer).await?;
+    consume_attempt(&state, AuthOperation::Login, &username, Some(peer.ip())).await?;
     let row = sqlx::query("SELECT u.user_id,u.status,c.login_verifier_hash FROM users u JOIN auth_credentials c USING(user_id) WHERE u.username=? AND u.status IN ('active','deleting')")
         .bind(&username)
         .fetch_optional(&state.db)

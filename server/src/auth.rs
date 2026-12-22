@@ -2141,6 +2141,9 @@ pub async fn me(
         if let Some(policy) = response.get_mut("policy").and_then(Value::as_object_mut) {
             policy.insert("credential_visibility".to_owned(), Value::Null);
         }
+        if let Some(policy) = response.get_mut("policy") {
+            crate::instance_roles::add_root_only_policy(instance_admin, policy);
+        }
         return Ok(Json(response));
     }
     let username: String = sqlx::query_scalar("SELECT username FROM users WHERE user_id=?")
@@ -2159,8 +2162,10 @@ pub async fn me(
     let instance_admin = state.config.is_instance_admin(&username);
     let credential_visibility =
         crate::credential_visibility::me_policy(&state, &user.user_id).await?;
+    let mut policy = json!({"registration_open":state.config.registration_open,"instance_admin":instance_admin,"credential_visibility":credential_visibility});
+    crate::instance_roles::add_me_policy(&state, &user.user_id, &mut policy).await?;
     Ok(Json(
-        json!({"account_id":user.user_id,"username":username,"device_id":user.device_id,"account_key_envelope":serde_json::from_str::<Value>(&account_key_envelope).unwrap_or(Value::Null),"account_key_envelope_version":version,"recovery_status":recovery_status,"policy":{"registration_open":state.config.registration_open,"instance_admin":instance_admin,"credential_visibility":credential_visibility}}),
+        json!({"account_id":user.user_id,"username":username,"device_id":user.device_id,"account_key_envelope":serde_json::from_str::<Value>(&account_key_envelope).unwrap_or(Value::Null),"account_key_envelope_version":version,"recovery_status":recovery_status,"policy":policy}),
     ))
 }
 

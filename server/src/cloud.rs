@@ -32,6 +32,8 @@ pub(crate) const DEFAULT_MAX_GUEST_CONNECTIONS: usize = 32;
 pub(crate) struct CloudConfig {
     pub(crate) links_enabled: bool,
     pub(crate) cloud_ssh_enabled: bool,
+    /// Who-is-using-a-Host leases and maintenance marks; on unless turned off.
+    pub(crate) host_activity_enabled: bool,
     pub(crate) gateway_key_file: Option<PathBuf>,
     pub(crate) allow_cidrs: Vec<IpNet>,
     pub(crate) allow_ports: Vec<u16>,
@@ -177,9 +179,13 @@ impl CloudConfig {
                 false
             }
         };
+        // Anything but absent or "true" closes it, without touching its neighbours.
+        let host_activity_enabled = lookup("ATERMIUS_HOST_ACTIVITY_ENABLED")
+            .is_none_or(|value| value.to_str().map(str::trim) == Some("true"));
         Self {
             links_enabled,
             cloud_ssh_enabled,
+            host_activity_enabled,
             gateway_key_file,
             allow_cidrs,
             allow_ports,
@@ -202,6 +208,7 @@ impl CloudConfig {
         Self {
             links_enabled: true,
             cloud_ssh_enabled: false,
+            host_activity_enabled: true,
             gateway_key_file: None,
             allow_cidrs: vec!["10.0.0.0/8".parse().unwrap(), "192.0.2.0/24".parse().unwrap()],
             allow_ports: vec![22, 3389],

@@ -1,4 +1,4 @@
-use crate::{ApiError, AppState, admin, auth, current_user};
+use crate::{ApiError, AppState, auth, current_user};
 use axum::{
     Json,
     extract::{Query, State},
@@ -668,7 +668,13 @@ pub async fn list_instance_admin_audit(
         ));
     }
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
-    admin::require_instance_admin_read_tx(&mut tx, &state, &user).await?;
+    crate::instance_roles::require_instance_capability_read_tx(
+        &mut tx,
+        &state,
+        &user,
+        crate::instance_roles::InstanceCapability::AuditRead,
+    )
+    .await?;
     let cursor = match query.cursor {
         Some(value) => decode_cursor(
             &state.cursor_key,

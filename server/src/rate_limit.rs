@@ -23,6 +23,8 @@ pub(crate) enum AuthOperation {
     RecoveryComplete,
     CliDeviceStart,
     CliDeviceReview,
+    /// The caller's own password entered again for an administrator action.
+    StepUp,
 }
 
 impl AuthOperation {
@@ -36,6 +38,7 @@ impl AuthOperation {
             Self::RecoveryComplete => "recovery_complete",
             Self::CliDeviceStart => "cli_device_start",
             Self::CliDeviceReview => "cli_device_review",
+            Self::StepUp => "step_up",
         }
     }
 
@@ -73,6 +76,13 @@ impl AuthOperation {
             ),
             Self::CliDeviceStart => (2000, 120, 120),
             Self::CliDeviceReview => (30, 30, 300),
+            // Removing a few people takes several confirmations in a row, and
+            // none of them may use up the attempts left to sign in.
+            Self::StepUp => (
+                limits.login_user_limit.saturating_mul(4),
+                limits.login_pair_limit.saturating_mul(4),
+                limits.login_ip_limit,
+            ),
         }
     }
 }

@@ -34,7 +34,7 @@ paths:
   /instance:
     get:
       summary: Instance identity and enabled capabilities
-      description: Returns persistent instance/server-space IDs, generation, current Ed25519 signing public key, ordered old-key-signed transition chain, and effective record restore window. `restore_retention_days` is the tombstone restore window (default 30, configured with ATERMIUS_RECORD_RESTORE_RETENTION_DAYS); `capabilities` and `limits` describe server support only and never substitute for signed per-device reports. The first key is trust-on-first-use; clients must verify the complete transition chain from a pinned key when the key changes. notifications is present only if ATERMIUS_PUBLIC_ORIGIN is configured; terminal_collaboration is present only when ATERMIUS_TERMINAL_COLLABORATION_ENABLED=true and ATERMIUS_PUBLIC_ORIGIN is configured; cloud_ssh is present only when ATERMIUS_CLOUD_SSH_ENABLED=true on SQLite and ATERMIUS_PUBLIC_ORIGIN is configured; the origin is not returned. organizations is present on SQLite unless organizations are turned off or misconfigured; organizations_v2 is present exactly when organizations is (activity log, key status, administrator organization routes).
+      description: Returns persistent instance/server-space IDs, generation, current Ed25519 signing public key, ordered old-key-signed transition chain, and effective record restore window. `restore_retention_days` is the tombstone restore window (default 30, configured with ATERMIUS_RECORD_RESTORE_RETENTION_DAYS); `capabilities` and `limits` describe server support only and never substitute for signed per-device reports. The first key is trust-on-first-use; clients must verify the complete transition chain from a pinned key when the key changes. notifications is present only if ATERMIUS_PUBLIC_ORIGIN is configured; terminal_collaboration is present only when ATERMIUS_TERMINAL_COLLABORATION_ENABLED=true and ATERMIUS_PUBLIC_ORIGIN is configured; cloud_ssh is present only when ATERMIUS_CLOUD_SSH_ENABLED=true on SQLite and ATERMIUS_PUBLIC_ORIGIN is configured; the origin is not returned. organizations is present on SQLite unless organizations are turned off or misconfigured; organizations_v2 is present exactly when organizations is (activity log, key status, administrator organization routes). instance_roles_v1 is present on SQLite (instance roles, offboarding, organization to-do).
       security: []
       responses:
         '200':
@@ -2136,6 +2136,14 @@ paths:
             type: string
             format: uuid
             pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                login_verifier: {type: string, description: "Required for a stored admin, optional for root (401 REAUTH_REQUIRED)"}
       responses:
         '200':
           description: Number of newly revoked sessions
@@ -4198,10 +4206,169 @@ paths:
         a fresh atomic screen snapshot. Closing the socket only detaches it.
         Tickets and frames are scoped to the current account, login, device and
         Vault access; login refresh does not invalidate an admitted socket.
+
+        Collaboration (cloud_ssh_join_v1): the starter's socket opts in with
+        {"collaboration":1}; a member the starter approved may take tickets for
+        that window, and their sockets are always opted in. Opted-in sockets
+        additionally receive {type: participants, controller, you,
+        participants: [{user_id, username, starter, can_control}]}, with
+        requests: [{request_id, username, kind: join|control}] on the starter's
+        sockets only, after the snapshot and on every change, and
+        {type: removed} before a guest is disconnected. They may send
+        {type: decide, request_id, allow}, {type: take_control} and
+        {type: remove, user_id} (starter), {type: request_control} and
+        {type: release_control} (guest). One person controls, the starter at
+        first; input and resize of anyone else are dropped, except that input
+        typed by the starter (not automatic) takes control back. Automatic
+        terminal replies are accepted only from a starter socket. Guests without
+        write access can only watch. Sockets that did not opt in receive exactly
+        the frames described above.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                collaboration: {type: integer, enum: [1]}
       responses:
         '200': {description: Object with one-use ticket string}
-        '404': {description: Unknown window or owned by a different account}
+        '400': {description: CLOUD_SSH_INVALID for an unknown collaboration version}
+        '404': {description: Unknown window, or another account's window without the starter's approval}
         '429': {description: Outstanding ticket capacity full}
+  /vaults/{vault_id}/cloud-ssh/joinable:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: List other members' running cloud SSH windows that can be joined
+      description: >-
+        Any active member, viewers included. Only windows whose starter has a
+        collaboration socket attached are listed. No host name, window name or
+        terminal content is returned.
+      responses:
+        '200': {description: 'Object with sessions array of session_id, host_id, starter_username, created_at, columns, rows and participants (count, starter included)'}
+        '404': {description: Vault not found or not accessible}
+        '503': {description: CLOUD_SSH_DISABLED}
+  /vaults/{vault_id}/cloud-ssh/{session_id}/join-requests:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: session_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Ask the starter to let you into their cloud SSH window
+      description: >-
+        Valid for 60 seconds. One per person and window (a repeat returns the
+        pending one), at most eight pending per window. After a refusal another
+        request is accepted only once the refused one would have expired. An
+        approval not used within 60 seconds lapses, as does one with no
+        attached socket for ten minutes; losing Vault membership or removal by
+        the starter ends it at once.
+      responses:
+        '200': {description: Object with request_id and expires_at}
+        '404': {description: No such joinable window, own window, or no membership}
+        '429': {description: CLOUD_SSH_BUSY when the window has too many pending requests or the request was just refused}
+        '503': {description: CLOUD_SSH_DISABLED}
+  /vaults/{vault_id}/cloud-ssh/{session_id}/join-requests/{request_id}:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: session_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: request_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Read the answer to your join request
+      responses:
+        '200': {description: 'Object with status pending, approved, denied or expired'}
+        '404': {description: Not your request, or it or the window is gone}
+    delete:
+      summary: Withdraw your join request
+      description: Also withdraws an approval no socket has used yet.
+      responses:
+        '200': {description: Object with withdrawn true}
+        '404': {description: Not your request, or it or the window is gone}
+  /vaults/{vault_id}/host-activity:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Who is using which Host, and which Hosts are marked for maintenance
+      description: >-
+        SQLite only, capability host_activity_v1
+        (ATERMIUS_HOST_ACTIVITY_ENABLED, default true). Any active member.
+      responses:
+        '200':
+          description: >-
+            ttl_seconds 90, usage [{host_id, user_id, username, device_name,
+            via, started_at, this_device}] and maintenance [{host_id, set_by
+            (username), set_at, until, note_envelope}]
+        '404': {description: Vault not found or not accessible}
+        '503': {description: HOST_ACTIVITY_DISABLED}
+    put:
+      summary: Replace the connections this session reports in this Vault
+      description: >-
+        Leases live 90 seconds; an empty list clears them. One report per
+        session and Vault every five seconds (clearing is not refused). Only
+        the Host record id, the way it is reached and the start time are
+        accepted; nothing is logged or audited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [connections]
+              properties:
+                connections:
+                  type: array
+                  maxItems: 64
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [connection_id, host_id, via, started_at]
+                    properties:
+                      connection_id: {type: string, format: uuid}
+                      host_id: {type: string, format: uuid}
+                      via: {type: string, enum: [direct, server, device]}
+                      started_at: {type: string, format: date-time}
+      responses:
+        '200': {description: Same body as GET}
+        '400': {description: HOST_ACTIVITY_INVALID}
+        '404': {description: Vault not found or not accessible}
+        '409': {description: HOST_ACTIVITY_LIMIT when temporary capacity is full}
+        '429': {description: HOST_ACTIVITY_RATE_LIMITED with Retry-After}
+        '503': {description: HOST_ACTIVITY_DISABLED}
+  /vaults/{vault_id}/hosts/{host_id}/maintenance:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: host_id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Mark a Host as under maintenance
+      description: >-
+        Editor or owner. A reminder that expires by itself and blocks nothing.
+        note_envelope is sealed by the client with the Vault key and is opaque
+        to the server. Vault audit host.maintenance_set.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [until]
+              properties:
+                until: {type: string, format: date-time, description: In the future and at most 30 days ahead}
+                note_envelope: {type: [string, 'null'], maxLength: 2048}
+      responses:
+        '200': {description: Same body as GET host-activity}
+        '400': {description: HOST_ACTIVITY_INVALID}
+        '403': {description: VAULT_READ_ONLY}
+        '404': {description: Vault or Host not found}
+        '503': {description: HOST_ACTIVITY_DISABLED}
+    delete:
+      summary: Clear a Host's maintenance mark
+      description: Editor or owner. Vault audit host.maintenance_cleared when a mark was in force.
+      responses:
+        '200': {description: Same body as GET host-activity}
+        '403': {description: VAULT_READ_ONLY}
+        '404': {description: Vault not found or not accessible}
+        '503': {description: HOST_ACTIVITY_DISABLED}
   /orgs:
     get:
       summary: List the caller's organizations
@@ -4336,6 +4503,8 @@ paths:
         key invitations are cancelled, Vaults the member owns are detached, and
         grant-derived Vault access is blocked on the server immediately. Vault
         owners still have to rotate the Vault key.
+      parameters:
+        - {name: detach_vaults, in: query, required: false, description: "false refuses with 409 MEMBER_OWNS_VAULTS while the member owns attached Vaults; absent keeps the older behaviour", schema: {type: boolean}}
       responses:
         '200':
           description: Removed
@@ -4595,6 +4764,39 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/OrgAuditPage'}
         '400': {description: INVALID_LIMIT or INVALID_CURSOR}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_ROLE_REQUIRED}
+        '404': {description: NOT_FOUND for non-members and unknown IDs}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /orgs/{org_id}/members/{user_id}/offboarding:
+    parameters:
+      - {$ref: '#/components/parameters/OrgId'}
+      - {$ref: '#/components/parameters/OrgUserId'}
+    get:
+      summary: What removing this member still involves in this organization (owner or admin)
+      description: SQLite only; advertised by instance_roles_v1. Also answers for former members, whose key rotations stay listed; an account with nothing here gets empty lists. No account object.
+      responses:
+        '200':
+          description: Organization role, owned team Vaults and pending rotations
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Offboarding'}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_ROLE_REQUIRED}
+        '404': {description: NOT_FOUND for non-members and unknown IDs}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /orgs/{org_id}/todo:
+    parameters:
+      - {$ref: '#/components/parameters/OrgId'}
+    get:
+      summary: What is waiting for someone in this organization (owner or admin)
+      description: SQLite only; advertised by instance_roles_v1. At most 200 entries per list.
+      responses:
+        '200':
+          description: Open work
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrgTodo'}
         '401': {description: AUTH_REQUIRED}
         '403': {description: ORG_ROLE_REQUIRED}
         '404': {description: NOT_FOUND for non-members and unknown IDs}
@@ -4926,6 +5128,115 @@ paths:
         '403': {description: INSTANCE_ADMIN_REQUIRED}
         '404': {description: NOT_FOUND}
         '503': {description: ORGANIZATIONS_DISABLED}
+  /admin/roles:
+    get:
+      summary: Root administrators, admins and auditors
+      description: SQLite only; advertised by instance_roles_v1. Needs overview.read.
+      responses:
+        '200':
+          description: Every account with an instance role
+          content:
+            application/json:
+              schema: {type: object, required: [roles], properties: {roles: {type: array, items: {$ref: '#/components/schemas/InstanceRoleEntry'}}}}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: INSTANCE_ADMIN_REQUIRED or INSTANCE_ADMIN_MFA_REQUIRED}
+  /admin/roles/{user_id}:
+    parameters:
+      - {name: user_id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Give an account the admin or auditor role (root only)
+      description: SQLite only; advertised by instance_roles_v1. The role works only while the account has two-step sign-in enabled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role, login_verifier]
+              properties:
+                role: {type: string, enum: [admin, auditor]}
+                login_verifier: {type: string, description: "The caller's own login verifier, entered again"}
+      responses:
+        '200':
+          description: The stored role
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/InstanceRoleEntry'}
+        '401': {description: AUTH_REQUIRED or REAUTH_REQUIRED}
+        '403': {description: INSTANCE_ADMIN_REQUIRED}
+        '404': {description: NOT_FOUND}
+        '409': {description: INSTANCE_ROLE_ROOT or ACCOUNT_DELETING}
+        '429': {description: RATE_LIMITED}
+    delete:
+      summary: Remove an account's stored role (root only)
+      description: SQLite only; advertised by instance_roles_v1.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [login_verifier]
+              properties:
+                login_verifier: {type: string, description: "The caller's own login verifier, entered again"}
+      responses:
+        '200':
+          description: removed is false when there was no stored role
+          content:
+            application/json:
+              schema: {type: object, required: [user_id, removed], properties: {user_id: {type: string, format: uuid}, removed: {type: boolean}}}
+        '401': {description: AUTH_REQUIRED or REAUTH_REQUIRED}
+        '403': {description: INSTANCE_ADMIN_REQUIRED}
+        '404': {description: NOT_FOUND}
+        '409': {description: INSTANCE_ROLE_ROOT}
+        '429': {description: RATE_LIMITED}
+  /admin/accounts/{user_id}/offboarding:
+    parameters:
+      - {name: user_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: What removing this person still involves
+      description: SQLite only; advertised by instance_roles_v1. Needs accounts.read. Read from current state; carries no Vault names or keys.
+      responses:
+        '200':
+          description: Account, organizations, owned team Vaults and pending rotations
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Offboarding'}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: INSTANCE_ADMIN_REQUIRED or INSTANCE_ADMIN_MFA_REQUIRED}
+        '404': {description: NOT_FOUND}
+  /admin/organizations/{org_id}/members/{user_id}:
+    parameters:
+      - {$ref: '#/components/parameters/OrgId'}
+      - {$ref: '#/components/parameters/OrgUserId'}
+    delete:
+      summary: Remove a member of an organization (instance administrators)
+      description: SQLite only; advertised by instance_roles_v1. Needs organizations.write. login_verifier is required for a stored admin and optional for root. Unless detach_vaults is true the removal is refused while the member owns attached Vaults.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: []
+              properties:
+                detach_vaults: {type: boolean, default: false}
+                login_verifier: {type: string, description: "The caller's own login verifier, entered again"}
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema: {type: object, required: [removed], properties: {removed: {type: boolean}}}
+        '401': {description: AUTH_REQUIRED or REAUTH_REQUIRED}
+        '403': {description: INSTANCE_ADMIN_REQUIRED, INSTANCE_ADMIN_MFA_REQUIRED or INSTANCE_ROLE_PROTECTED}
+        '404': {description: NOT_FOUND}
+        '409': {description: ORG_LAST_OWNER or MEMBER_OWNS_VAULTS}
+        '429': {description: RATE_LIMITED}
+        '503': {description: ORGANIZATIONS_DISABLED}
   /admin/organizations/{org_id}/owner:
     parameters:
       - {$ref: '#/components/parameters/OrgId'}
@@ -4946,6 +5257,7 @@ paths:
               required: [user_id]
               properties:
                 user_id: {type: string, format: uuid}
+                login_verifier: {type: string, description: "Required for a stored admin, optional for root (401 REAUTH_REQUIRED)"}
       responses:
         '200':
           description: Owner set
@@ -5881,6 +6193,98 @@ components:
             instance_admin:
               type: boolean
               description: True when this account's normalized username is in the instance-admin allowlist; informational only, each admin request independently checks the active session and current allowlist.
+            instance_role:
+              description: Effective instance role; null without one, or while instance_role_blocked.
+              type: [string, 'null']
+              enum: [root, admin, auditor, null]
+            instance_role_blocked:
+              type: string
+              enum: [mfa]
+              description: Present when a stored role is waiting for two-step sign-in.
+            instance_capabilities:
+              type: array
+              description: Sorted capability names; root has all of them plus root.
+              items: {type: string, enum: [accounts.read, accounts.write, audit.read, organizations.read, organizations.write, overview.read, roles.write, root, vaults.quota, vaults.read]}
+    InstanceRoleEntry:
+      type: object
+      required: [user_id, username, role, status, mfa_enabled, granted_by_username, granted_at]
+      properties:
+        user_id: {type: string, format: uuid}
+        username: {type: string}
+        role: {type: string, enum: [root, admin, auditor]}
+        status: {type: string, enum: [active, disabled, deleting]}
+        mfa_enabled: {type: boolean}
+        granted_by_username: {type: [string, 'null']}
+        granted_at: {type: [string, 'null'], format: date-time}
+    Offboarding:
+      type: object
+      required: [organizations, owned_team_vaults, rotations]
+      properties:
+        account:
+          type: object
+          description: Only on the instance administrator route.
+          required: [user_id, username, status, active_sessions, active_devices]
+          properties:
+            user_id: {type: string, format: uuid}
+            username: {type: string}
+            status: {type: string, enum: [active, disabled, deleting]}
+            active_sessions: {type: integer}
+            active_devices: {type: integer}
+        organizations:
+          type: array
+          items:
+            type: object
+            required: [org_id, name, role, sole_active_owner]
+            properties:
+              org_id: {type: string, format: uuid}
+              name: {type: string}
+              role: {type: string, enum: [owner, admin, member]}
+              sole_active_owner: {type: boolean}
+        owned_team_vaults:
+          type: array
+          items:
+            type: object
+            required: [vault_id, org_id, org_name, other_key_holders]
+            properties:
+              vault_id: {type: string, format: uuid}
+              org_id: {type: string, format: uuid}
+              org_name: {type: string}
+              other_key_holders: {type: integer}
+        rotations:
+          type: array
+          items:
+            type: object
+            required: [vault_id, org_id, owner_username, state]
+            properties:
+              vault_id: {type: string, format: uuid}
+              org_id: {type: [string, 'null'], format: uuid}
+              owner_username: {type: string}
+              state: {type: string, enum: [pending]}
+        direct_vaults:
+          type: array
+          description: Only on the instance administrator route. Vaults of other owners shared with the account outside any organization.
+          items:
+            type: object
+            required: [vault_id, owner_username, role]
+            properties:
+              vault_id: {type: string, format: uuid}
+              owner_username: {type: string}
+              role: {type: string, enum: [editor, viewer]}
+    OrgTodo:
+      type: object
+      required: [waiting_for_owner, rotations, single_key_holder, inactive_owner]
+      properties:
+        waiting_for_owner: {type: array, maxItems: 200, items: {$ref: '#/components/schemas/OrgTodoVault'}}
+        rotations: {type: array, maxItems: 200, items: {$ref: '#/components/schemas/OrgTodoVault'}}
+        single_key_holder: {type: array, maxItems: 200, items: {$ref: '#/components/schemas/OrgTodoVault'}}
+        inactive_owner: {type: array, maxItems: 200, items: {$ref: '#/components/schemas/OrgTodoVault'}}
+    OrgTodoVault:
+      type: object
+      required: [vault_id, owner_username]
+      properties:
+        vault_id: {type: string, format: uuid}
+        owner_username: {type: string}
+        usernames: {type: array, description: Present in waiting_for_owner and rotations, items: {type: string}}
     AdminOverview:
       type: object
       required: [instance, counts, relay, database_encryption, generated_at]
@@ -6327,6 +6731,7 @@ components:
       additionalProperties: false
       required: [status]
       properties:
+        login_verifier: {type: string, description: "When disabling: required for a stored admin, optional for root (401 REAUTH_REQUIRED)"}
         status: {type: string, enum: [active, disabled]}
     AdminAccountStatusResponse:
       type: object
@@ -6538,7 +6943,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [ciphertext_sync, instance_signing_key, instance_key_transitions, snapshots, revision_history, conflict_history, encrypted_objects, signed_membership, device_capability_reports, notifications, relay, web_static, credential_visibility, server_desktop, remote_access, remote_access_server_desktop, organizations, organizations_v2]
+            enum: [ciphertext_sync, instance_signing_key, instance_key_transitions, snapshots, revision_history, conflict_history, encrypted_objects, signed_membership, device_capability_reports, notifications, relay, web_static, credential_visibility, server_desktop, remote_access, remote_access_server_desktop, organizations, organizations_v2, instance_roles_v1]
         credential_visibility_default:
           $ref: '#/components/schemas/CredentialVisibilityMode'
           description: Present only with the credential_visibility capability (SQLite runtime); the mode new accounts receive unless their invitation names one. Clients show the admin_visible notice before registration.

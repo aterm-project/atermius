@@ -1302,6 +1302,7 @@ pub async fn compact_expired_history(state: &AppState) -> Result<(), ApiError> {
     crate::control::purge_due_vault_deletions(state, now.timestamp()).await?;
     crate::account::purge_due_account_deletions(state, now.timestamp()).await?;
     crate::presence::cleanup(state, now.timestamp()).await?;
+    crate::host_activity::cleanup(state, now.timestamp()).await?;
     let now_text = now.to_rfc3339();
     let cutoff = (now - Duration::days(state.config.history_retention_days)).to_rfc3339();
     state

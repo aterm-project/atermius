@@ -48,6 +48,11 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/api/v1/org-invitations/inspect", post(inspect_invitation))
         .route("/api/v1/org-invitations/accept", post(accept_invitation))
         .route("/api/v1/orgs/{org_id}/audit", get(org_audit))
+        .route("/api/v1/orgs/{org_id}/todo", get(org_todo))
+        .route(
+            "/api/v1/orgs/{org_id}/members/{user_id}/offboarding",
+            get(member_offboarding),
+        )
         .route("/api/v1/orgs/{org_id}/teams", post(create_team))
         .route(
             "/api/v1/orgs/{org_id}/teams/{team_id}",
@@ -85,6 +90,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             "/api/v1/admin/organizations/{org_id}",
             get(crate::cloud_orgs_admin::get_organization),
+        )
+        .route(
+            "/api/v1/admin/organizations/{org_id}/members/{user_id}",
+            axum::routing::delete(crate::cloud_orgs_admin::remove_organization_member),
         )
         .route(
             "/api/v1/admin/organizations/{org_id}/owner",
@@ -350,12 +359,11 @@ pub async fn list_orgs(State(state): State<AppState>, headers: HeaderMap) -> Res
 }
 
 async fn is_instance_admin(state: &AppState, user: &AuthUser) -> Result<bool, ApiError> {
-    let username: Option<String> = sqlx::query_scalar("SELECT username FROM users WHERE user_id=?")
-        .bind(&user.user_id)
-        .fetch_optional(&state.db)
-        .await
-        .map_err(ApiError::internal)?;
-    Ok(username.is_some_and(|name| state.config.is_instance_admin(&name)))
+    use crate::instance_roles::InstanceRole;
+    Ok(matches!(
+        crate::instance_roles::effective_role(state, &user.user_id).await?,
+        Some(InstanceRole::Root | InstanceRole::Admin)
+    ))
 }
 
 pub async fn create_org(
@@ -606,6 +614,11 @@ pub async fn set_member_role(
     Ok(Json(json!({"user_id": member_id, "role": req.role})))
 }
 
+#[derive(Deserialize)]
+pub struct RemoveMemberQuery {
+    detach_vaults: Option<bool>,
+}
+
 /// Removes a member (or the caller leaves). Their team memberships and user
 /// grants go immediately; pending (unaccepted) Vault invitations are
 /// cancelled; Vaults they own are detached; and Vault owners see the
@@ -614,6 +627,7 @@ pub async fn remove_member(
     State(state): State<AppState>,
     headers: HeaderMap,
     Path((org_id, member_id)): Path<(String, String)>,
+    Query(query): Query<RemoveMemberQuery>,
 ) -> Result<Json<Value>, ApiError> {
     require_ready(&state)?;
     let user = crate::current_user(&state, &headers).await?;
@@ -640,6 +654,9 @@ pub async fn remove_member(
     if target_role == "owner" {
         require_other_active_owner_tx(&mut tx, &org_id, &member_id).await?;
     }
+    if query.detach_vaults == Some(false) {
+        require_owns_no_attached_vault_tx(&mut tx, &org_id, &member_id).await?;
+    }
     drop_member_tx(&mut tx, &org_id, &member_id, Some(&user.user_id), now).await?;
     cloud::audit_tx(
         &mut tx,
@@ -653,7 +670,7 @@ pub async fn remove_member(
     Ok(Json(json!({"removed": true})))
 }
 
-async fn require_other_active_owner_tx(
+pub(crate) async fn require_other_active_owner_tx(
     tx: &mut Transaction<'_, Sqlite>,
     org_id: &str,
     member_id: &str,
@@ -693,7 +710,7 @@ pub(crate) async fn is_sole_active_owner_tx(
 /// Everything that follows from a member going: their Vaults leave the
 /// organization, their user grants and memberships are removed, and every
 /// Vault of the organization is reconciled. The caller audits the departure.
-async fn drop_member_tx(
+pub(crate) async fn drop_member_tx(
     tx: &mut Transaction<'_, Sqlite>,
     org_id: &str,
     member_id: &str,
@@ -811,6 +828,211 @@ pub(crate) async fn release_purged_account_tx(
             .map_err(ApiError::internal)?;
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Offboarding and open work
+// ---------------------------------------------------------------------------
+
+/// Removing this member would take their Vaults out of the organization.
+pub(crate) async fn require_owns_no_attached_vault_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    org_id: &str,
+    member_id: &str,
+) -> Result<(), ApiError> {
+    let owns: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM cloud_vault_orgs o JOIN vaults v ON v.vault_id=o.vault_id WHERE o.org_id=? AND v.owner_user_id=?)",
+    )
+    .bind(org_id)
+    .bind(member_id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(ApiError::internal)?;
+    if owns {
+        Err(ApiError::conflict(
+            "MEMBER_OWNS_VAULTS",
+            "this member owns Vaults the organization would lose",
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+/// Accounts that can use the Vault key: active members of an active account
+/// whose access is not blocked.
+macro_rules! key_holders {
+    () => {
+        "vault_members vm JOIN users u ON u.user_id=vm.user_id AND u.status='active' \
+         WHERE vm.state='active' AND NOT EXISTS(SELECT 1 FROM cloud_member_restrictions r \
+         WHERE r.vault_id=vm.vault_id AND r.user_id=vm.user_id AND r.max_role='none')"
+    };
+}
+
+/// Organizations, owned team Vaults and outstanding key rotations of one
+/// account, limited to `org` when given.
+pub(crate) async fn offboarding_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: &str,
+    org: Option<&str>,
+) -> Result<Value, ApiError> {
+    let organizations = sqlx::query(
+        "SELECT o.org_id,o.name,m.role,(m.role='owner' AND NOT EXISTS(SELECT 1 FROM cloud_org_members x JOIN users u ON u.user_id=x.user_id \
+         WHERE x.org_id=m.org_id AND x.user_id<>m.user_id AND x.role='owner' AND u.status='active')) AS sole \
+         FROM cloud_org_members m JOIN cloud_organizations o ON o.org_id=m.org_id \
+         WHERE m.user_id=?1 AND (?2 IS NULL OR m.org_id=?2) ORDER BY o.name_key",
+    )
+    .bind(user_id)
+    .bind(org)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(ApiError::internal)?;
+    let vaults = sqlx::query(concat!(
+        "SELECT w.vault_id,o.org_id,o.name,(SELECT COUNT(*) FROM ",
+        key_holders!(),
+        " AND vm.vault_id=w.vault_id AND vm.user_id<>w.owner_user_id) AS holders \
+         FROM cloud_vault_orgs a JOIN vaults w ON w.vault_id=a.vault_id JOIN cloud_organizations o ON o.org_id=a.org_id \
+         WHERE w.owner_user_id=?1 AND (?2 IS NULL OR a.org_id=?2) ORDER BY o.name_key,w.vault_id",
+    ))
+    .bind(user_id)
+    .bind(org)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(ApiError::internal)?;
+    let sourced = sqlx::query(
+        "SELECT w.vault_id,a.org_id,u.username AS owner_username FROM cloud_vault_member_sources s \
+         JOIN vaults w ON w.vault_id=s.vault_id AND w.state='active' JOIN users u ON u.user_id=w.owner_user_id \
+         LEFT JOIN cloud_vault_orgs a ON a.vault_id=w.vault_id \
+         WHERE s.user_id=?1 AND (?2 IS NULL OR a.org_id=?2) ORDER BY w.vault_id",
+    )
+    .bind(user_id)
+    .bind(org)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(ApiError::internal)?;
+    let mut rotations = Vec::new();
+    for row in &sourced {
+        let vault_id: String = row.get("vault_id");
+        if pending_removals_tx(tx, &vault_id).await?.iter().any(|(id, _)| id == user_id) {
+            rotations.push(json!({
+                "vault_id": vault_id,
+                "org_id": row.get::<Option<String>, _>("org_id"),
+                "owner_username": row.get::<String, _>("owner_username"),
+                "state": "pending",
+            }));
+        }
+    }
+    Ok(json!({
+        "organizations": organizations.iter().map(|row| json!({
+            "org_id": row.get::<String, _>("org_id"),
+            "name": row.get::<String, _>("name"),
+            "role": row.get::<String, _>("role"),
+            "sole_active_owner": row.get::<bool, _>("sole"),
+        })).collect::<Vec<_>>(),
+        "owned_team_vaults": vaults.iter().map(|row| json!({
+            "vault_id": row.get::<String, _>("vault_id"),
+            "org_id": row.get::<String, _>("org_id"),
+            "org_name": row.get::<String, _>("name"),
+            "other_key_holders": row.get::<i64, _>("holders"),
+        })).collect::<Vec<_>>(),
+        "rotations": rotations,
+    }))
+}
+
+/// Works for former members too: their key rotations stay listed. An account
+/// with nothing in this organization gets empty lists.
+pub async fn member_offboarding(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path((org_id, member_id)): Path<(String, String)>,
+) -> Result<Json<Value>, ApiError> {
+    require_ready(&state)?;
+    let user = crate::current_user(&state, &headers).await?;
+    let mut tx = read_tx(&state, &user).await?;
+    if !is_manager(&org_role_tx(&mut tx, &org_id, &user.user_id).await?) {
+        return Err(org_role_required());
+    }
+    if !crate::is_canonical_uuid(&member_id) {
+        return Err(ApiError::not_found());
+    }
+    let response = offboarding_tx(&mut tx, &member_id, Some(&org_id)).await?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(Json(response))
+}
+
+const MAX_TODO_ENTRIES: usize = 200;
+
+pub async fn org_todo(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(org_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    require_ready(&state)?;
+    let user = crate::current_user(&state, &headers).await?;
+    let now = cloud::now_epoch();
+    let mut tx = read_tx(&state, &user).await?;
+    if !is_manager(&org_role_tx(&mut tx, &org_id, &user.user_id).await?) {
+        return Err(org_role_required());
+    }
+    let vaults = sqlx::query(concat!(
+        "SELECT w.vault_id,o.username AS owner_username,o.status AS owner_status,(SELECT COUNT(*) FROM ",
+        key_holders!(),
+        " AND vm.vault_id=w.vault_id) AS holders \
+         FROM cloud_vault_orgs a JOIN vaults w ON w.vault_id=a.vault_id AND w.state='active' \
+         JOIN users o ON o.user_id=w.owner_user_id WHERE a.org_id=? ORDER BY a.attached_at,w.vault_id",
+    ))
+    .bind(&org_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?;
+    let (mut waiting, mut rotations, mut single, mut inactive) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for row in &vaults {
+        let vault_id: String = row.get("vault_id");
+        let owner: String = row.get("owner_username");
+        let entry = json!({"vault_id": vault_id, "owner_username": owner});
+        if row.get::<i64, _>("holders") <= 1 && single.len() < MAX_TODO_ENTRIES {
+            single.push(entry.clone());
+        }
+        if row.get::<String, _>("owner_status") != "active" && inactive.len() < MAX_TODO_ENTRIES {
+            inactive.push(entry.clone());
+        }
+        if waiting.len() < MAX_TODO_ENTRIES {
+            let usernames: Vec<String> = pending_additions_tx(&mut tx, &vault_id, now)
+                .await?
+                .into_iter()
+                .filter(|addition| addition.status == "waiting_for_owner")
+                .map(|addition| addition.username)
+                .collect();
+            if !usernames.is_empty() {
+                let mut entry = entry.clone();
+                entry["usernames"] = json!(usernames);
+                waiting.push(entry);
+            }
+        }
+        if rotations.len() < MAX_TODO_ENTRIES {
+            let mut usernames = Vec::new();
+            for (user_id, _) in pending_removals_tx(&mut tx, &vault_id).await? {
+                let username: Option<String> = sqlx::query_scalar("SELECT username FROM users WHERE user_id=?")
+                    .bind(&user_id)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(ApiError::internal)?;
+                usernames.extend(username);
+            }
+            if !usernames.is_empty() {
+                usernames.sort();
+                let mut entry = entry.clone();
+                entry["usernames"] = json!(usernames);
+                rotations.push(entry);
+            }
+        }
+    }
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(Json(json!({
+        "waiting_for_owner": waiting,
+        "rotations": rotations,
+        "single_key_holder": single,
+        "inactive_owner": inactive,
+    })))
 }
 
 // ---------------------------------------------------------------------------

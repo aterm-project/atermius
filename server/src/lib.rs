@@ -17,6 +17,8 @@ mod cloud_orgs_admin;
 mod cloud_tests;
 mod collaboration;
 mod cloud_ssh;
+mod host_activity;
+mod instance_roles;
 mod control;
 // Per-account credential visibility and client-side Vault-key escrow (SQLite only).
 mod credential_visibility;
@@ -1671,6 +1673,11 @@ fn cloud_routes(app: Router<AppState>) -> Router<AppState> {
         .route("/api/v1/vaults/{vault_id}/cloud-ssh/{session_id}", delete(cloud_ssh::stop))
         .route("/api/v1/vaults/{vault_id}/cloud-ssh/{session_id}/ticket", post(cloud_ssh::ticket))
         .route("/cloud-ssh/v1/connect", get(cloud_ssh::connect))
+        .route("/api/v1/vaults/{vault_id}/cloud-ssh/joinable", get(cloud_ssh::joinable))
+        .route("/api/v1/vaults/{vault_id}/cloud-ssh/{session_id}/join-requests", post(cloud_ssh::request_join))
+        .route("/api/v1/vaults/{vault_id}/cloud-ssh/{session_id}/join-requests/{request_id}", get(cloud_ssh::join_status).delete(cloud_ssh::withdraw_join))
+        .route("/api/v1/vaults/{vault_id}/host-activity", get(host_activity::get).put(host_activity::put))
+        .route("/api/v1/vaults/{vault_id}/hosts/{host_id}/maintenance", put(host_activity::set_maintenance).delete(host_activity::clear_maintenance))
         .route("/api/v1/share-gateway/keys", get(share_gateway::keys))
         .route(
             "/api/v1/vaults/{vault_id}/share-capsules",
@@ -1728,6 +1735,7 @@ fn cloud_routes(app: Router<AppState>) -> Router<AppState> {
         )
         .route("/gateway/v1/connect", get(share_guest::connect))
         .merge(cloud_orgs::routes())
+        .merge(instance_roles::routes())
 }
 
 async fn guard_pg_sync_scope(
@@ -3131,10 +3139,17 @@ async fn instance_info(
             }
             if cloud_ssh::available(&state) {
                 c.push("cloud_ssh");
+                c.push("cloud_ssh_join_v1");
+            }
+            if host_activity::available(&state) {
+                c.push("host_activity_v1");
             }
             if cloud::organizations_ready(&state) {
                 c.push("organizations");
                 c.push("organizations_v2");
+            }
+            if !state.pg_sync_only {
+                c.push("instance_roles_v1");
             }
             if cloud::share_links_ready(&state) {
                 c.push("share_links");
