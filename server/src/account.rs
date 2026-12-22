@@ -213,6 +213,16 @@ pub async fn delete_account(
             "remove other members from owned shared vaults before deleting this account",
         ));
     }
+    // With organizations disabled there is no route to hand ownership over,
+    // so the check would block deletion for good; the purge stays safe.
+    if crate::cloud::organizations_ready(&state)
+        && crate::cloud_orgs::is_sole_active_owner_tx(&mut tx, &user.user_id).await?
+    {
+        return Err(ApiError::conflict(
+            "ACCOUNT_LAST_ORG_OWNER",
+            "make another member an owner of your organizations before deleting this account",
+        ));
+    }
 
     let request_id = Uuid::new_v4().to_string();
     let purge_after = now.saturating_add(state.config.account_deletion_grace_seconds);
@@ -642,6 +652,7 @@ pub(crate) async fn purge_due_account_deletions(
         }
         let escrowed_vaults =
             crate::credential_visibility::escrowed_vaults_of_account_tx(&mut tx, &user_id).await?;
+        crate::cloud_orgs::release_purged_account_tx(&mut tx, &user_id, now_epoch).await?;
         let deleted = sqlx::query("DELETE FROM users WHERE user_id=? AND status='deleting'")
             .bind(&user_id)
             .execute(&mut *tx)

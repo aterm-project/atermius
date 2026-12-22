@@ -1316,3 +1316,34 @@ def test_admin_restore_source_catalog_is_bounded_and_path_free() -> None:
     assert "prepares a separate directory" in jobs_description
     assert "never activates or replaces" in jobs_description
     assert "--server-stopped" in jobs_description
+
+
+ORGANIZATION_PATHS = re.compile(
+    r"^/(orgs|org-invitations|admin/organizations|cloud/(device-card|key-deliveries|key-status))(/|$)"
+    r"|^/vaults/\{vault_id\}/(organization|grants|key-distribution|key-deliveries|member-sources)(/|$)"
+)
+
+
+def organization_routes_in_server() -> dict[str, set[str]]:
+    """Read the paths and methods of ``routes()`` in cloud_orgs.rs."""
+    source = (ROOT / "server" / "src" / "cloud_orgs.rs").read_text(encoding="utf-8")
+    body = re.search(r"fn routes\(\)[^{]*\{(.*?)\n\}\n", source, re.DOTALL)
+    assert body, "cloud_orgs.rs: routes() not found"
+    routes: dict[str, set[str]] = {}
+    for chunk in body.group(1).split(".route(")[1:]:
+        path = re.match(r'\s*"/api/v1([^"]+)"\s*,', chunk)
+        assert path, f"cloud_orgs.rs: unreadable route: {chunk.strip()[:80]}"
+        methods = set(re.findall(r"\b(get|put|post|delete|patch)\(", chunk[path.end() :]))
+        assert methods, f"cloud_orgs.rs: no method found for {path.group(1)}"
+        routes.setdefault(path.group(1), set()).update(methods)
+    return routes
+
+
+def test_organization_routes_match_the_server_router() -> None:
+    server = organization_routes_in_server()
+    documented = {
+        path: {method for method in item if method in HTTP_METHODS}
+        for path, item in OPENAPI["paths"].items()
+        if ORGANIZATION_PATHS.search(path)
+    }
+    assert documented == server

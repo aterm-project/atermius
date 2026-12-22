@@ -34,7 +34,7 @@ paths:
   /instance:
     get:
       summary: Instance identity and enabled capabilities
-      description: Returns persistent instance/server-space IDs, generation, current Ed25519 signing public key, ordered old-key-signed transition chain, and effective record restore window. `restore_retention_days` is the tombstone restore window (default 30, configured with ATERMIUS_RECORD_RESTORE_RETENTION_DAYS); `capabilities` and `limits` describe server support only and never substitute for signed per-device reports. The first key is trust-on-first-use; clients must verify the complete transition chain from a pinned key when the key changes. notifications is present only if ATERMIUS_PUBLIC_ORIGIN is configured; terminal_collaboration is present only when ATERMIUS_TERMINAL_COLLABORATION_ENABLED=true and ATERMIUS_PUBLIC_ORIGIN is configured; cloud_ssh is present only when ATERMIUS_CLOUD_SSH_ENABLED=true on SQLite and ATERMIUS_PUBLIC_ORIGIN is configured; the origin is not returned.
+      description: Returns persistent instance/server-space IDs, generation, current Ed25519 signing public key, ordered old-key-signed transition chain, and effective record restore window. `restore_retention_days` is the tombstone restore window (default 30, configured with ATERMIUS_RECORD_RESTORE_RETENTION_DAYS); `capabilities` and `limits` describe server support only and never substitute for signed per-device reports. The first key is trust-on-first-use; clients must verify the complete transition chain from a pinned key when the key changes. notifications is present only if ATERMIUS_PUBLIC_ORIGIN is configured; terminal_collaboration is present only when ATERMIUS_TERMINAL_COLLABORATION_ENABLED=true and ATERMIUS_PUBLIC_ORIGIN is configured; cloud_ssh is present only when ATERMIUS_CLOUD_SSH_ENABLED=true on SQLite and ATERMIUS_PUBLIC_ORIGIN is configured; the origin is not returned. organizations is present on SQLite unless organizations are turned off or misconfigured; organizations_v2 is present exactly when organizations is (activity log, key status, administrator organization routes).
       security: []
       responses:
         '200':
@@ -843,7 +843,7 @@ paths:
   /account/delete:
     post:
       summary: Begin the cancellable account deletion window
-      description: Requires the active bearer session and client-derived login_verifier. Login rate limiting is charged before Argon2 verification. An account that owns a vault with another active or invited member is blocked. Success immediately marks the account deleting and revokes all active devices and sessions.
+      description: Requires the active bearer session and client-derived login_verifier. Login rate limiting is charged before Argon2 verification. An account that owns a vault with another active or invited member is blocked. Success immediately marks the account deleting and revokes all active devices and sessions. When the account is purged its organizations stay for the remaining members; an organization with no member left is removed and any Vault still attached is detached.
       requestBody:
         required: true
         content:
@@ -856,7 +856,7 @@ paths:
       responses:
         '200': {description: Account lifecycle DTO with status deleting, requested_at, purge_after and can_cancel}
         '401': {description: REAUTH_REQUIRED for invalid proof or AUTH_REQUIRED when the session is not active}
-        '409': {description: ACCOUNT_OWNS_SHARED_VAULT, ACCOUNT_DELETION_PENDING, or ACCOUNT_DELETION_TRANSITION_CONFLICT}
+        '409': {description: 'ACCOUNT_OWNS_SHARED_VAULT, ACCOUNT_LAST_ORG_OWNER (SQLite with organizations enabled: only active owner of an organization that still has other members), ACCOUNT_DELETION_PENDING, or ACCOUNT_DELETION_TRANSITION_CONFLICT'}
         '429': {description: RATE_LIMITED before verifier KDF; includes Retry-After}
   /account/delete/cancel:
     post:
@@ -4202,8 +4202,1079 @@ paths:
         '200': {description: Object with one-use ticket string}
         '404': {description: Unknown window or owned by a different account}
         '429': {description: Outstanding ticket capacity full}
+  /orgs:
+    get:
+      summary: List the caller's organizations
+      description: >-
+        Organization routes exist in the SQLite runtime only and answer 503
+        ORGANIZATIONS_DISABLED when the feature is off. The instance capability
+        `organizations` advertises them; `organizations_v2` is advertised
+        exactly when `organizations` is and adds the activity log, the key
+        status and the administrator's organization routes. Organization data
+        is server-readable control metadata and never contains a Vault key.
+        Request bodies are JSON; a body with an unknown or missing field is
+        rejected by the JSON extractor before the handler runs (plain-text 422,
+        not an ApiError).
+      responses:
+        '200':
+          description: Organizations the caller belongs to
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrganizationList'}
+        '401': {description: AUTH_REQUIRED}
+        '503': {description: ORGANIZATIONS_DISABLED}
+    post:
+      summary: Create an organization; the caller becomes its owner
+      description: >-
+        Restricted to instance administrators unless ATERMIUS_ORG_CREATION=any.
+        An account can belong to at most 50 organizations when creating one.
+        Names are unique on the instance, ignoring case.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationNameRequest'}
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrganizationCreated'}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_CREATION_RESTRICTED or DEVICE_REVOKED}
+        '409': {description: ORG_LIMIT or ORG_NAME_TAKEN}
+        '422': {description: ORG_REQUEST_INVALID (name)}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /orgs/{org_id}:
+    parameters:
+      - {$ref: '#/components/parameters/OrgId'}
+    get:
+      summary: Members, teams and attached Vaults of one organization
+      description: Every member sees the whole directory. Non-members get the same 404 as unknown IDs.
+      responses:
+        '200':
+          description: Organization detail
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Organization'}
+        '401': {description: AUTH_REQUIRED}
+        '404': {description: NOT_FOUND}
+        '503': {description: ORGANIZATIONS_DISABLED}
+    put:
+      summary: Rename an organization (owner or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationRenameRequest'}
+      responses:
+        '200':
+          description: Renamed
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrganizationRenamed'}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_ROLE_REQUIRED or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND}
+        '409': {description: ORG_REVISION_CONFLICT (stale expected_revision or name already taken)}
+        '422': {description: ORG_REQUEST_INVALID (name)}
+        '503': {description: ORGANIZATIONS_DISABLED}
+    delete:
+      summary: Delete an organization (owner only)
+      description: Refused while any Vault is still attached; only each Vault owner can detach their Vault. Teams, memberships and invitations are removed with it.
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrgDeletedResult'}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_ROLE_REQUIRED or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND}
+        '409': {description: ORG_HAS_VAULTS}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /orgs/{org_id}/members/{user_id}:
+    parameters:
+      - {$ref: '#/components/parameters/OrgId'}
+      - {$ref: '#/components/parameters/OrgUserId'}
+    put:
+      summary: Change a member's organization role
+      description: Owners may set any role. Admins may change admins and members but cannot touch owners or grant the owner role. An owner can be demoted only while another owner with an active account remains.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role: {$ref: '#/components/schemas/OrgRole'}
+      responses:
+        '200':
+          description: Role stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user_id, role]
+                properties:
+                  user_id: {type: string, format: uuid}
+                  role: {$ref: '#/components/schemas/OrgRole'}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_ROLE_REQUIRED or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND}
+        '409': {description: ORG_LAST_OWNER}
+        '422': {description: ORG_REQUEST_INVALID (role)}
+        '503': {description: ORGANIZATIONS_DISABLED}
+    delete:
+      summary: Remove a member, or leave the organization
+      description: >-
+        Any member may remove themselves. Owners may remove anyone, admins
+        anyone but owners; an owner can go only while another owner with an active account remains. In one transaction
+        the member's team memberships and direct grants go, unaccepted Vault
+        key invitations are cancelled, Vaults the member owns are detached, and
+        grant-derived Vault access is blocked on the server immediately. Vault
+        owners still have to rotate the Vault key.
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed: {type: boolean, const: true}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_ROLE_REQUIRED or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND}
+        '409': {description: ORG_LAST_OWNER}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /orgs/{org_id}/invitations:
+    parameters:
+      - {$ref: '#/components/parameters/OrgId'}
+    get:
+      summary: List the newest 200 organization invitations (owner or admin)
+      responses:
+        '200':
+          description: Invitations, newest first; tokens are never returned again
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitations]
+                properties:
+                  invitations:
+                    type: array
+                    maxItems: 200
+                    items: {$ref: '#/components/schemas/OrgInvitation'}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_ROLE_REQUIRED}
+        '404': {description: NOT_FOUND}
+        '503': {description: ORGANIZATIONS_DISABLED}
+    post:
+      summary: Issue a one-time organization join token (owner or admin)
+      description: The token is returned once and stored as a hash. It does not create an account and grants no Vault key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role: {type: string, enum: [admin, member]}
+                intended_username: {type: [string, 'null'], description: Restrict acceptance to this existing active account}
+                team_id: {type: [string, 'null'], format: uuid, description: Team joined on acceptance}
+                expires_in_seconds: {type: [integer, 'null'], minimum: 300, maximum: 1209600, default: 604800}
+      responses:
+        '201':
+          description: Invitation created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrgInvitationCreated'}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_ROLE_REQUIRED or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND for the organization or team; ACCOUNT_NOT_FOUND for intended_username}
+        '422': {description: ORG_REQUEST_INVALID (role, lifetime or username)}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /orgs/{org_id}/invitations/{invitation_id}/revoke:
+    parameters:
+      - {$ref: '#/components/parameters/OrgId'}
+      - {name: invitation_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Revoke an unused invitation (owner or admin)
+      responses:
+        '200':
+          description: Revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [revoked]
+                properties:
+                  revoked: {type: boolean, const: true}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_ROLE_REQUIRED or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND, including an already consumed or revoked invitation}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /org-invitations/inspect:
+    post:
+      summary: Preview an organization invitation before accepting it
+      description: Limited to 30 requests per account per minute.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrgInvitationToken'}
+      responses:
+        '200':
+          description: Invitation the caller could accept
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [org_id, name, role, invited_by, expires_at]
+                properties:
+                  org_id: {type: string, format: uuid}
+                  name: {type: string}
+                  role: {type: string, enum: [admin, member]}
+                  invited_by: {type: string, description: Username of the inviter}
+                  expires_at: {type: string, format: date-time}
+        '401': {description: AUTH_REQUIRED}
+        '404': {description: ORG_INVITATION_UNAVAILABLE (unknown, used, revoked, expired or meant for another account)}
+        '429': {description: RATE_LIMITED with Retry-After}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /org-invitations/accept:
+    post:
+      summary: Consume an invitation and join the organization
+      description: One use. An existing member keeps their role and is added to the invitation's team. Joining never delivers a Vault key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrgInvitationToken'}
+      responses:
+        '200':
+          description: Joined
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [org_id, role, joined, vault_keys_pending]
+                properties:
+                  org_id: {type: string, format: uuid}
+                  role: {$ref: '#/components/schemas/OrgRole'}
+                  joined: {type: boolean, const: true}
+                  vault_keys_pending: {type: boolean, const: true}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: DEVICE_REVOKED}
+        '404': {description: ORG_INVITATION_UNAVAILABLE}
+        '409': {description: ORG_MEMBER_LIMIT (1000 members)}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /orgs/{org_id}/teams:
+    parameters:
+      - {$ref: '#/components/parameters/OrgId'}
+    post:
+      summary: Create a team (owner or admin)
+      description: At most 200 teams per organization; names are unique within it, ignoring case.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationNameRequest'}
+      responses:
+        '201':
+          description: Created, with no members
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Team'}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_ROLE_REQUIRED or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND}
+        '409': {description: TEAM_LIMIT or TEAM_NAME_TAKEN}
+        '422': {description: ORG_REQUEST_INVALID (name)}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /orgs/{org_id}/teams/{team_id}:
+    parameters:
+      - {$ref: '#/components/parameters/OrgId'}
+      - {$ref: '#/components/parameters/TeamId'}
+    put:
+      summary: Rename a team (owner or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OrganizationRenameRequest'}
+      responses:
+        '200':
+          description: Renamed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [team_id, name, revision]
+                properties:
+                  team_id: {type: string, format: uuid}
+                  name: {type: string}
+                  revision: {type: integer}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_ROLE_REQUIRED or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND (organization)}
+        '409': {description: TEAM_REVISION_CONFLICT (unknown team, stale expected_revision or name already taken)}
+        '422': {description: ORG_REQUEST_INVALID (name)}
+        '503': {description: ORGANIZATIONS_DISABLED}
+    delete:
+      summary: Delete a team and its Vault grants (owner or admin)
+      description: Access derived only from this team is blocked on the server immediately.
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrgDeletedResult'}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_ROLE_REQUIRED or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /orgs/{org_id}/teams/{team_id}/members:
+    parameters:
+      - {$ref: '#/components/parameters/OrgId'}
+      - {$ref: '#/components/parameters/TeamId'}
+    put:
+      summary: Replace the whole team membership (owner or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [user_ids, expected_revision]
+              properties:
+                user_ids:
+                  type: array
+                  uniqueItems: true
+                  maxItems: 1000
+                  items: {type: string, format: uuid}
+                  description: Canonical account IDs of organization members
+                expected_revision: {type: integer}
+      responses:
+        '200':
+          description: Stored membership, IDs sorted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [team_id, revision, member_user_ids]
+                properties:
+                  team_id: {type: string, format: uuid}
+                  revision: {type: integer}
+                  member_user_ids: {type: array, items: {type: string, format: uuid}}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_ROLE_REQUIRED or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND (organization, team, or an ID that is not a member)}
+        '409': {description: TEAM_REVISION_CONFLICT}
+        '422': {description: ORG_REQUEST_INVALID (too many, duplicate or malformed IDs)}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /orgs/{org_id}/audit:
+    parameters:
+      - {$ref: '#/components/parameters/OrgId'}
+    get:
+      summary: Organization activity log, newest first (owner or admin)
+      description: SQLite only; advertised by organizations_v2. Vault names are encrypted, so events carry only the vault_id. subject_name is the username, the team name, or for an invitation its intended username.
+      parameters:
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: before, in: query, required: false, description: Return events older than this event_id, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: One page of events
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrgAuditPage'}
+        '400': {description: INVALID_LIMIT or INVALID_CURSOR}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: ORG_ROLE_REQUIRED}
+        '404': {description: NOT_FOUND for non-members and unknown IDs}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /vaults/{vault_id}/organization:
+    parameters:
+      - {$ref: '#/components/parameters/OrgVaultId'}
+    put:
+      summary: Attach a Vault to an organization
+      description: SQLite only. The caller must own the Vault and be an owner or admin of the organization. Attaching to the current organization again is a no-op.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [org_id]
+              properties:
+                org_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Attached
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [vault_id, org_id]
+                properties:
+                  vault_id: {type: string, format: uuid}
+                  org_id: {type: string, format: uuid}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: VAULT_ROLE_REQUIRED, VAULT_READ_ONLY, ORG_ROLE_REQUIRED or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND}
+        '409': {description: VAULT_IN_OTHER_ORGANIZATION or VAULT_DELETION_PENDING}
+        '426': {description: CLIENT_REDACTION_CAPABILITY_REQUIRED}
+        '503': {description: ORGANIZATIONS_DISABLED}
+    delete:
+      summary: Remove a Vault from its organization (Vault owner only)
+      description: Grant-derived access is blocked on the server immediately; direct Vault members are unaffected. The owner still has to rotate the Vault key.
+      responses:
+        '200':
+          description: Detached
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detached]
+                properties:
+                  detached: {type: boolean, const: true}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: VAULT_ROLE_REQUIRED, VAULT_READ_ONLY or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND, including a Vault that is not attached}
+        '409': {description: VAULT_DELETION_PENDING}
+        '426': {description: CLIENT_REDACTION_CAPABILITY_REQUIRED}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /vaults/{vault_id}/grants:
+    parameters:
+      - {$ref: '#/components/parameters/OrgVaultId'}
+    get:
+      summary: Desired access to a Vault
+      description: >-
+        SQLite only. For the Vault owner and for owners and admins of its
+        organization. A Vault owner asking about an unattached Vault gets
+        organization null and an empty list, without grants_revision or
+        caller_is_vault_owner.
+      responses:
+        '200':
+          description: Grants
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VaultGrantList'}
+        '401': {description: AUTH_REQUIRED}
+        '404': {description: NOT_FOUND}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /vaults/{vault_id}/grants/{principal_type}/{principal_id}:
+    parameters:
+      - {$ref: '#/components/parameters/OrgVaultId'}
+      - {name: principal_type, in: path, required: true, schema: {type: string, enum: [user, team]}}
+      - {name: principal_id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      summary: Grant a member or team editor or viewer access
+      description: >-
+        SQLite only; Vault owner or organization owner/admin. A grant is
+        desired access only: the Vault key still needs the Vault owner's
+        delivery, and an accepted member's signed role is never changed by the
+        server.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role, expected_grants_revision]
+              properties:
+                role: {type: string, enum: [editor, viewer]}
+                expected_grants_revision: {type: integer}
+      responses:
+        '200':
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [grants_revision, key_distribution]
+                properties:
+                  grants_revision: {type: integer}
+                  key_distribution: {type: string, const: pending_owner_confirmation}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: DEVICE_REVOKED}
+        '404': {description: NOT_FOUND, including a principal outside the Vault's organization}
+        '409': {description: GRANTS_REVISION_CONFLICT or VAULT_NOT_IN_ORGANIZATION}
+        '422': {description: ORG_REQUEST_INVALID (role, or the Vault owner as principal)}
+        '503': {description: ORGANIZATIONS_DISABLED}
+    delete:
+      summary: Remove a grant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expected_grants_revision]
+              properties:
+                expected_grants_revision: {type: integer}
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [grants_revision]
+                properties:
+                  grants_revision: {type: integer}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: DEVICE_REVOKED}
+        '404': {description: NOT_FOUND}
+        '409': {description: GRANTS_REVISION_CONFLICT or VAULT_NOT_IN_ORGANIZATION}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /vaults/{vault_id}/key-distribution:
+    parameters:
+      - {$ref: '#/components/parameters/OrgVaultId'}
+    get:
+      summary: Who still needs a key or must be removed (Vault owner only)
+      responses:
+        '200':
+          description: Pending additions with their devices' signed cards, pending removals and viewer restrictions
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KeyDistribution'}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: VAULT_ROLE_REQUIRED}
+        '404': {description: NOT_FOUND}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /vaults/{vault_id}/key-deliveries:
+    parameters:
+      - {$ref: '#/components/parameters/OrgVaultId'}
+    post:
+      summary: Deliver a Vault invitation token sealed to the recipient device
+      description: >-
+        SQLite only; Vault owner. The invitation must be the caller's own,
+        unaccepted and unexpired, addressed to recipient_device_id, and its
+        recipient must have a grant. The server cannot open sealed_token.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [invitation_id, recipient_device_id, sealed_token]
+              properties:
+                invitation_id: {type: string, format: uuid}
+                recipient_device_id: {type: string, format: uuid}
+                sealed_token: {type: string, minLength: 1, maxLength: 256, pattern: '^[A-Za-z0-9_-]+$'}
+      responses:
+        '201':
+          description: Delivery recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [delivery_id]
+                properties:
+                  delivery_id: {type: string, format: uuid}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: VAULT_ROLE_REQUIRED, VAULT_READ_ONLY, GRANT_REQUIRED or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND}
+        '409': {description: DELIVERY_EXISTS or VAULT_DELETION_PENDING}
+        '422': {description: ORG_REQUEST_INVALID (sealed_token)}
+        '426': {description: CLIENT_REDACTION_CAPABILITY_REQUIRED}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /vaults/{vault_id}/member-sources/{user_id}/make-direct:
+    parameters:
+      - {$ref: '#/components/parameters/OrgVaultId'}
+      - {$ref: '#/components/parameters/OrgUserId'}
+    post:
+      summary: Keep a grant-derived member as a direct Vault member (Vault owner only)
+      description: SQLite only. Drops the organization provenance and any server restriction.
+      responses:
+        '200':
+          description: Now a direct member
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [direct]
+                properties:
+                  direct: {type: boolean, const: true}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: VAULT_ROLE_REQUIRED, VAULT_READ_ONLY or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND}
+        '409': {description: VAULT_DELETION_PENDING}
+        '426': {description: CLIENT_REDACTION_CAPABILITY_REQUIRED}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /cloud/device-card:
+    put:
+      summary: Publish the calling device's signed share card
+      description: >-
+        SQLite only. Public keys only. The card must name this account,
+        instance and device with the keys the server has registered, carry a
+        valid device signature and serialize to at most 8192 bytes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [card]
+              properties:
+                card: {$ref: '#/components/schemas/DeviceShareCard'}
+      responses:
+        '200':
+          description: Published
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [published]
+                properties:
+                  published: {type: boolean, const: true}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: DEVICE_REVOKED}
+        '422': {description: INVALID_ENVELOPE}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /cloud/key-deliveries:
+    get:
+      summary: Sealed Vault invitations waiting for the calling device
+      description: SQLite only. Lists unopened, unexpired deliveries whose invitation is not yet accepted.
+      responses:
+        '200':
+          description: Deliveries, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deliveries]
+                properties:
+                  deliveries:
+                    type: array
+                    items: {$ref: '#/components/schemas/KeyDelivery'}
+        '401': {description: AUTH_REQUIRED}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /cloud/key-deliveries/{delivery_id}/opened:
+    parameters:
+      - {name: delivery_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Mark a delivery opened and erase its sealed token
+      responses:
+        '200':
+          description: Marked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [opened]
+                properties:
+                  opened: {type: boolean, const: true}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: DEVICE_REVOKED}
+        '404': {description: NOT_FOUND (not addressed to this device)}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /cloud/key-status:
+    get:
+      summary: What is waiting for the calling device
+      description: SQLite only; advertised by organizations_v2.
+      responses:
+        '200':
+          description: Counts only
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KeyStatus'}
+        '401': {description: AUTH_REQUIRED}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /admin/organizations:
+    get:
+      summary: List all organizations by name (instance administrators)
+      description: SQLite only; advertised by organizations_v2.
+      parameters:
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: offset, in: query, required: false, schema: {type: integer, minimum: 0, maximum: 1000000, default: 0}}
+      responses:
+        '200':
+          description: One page of organizations
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminOrganizationPage'}
+        '400': {description: INVALID_LIMIT or INVALID_OFFSET}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: INSTANCE_ADMIN_REQUIRED}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /admin/organizations/{org_id}:
+    parameters:
+      - {$ref: '#/components/parameters/OrgId'}
+    get:
+      summary: One organization with members, teams and attached Vaults (instance administrators)
+      description: SQLite only. No Vault names, content or keys.
+      responses:
+        '200':
+          description: Organization detail
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminOrganizationDetail'}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: INSTANCE_ADMIN_REQUIRED}
+        '404': {description: NOT_FOUND}
+        '503': {description: ORGANIZATIONS_DISABLED}
+  /admin/organizations/{org_id}/owner:
+    parameters:
+      - {$ref: '#/components/parameters/OrgId'}
+    put:
+      summary: Make an account an owner of an organization (instance administrators)
+      description: >-
+        SQLite only. user_id is an active existing member, or the calling
+        administrator, who is added if not a member. Never gives any Vault key.
+        Recorded in the organization log (org.owner_set_by_admin) and as an
+        instance administrator audit event.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [user_id]
+              properties:
+                user_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Owner set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [org_id, user_id, role]
+                properties:
+                  org_id: {type: string, format: uuid}
+                  user_id: {type: string, format: uuid}
+                  role: {type: string, const: owner}
+        '401': {description: AUTH_REQUIRED}
+        '403': {description: INSTANCE_ADMIN_REQUIRED or DEVICE_REVOKED}
+        '404': {description: NOT_FOUND (organization)}
+        '409': {description: ORG_MEMBER_REQUIRED}
+        '503': {description: ORGANIZATIONS_DISABLED}
 components:
   schemas:
+    OrgRole:
+      type: string
+      enum: [owner, admin, member]
+    OrganizationNameRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: {type: string, description: '1–80 printable characters after NFKC normalization and trimming'}
+    OrganizationRenameRequest:
+      type: object
+      additionalProperties: false
+      required: [name, expected_revision]
+      properties:
+        name: {type: string, description: '1–80 printable characters after NFKC normalization and trimming'}
+        expected_revision: {type: integer}
+    OrganizationList:
+      type: object
+      required: [can_create, organizations]
+      properties:
+        can_create: {type: boolean}
+        organizations:
+          type: array
+          items:
+            type: object
+            required: [org_id, name, revision, role, member_count]
+            properties:
+              org_id: {type: string, format: uuid}
+              name: {type: string}
+              revision: {type: integer}
+              role: {$ref: '#/components/schemas/OrgRole'}
+              member_count: {type: integer}
+    OrganizationCreated:
+      type: object
+      required: [org_id, name, role, revision]
+      properties:
+        org_id: {type: string, format: uuid}
+        name: {type: string}
+        role: {type: string, const: owner}
+        revision: {type: integer, const: 1}
+    OrganizationRenamed:
+      type: object
+      required: [org_id, name, revision]
+      properties:
+        org_id: {type: string, format: uuid}
+        name: {type: string}
+        revision: {type: integer}
+    Organization:
+      type: object
+      required: [org_id, name, revision, membership_revision, role, members, teams, vaults]
+      properties:
+        org_id: {type: string, format: uuid}
+        name: {type: string}
+        revision: {type: integer}
+        membership_revision: {type: integer}
+        role: {$ref: '#/components/schemas/OrgRole'}
+        members:
+          type: array
+          items:
+            type: object
+            required: [user_id, username, role, joined_at]
+            properties:
+              user_id: {type: string, format: uuid}
+              username: {type: string}
+              role: {$ref: '#/components/schemas/OrgRole'}
+              joined_at: {type: string, format: date-time}
+        teams:
+          type: array
+          items: {$ref: '#/components/schemas/Team'}
+        vaults:
+          type: array
+          items:
+            type: object
+            required: [vault_id, owner_username, grants_revision]
+            properties:
+              vault_id: {type: string, format: uuid}
+              owner_username: {type: string}
+              grants_revision: {type: integer}
+    Team:
+      type: object
+      required: [team_id, name, revision, member_user_ids]
+      properties:
+        team_id: {type: string, format: uuid}
+        name: {type: string}
+        revision: {type: integer}
+        member_user_ids: {type: array, items: {type: string, format: uuid}}
+    OrgDeletedResult:
+      type: object
+      required: [deleted]
+      properties:
+        deleted: {type: boolean, const: true}
+    OrgInvitation:
+      type: object
+      required: [invitation_id, role, team_id, intended_username, accepted_by_username, created_at, expires_at, status]
+      properties:
+        invitation_id: {type: string, format: uuid}
+        role: {type: string, enum: [admin, member]}
+        team_id: {type: [string, 'null'], format: uuid}
+        intended_username: {type: [string, 'null']}
+        accepted_by_username: {type: [string, 'null']}
+        created_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+        status: {type: string, enum: [pending, accepted, revoked, expired]}
+    OrgInvitationCreated:
+      type: object
+      required: [invitation_id, token, join_path, expires_at, role]
+      properties:
+        invitation_id: {type: string, format: uuid}
+        token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', description: Returned once}
+        join_path: {type: string, const: /join}
+        expires_at: {type: string, format: date-time}
+        role: {type: string, enum: [admin, member]}
+    OrgInvitationToken:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', description: Sent only in the request body}
+    VaultGrantList:
+      type: object
+      required: [vault_id, organization, grants]
+      properties:
+        vault_id: {type: string, format: uuid}
+        organization:
+          type: [object, 'null']
+          required: [org_id, name]
+          properties:
+            org_id: {type: string, format: uuid}
+            name: {type: string}
+        grants_revision: {type: integer}
+        caller_is_vault_owner: {type: boolean}
+        grants:
+          type: array
+          items:
+            type: object
+            required: [principal_type, principal_id, role, name]
+            properties:
+              principal_type: {type: string, enum: [user, team]}
+              principal_id: {type: string, format: uuid}
+              role: {type: string, enum: [editor, viewer]}
+              name: {type: [string, 'null']}
+    DeviceShareCard:
+      type: object
+      required: [format, account_id, instance_id, device]
+      properties:
+        format: {type: string, const: atermius-vault-share-request-v1}
+        account_id: {type: string, format: uuid}
+        instance_id: {type: string, format: uuid}
+        device:
+          type: object
+          required: [device_id, signing_public_key, encryption_public_key, signature]
+          properties:
+            device_id: {type: string, format: uuid}
+            name: {type: string}
+            signing_public_key: {type: string}
+            encryption_public_key: {type: string}
+            signature: {type: string}
+    KeyDistribution:
+      type: object
+      required: [vault_id, pending_additions, pending_removals, restricted_to_viewer, rotation_required]
+      properties:
+        vault_id: {type: string, format: uuid}
+        pending_additions:
+          type: array
+          items:
+            type: object
+            required: [user_id, username, desired_role, via, status, admin_visible, device_cards]
+            properties:
+              user_id: {type: string, format: uuid}
+              username: {type: string}
+              desired_role: {type: string, enum: [editor, viewer]}
+              via: {type: array, items: {type: string}, description: '"user" for a direct grant, otherwise team names'}
+              status: {type: string, enum: [waiting_for_device, waiting_for_owner, waiting_for_recipient, role_differs]}
+              admin_visible: {type: boolean}
+              device_cards:
+                type: array
+                items:
+                  type: object
+                  required: [device_id, card, published_at]
+                  properties:
+                    device_id: {type: string, format: uuid}
+                    card:
+                      oneOf:
+                        - {$ref: '#/components/schemas/DeviceShareCard'}
+                        - {type: 'null'}
+                    published_at: {type: string, format: date-time}
+        pending_removals:
+          type: array
+          items:
+            type: object
+            required: [user_id, username, state, server_access]
+            properties:
+              user_id: {type: string, format: uuid}
+              username: {type: [string, 'null']}
+              state: {type: [string, 'null']}
+              server_access: {type: string, const: blocked}
+        restricted_to_viewer:
+          type: array
+          items:
+            type: object
+            required: [user_id, username]
+            properties:
+              user_id: {type: string, format: uuid}
+              username: {type: [string, 'null']}
+        rotation_required: {type: boolean}
+    KeyDelivery:
+      type: object
+      required: [delivery_id, vault_id, invitation_id, sealed_token, owner_username, expires_at]
+      properties:
+        delivery_id: {type: string, format: uuid}
+        vault_id: {type: string, format: uuid}
+        invitation_id: {type: string, format: uuid}
+        sealed_token: {type: string}
+        owner_username: {type: string}
+        expires_at: {type: string, format: date-time}
+    KeyStatus:
+      type: object
+      required: [in_organization, pending_deliveries, owner_actions]
+      properties:
+        in_organization: {type: boolean}
+        pending_deliveries: {type: integer, minimum: 0, description: What GET /cloud/key-deliveries would list}
+        owner_actions:
+          type: array
+          description: Only Vaults the caller owns with a non-zero number
+          items:
+            type: object
+            required: [vault_id, waiting_for_owner, pending_removals]
+            properties:
+              vault_id: {type: string, format: uuid}
+              waiting_for_owner: {type: integer, minimum: 0}
+              pending_removals: {type: integer, minimum: 0}
+    OrgAuditPage:
+      type: object
+      required: [events, next_before]
+      properties:
+        events:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/OrgAuditEvent'}
+        next_before: {type: [integer, 'null']}
+    OrgAuditEvent:
+      type: object
+      required: [event_id, action, result, actor_username, subject_type, subject_name, subject_id, vault_id, role, occurred_at]
+      properties:
+        event_id: {type: integer}
+        action:
+          type: string
+          enum: [org.created, org.renamed, org.member_role_changed, org.member_removed, org.member_left, org.owner_set_by_admin, org.invitation_created, org.invitation_accepted, org.invitation_revoked, org.vault_attached, org.vault_detached, org.grant_set, org.grant_removed, team.created, team.renamed, team.deleted, team.members_replaced]
+        result: {type: string, enum: [success, failure]}
+        actor_username: {type: [string, 'null']}
+        subject_type: {type: [string, 'null'], enum: [user, team, vault, invitation, null], description: For org.grant_* the subject is the grantee}
+        subject_name: {type: [string, 'null']}
+        subject_id: {type: [string, 'null']}
+        vault_id: {type: [string, 'null'], format: uuid, description: The Vault an org.vault_* or org.grant_* event is about}
+        role: {type: [string, 'null']}
+        occurred_at: {type: string, format: date-time}
+    AdminOrganization:
+      type: object
+      required: [org_id, name, created_at, member_count, team_count, vault_count, active_owner_count, owner_usernames]
+      properties:
+        org_id: {type: string, format: uuid}
+        name: {type: string}
+        created_at: {type: string, format: date-time}
+        member_count: {type: integer}
+        team_count: {type: integer}
+        vault_count: {type: integer}
+        active_owner_count: {type: integer}
+        owner_usernames: {type: array, maxItems: 5, items: {type: string}, description: 'The five longest-standing owners, including inactive accounts'}
+    AdminOrganizationPage:
+      type: object
+      required: [organizations, total, limit, offset]
+      properties:
+        organizations: {type: array, items: {$ref: '#/components/schemas/AdminOrganization'}}
+        total: {type: integer}
+        limit: {type: integer}
+        offset: {type: integer}
+    AdminOrganizationDetail:
+      allOf:
+        - {$ref: '#/components/schemas/AdminOrganization'}
+        - type: object
+          required: [members, teams, vaults]
+          properties:
+            members:
+              type: array
+              items:
+                type: object
+                required: [user_id, username, role, status, joined_at]
+                properties:
+                  user_id: {type: string, format: uuid}
+                  username: {type: string}
+                  role: {$ref: '#/components/schemas/OrgRole'}
+                  status: {type: string, enum: [active, disabled, deleting]}
+                  joined_at: {type: string, format: date-time}
+            teams:
+              type: array
+              items:
+                type: object
+                required: [team_id, name, member_count]
+                properties:
+                  team_id: {type: string, format: uuid}
+                  name: {type: string}
+                  member_count: {type: integer}
+            vaults:
+              type: array
+              items:
+                type: object
+                required: [vault_id, owner_username]
+                properties:
+                  vault_id: {type: string, format: uuid}
+                  owner_username: {type: string}
     AdminSecurityPolicy:
       type: object
       required: [cli_device_login_enabled, device_code_ttl_seconds, network_protection_enabled, failure_threshold, ban_duration_seconds, revision, failure_window_seconds]
@@ -5467,7 +6538,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [ciphertext_sync, instance_signing_key, instance_key_transitions, snapshots, revision_history, conflict_history, encrypted_objects, signed_membership, device_capability_reports, notifications, relay, web_static, credential_visibility, server_desktop, remote_access, remote_access_server_desktop]
+            enum: [ciphertext_sync, instance_signing_key, instance_key_transitions, snapshots, revision_history, conflict_history, encrypted_objects, signed_membership, device_capability_reports, notifications, relay, web_static, credential_visibility, server_desktop, remote_access, remote_access_server_desktop, organizations, organizations_v2]
         credential_visibility_default:
           $ref: '#/components/schemas/CredentialVisibilityMode'
           description: Present only with the credential_visibility capability (SQLite runtime); the mode new accounts receive unless their invitation names one. Clients show the admin_visible notice before registration.
@@ -6095,6 +7166,14 @@ components:
               author_signing_public_key: {type: [string, 'null'], description: Ed25519 key of the authoring device, from the device row or the Vault-scoped device archive for a purged author; null only if neither exists.}
         next_after: {type: [string, 'null'], format: uuid}
   parameters:
+    OrgId:
+      {name: org_id, in: path, required: true, schema: {type: string, format: uuid}}
+    OrgUserId:
+      {name: user_id, in: path, required: true, schema: {type: string, format: uuid}}
+    TeamId:
+      {name: team_id, in: path, required: true, schema: {type: string, format: uuid}}
+    OrgVaultId:
+      {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
     ClientCapabilityMarker:
       name: X-Atermius-Capability-Marker
       in: header

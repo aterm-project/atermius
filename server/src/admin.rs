@@ -3862,7 +3862,7 @@ fn validate_admin_session_id(session_id: &str) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn parse_page_number(
+pub(crate) fn parse_page_number(
     value: Option<&str>,
     default: u32,
     minimum: u32,

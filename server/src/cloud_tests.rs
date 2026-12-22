@@ -1050,6 +1050,11 @@ fn postgres_runtime_never_allows_cloud_routes() {
         (Method::GET, "/gateway/v1/connect"),
         (Method::POST, "/api/v1/orgs"),
         (Method::GET, "/api/v1/share-gateway/keys"),
+        (Method::GET, "/api/v1/orgs/123e4567-e89b-12d3-a456-426614174000/audit"),
+        (Method::GET, "/api/v1/cloud/key-status"),
+        (Method::GET, "/api/v1/admin/organizations"),
+        (Method::GET, "/api/v1/admin/organizations/123e4567-e89b-12d3-a456-426614174000"),
+        (Method::PUT, "/api/v1/admin/organizations/123e4567-e89b-12d3-a456-426614174000/owner"),
     ] {
         assert!(!crate::pg_sync_route_is_supported(&method, path), "{path}");
     }
@@ -1916,4 +1921,405 @@ async fn simultaneous_admissions_never_exceed_max_connections() {
         .await
         .unwrap();
     assert_eq!(started, 1);
+}
+
+// ---------------------------------------------------------------------------
+// Organization ownership, account purge, activity log, administration and
+// the key status summary.
+// ---------------------------------------------------------------------------
+
+async fn new_org(world: &World, owner: &Account, name: &str) -> String {
+    let (status, org) = world.bearer(owner, Method::POST, "/api/v1/orgs", Some(json!({"name": name}))).await;
+    assert_eq!(status, StatusCode::CREATED, "{org}");
+    org["org_id"].as_str().unwrap().to_owned()
+}
+
+async fn join(world: &World, owner: &Account, org_id: &str, member: &Account, role: &str) {
+    let (_, invite) = world
+        .bearer(owner, Method::POST, &format!("/api/v1/orgs/{org_id}/invitations"), Some(json!({"role": role})))
+        .await;
+    let (status, value) = world
+        .bearer(member, Method::POST, "/api/v1/org-invitations/accept", Some(json!({"token": invite["token"]})))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+}
+
+async fn set_role(world: &World, actor: &Account, org_id: &str, member: &Account, role: &str) -> (StatusCode, Value) {
+    world
+        .bearer(actor, Method::PUT, &format!("/api/v1/orgs/{org_id}/members/{}", member.user_id), Some(json!({"role": role})))
+        .await
+}
+
+async fn attach(world: &World, owner: &Account, vault: &str, org_id: &str) {
+    let (status, value) = world
+        .bearer(owner, Method::PUT, &format!("/api/v1/vaults/{vault}/organization"), Some(json!({"org_id": org_id})))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+}
+
+async fn grant(world: &World, actor: &Account, vault: &str, kind: &str, principal: &str, role: &str) {
+    let revision: i64 = sqlx::query_scalar("SELECT grants_revision FROM cloud_vault_orgs WHERE vault_id=?")
+        .bind(vault)
+        .fetch_one(&world.state.db)
+        .await
+        .unwrap();
+    let (status, value) = world
+        .bearer(actor, Method::PUT, &format!("/api/v1/vaults/{vault}/grants/{kind}/{principal}"), Some(json!({"role": role, "expected_grants_revision": revision})))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+}
+
+/// The rows an accepted key delivery leaves behind.
+async fn grant_derived_member(world: &World, vault: &str, user: &Account) {
+    sqlx::query("INSERT INTO vault_members(vault_id,user_id,role,state,added_at) VALUES(?,?,'editor','active',?)")
+        .bind(vault).bind(&user.user_id).bind(crate::now_rfc3339()).execute(&world.state.db).await.unwrap();
+    sqlx::query("INSERT INTO cloud_vault_member_sources(vault_id,user_id,created_epoch) VALUES(?,?,0)")
+        .bind(vault).bind(&user.user_id).execute(&world.state.db).await.unwrap();
+}
+
+async fn purge(world: &World, account: &Account) {
+    let now = chrono::Utc::now().timestamp();
+    sqlx::query("UPDATE users SET status='deleting' WHERE user_id=?")
+        .bind(&account.user_id).execute(&world.state.db).await.unwrap();
+    sqlx::query("INSERT INTO account_deletion_requests(request_id,user_id,requested_at,purge_after,actor_hash) VALUES(?,?,?,?,'opaque-hmac')")
+        .bind(Uuid::new_v4().to_string()).bind(&account.user_id).bind(now - 20).bind(now - 10)
+        .execute(&world.state.db).await.unwrap();
+    crate::account::purge_due_account_deletions(&world.state, now).await.unwrap();
+    assert_eq!(count(world, "SELECT COUNT(*) FROM users WHERE user_id=?", &account.user_id).await, 0);
+}
+
+async fn count(world: &World, sql: &'static str, id: &str) -> i64 {
+    sqlx::query_scalar(sql).bind(id).fetch_one(&world.state.db).await.unwrap()
+}
+
+async fn text(world: &World, sql: &'static str, id: &str) -> String {
+    sqlx::query_scalar(sql).bind(id).fetch_one(&world.state.db).await.unwrap()
+}
+
+async fn set_status(world: &World, account: &Account, status: &str) {
+    sqlx::query("UPDATE users SET status=? WHERE user_id=?")
+        .bind(status).bind(&account.user_id).execute(&world.state.db).await.unwrap();
+}
+
+#[tokio::test]
+async fn purging_the_creator_after_a_handover_keeps_the_organization_and_access() {
+    let world = World::new().await;
+    let creator = world.account("creator@example.test").await;
+    let owner = world.account("owner@example.test").await;
+    let bob = world.account("bob@example.test").await;
+    let org = new_org(&world, &creator, "Handover").await;
+    join(&world, &creator, &org, &owner, "admin").await;
+    join(&world, &creator, &org, &bob, "member").await;
+    assert_eq!(set_role(&world, &creator, &org, &owner, "owner").await.0, StatusCode::OK);
+    let vault = world.vault(&owner, &[]).await;
+    attach(&world, &owner, &vault, &org).await;
+    grant(&world, &owner, &vault, "user", &bob.user_id, "editor").await;
+    grant_derived_member(&world, &vault, &bob).await;
+
+    purge(&world, &creator).await;
+
+    assert_eq!(text(&world, "SELECT created_by FROM cloud_organizations WHERE org_id=?", &org).await, owner.user_id);
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_vault_orgs WHERE org_id=?", &org).await, 1);
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_vault_grants WHERE org_id=?", &org).await, 1);
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_org_members WHERE org_id=?", &org).await, 2);
+    assert_eq!(vault_access(&world, &bob, &vault, true).await, Ok("editor".into()));
+}
+
+#[tokio::test]
+async fn purging_a_granter_or_former_attacher_keeps_their_rows_even_when_disabled_by_configuration() {
+    let mut world = World::new().await;
+    let owner = world.account("owner@example.test").await;
+    let attacher = world.account("attacher@example.test").await;
+    let granter = world.account("granter@example.test").await;
+    let bob = world.account("bob@example.test").await;
+    let org = new_org(&world, &owner, "Rows").await;
+    join(&world, &owner, &org, &attacher, "admin").await;
+    join(&world, &owner, &org, &granter, "admin").await;
+    join(&world, &owner, &org, &bob, "member").await;
+    let vault = world.vault(&attacher, &[(&owner, "editor")]).await;
+    attach(&world, &attacher, &vault, &org).await;
+    grant(&world, &granter, &vault, "user", &bob.user_id, "editor").await;
+    grant_derived_member(&world, &vault, &bob).await;
+
+    let mut config = world.state.cloud.config.clone();
+    config.organizations_enabled = false;
+    world.state.cloud = Arc::new(cloud::CloudState::with(config, None));
+    purge(&world, &granter).await;
+    assert_eq!(text(&world, "SELECT granted_by FROM cloud_vault_grants WHERE vault_id=?", &vault).await, attacher.user_id);
+    assert_eq!(vault_access(&world, &bob, &vault, true).await, Ok("editor".into()));
+
+    // Vault ownership moves on, then the attacher goes.
+    sqlx::query("UPDATE vault_members SET role=CASE user_id WHEN ? THEN 'owner' ELSE 'editor' END WHERE vault_id=? AND user_id IN (?,?)")
+        .bind(&owner.user_id).bind(&vault).bind(&owner.user_id).bind(&attacher.user_id)
+        .execute(&world.state.db).await.unwrap();
+    sqlx::query("UPDATE vaults SET owner_user_id=? WHERE vault_id=?")
+        .bind(&owner.user_id).bind(&vault).execute(&world.state.db).await.unwrap();
+    purge(&world, &attacher).await;
+    assert_eq!(text(&world, "SELECT attached_by FROM cloud_vault_orgs WHERE vault_id=?", &vault).await, owner.user_id);
+    assert_eq!(text(&world, "SELECT granted_by FROM cloud_vault_grants WHERE vault_id=?", &vault).await, owner.user_id);
+    assert_eq!(vault_access(&world, &bob, &vault, true).await, Ok("editor".into()));
+}
+
+#[tokio::test]
+async fn purging_the_only_member_detaches_other_peoples_vaults_first() {
+    let world = World::new().await;
+    let sole = world.account("sole@example.test").await;
+    let vault_owner = world.account("vaultowner@example.test").await;
+    let derived = world.account("derived@example.test").await;
+    let direct = world.account("direct@example.test").await;
+    let org = new_org(&world, &sole, "Sole").await;
+    let vault = world.vault(&sole, &[]).await;
+    attach(&world, &sole, &vault, &org).await;
+    // Ownership of the attached Vault moved to somebody outside the organization.
+    let now = crate::now_rfc3339();
+    sqlx::query("UPDATE vault_members SET user_id=? WHERE vault_id=?")
+        .bind(&vault_owner.user_id).bind(&vault).execute(&world.state.db).await.unwrap();
+    sqlx::query("UPDATE vaults SET owner_user_id=? WHERE vault_id=?")
+        .bind(&vault_owner.user_id).bind(&vault).execute(&world.state.db).await.unwrap();
+    sqlx::query("INSERT INTO vault_members(vault_id,user_id,role,state,added_at) VALUES(?,?,'editor','active',?)")
+        .bind(&vault).bind(&direct.user_id).bind(&now).execute(&world.state.db).await.unwrap();
+    grant_derived_member(&world, &vault, &derived).await;
+
+    purge(&world, &sole).await;
+
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_organizations WHERE org_id=?", &org).await, 0);
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_vault_orgs WHERE vault_id=?", &vault).await, 0);
+    assert_eq!(vault_access(&world, &derived, &vault, false).await, Err("NOT_FOUND".into()));
+    assert_eq!(vault_access(&world, &direct, &vault, true).await, Ok("editor".into()));
+}
+
+#[tokio::test]
+async fn the_last_active_owner_cannot_delete_demote_or_leave() {
+    let world = World::new().await;
+    let alice = world.account("alice@example.test").await;
+    let bob = world.account("bob@example.test").await;
+    let carol = world.account("carol@example.test").await;
+    let verifier = URL_SAFE_NO_PAD.encode([0x37_u8; 32]);
+    let (hash, salt) = crate::auth::password_hash(&verifier).unwrap();
+    sqlx::query("INSERT INTO auth_credentials(user_id,login_verifier_hash,verifier_salt,kdf_json,account_key_envelope) VALUES(?,?,?,'{}','{}')")
+        .bind(&alice.user_id).bind(&hash).bind(&salt).execute(&world.state.db).await.unwrap();
+    // A sole-member organization never blocks.
+    new_org(&world, &alice, "Alone").await;
+    let org = new_org(&world, &alice, "Shared").await;
+    join(&world, &alice, &org, &bob, "admin").await;
+    join(&world, &alice, &org, &carol, "member").await;
+    let delete = || world.bearer(&alice, Method::POST, "/api/v1/account/delete", Some(json!({"login_verifier": verifier})));
+
+    let (status, value) = delete().await;
+    assert_eq!((status, value["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("ACCOUNT_LAST_ORG_OWNER")), "{value}");
+    assert_eq!(text(&world, "SELECT status FROM users WHERE user_id=?", &alice.user_id).await, "active");
+
+    // A disabled or deleting second owner does not count.
+    assert_eq!(set_role(&world, &alice, &org, &bob, "owner").await.0, StatusCode::OK);
+    for inactive in ["disabled", "deleting"] {
+        set_status(&world, &bob, inactive).await;
+        assert_eq!(delete().await.1["error"]["code"], "ACCOUNT_LAST_ORG_OWNER");
+        let (status, value) = set_role(&world, &alice, &org, &alice, "admin").await;
+        assert_eq!((status, value["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("ORG_LAST_OWNER")));
+        let (status, value) = world.bearer(&alice, Method::DELETE, &format!("/api/v1/orgs/{org}/members/{}", alice.user_id), None).await;
+        assert_eq!((status, value["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("ORG_LAST_OWNER")));
+    }
+    // The inactive owner can still be demoted or removed by the active one.
+    assert_eq!(set_role(&world, &alice, &org, &bob, "admin").await.0, StatusCode::OK);
+    assert_eq!(set_role(&world, &alice, &org, &bob, "owner").await.0, StatusCode::OK);
+    let (status, _) = world.bearer(&alice, Method::DELETE, &format!("/api/v1/orgs/{org}/members/{}", bob.user_id), None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    assert_eq!(set_role(&world, &alice, &org, &carol, "owner").await.0, StatusCode::OK);
+    let (status, value) = delete().await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+}
+
+#[tokio::test]
+async fn organization_audit_is_paged_named_and_managers_only() {
+    let world = World::new().await;
+    let alice = world.account("alice@example.test").await;
+    let bob = world.account("bob@example.test").await;
+    let mallory = world.account("mallory@example.test").await;
+    let org = new_org(&world, &alice, "Audit").await;
+    join(&world, &alice, &org, &bob, "member").await;
+    let (_, team) = world.bearer(&alice, Method::POST, &format!("/api/v1/orgs/{org}/teams"), Some(json!({"name": "Old"}))).await;
+    let team = team["team_id"].as_str().unwrap().to_owned();
+    // An invitation that names the team must not block deleting the team.
+    world.bearer(&alice, Method::POST, &format!("/api/v1/orgs/{org}/invitations"), Some(json!({"role": "member", "team_id": team}))).await;
+    let (status, _) = world.bearer(&alice, Method::PUT, &format!("/api/v1/orgs/{org}/teams/{team}"), Some(json!({"name": "SRE", "expected_revision": 1}))).await;
+    assert_eq!(status, StatusCode::OK);
+    let vault = world.vault(&alice, &[]).await;
+    attach(&world, &alice, &vault, &org).await;
+    grant(&world, &alice, &vault, "team", &team, "viewer").await;
+    grant(&world, &alice, &vault, "user", &bob.user_id, "editor").await;
+    let revision: i64 = sqlx::query_scalar("SELECT grants_revision FROM cloud_vault_orgs WHERE vault_id=?").bind(&vault).fetch_one(&world.state.db).await.unwrap();
+    let (status, _) = world.bearer(&alice, Method::DELETE, &format!("/api/v1/vaults/{vault}/grants/user/{}", bob.user_id), Some(json!({"expected_grants_revision": revision}))).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = world.bearer(&alice, Method::DELETE, &format!("/api/v1/vaults/{vault}/organization"), None).await;
+    assert_eq!(status, StatusCode::OK);
+
+    let path = format!("/api/v1/orgs/{org}/audit");
+    let (status, all) = world.bearer(&alice, Method::GET, &path, None).await;
+    assert_eq!(status, StatusCode::OK, "{all}");
+    assert_eq!(all["next_before"], Value::Null);
+    let events = all["events"].as_array().unwrap();
+    let find = |action: &str| events.iter().find(|e| e["action"] == action).unwrap_or_else(|| panic!("{action}: {all}"));
+    assert_eq!(events[0]["action"], "org.vault_detached");
+    assert_eq!(events[0]["subject_id"], json!(vault));
+    assert_eq!((&events[0]["subject_type"], &events[0]["subject_name"]), (&json!("vault"), &Value::Null));
+    assert_eq!(find("team.renamed")["subject_name"], "SRE");
+    assert_eq!(find("org.grant_removed")["subject_name"], "bob@example.test");
+    assert_eq!(find("org.grant_set")["role"], "editor");
+    assert_eq!(find("org.grant_set")["vault_id"], json!(vault));
+    assert_eq!(find("org.grant_removed")["vault_id"], json!(vault));
+    assert_eq!(find("team.renamed")["vault_id"], Value::Null);
+    assert_eq!(find("org.invitation_accepted")["actor_username"], "bob@example.test");
+    assert_eq!(find("org.invitation_accepted")["subject_type"], "invitation");
+    assert_eq!(find("org.created")["subject_type"], Value::Null);
+
+    let (_, first) = world.bearer(&alice, Method::GET, &format!("{path}?limit=2"), None).await;
+    assert_eq!(first["events"].as_array().unwrap().len(), 2);
+    assert_eq!(first["next_before"], first["events"][1]["event_id"]);
+    let (_, rest) = world.bearer(&alice, Method::GET, &format!("{path}?limit=100&before={}", first["next_before"]), None).await;
+    assert_eq!(rest["events"].as_array().unwrap().len(), events.len() - 2);
+    assert_eq!(rest["events"][0], events[2]);
+    for bad in ["limit=0", "limit=101", "before=x"] {
+        assert_eq!(world.bearer(&alice, Method::GET, &format!("{path}?{bad}"), None).await.0, StatusCode::BAD_REQUEST, "{bad}");
+    }
+
+    // Deleted teams and accounts keep their id without a name.
+    let (status, value) = world.bearer(&alice, Method::DELETE, &format!("/api/v1/orgs/{org}/teams/{team}"), None).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let (status, value) = world.bearer(&bob, Method::GET, &path, None).await;
+    assert_eq!((status, value["error"]["code"].as_str()), (StatusCode::FORBIDDEN, Some("ORG_ROLE_REQUIRED")));
+    assert_eq!(world.bearer(&mallory, Method::GET, &path, None).await.0, StatusCode::NOT_FOUND);
+    purge(&world, &bob).await;
+    let (_, all) = world.bearer(&alice, Method::GET, &path, None).await;
+    let events = all["events"].as_array().unwrap();
+    let find = |action: &str| events.iter().find(|e| e["action"] == action).unwrap();
+    assert_eq!(find("team.deleted")["subject_id"], json!(team));
+    assert_eq!(find("team.deleted")["subject_name"], Value::Null);
+    let left = find("org.member_left");
+    assert_eq!((&left["subject_id"], &left["subject_name"], &left["actor_username"]), (&json!(bob.user_id), &Value::Null, &Value::Null));
+}
+
+#[tokio::test]
+async fn instance_admins_see_organizations_and_restore_an_owner() {
+    let world = World::new().await;
+    let admin = world.account("admin@example.test").await;
+    let alice = world.account("alice@example.test").await;
+    let bob = world.account("bob@example.test").await;
+    let outsider = world.account("outsider@example.test").await;
+    let org = new_org(&world, &alice, "Fleet").await;
+    join(&world, &alice, &org, &bob, "member").await;
+    let (_, team) = world.bearer(&alice, Method::POST, &format!("/api/v1/orgs/{org}/teams"), Some(json!({"name": "SRE"}))).await;
+    let team = team["team_id"].as_str().unwrap().to_owned();
+    world.bearer(&alice, Method::PUT, &format!("/api/v1/orgs/{org}/teams/{team}/members"), Some(json!({"user_ids": [bob.user_id], "expected_revision": 1}))).await;
+    let vault = world.vault(&alice, &[]).await;
+    attach(&world, &alice, &vault, &org).await;
+    set_status(&world, &alice, "disabled").await;
+
+    let (status, list) = world.bearer(&admin, Method::GET, "/api/v1/admin/organizations?limit=10&offset=0", None).await;
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!((&list["total"], &list["limit"], &list["offset"]), (&json!(1), &json!(10), &json!(0)));
+    let entry = &list["organizations"][0];
+    assert_eq!(
+        (&entry["member_count"], &entry["team_count"], &entry["vault_count"], &entry["active_owner_count"]),
+        (&json!(2), &json!(1), &json!(1), &json!(0))
+    );
+    assert_eq!(entry["owner_usernames"], json!(["alice@example.test"]));
+    let detail_path = format!("/api/v1/admin/organizations/{org}");
+    let (status, detail) = world.bearer(&admin, Method::GET, &detail_path, None).await;
+    assert_eq!(status, StatusCode::OK, "{detail}");
+    assert_eq!(detail["members"][0]["status"], "disabled");
+    assert_eq!(detail["teams"], json!([{"team_id": team, "name": "SRE", "member_count": 1}]));
+    assert_eq!(detail["vaults"], json!([{"vault_id": vault, "owner_username": "alice@example.test"}]));
+
+    let owner_path = format!("{detail_path}/owner");
+    for (method, path, body) in [
+        (Method::GET, "/api/v1/admin/organizations".to_owned(), None),
+        (Method::GET, detail_path.clone(), None),
+        (Method::PUT, owner_path.clone(), Some(json!({"user_id": bob.user_id}))),
+    ] {
+        assert_eq!(world.bearer(&bob, method, &path, body).await.0, StatusCode::FORBIDDEN, "{path}");
+    }
+    let unknown = format!("/api/v1/admin/organizations/{}", Uuid::new_v4());
+    assert_eq!(world.bearer(&admin, Method::GET, &unknown, None).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(world.bearer(&admin, Method::PUT, &format!("{unknown}/owner"), Some(json!({"user_id": bob.user_id}))).await.0, StatusCode::NOT_FOUND);
+    for refused in [&outsider, &alice] {
+        let (status, value) = world.bearer(&admin, Method::PUT, &owner_path, Some(json!({"user_id": refused.user_id}))).await;
+        assert_eq!((status, value["error"]["code"].as_str()), (StatusCode::CONFLICT, Some("ORG_MEMBER_REQUIRED")));
+    }
+    let members_before = count(&world, "SELECT COUNT(*) FROM vault_members WHERE vault_id=?", &vault).await;
+    for account in [&bob, &admin] {
+        let (status, value) = world.bearer(&admin, Method::PUT, &owner_path, Some(json!({"user_id": account.user_id}))).await;
+        assert_eq!((status, value), (StatusCode::OK, json!({"org_id": org, "user_id": account.user_id, "role": "owner"})));
+    }
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_org_members WHERE org_id=? AND role='owner'", &org).await, 3);
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM vault_members WHERE vault_id=?", &vault).await, members_before);
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_audit_events WHERE scope_id=? AND action='org.owner_set_by_admin'", &org).await, 2);
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM audit_events WHERE action=?", "instance.organization_owner_set").await, 2);
+
+    let (_, _, info) = world.call(Method::GET, "/api/v1/instance", HeaderMap::new(), None).await;
+    assert!(info["capabilities"].as_array().unwrap().contains(&json!("organizations_v2")));
+    let closed = World::with(|config| config.organizations_enabled = false).await;
+    let admin = closed.account("admin@example.test").await;
+    let (_, _, info) = closed.call(Method::GET, "/api/v1/instance", HeaderMap::new(), None).await;
+    assert!(!info["capabilities"].as_array().unwrap().contains(&json!("organizations_v2")));
+    for path in ["/api/v1/admin/organizations", "/api/v1/cloud/key-status"] {
+        let (status, value) = closed.bearer(&admin, Method::GET, path, None).await;
+        assert_eq!((status, value["error"]["code"].as_str()), (StatusCode::SERVICE_UNAVAILABLE, Some("ORGANIZATIONS_DISABLED")));
+    }
+}
+
+#[tokio::test]
+async fn key_status_counts_what_owner_and_recipient_have_to_do() {
+    let world = World::new().await;
+    let alice = world.account("alice@example.test").await;
+    let bob = world.account("bob@example.test").await;
+    let carol = world.account("carol@example.test").await;
+    let loner = world.account("loner@example.test").await;
+    let status_of = |account| world.bearer(account, Method::GET, "/api/v1/cloud/key-status", None);
+    let idle = json!({"in_organization": false, "pending_deliveries": 0, "owner_actions": []});
+    world.vault(&loner, &[]).await;
+    assert_eq!(status_of(&loner).await, (StatusCode::OK, idle));
+
+    let org = new_org(&world, &alice, "Keys").await;
+    join(&world, &alice, &org, &bob, "member").await;
+    join(&world, &alice, &org, &carol, "member").await;
+    let vault = world.vault(&alice, &[]).await;
+    attach(&world, &alice, &vault, &org).await;
+    grant(&world, &alice, &vault, "user", &bob.user_id, "editor").await;
+    grant(&world, &alice, &vault, "user", &carol.user_id, "viewer").await;
+    // Without a device card the grantee waits for their device, not the owner.
+    assert_eq!(status_of(&alice).await.1["owner_actions"], json!([]));
+    sqlx::query("INSERT INTO cloud_device_cards(device_id,user_id,card_json,published_at) VALUES(?,?,'{}',?)")
+        .bind(&bob.device_id).bind(&bob.user_id).bind(crate::now_rfc3339()).execute(&world.state.db).await.unwrap();
+    assert_eq!(
+        status_of(&alice).await.1["owner_actions"],
+        json!([{"vault_id": vault, "waiting_for_owner": 1, "pending_removals": 0}])
+    );
+
+    // A live delivery moves the work to the recipient.
+    let invitation = Uuid::new_v4().to_string();
+    let now = cloud::now_epoch();
+    sqlx::query("INSERT INTO invitations(invitation_id,vault_id,token_hash,role,key_envelope,recipient_user_id,recipient_device_id,created_by,expires_at) VALUES(?,?,?,'editor','{}',?,?,?,?)")
+        .bind(&invitation).bind(&vault).bind(&invitation).bind(&bob.user_id).bind(&bob.device_id).bind(&alice.user_id)
+        .bind(cloud::epoch_rfc3339(now + 3600)).execute(&world.state.db).await.unwrap();
+    sqlx::query("INSERT INTO vault_members(vault_id,user_id,role,state,added_at) VALUES(?,?,'editor','invited',?)")
+        .bind(&vault).bind(&bob.user_id).bind(crate::now_rfc3339()).execute(&world.state.db).await.unwrap();
+    let (status, value) = world
+        .bearer(&alice, Method::POST, &format!("/api/v1/vaults/{vault}/key-deliveries"), Some(json!({"invitation_id": invitation, "recipient_device_id": bob.device_id, "sealed_token": "sealed"})))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{value}");
+    assert_eq!(status_of(&alice).await.1["owner_actions"], json!([]));
+    assert_eq!(status_of(&bob).await.1, json!({"in_organization": true, "pending_deliveries": 1, "owner_actions": []}));
+
+    // Accepted, then uncovered: the owner has a removal to complete.
+    sqlx::query("UPDATE vault_members SET state='active' WHERE vault_id=? AND user_id=?")
+        .bind(&vault).bind(&bob.user_id).execute(&world.state.db).await.unwrap();
+    sqlx::query("UPDATE invitations SET accepted_by=?,accepted_at=? WHERE invitation_id=?")
+        .bind(&bob.user_id).bind(crate::now_rfc3339()).bind(&invitation).execute(&world.state.db).await.unwrap();
+    world.bearer(&alice, Method::DELETE, &format!("/api/v1/vaults/{vault}/organization"), None).await;
+    assert_eq!(
+        status_of(&alice).await.1["owner_actions"],
+        json!([{"vault_id": vault, "waiting_for_owner": 0, "pending_removals": 1}])
+    );
+    assert_eq!(status_of(&bob).await.1["pending_deliveries"], 0);
 }

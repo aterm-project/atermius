@@ -12,6 +12,7 @@ mod backup_status;
 mod cli_device_login;
 mod cloud;
 mod cloud_orgs;
+mod cloud_orgs_admin;
 #[cfg(test)]
 mod cloud_tests;
 mod collaboration;
@@ -3133,6 +3134,7 @@ async fn instance_info(
             }
             if cloud::organizations_ready(&state) {
                 c.push("organizations");
+                c.push("organizations_v2");
             }
             if cloud::share_links_ready(&state) {
                 c.push("share_links");

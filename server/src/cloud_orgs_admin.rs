@@ -1,0 +1,249 @@
+//! Instance administration of organizations: metadata only, and restoring an
+//! owner. Nothing here grants a Vault key.
+use axum::{
+    Json,
+    extract::{Path, Query, State},
+    http::HeaderMap,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sqlx::{Row, Sqlite, Transaction, sqlite::SqliteRow};
+
+use crate::{
+    ApiError, AppState,
+    admin::{parse_page_number, require_instance_admin_read_tx, require_instance_admin_write_tx},
+    auth, cloud, cloud_orgs,
+};
+
+#[derive(Deserialize)]
+pub struct OrganizationListQuery {
+    limit: Option<String>,
+    offset: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OwnerRequest {
+    user_id: String,
+}
+
+macro_rules! organization_select {
+    ($suffix:literal) => {
+        concat!(
+            "SELECT o.org_id,o.name,o.created_at,\
+             (SELECT COUNT(*) FROM cloud_org_members m WHERE m.org_id=o.org_id) AS member_count,\
+             (SELECT COUNT(*) FROM cloud_teams t WHERE t.org_id=o.org_id) AS team_count,\
+             (SELECT COUNT(*) FROM cloud_vault_orgs v WHERE v.org_id=o.org_id) AS vault_count,\
+             (SELECT COUNT(*) FROM cloud_org_members m JOIN users u ON u.user_id=m.user_id \
+              WHERE m.org_id=o.org_id AND m.role='owner' AND u.status='active') AS active_owner_count \
+             FROM cloud_organizations o ",
+            $suffix
+        )
+    };
+}
+
+async fn organization_json(tx: &mut Transaction<'_, Sqlite>, row: &SqliteRow) -> Result<Value, ApiError> {
+    let org_id: String = row.get("org_id");
+    let owners: Vec<String> = sqlx::query_scalar(
+        "SELECT u.username FROM cloud_org_members m JOIN users u ON u.user_id=m.user_id WHERE m.org_id=? AND m.role='owner' ORDER BY m.joined_at,u.username LIMIT 5",
+    )
+    .bind(&org_id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(ApiError::internal)?;
+    Ok(json!({
+        "org_id": org_id,
+        "name": row.get::<String, _>("name"),
+        "created_at": row.get::<String, _>("created_at"),
+        "member_count": row.get::<i64, _>("member_count"),
+        "team_count": row.get::<i64, _>("team_count"),
+        "vault_count": row.get::<i64, _>("vault_count"),
+        "active_owner_count": row.get::<i64, _>("active_owner_count"),
+        "owner_usernames": owners,
+    }))
+}
+
+pub async fn list_organizations(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<OrganizationListQuery>,
+) -> Result<Json<Value>, ApiError> {
+    cloud_orgs::require_ready(&state)?;
+    let user = auth::authenticate(&state, &headers).await?;
+    let limit = parse_page_number(query.limit.as_deref(), 50, 1, 100, "INVALID_LIMIT")?;
+    let offset = parse_page_number(query.offset.as_deref(), 0, 0, 1_000_000, "INVALID_OFFSET")?;
+    let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
+    require_instance_admin_read_tx(&mut tx, &state, &user).await?;
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cloud_organizations")
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?;
+    let rows = sqlx::query(organization_select!("ORDER BY o.name_key LIMIT ? OFFSET ?"))
+        .bind(i64::from(limit))
+        .bind(i64::from(offset))
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?;
+    let mut organizations = Vec::with_capacity(rows.len());
+    for row in &rows {
+        organizations.push(organization_json(&mut tx, row).await?);
+    }
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(Json(json!({
+        "organizations": organizations,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    })))
+}
+
+pub async fn get_organization(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(org_id): Path<String>,
+) -> Result<Json<Value>, ApiError> {
+    cloud_orgs::require_ready(&state)?;
+    let user = auth::authenticate(&state, &headers).await?;
+    let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
+    require_instance_admin_read_tx(&mut tx, &state, &user).await?;
+    let row = sqlx::query(organization_select!("WHERE o.org_id=?"))
+        .bind(&org_id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?
+        .ok_or_else(ApiError::not_found)?;
+    let mut organization = organization_json(&mut tx, &row).await?;
+    let members = sqlx::query(
+        "SELECT m.user_id,u.username,m.role,u.status,m.joined_at FROM cloud_org_members m JOIN users u ON u.user_id=m.user_id WHERE m.org_id=? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,u.username",
+    )
+    .bind(&org_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?;
+    let teams = sqlx::query(
+        "SELECT t.team_id,t.name,(SELECT COUNT(*) FROM cloud_team_members m WHERE m.team_id=t.team_id) AS member_count FROM cloud_teams t WHERE t.org_id=? ORDER BY t.name_key",
+    )
+    .bind(&org_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?;
+    let vaults = sqlx::query(
+        "SELECT vo.vault_id,u.username AS owner_username FROM cloud_vault_orgs vo JOIN vaults v ON v.vault_id=vo.vault_id JOIN users u ON u.user_id=v.owner_user_id WHERE vo.org_id=? ORDER BY vo.attached_at",
+    )
+    .bind(&org_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    organization["members"] = members
+        .iter()
+        .map(|row| {
+            json!({
+                "user_id": row.get::<String, _>("user_id"),
+                "username": row.get::<String, _>("username"),
+                "role": row.get::<String, _>("role"),
+                "status": row.get::<String, _>("status"),
+                "joined_at": row.get::<String, _>("joined_at"),
+            })
+        })
+        .collect();
+    organization["teams"] = teams
+        .iter()
+        .map(|row| {
+            json!({
+                "team_id": row.get::<String, _>("team_id"),
+                "name": row.get::<String, _>("name"),
+                "member_count": row.get::<i64, _>("member_count"),
+            })
+        })
+        .collect();
+    organization["vaults"] = vaults
+        .iter()
+        .map(|row| {
+            json!({
+                "vault_id": row.get::<String, _>("vault_id"),
+                "owner_username": row.get::<String, _>("owner_username"),
+            })
+        })
+        .collect();
+    Ok(Json(organization))
+}
+
+/// Makes an active member, or the calling administrator, an owner.
+pub async fn set_organization_owner(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(org_id): Path<String>,
+    Json(req): Json<OwnerRequest>,
+) -> Result<Json<Value>, ApiError> {
+    cloud_orgs::require_ready(&state)?;
+    let user = auth::authenticate(&state, &headers).await?;
+    let now = cloud::now_epoch();
+    let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
+    require_instance_admin_write_tx(&mut tx, &state, &user).await?;
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM cloud_organizations WHERE org_id=?)")
+        .bind(&org_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?;
+    if !exists {
+        return Err(ApiError::not_found());
+    }
+    let member: Option<String> = sqlx::query_scalar(
+        "SELECT u.status FROM cloud_org_members m JOIN users u ON u.user_id=m.user_id WHERE m.org_id=? AND m.user_id=?",
+    )
+    .bind(&org_id)
+    .bind(&req.user_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?;
+    match member.as_deref() {
+        Some("active") => {
+            sqlx::query("UPDATE cloud_org_members SET role='owner' WHERE org_id=? AND user_id=?")
+                .bind(&org_id)
+                .bind(&req.user_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(ApiError::internal)?;
+            cloud_orgs::bump_org_membership_tx(&mut tx, &org_id).await?;
+        }
+        None if req.user_id == user.user_id => {
+            sqlx::query("INSERT INTO cloud_org_members(org_id,user_id,role,joined_at) VALUES(?,?,'owner',?)")
+                .bind(&org_id)
+                .bind(&req.user_id)
+                .bind(cloud::epoch_rfc3339(now))
+                .execute(&mut *tx)
+                .await
+                .map_err(ApiError::internal)?;
+            cloud_orgs::bump_org_membership_tx(&mut tx, &org_id).await?;
+            cloud_orgs::reconcile_org_tx(&mut tx, &org_id, now).await?;
+        }
+        _ => {
+            return Err(ApiError::conflict(
+                "ORG_MEMBER_REQUIRED",
+                "choose an active member of the organization or yourself",
+            ));
+        }
+    }
+    cloud::audit_tx(
+        &mut tx,
+        cloud::AuditEntry::org(&org_id, "org.owner_set_by_admin")
+            .actor(&user.user_id)
+            .detail(format!("user_id={} role=owner", req.user_id)),
+        now,
+    )
+    .await?;
+    crate::audit::record_instance_admin_event_tx(
+        &mut tx,
+        &state,
+        &user.user_id,
+        &user.device_id,
+        "instance.organization_owner_set",
+        "organization",
+        Some(&org_id),
+        now,
+    )
+    .await?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(Json(json!({"org_id": org_id, "user_id": req.user_id, "role": "owner"})))
+}

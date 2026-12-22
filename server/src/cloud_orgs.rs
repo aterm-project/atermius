@@ -8,7 +8,7 @@
 //! fingerprint; the invitation token is then sealed to that device.
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     routing::{get, post, put},
 };
@@ -47,6 +47,7 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route("/api/v1/org-invitations/inspect", post(inspect_invitation))
         .route("/api/v1/org-invitations/accept", post(accept_invitation))
+        .route("/api/v1/orgs/{org_id}/audit", get(org_audit))
         .route("/api/v1/orgs/{org_id}/teams", post(create_team))
         .route(
             "/api/v1/orgs/{org_id}/teams/{team_id}",
@@ -76,13 +77,26 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route("/api/v1/cloud/device-card", put(publish_device_card))
         .route("/api/v1/cloud/key-deliveries", get(my_deliveries))
+        .route("/api/v1/cloud/key-status", get(key_status))
+        .route(
+            "/api/v1/admin/organizations",
+            get(crate::cloud_orgs_admin::list_organizations),
+        )
+        .route(
+            "/api/v1/admin/organizations/{org_id}",
+            get(crate::cloud_orgs_admin::get_organization),
+        )
+        .route(
+            "/api/v1/admin/organizations/{org_id}/owner",
+            put(crate::cloud_orgs_admin::set_organization_owner),
+        )
         .route(
             "/api/v1/cloud/key-deliveries/{delivery_id}/opened",
             post(mark_delivery_opened),
         )
 }
 
-fn require_ready(state: &AppState) -> Result<(), ApiError> {
+pub(crate) fn require_ready(state: &AppState) -> Result<(), ApiError> {
     if cloud::organizations_ready(state) {
         Ok(())
     } else {
@@ -142,7 +156,7 @@ fn is_manager(role: &str) -> bool {
     matches!(role, "owner" | "admin")
 }
 
-async fn bump_org_membership_tx(tx: &mut Transaction<'_, Sqlite>, org_id: &str) -> Result<(), ApiError> {
+pub(crate) async fn bump_org_membership_tx(tx: &mut Transaction<'_, Sqlite>, org_id: &str) -> Result<(), ApiError> {
     sqlx::query("UPDATE cloud_organizations SET membership_revision=membership_revision+1 WHERE org_id=?")
         .bind(org_id)
         .execute(&mut **tx)
@@ -154,7 +168,7 @@ async fn bump_org_membership_tx(tx: &mut Transaction<'_, Sqlite>, org_id: &str) 
 /// Grant changes in every Vault of an organization become visible to their
 /// owners through `grants_revision`; pending invitations of users who are no
 /// longer covered are cancelled immediately (they never received the key).
-async fn reconcile_org_tx(tx: &mut Transaction<'_, Sqlite>, org_id: &str, now: i64) -> Result<(), ApiError> {
+pub(crate) async fn reconcile_org_tx(tx: &mut Transaction<'_, Sqlite>, org_id: &str, now: i64) -> Result<(), ApiError> {
     sqlx::query("UPDATE cloud_vault_orgs SET grants_revision=grants_revision+1 WHERE org_id=?")
         .bind(org_id)
         .execute(&mut **tx)
@@ -570,14 +584,7 @@ pub async fn set_member_role(
         return Err(org_role_required());
     }
     if target_role == "owner" && req.role != "owner" {
-        let owners: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cloud_org_members WHERE org_id=? AND role='owner'")
-            .bind(&org_id)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(ApiError::internal)?;
-        if owners <= 1 {
-            return Err(ApiError::conflict("ORG_LAST_OWNER", "an organization needs at least one owner"));
-        }
+        require_other_active_owner_tx(&mut tx, &org_id, &member_id).await?;
     }
     sqlx::query("UPDATE cloud_org_members SET role=? WHERE org_id=? AND user_id=?")
         .bind(&req.role)
@@ -631,42 +638,9 @@ pub async fn remove_member(
         return Err(org_role_required());
     }
     if target_role == "owner" {
-        let owners: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cloud_org_members WHERE org_id=? AND role='owner'")
-            .bind(&org_id)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(ApiError::internal)?;
-        if owners <= 1 {
-            return Err(ApiError::conflict("ORG_LAST_OWNER", "an organization needs at least one owner"));
-        }
+        require_other_active_owner_tx(&mut tx, &org_id, &member_id).await?;
     }
-    // Vaults owned by the departing member leave the organization with them;
-    // their grant-derived members lose coverage immediately.
-    let leaving_vaults: Vec<String> = sqlx::query_scalar(
-        "DELETE FROM cloud_vault_orgs WHERE org_id=? AND vault_id IN (SELECT vault_id FROM vaults WHERE owner_user_id=?) RETURNING vault_id",
-    )
-    .bind(&org_id)
-    .bind(&member_id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(ApiError::internal)?;
-    for vault_id in &leaving_vaults {
-        reconcile_vault_tx(&mut tx, vault_id, now).await?;
-    }
-    sqlx::query("DELETE FROM cloud_vault_grants WHERE org_id=? AND principal_type='user' AND principal_id=?")
-        .bind(&org_id)
-        .bind(&member_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(ApiError::internal)?;
-    sqlx::query("DELETE FROM cloud_org_members WHERE org_id=? AND user_id=?")
-        .bind(&org_id)
-        .bind(&member_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(ApiError::internal)?;
-    bump_org_membership_tx(&mut tx, &org_id).await?;
-    reconcile_org_tx(&mut tx, &org_id, now).await?;
+    drop_member_tx(&mut tx, &org_id, &member_id, Some(&user.user_id), now).await?;
     cloud::audit_tx(
         &mut tx,
         cloud::AuditEntry::org(&org_id, if leaving { "org.member_left" } else { "org.member_removed" })
@@ -677,6 +651,268 @@ pub async fn remove_member(
     .await?;
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(Json(json!({"removed": true})))
+}
+
+async fn require_other_active_owner_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    org_id: &str,
+    member_id: &str,
+) -> Result<(), ApiError> {
+    let other: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM cloud_org_members m JOIN users u ON u.user_id=m.user_id WHERE m.org_id=? AND m.user_id<>? AND m.role='owner' AND u.status='active')",
+    )
+    .bind(org_id)
+    .bind(member_id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(ApiError::internal)?;
+    if other {
+        Ok(())
+    } else {
+        Err(ApiError::conflict("ORG_LAST_OWNER", "an organization needs at least one owner"))
+    }
+}
+
+/// True when some organization with other members has no active owner besides
+/// `user_id`, so that account must hand ownership over before it goes.
+pub(crate) async fn is_sole_active_owner_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: &str,
+) -> Result<bool, ApiError> {
+    sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM cloud_org_members me WHERE me.user_id=?1 AND me.role='owner' \
+         AND EXISTS(SELECT 1 FROM cloud_org_members m WHERE m.org_id=me.org_id AND m.user_id<>?1) \
+         AND NOT EXISTS(SELECT 1 FROM cloud_org_members m JOIN users u ON u.user_id=m.user_id WHERE m.org_id=me.org_id AND m.user_id<>?1 AND m.role='owner' AND u.status='active'))",
+    )
+    .bind(user_id)
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(ApiError::internal)
+}
+
+/// Everything that follows from a member going: their Vaults leave the
+/// organization, their user grants and memberships are removed, and every
+/// Vault of the organization is reconciled. The caller audits the departure.
+async fn drop_member_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    org_id: &str,
+    member_id: &str,
+    actor: Option<&str>,
+    now: i64,
+) -> Result<(), ApiError> {
+    // Vaults owned by the departing member leave the organization with them;
+    // their grant-derived members lose coverage immediately.
+    let leaving_vaults: Vec<String> = sqlx::query_scalar(
+        "DELETE FROM cloud_vault_orgs WHERE org_id=? AND vault_id IN (SELECT vault_id FROM vaults WHERE owner_user_id=?) RETURNING vault_id",
+    )
+    .bind(org_id)
+    .bind(member_id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(ApiError::internal)?;
+    for vault_id in &leaving_vaults {
+        reconcile_vault_tx(tx, vault_id, now).await?;
+        let mut entry = cloud::AuditEntry::org(org_id, "org.vault_detached").detail(format!("vault_id={vault_id}"));
+        entry.actor_user_id = actor;
+        cloud::audit_tx(tx, entry, now).await?;
+    }
+    sqlx::query("DELETE FROM cloud_vault_grants WHERE org_id=? AND principal_type='user' AND principal_id=?")
+        .bind(org_id)
+        .bind(member_id)
+        .execute(&mut **tx)
+        .await
+        .map_err(ApiError::internal)?;
+    sqlx::query("DELETE FROM cloud_org_members WHERE org_id=? AND user_id=?")
+        .bind(org_id)
+        .bind(member_id)
+        .execute(&mut **tx)
+        .await
+        .map_err(ApiError::internal)?;
+    bump_org_membership_tx(tx, org_id).await?;
+    reconcile_org_tx(tx, org_id, now).await
+}
+
+/// Must run in the account purge transaction, after the account's own Vaults
+/// are deleted and before its user row is: `created_by`, `attached_by` and
+/// `granted_by` cascade from `users` and would take other people's data along.
+/// Runs regardless of whether organizations are enabled.
+pub(crate) async fn release_purged_account_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    user_id: &str,
+    now: i64,
+) -> Result<(), ApiError> {
+    let orgs: Vec<(String, bool)> = sqlx::query_as(
+        "SELECT o.org_id,EXISTS(SELECT 1 FROM cloud_org_members m WHERE m.org_id=o.org_id AND m.user_id=?1) FROM cloud_organizations o \
+         WHERE o.created_by=?1 OR o.org_id IN (SELECT org_id FROM cloud_org_members WHERE user_id=?1) ORDER BY o.org_id",
+    )
+    .bind(user_id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(ApiError::internal)?;
+    for (org_id, is_member) in orgs {
+        if is_member {
+            drop_member_tx(tx, &org_id, user_id, None, now).await?;
+            cloud::audit_tx(
+                tx,
+                cloud::AuditEntry::org(&org_id, "org.member_left").detail(format!("user_id={user_id}")),
+                now,
+            )
+            .await?;
+        }
+        let successor: Option<String> = sqlx::query_scalar(
+            "SELECT m.user_id FROM cloud_org_members m JOIN users u ON u.user_id=m.user_id WHERE m.org_id=? AND m.user_id<>? \
+             ORDER BY (m.role='owner') DESC,(u.status='active') DESC,m.joined_at,m.user_id LIMIT 1",
+        )
+        .bind(&org_id)
+        .bind(user_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(ApiError::internal)?;
+        if let Some(successor) = successor {
+            sqlx::query("UPDATE cloud_organizations SET created_by=? WHERE org_id=? AND created_by=?")
+                .bind(successor)
+                .bind(&org_id)
+                .bind(user_id)
+                .execute(&mut **tx)
+                .await
+                .map_err(ApiError::internal)?;
+            continue;
+        }
+        // Nobody is left. Vaults still attached belong to other people: detach
+        // them like `detach_vault` so grant-derived members are restricted.
+        let attached: Vec<String> = sqlx::query_scalar("DELETE FROM cloud_vault_orgs WHERE org_id=? RETURNING vault_id")
+            .bind(&org_id)
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(ApiError::internal)?;
+        for vault_id in &attached {
+            reconcile_vault_tx(tx, vault_id, now).await?;
+            cloud::audit_tx(
+                tx,
+                cloud::AuditEntry::vault(vault_id, "vault.detached_from_org").detail(format!("org_id={org_id}")),
+                now,
+            )
+            .await?;
+        }
+        sqlx::query("DELETE FROM cloud_organizations WHERE org_id=?")
+            .bind(&org_id)
+            .execute(&mut **tx)
+            .await
+            .map_err(ApiError::internal)?;
+    }
+    for statement in [
+        "UPDATE cloud_vault_orgs SET attached_by=(SELECT owner_user_id FROM vaults v WHERE v.vault_id=cloud_vault_orgs.vault_id) WHERE attached_by=?",
+        "UPDATE cloud_vault_grants SET granted_by=(SELECT owner_user_id FROM vaults v WHERE v.vault_id=cloud_vault_grants.vault_id) WHERE granted_by=?",
+    ] {
+        sqlx::query(statement)
+            .bind(user_id)
+            .execute(&mut **tx)
+            .await
+            .map_err(ApiError::internal)?;
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Activity log
+// ---------------------------------------------------------------------------
+
+#[derive(Deserialize)]
+pub struct OrgAuditQuery {
+    limit: Option<String>,
+    before: Option<String>,
+}
+
+/// `key=value` pairs of an audit detail written by this module.
+fn detail_field<'a>(detail: &'a str, key: &str) -> Option<&'a str> {
+    detail
+        .split(' ')
+        .find_map(|part| part.split_once('=').filter(|(name, _)| *name == key).map(|(_, value)| value))
+}
+
+fn audit_subject(detail: &str) -> Option<(&'static str, &str)> {
+    if let Some((kind, id)) = detail_field(detail, "principal").and_then(|value| value.split_once(':')) {
+        return match kind {
+            "user" => Some(("user", id)),
+            "team" => Some(("team", id)),
+            _ => None,
+        };
+    }
+    [("team_id", "team"), ("user_id", "user"), ("vault_id", "vault"), ("invitation_id", "invitation")]
+        .into_iter()
+        .find_map(|(key, kind)| detail_field(detail, key).map(|id| (kind, id)))
+}
+
+pub async fn org_audit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(org_id): Path<String>,
+    Query(query): Query<OrgAuditQuery>,
+) -> Result<Json<Value>, ApiError> {
+    require_ready(&state)?;
+    let user = crate::current_user(&state, &headers).await?;
+    let limit = crate::admin::parse_page_number(query.limit.as_deref(), 50, 1, 100, "INVALID_LIMIT")?;
+    let before = match query.before.as_deref() {
+        None => i64::MAX,
+        Some(value) => value
+            .parse::<i64>()
+            .ok()
+            .filter(|value| *value > 0)
+            .ok_or_else(|| ApiError::bad_request("INVALID_CURSOR", "pagination value is invalid"))?,
+    };
+    let mut tx = read_tx(&state, &user).await?;
+    if !is_manager(&org_role_tx(&mut tx, &org_id, &user.user_id).await?) {
+        return Err(org_role_required());
+    }
+    let mut rows = sqlx::query(
+        "SELECT e.event_id,e.action,e.result,e.detail,e.occurred_epoch,u.username AS actor FROM cloud_audit_events e LEFT JOIN users u ON u.user_id=e.actor_user_id WHERE e.scope_type='org' AND e.scope_id=? AND e.event_id<? ORDER BY e.event_id DESC LIMIT ?",
+    )
+    .bind(&org_id)
+    .bind(before)
+    .bind(i64::from(limit) + 1)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?;
+    let more = rows.len() > limit as usize;
+    rows.truncate(limit as usize);
+    let mut events = Vec::with_capacity(rows.len());
+    for row in &rows {
+        let detail: String = row.get::<Option<String>, _>("detail").unwrap_or_default();
+        let subject = audit_subject(&detail);
+        let name_query = match subject {
+            Some(("user", _)) => Some("SELECT username FROM users WHERE user_id=?1"),
+            Some(("team", _)) => Some("SELECT name FROM cloud_teams WHERE team_id=?1 AND org_id=?2"),
+            Some(("invitation", _)) => Some(
+                "SELECT u.username FROM cloud_org_invitations i JOIN users u ON u.user_id=i.intended_user_id WHERE i.invitation_id=?1 AND i.org_id=?2",
+            ),
+            _ => None,
+        };
+        let subject_name: Option<String> = match (name_query, subject) {
+            (Some(sql), Some((_, id))) => {
+                let mut name = sqlx::query_scalar(sql).bind(id);
+                if sql.contains("?2") {
+                    name = name.bind(&org_id);
+                }
+                name.fetch_optional(&mut *tx).await.map_err(ApiError::internal)?
+            }
+            _ => None,
+        };
+        events.push(json!({
+            "event_id": row.get::<i64, _>("event_id"),
+            "action": row.get::<String, _>("action"),
+            "result": row.get::<String, _>("result"),
+            "actor_username": row.get::<Option<String>, _>("actor"),
+            "subject_type": subject.map(|(kind, _)| kind),
+            "subject_name": subject_name,
+            "subject_id": subject.map(|(_, id)| id),
+            "vault_id": detail_field(&detail, "vault_id"),
+            "role": detail_field(&detail, "role"),
+            "occurred_at": cloud::epoch_rfc3339(row.get("occurred_epoch")),
+        }));
+    }
+    tx.commit().await.map_err(ApiError::internal)?;
+    let next_before = rows.last().filter(|_| more).map(|row| row.get::<i64, _>("event_id"));
+    Ok(Json(json!({"events": events, "next_before": next_before})))
 }
 
 // ---------------------------------------------------------------------------
@@ -1065,6 +1301,7 @@ pub async fn rename_team(
     require_ready(&state)?;
     let user = crate::current_user(&state, &headers).await?;
     let (name, key) = normalize_name(&req.name)?;
+    let now = cloud::now_epoch();
     let mut tx = write_tx(&state, &user).await?;
     if !is_manager(&org_role_tx(&mut tx, &org_id, &user.user_id).await?) {
         return Err(org_role_required());
@@ -1086,6 +1323,12 @@ pub async fn rename_team(
     if updated.rows_affected() != 1 {
         return Err(ApiError::conflict("TEAM_REVISION_CONFLICT", "team changed or the name is taken"));
     }
+    cloud::audit_tx(
+        &mut tx,
+        cloud::AuditEntry::org(&org_id, "team.renamed").actor(&user.user_id).detail(format!("team_id={team_id}")),
+        now,
+    )
+    .await?;
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(Json(json!({"team_id": team_id, "name": name, "revision": req.expected_revision + 1})))
 }
@@ -1103,6 +1346,13 @@ pub async fn delete_team(
         return Err(org_role_required());
     }
     sqlx::query("DELETE FROM cloud_vault_grants WHERE org_id=? AND principal_type='team' AND principal_id=?")
+        .bind(&org_id)
+        .bind(&team_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?;
+    // The invitations' ON DELETE SET NULL would null their org_id as well.
+    sqlx::query("UPDATE cloud_org_invitations SET team_id=NULL WHERE org_id=? AND team_id=?")
         .bind(&org_id)
         .bind(&team_id)
         .execute(&mut *tx)
@@ -1344,6 +1594,7 @@ pub async fn detach_vault(
     reconcile_vault_tx(&mut tx, &vault_id, now).await?;
     let org_id: String = row.get("org_id");
     cloud::audit_tx(&mut tx, cloud::AuditEntry::vault(&vault_id, "vault.detached_from_org").actor(&user.user_id).detail(format!("org_id={org_id}")), now).await?;
+    cloud::audit_tx(&mut tx, cloud::AuditEntry::org(&org_id, "org.vault_detached").actor(&user.user_id).detail(format!("vault_id={vault_id}")), now).await?;
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(Json(json!({"detached": true})))
 }
@@ -1465,6 +1716,14 @@ pub async fn set_grant(
         now,
     )
     .await?;
+    cloud::audit_tx(
+        &mut tx,
+        cloud::AuditEntry::org(&org_id, "org.grant_set")
+            .actor(&user.user_id)
+            .detail(format!("principal={principal_type}:{principal_id} role={} vault_id={vault_id}", req.role)),
+        now,
+    )
+    .await?;
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(Json(json!({"grants_revision": revision + 1, "key_distribution": "pending_owner_confirmation"})))
 }
@@ -1479,7 +1738,7 @@ pub async fn remove_grant(
     let user = crate::current_user(&state, &headers).await?;
     let now = cloud::now_epoch();
     let mut tx = write_tx(&state, &user).await?;
-    let (_, revision, _) = grant_manager_tx(&mut tx, &vault_id, &user.user_id).await?;
+    let (org_id, revision, _) = grant_manager_tx(&mut tx, &vault_id, &user.user_id).await?;
     if revision != req.expected_grants_revision {
         return Err(ApiError::conflict("GRANTS_REVISION_CONFLICT", "grants changed; reload them"));
     }
@@ -1507,6 +1766,14 @@ pub async fn remove_grant(
         now,
     )
     .await?;
+    cloud::audit_tx(
+        &mut tx,
+        cloud::AuditEntry::org(&org_id, "org.grant_removed")
+            .actor(&user.user_id)
+            .detail(format!("principal={principal_type}:{principal_id} vault_id={vault_id}")),
+        now,
+    )
+    .await?;
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(Json(json!({"grants_revision": revision + 1})))
 }
@@ -1514,6 +1781,111 @@ pub async fn remove_grant(
 // ---------------------------------------------------------------------------
 // Key distribution
 // ---------------------------------------------------------------------------
+
+struct PendingAddition {
+    user_id: String,
+    username: String,
+    role: String,
+    via: Vec<String>,
+    status: &'static str,
+    admin_visible: bool,
+}
+
+/// Desired members of a Vault whose key or signed role does not match yet.
+/// Shared by key-distribution and key-status so both report the same states.
+async fn pending_additions_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    vault_id: &str,
+    now: i64,
+) -> Result<Vec<PendingAddition>, ApiError> {
+    let desired = desired_members_tx(tx, vault_id).await?;
+    let members: std::collections::HashMap<String, (String, String)> = sqlx::query_as::<_, (String, String, String)>(
+        "SELECT user_id,role,state FROM vault_members WHERE vault_id=?",
+    )
+    .bind(vault_id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(ApiError::internal)?
+    .into_iter()
+    .map(|(id, role, state)| (id, (role, state)))
+    .collect();
+    let mut additions = Vec::new();
+    for (user_id, (role, via)) in desired {
+        // Credential visibility: the owner's client warns before delivering a
+        // key to an `admin_visible` account, because administrators can then
+        // read the whole Vault.
+        let account: Option<(String, String)> = sqlx::query_as(
+            "SELECT username,credential_visibility FROM users WHERE user_id=? AND status='active'",
+        )
+        .bind(&user_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(ApiError::internal)?;
+        let Some((username, credential_visibility)) = account else {
+            continue;
+        };
+        let current = members.get(&user_id);
+        let mut status = match current.map(|(_, state)| state.as_str()) {
+            Some("active") => {
+                if current.is_some_and(|(r, _)| r != &role && r != "owner") {
+                    "role_differs"
+                } else {
+                    continue;
+                }
+            }
+            Some("invited") => {
+                let delivered: bool = sqlx::query_scalar(
+                    "SELECT EXISTS(SELECT 1 FROM cloud_key_deliveries d JOIN invitations i ON i.invitation_id=d.invitation_id WHERE d.vault_id=? AND d.recipient_user_id=? AND i.accepted_at IS NULL AND d.expires_epoch>?)",
+                )
+                .bind(vault_id)
+                .bind(&user_id)
+                .bind(now)
+                .fetch_one(&mut **tx)
+                .await
+                .map_err(ApiError::internal)?;
+                if delivered { "waiting_for_recipient" } else { "waiting_for_owner" }
+            }
+            _ => "waiting_for_owner",
+        };
+        if status == "waiting_for_owner" {
+            let has_card: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM cloud_device_cards c JOIN devices d ON d.device_id=c.device_id WHERE c.user_id=? AND d.status='active')",
+            )
+            .bind(&user_id)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(ApiError::internal)?;
+            if !has_card {
+                status = "waiting_for_device";
+            }
+        }
+        additions.push(PendingAddition {
+            user_id,
+            username,
+            role,
+            via,
+            status,
+            admin_visible: credential_visibility == "admin_visible",
+        });
+    }
+    Ok(additions)
+}
+
+/// Grant-derived members no longer covered by any grant, with their state.
+async fn pending_removals_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    vault_id: &str,
+) -> Result<Vec<(String, String)>, ApiError> {
+    let desired = desired_members_tx(tx, vault_id).await?;
+    let sourced: Vec<(String, String)> = sqlx::query_as(
+        "SELECT s.user_id,vm.state FROM cloud_vault_member_sources s JOIN vault_members vm ON vm.vault_id=s.vault_id AND vm.user_id=s.user_id WHERE s.vault_id=? AND vm.state IN ('active','invited')",
+    )
+    .bind(vault_id)
+    .fetch_all(&mut **tx)
+    .await
+    .map_err(ApiError::internal)?;
+    Ok(sourced.into_iter().filter(|(user_id, _)| !desired.contains_key(user_id)).collect())
+}
 
 /// For the Vault owner only: who is desired but has no key yet, with their
 /// published self-signed device cards, and which grant-derived members are
@@ -1528,70 +1900,22 @@ pub async fn key_distribution(
     let now = cloud::now_epoch();
     let mut tx = read_tx(&state, &user).await?;
     crate::share_gateway::require_owner_read_tx(&mut tx, &user.user_id, &vault_id).await?;
-    let desired = desired_members_tx(&mut tx, &vault_id).await?;
-    let members: std::collections::HashMap<String, (String, String)> = sqlx::query_as::<_, (String, String, String)>(
-        "SELECT user_id,role,state FROM vault_members WHERE vault_id=?",
-    )
-    .bind(&vault_id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(ApiError::internal)?
-    .into_iter()
-    .map(|(id, role, state)| (id, (role, state)))
-    .collect();
     let mut additions = Vec::new();
-    for (user_id, (role, via)) in &desired {
-        // Credential visibility: the owner's client warns before delivering a
-        // key to an `admin_visible` account, because administrators can then
-        // read the whole Vault.
-        let account: Option<(String, String)> = sqlx::query_as(
-            "SELECT username,credential_visibility FROM users WHERE user_id=? AND status='active'",
-        )
-        .bind(user_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(ApiError::internal)?;
-        let Some((username, credential_visibility)) = account else {
-            continue;
-        };
-        let current = members.get(user_id);
-        let status = match current.map(|(_, state)| state.as_str()) {
-            Some("active") => {
-                if current.is_some_and(|(r, _)| r != role && r != "owner") {
-                    "role_differs"
-                } else {
-                    continue;
-                }
-            }
-            Some("invited") => {
-                let delivered: bool = sqlx::query_scalar(
-                    "SELECT EXISTS(SELECT 1 FROM cloud_key_deliveries d JOIN invitations i ON i.invitation_id=d.invitation_id WHERE d.vault_id=? AND d.recipient_user_id=? AND i.accepted_at IS NULL AND d.expires_epoch>?)",
-                )
-                .bind(&vault_id)
-                .bind(user_id)
-                .bind(now)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(ApiError::internal)?;
-                if delivered { "waiting_for_recipient" } else { "waiting_for_owner" }
-            }
-            _ => "waiting_for_owner",
-        };
+    for addition in pending_additions_tx(&mut tx, &vault_id, now).await? {
         let cards = sqlx::query(
             "SELECT c.device_id,c.card_json,c.published_at FROM cloud_device_cards c JOIN devices d ON d.device_id=c.device_id WHERE c.user_id=? AND d.status='active' ORDER BY c.published_at",
         )
-        .bind(user_id)
+        .bind(&addition.user_id)
         .fetch_all(&mut *tx)
         .await
         .map_err(ApiError::internal)?;
-        let status = if cards.is_empty() && status == "waiting_for_owner" { "waiting_for_device" } else { status };
         additions.push(json!({
-            "user_id": user_id,
-            "username": username,
-            "desired_role": role,
-            "via": via,
-            "status": status,
-            "admin_visible": credential_visibility == "admin_visible",
+            "user_id": addition.user_id,
+            "username": addition.username,
+            "desired_role": addition.role,
+            "via": addition.via,
+            "status": addition.status,
+            "admin_visible": addition.admin_visible,
             "device_cards": cards.iter().map(|card| json!({
                 "device_id": card.get::<String, _>("device_id"),
                 "card": serde_json::from_str::<Value>(&card.get::<String, _>("card_json")).unwrap_or(Value::Null),
@@ -1599,18 +1923,8 @@ pub async fn key_distribution(
             })).collect::<Vec<_>>(),
         }));
     }
-    let sourced: Vec<String> = sqlx::query_scalar(
-        "SELECT s.user_id FROM cloud_vault_member_sources s JOIN vault_members vm ON vm.vault_id=s.vault_id AND vm.user_id=s.user_id WHERE s.vault_id=? AND vm.state IN ('active','invited')",
-    )
-    .bind(&vault_id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(ApiError::internal)?;
     let mut removals = Vec::new();
-    for user_id in sourced {
-        if desired.contains_key(&user_id) {
-            continue;
-        }
+    for (user_id, member_state) in pending_removals_tx(&mut tx, &vault_id).await? {
         let username: Option<String> = sqlx::query_scalar("SELECT username FROM users WHERE user_id=?")
             .bind(&user_id)
             .fetch_optional(&mut *tx)
@@ -1619,7 +1933,7 @@ pub async fn key_distribution(
         removals.push(json!({
             "user_id": user_id,
             "username": username,
-            "state": members.get(&user_id).map(|(_, s)| s.clone()),
+            "state": member_state,
             // Access is already blocked by the server; the key-holder still
             // has to rotate the Vault key to remove the member cryptographically.
             "server_access": "blocked",
@@ -1798,14 +2112,76 @@ pub async fn publish_device_card(
     Ok(Json(json!({"published": true})))
 }
 
+/// Unopened, unexpired deliveries for one account device (binds: user,
+/// device, now).
+macro_rules! open_deliveries {
+    () => {
+        "FROM cloud_key_deliveries d JOIN invitations i ON i.invitation_id=d.invitation_id JOIN users u ON u.user_id=d.created_by WHERE d.recipient_user_id=? AND d.recipient_device_id=? AND d.opened_epoch IS NULL AND d.expires_epoch>? AND i.accepted_at IS NULL"
+    };
+}
+
+/// Cheap summary that clients poll: whether there is key work to do.
+pub async fn key_status(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
+    require_ready(&state)?;
+    let user = crate::current_user(&state, &headers).await?;
+    let now = cloud::now_epoch();
+    let mut tx = read_tx(&state, &user).await?;
+    let in_organization: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM cloud_org_members WHERE user_id=?)")
+        .bind(&user.user_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?;
+    let pending_deliveries: i64 = sqlx::query_scalar(concat!("SELECT COUNT(*) ", open_deliveries!()))
+        .bind(&user.user_id)
+        .bind(&user.device_id)
+        .bind(now)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?;
+    // Only owned Vaults with an attachment or grant-derived members can need
+    // anything from their owner.
+    let vaults: Vec<String> = sqlx::query_scalar(
+        "SELECT v.vault_id FROM vault_members vm JOIN vaults v ON v.vault_id=vm.vault_id WHERE vm.user_id=? AND vm.role='owner' AND vm.state='active' AND v.state='active' \
+         AND (EXISTS(SELECT 1 FROM cloud_vault_orgs o WHERE o.vault_id=v.vault_id) OR EXISTS(SELECT 1 FROM cloud_vault_member_sources s WHERE s.vault_id=v.vault_id)) ORDER BY v.vault_id",
+    )
+    .bind(&user.user_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?;
+    let mut owner_actions = Vec::new();
+    for vault_id in vaults {
+        let waiting = pending_additions_tx(&mut tx, &vault_id, now)
+            .await?
+            .iter()
+            .filter(|addition| addition.status == "waiting_for_owner")
+            .count();
+        let removals = pending_removals_tx(&mut tx, &vault_id).await?.len();
+        if waiting > 0 || removals > 0 {
+            owner_actions.push(json!({
+                "vault_id": vault_id,
+                "waiting_for_owner": waiting,
+                "pending_removals": removals,
+            }));
+        }
+    }
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(Json(json!({
+        "in_organization": in_organization,
+        "pending_deliveries": pending_deliveries,
+        "owner_actions": owner_actions,
+    })))
+}
+
 pub async fn my_deliveries(State(state): State<AppState>, headers: HeaderMap) -> Result<Json<Value>, ApiError> {
     require_ready(&state)?;
     let user = crate::current_user(&state, &headers).await?;
     let now = cloud::now_epoch();
     let mut tx = read_tx(&state, &user).await?;
-    let rows = sqlx::query(
-        "SELECT d.delivery_id,d.vault_id,d.invitation_id,d.sealed_token,d.expires_epoch,u.username AS owner FROM cloud_key_deliveries d JOIN invitations i ON i.invitation_id=d.invitation_id JOIN users u ON u.user_id=d.created_by WHERE d.recipient_user_id=? AND d.recipient_device_id=? AND d.opened_epoch IS NULL AND d.expires_epoch>? AND i.accepted_at IS NULL ORDER BY d.created_epoch",
-    )
+    let rows = sqlx::query(concat!(
+        "SELECT d.delivery_id,d.vault_id,d.invitation_id,d.sealed_token,d.expires_epoch,u.username AS owner ",
+        open_deliveries!(),
+        " ORDER BY d.created_epoch"
+    ))
     .bind(&user.user_id)
     .bind(&user.device_id)
     .bind(now)
