@@ -482,6 +482,26 @@ async fn a_stored_admin_cannot_touch_protected_accounts_or_mint_a_root() {
     }
     assert_eq!(state_of_world(&world).await, before);
 
+    // Credential visibility is root's to choose; without a choice an admin invites.
+    for (choice, expected) in [
+        (json!("private"), StatusCode::FORBIDDEN),
+        (json!("admin_visible"), StatusCode::FORBIDDEN),
+        (Value::Null, StatusCode::CREATED),
+    ] {
+        let (status, response) = world
+            .bearer(
+                &cast.admin,
+                Method::POST,
+                "/api/v1/admin/account-invitations",
+                Some(json!({"username": "new@example.test", "credential_visibility": choice})),
+            )
+            .await;
+        assert_eq!(status, expected, "{response}");
+        if expected == StatusCode::FORBIDDEN {
+            assert_eq!(error_code(&response), "INSTANCE_ADMIN_REQUIRED");
+        }
+    }
+
     // An invitation token sets the password of the account it creates.
     exec(&world, "DELETE FROM users WHERE user_id=?", &[&cast.root.user_id]).await;
     let (status, response) = world

@@ -3211,6 +3211,13 @@ pub async fn create_account_invitation(
     if actor != InstanceRole::Root && state.config.is_instance_admin(&username) {
         return Err(crate::instance_roles::role_protected());
     }
+    // Who can see credentials is root's decision, for a new account as well.
+    if actor != InstanceRole::Root && request.credential_visibility.is_some() {
+        return Err(ApiError::forbidden(
+            "INSTANCE_ADMIN_REQUIRED",
+            "only a root administrator chooses the credential visibility of an account",
+        ));
+    }
 
     let user_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
         .fetch_one(&mut *tx)
