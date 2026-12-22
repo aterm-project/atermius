@@ -217,7 +217,7 @@ void main() {
         };
 
         stage = 'create the Vault and add both people';
-        await o.app.createVault(name);
+        await whenListed(o.app, () => o.app.createVault(name));
         await idle(o.app);
         final id = vaultId = o.app.vaults
             .singleWhere((vault) => o.app.vaultNameFor(vault.id) == name)
@@ -288,7 +288,7 @@ void main() {
           );
         }
         final later = syntheticHost('$name-later', 21);
-        await v.app.saveHost(later);
+        await whenListed(v.app, () => v.app.saveHost(later));
         await openVault(v.app, id);
         await openVault(o.app, id);
         check(
@@ -356,20 +356,26 @@ void main() {
         );
         await openVault(a.app, id);
         final current = a.app.hosts.singleWhere((h) => h.id == host.id);
-        await a.app.saveHost(
-          HostRecord.fromJson({...current.toJson(), 'name': '$name-renamed'}),
+        await whenListed(
+          a.app,
+          () => a.app.saveHost(
+            HostRecord.fromJson({...current.toJson(), 'name': '$name-renamed'}),
+          ),
         );
         await openVault(a.app, id);
         check(
           await toReplace() == (open: 2, changed: 0),
           'renaming a Host counts as a new password',
         );
-        await a.app.saveHost(
-          syntheticHost(
-            '$name-renamed',
-            20,
-            id: host.id,
-            password: 'another-synthetic-value',
+        await whenListed(
+          a.app,
+          () => a.app.saveHost(
+            syntheticHost(
+              '$name-renamed',
+              20,
+              id: host.id,
+              password: 'another-synthetic-value',
+            ),
           ),
         );
         await openVault(a.app, id);
@@ -382,8 +388,10 @@ void main() {
           await device.app.selectVault(home);
           await idle(device.app);
         }
-      } catch (error) {
-        throw AcceptanceFailure('$stage: ${safeError(error)}');
+      } catch (error, stack) {
+        throw AcceptanceFailure(
+          '$stage: ${safeError(error)} ${codeAt(stack)}'.trimRight(),
+        );
       }
     });
   }, timeout: const Timeout(Duration(minutes: 10)));

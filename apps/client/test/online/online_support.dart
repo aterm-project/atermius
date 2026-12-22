@@ -18,6 +18,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' show ClientException;
 import 'package:sodium/sodium_sumo.dart';
 import 'package:uuid/uuid.dart';
+import 'package:web_socket_channel/web_socket_channel.dart'
+    show WebSocketChannelException;
 
 /// A failed check. [message] is fixed text without account or instance data.
 class AcceptanceFailure implements Exception {
@@ -37,8 +39,18 @@ String safeError(Object error) => switch (error) {
   AcceptanceFailure() => error.message,
   ApiException() => 'HTTP ${error.statusCode} ${error.code}',
   CloudAccessException() => 'client refused: ${error.code}',
+  WebSocketChannelException(:final Object inner) =>
+    'WebSocket ${safeError(inner)}',
+  WebSocketException() => 'WebSocketException ${error.httpStatusCode}',
   _ => '${error.runtimeType}',
 };
+
+/// Where in the client [stack] comes from: file and line only.
+String codeAt(StackTrace stack) => RegExp(r'package:aterm_client/(\S+?:\d+)')
+    .allMatches('$stack')
+    .take(4)
+    .map((match) => match[1])
+    .join(' < ');
 
 /// Runs [body] with output suppressed (app logs may name the instance) and
 /// reports its failure by [safeError] only. Errors of the app's background
@@ -240,10 +252,25 @@ class Device {
   }
 }
 
+/// Waits until [app] has nothing left to do. A request on a dropped connection
+/// ends after 30 seconds only, and one pass makes several.
 Future<void> idle(AppController app) async {
-  for (var i = 0; i < 1200 && (app.syncing || app.busy); i++) {
+  final watch = Stopwatch()..start();
+  bool working() => app.syncing || app.busy || app.syncStatus == 'syncing';
+  while (working() && watch.elapsed < const Duration(seconds: 100)) {
     await Future<void>.delayed(const Duration(milliseconds: 25));
   }
+}
+
+/// Runs [change] when the app is not just listing its Vaults again: until then
+/// it answers "try changing it again shortly".
+Future<T> whenListed<T>(AppController app, Future<T> Function() change) async {
+  final watch = Stopwatch()..start();
+  while (app.membershipRefreshActiveForTesting &&
+      watch.elapsed < const Duration(seconds: 100)) {
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+  }
+  return change();
 }
 
 /// The public network may drop a connection before the answer. Only for reads
@@ -269,12 +296,19 @@ Future<void> openVault(AppController app, String vaultId) async {
   await retryLostConnection(() => app.selectVault(vaultId));
   check(app.activeVault?.id == vaultId, 'a Vault could not be opened');
   await idle(app);
-  await retryLostConnection(app.synchronize);
-  await idle(app);
-  check(
-    !app.syncing && const {'idle', 'deletion_pending'}.contains(app.syncStatus),
-    'a Vault could not be synchronized',
-  );
+  for (var attempt = 1; attempt <= 6; attempt++) {
+    await retryLostConnection(app.synchronize);
+    await idle(app);
+    // The pass itself may have lost its connection, and the next automatic
+    // pass may already have started: only a finished pass counts.
+    if (!app.syncing &&
+        const {'idle', 'deletion_pending', 'read_only'}
+            .contains(app.syncStatus)) {
+      return;
+    }
+    await Future<void>.delayed(Duration(seconds: attempt));
+  }
+  throw AcceptanceFailure('a Vault could not be synchronized (${app.syncStatus})');
 }
 
 /// The signed-in account must not own anything with Hosts in it.
@@ -322,7 +356,7 @@ Future<List<String>> listedVaultIds(Device device) async {
 Future<void> saveInVault(Device device, String vaultId, HostRecord host) async {
   final previous = device.app.activeVault!.id;
   await openVault(device.app, vaultId);
-  await device.app.saveHost(host);
+  await whenListed(device.app, () => device.app.saveHost(host));
   await openVault(device.app, vaultId);
   check(device.app.pendingCount == 0, 'a Host was not synchronized');
   await device.app.selectVault(previous);

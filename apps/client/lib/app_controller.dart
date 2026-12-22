@@ -12994,11 +12994,34 @@ class AppController extends ChangeNotifier {
     return () async {
       try {
         await previous;
+        if (_membershipRefreshActive) await _membershipRefreshSettled();
         return await action();
       } finally {
         completion.complete();
       }
     }();
+  }
+
+  /// The Vault list is read again every now and then, which takes seconds on
+  /// a slow network. A change made meanwhile waits for it instead of being
+  /// refused, unless the refresh took the selected Vault away. With
+  /// [andSync] it also waits for the pass that is running.
+  Future<void> _membershipRefreshSettled({bool andSync = false}) async {
+    final auth = authScopeToken;
+    final vaultId = activeVault?.id;
+    while (true) {
+      try {
+        await waitForMembershipRefresh();
+      } catch (_) {
+        // Whoever started the refresh reports its failure.
+      }
+      final sync = andSync && syncing ? _activeSyncCompletion?.future : null;
+      if (sync == null) break;
+      await sync;
+    }
+    if (authScopeToken != auth || activeVault?.id != vaultId) {
+      throw StateError(currentL10n.theWorkspaceChanged);
+    }
   }
 
   Future<void> _deleteRecord(
@@ -19348,6 +19371,7 @@ class AppController extends ChangeNotifier {
     required String role,
     int expiresInSeconds = 7 * 24 * 3600,
   }) async {
+    if (_membershipRefreshActive) await _membershipRefreshSettled();
     _assertEditsAllowed(requireWritableVault: true);
     if (!const {'editor', 'viewer'}.contains(role)) {
       throw FormatException(currentL10n.theInvitationRoleCanOnlyBe);
@@ -19603,6 +19627,9 @@ class AppController extends ChangeNotifier {
   /// same key epoch with only the `manager` flag changed. Throws
   /// [VaultManagerDevicesNotReady] when a member device is too old.
   Future<void> setVaultManager(String userId, bool manager) async {
+    if (_membershipRefreshActive || syncing) {
+      await _membershipRefreshSettled(andSync: true);
+    }
     _assertEditsAllowed(requireWritableVault: true);
     if (vaultMembershipBusy) {
       throw StateError(currentL10n.aVaultMemberChangeIsIn);
@@ -19800,6 +19827,9 @@ class AppController extends ChangeNotifier {
     bool transferOwnership = false,
     bool succession = false,
   }) async {
+    if (_membershipRefreshActive || syncing) {
+      await _membershipRefreshSettled(andSync: true);
+    }
     _assertEditsAllowed(requireWritableVault: true);
     if (vaultMembershipBusy) {
       throw StateError(currentL10n.aVaultMemberChangeIsIn);
@@ -20348,6 +20378,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> acceptVaultInvitation(String token) async {
+    if (_membershipRefreshActive) await _membershipRefreshSettled();
     _assertEditsAllowed();
     final invitationToken = token.trim();
     if (invitationToken.isEmpty) {
@@ -20446,6 +20477,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<String> approveDeviceEnrollment(String enrollmentJson) async {
+    if (_membershipRefreshActive) await _membershipRefreshSettled();
     _assertEditsAllowed();
     if (_vaultDescriptors.any((vault) => vault.status == 'deleting')) {
       throw StateError(currentL10n.aVaultIsInItsDeletion);
@@ -21132,6 +21164,7 @@ class AppController extends ChangeNotifier {
   Future<({String vaultId, Object? selection})> createVaultInScope(
     String name,
   ) async {
+    if (_membershipRefreshActive) await _membershipRefreshSettled();
     _assertEditsAllowed();
     if (name.trim().isEmpty) throw FormatException(currentL10n.enterAVaultName);
     final client = _requireApi();
@@ -22826,6 +22859,7 @@ class AppController extends ChangeNotifier {
     required String password,
     required bool cancel,
   }) async {
+    if (_membershipRefreshActive) await _membershipRefreshSettled();
     _assertEditsAllowed();
     if (vaultLifecycleBusy) throw StateError(currentL10n.aVaultStateActionIsIn);
     final vault =

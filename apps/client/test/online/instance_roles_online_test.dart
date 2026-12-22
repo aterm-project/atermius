@@ -294,8 +294,10 @@ void main() {
           'a removed role still works',
         );
         check((await access(m)).role == null, 'the removed role is reported');
-      } catch (error) {
-        throw AcceptanceFailure('$stage: ${safeError(error)}');
+      } catch (error, stack) {
+        throw AcceptanceFailure(
+          '$stage: ${safeError(error)} ${codeAt(stack)}'.trimRight(),
+        );
       }
     });
   }, timeout: const Timeout(Duration(minutes: 6)));

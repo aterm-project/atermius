@@ -365,10 +365,13 @@ void main() {
         ], team['revision'] as int);
 
         stage = 'create the team Vault and grant the team';
-        final vaultId = await o.service.createTeamVault(
-          name: name,
-          orgId: orgId,
-          grants: [(type: 'team', id: teamId, role: 'editor')],
+        final vaultId = await whenListed(
+          o.app,
+          () => o.service.createTeamVault(
+            name: name,
+            orgId: orgId,
+            grants: [(type: 'team', id: teamId, role: 'editor')],
+          ),
         );
         created.vaultId = vaultId;
         final first = syntheticHost('$name-owner', 10);
@@ -581,8 +584,10 @@ void main() {
             'the activity log is missing events',
           );
         }
-      } catch (error) {
-        throw AcceptanceFailure('failed to $stage: ${safeError(error)}');
+      } catch (error, stack) {
+        throw AcceptanceFailure(
+          'failed to $stage: ${safeError(error)} ${codeAt(stack)}'.trimRight(),
+        );
       }
     });
   }, timeout: const Timeout(Duration(minutes: 10)));

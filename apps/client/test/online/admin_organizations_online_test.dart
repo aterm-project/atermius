@@ -192,8 +192,10 @@ void main() {
           ),
           'the take-over is missing in the activity log',
         );
-      } catch (error) {
-        throw AcceptanceFailure('$stage: ${safeError(error)}');
+      } catch (error, stack) {
+        throw AcceptanceFailure(
+          '$stage: ${safeError(error)} ${codeAt(stack)}'.trimRight(),
+        );
       }
     });
   }, timeout: const Timeout(Duration(minutes: 5)));

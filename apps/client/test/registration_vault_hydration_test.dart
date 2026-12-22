@@ -1554,6 +1554,38 @@ void main() {
     },
   );
 
+  test('a Host saved while the Vaults are listed again waits for it', () async {
+    final harness = await _createRegisteredSyncHarness(sodium);
+    final app = harness.app;
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    harness.api
+      ..nextVaultsEntered = entered
+      ..nextVaultsRelease = release;
+    try {
+      final refresh = app.reloadVaultsForTesting();
+      await entered.future.timeout(const Duration(seconds: 5));
+      final saving = app.saveHost(
+        const HostRecord(
+          id: '6f0d6c1e-3a55-4a53-9d2e-0a5d3f0d7a11',
+          name: 'saved during a refresh',
+          address: '192.0.2.10',
+          port: 22,
+          username: 'operator',
+        ),
+      );
+      expect(app.membershipRefreshActiveForTesting, isTrue);
+      release.complete();
+      await saving.timeout(const Duration(seconds: 15));
+      await refresh;
+      expect(app.hosts.single.name, 'saved during a refresh');
+    } finally {
+      if (!release.isCompleted) release.complete();
+      app.dispose();
+      await harness.database.close();
+    }
+  });
+
   test(
     'known-host approval follows a same-scope repository replacement during its pre-write pull',
     () async {
