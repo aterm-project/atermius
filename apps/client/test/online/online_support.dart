@@ -13,6 +13,7 @@ import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:http/http.dart' show ClientException;
 import 'package:sodium/sodium_sumo.dart';
 
 /// A failed check. [message] is fixed text without account or instance data.
@@ -54,6 +55,23 @@ Future<void> quietly(Future<void> Function() body) {
     zoneSpecification: ZoneSpecification(print: (_, _, _, _) {}),
   );
   return done.future;
+}
+
+/// Trusts one more certificate, for an instance that signs its own. Nothing
+/// else about TLS verification changes.
+void trustCertificate(String path) {
+  final context = SecurityContext(withTrustedRoots: true)
+    ..setTrustedCertificates(path);
+  HttpOverrides.global = _TrustOne(context);
+}
+
+class _TrustOne extends HttpOverrides {
+  _TrustOne(this.trusted);
+  final SecurityContext trusted;
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(context ?? trusted);
 }
 
 typedef Credentials = ({String username, String password});
@@ -172,12 +190,26 @@ class Device {
     await idle(app);
   }
 
-  /// Revokes the device this run enrolled, then clears the local session.
+  /// Revokes the devices of this dedicated test account, this run's own last
+  /// (an earlier run may have lost the network before it could), then clears
+  /// the local session.
   Future<void> revokeSelf() async {
     final api = app.api;
     final identity = app.identity;
     if (app.session == null || api == null || identity == null) return;
-    await api.revokeDevice(identity.deviceId);
+    final own = identity.deviceId;
+    final devices = await retryLostConnection(api.devices);
+    for (final device in devices) {
+      final id = device['device_id'] as String;
+      if (id == own || device['status'] != 'active') continue;
+      await retryLostConnection(() => api.revokeDevice(id));
+    }
+    try {
+      await retryLostConnection(() => api.revokeDevice(own));
+    } on ApiException catch (error) {
+      // The lost answer was a yes: the session went with the device.
+      if (error.statusCode != 401) rethrow;
+    }
     try {
       await app.logout();
     } catch (_) {
@@ -192,13 +224,30 @@ Future<void> idle(AppController app) async {
   }
 }
 
+/// The public network may drop a connection before the answer. Only for reads
+/// and for writes that may be repeated.
+Future<T> retryLostConnection<T>(Future<T> Function() request) async {
+  for (var attempt = 1; ; attempt++) {
+    try {
+      return await request();
+    } catch (error) {
+      final lost =
+          error is SyncReadTransportUnavailableException ||
+          error is ClientException ||
+          error is SocketException;
+      if (!lost || attempt == 4) rethrow;
+      await Future<void>.delayed(Duration(seconds: attempt));
+    }
+  }
+}
+
 /// Selects [vaultId] and synchronizes it, failing unless that really happened:
 /// an empty Host list must never come from a Vault that was not read.
 Future<void> openVault(AppController app, String vaultId) async {
-  await app.selectVault(vaultId);
+  await retryLostConnection(() => app.selectVault(vaultId));
   check(app.activeVault?.id == vaultId, 'a Vault could not be opened');
   await idle(app);
-  await app.synchronize();
+  await retryLostConnection(app.synchronize);
   await idle(app);
   check(
     !app.syncing && const {'idle', 'deletion_pending'}.contains(app.syncStatus),

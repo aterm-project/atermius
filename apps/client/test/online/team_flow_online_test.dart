@@ -8,6 +8,9 @@
 //   ATERMIUS_ONLINE_ACCOUNTS_FILE=/private/path/accounts.json \
 //   flutter test test/online/team_flow_online_test.dart
 //
+// For an instance with its own certificate also set ATERMIUS_ONLINE_CA_FILE to
+// that certificate (PEM).
+//
 // accounts.json (chmod 600):
 //   {"owner":{"username":"..","password":".."},
 //    "member":{"username":"..","password":".."}}
@@ -226,6 +229,8 @@ void main() {
       var stage = 'read the accounts';
       try {
         final accounts = readAccounts(accountsFile);
+        final ca = Platform.environment['ATERMIUS_ONLINE_CA_FILE'] ?? '';
+        if (ca.isNotEmpty) trustCertificate(ca);
         FlutterSecureStorage.setMockInitialValues({});
         final sodium = await SodiumSumoInit.init();
 
@@ -392,8 +397,7 @@ void main() {
           stage = 'read the activity log';
           final log = await o.service.api.orgAudit(orgId, limit: 100);
           final actions = {
-            for (final event in log['events'] as List)
-              (event as Map)['action'],
+            for (final event in log['events'] as List) (event as Map)['action'],
           };
           check(
             actions.containsAll(const [
