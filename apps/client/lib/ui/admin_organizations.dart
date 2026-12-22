@@ -1,0 +1,886 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../api/api_client.dart';
+import '../app_controller.dart';
+import '../cloud/cloud_access_service.dart';
+import '../l10n/l10n.dart';
+import 'app_density.dart';
+import 'app_motion.dart';
+import 'app_theme.dart';
+import 'cloud_access/cloud_access_common.dart';
+import 'ios_native/ios_native.dart';
+import 'settings_scaffold.dart';
+import 'surfaces.dart';
+
+/// The `/admin/organizations` section: every organization of the instance as
+/// a table; a row opens its details and owner actions in a side sheet.
+///
+/// Key it by account and server: what it loaded belongs to one scope.
+class AdminOrganizationsSection extends StatefulWidget {
+  const AdminOrganizationsSection({required this.app, super.key});
+
+  final AppController app;
+
+  @override
+  State<AdminOrganizationsSection> createState() =>
+      _AdminOrganizationsSectionState();
+}
+
+/// The server and account a request was made for.
+class _Scope {
+  _Scope(this.app)
+    : client = app.api,
+      token = app.authScopeToken,
+      accountId = app.currentAccountId;
+
+  final AppController app;
+  final Object? client;
+  final Object token;
+  final String? accountId;
+
+  bool get current =>
+      identical(app.api, client) &&
+      app.authScopeToken == token &&
+      app.currentAccountId == accountId &&
+      app.isInstanceAdmin;
+}
+
+class _Organization {
+  _Organization(Map<String, dynamic> json)
+    : id = json['org_id'] as String,
+      name = json['name'] as String,
+      createdAt = DateTime.parse(json['created_at'] as String),
+      memberCount = json['member_count'] as int,
+      teamCount = json['team_count'] as int,
+      vaultCount = json['vault_count'] as int,
+      activeOwnerCount = json['active_owner_count'] as int,
+      ownerNames = (json['owner_usernames'] as List).cast<String>();
+
+  final String id;
+  final String name;
+  final DateTime createdAt;
+  final int memberCount;
+  final int teamCount;
+  final int vaultCount;
+  final int activeOwnerCount;
+  final List<String> ownerNames;
+}
+
+typedef _Member = ({
+  String userId,
+  String username,
+  String role,
+  String status,
+});
+
+class _Detail {
+  _Detail(Map<String, dynamic> json)
+    : organization = _Organization(json),
+      members = [
+        for (final member in _objects(json['members']))
+          (
+            userId: member['user_id'] as String,
+            username: member['username'] as String,
+            role: member['role'] as String,
+            status: member['status'] as String,
+          ),
+      ],
+      teams = [
+        for (final team in _objects(json['teams']))
+          (
+            name: team['name'] as String,
+            memberCount: team['member_count'] as int,
+          ),
+      ],
+      vaults = [
+        for (final vault in _objects(json['vaults']))
+          (
+            id: vault['vault_id'] as String,
+            ownerName: vault['owner_username'] as String,
+          ),
+      ];
+
+  final _Organization organization;
+  final List<_Member> members;
+  final List<({String name, int memberCount})> teams;
+  final List<({String id, String ownerName})> vaults;
+}
+
+Iterable<Map<String, dynamic>> _objects(Object? list) =>
+    (list as List).map((item) => (item as Map).cast<String, dynamic>());
+
+typedef _Page = ({
+  List<_Organization> organizations,
+  int total,
+  int limit,
+  int offset,
+});
+
+String _count(int value) => NumberFormat.decimalPattern().format(value);
+
+class _AdminOrganizationsSectionState extends State<AdminOrganizationsSection> {
+  static const _pageSize = 50;
+
+  _Page? _page;
+  Object? _error;
+  bool _loading = false;
+  int _request = 0;
+
+  /// The organization whose details are open beside the table, if any.
+  String? _openId;
+
+  AppController get app => widget.app;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load(0));
+  }
+
+  Future<void> _load(int offset) async {
+    final scope = _Scope(app);
+    if (!scope.current) return;
+    final request = ++_request;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    _Page? page;
+    Object? error;
+    try {
+      final json = await CloudAccessService(
+        app,
+      ).api.adminOrganizations(limit: _pageSize, offset: offset);
+      page = (
+        organizations: [
+          for (final item in _objects(json['organizations']))
+            _Organization(item),
+        ],
+        total: json['total'] as int,
+        limit: json['limit'] as int,
+        offset: json['offset'] as int,
+      );
+    } catch (caught) {
+      error = caught;
+    }
+    if (!mounted || request != _request || !scope.current) return;
+    setState(() {
+      _loading = false;
+      _error = error;
+      if (page != null) _page = page;
+    });
+  }
+
+  Future<void> _reload() => _load(_page?.offset ?? 0);
+
+  Future<void> _open(_Organization organization) async {
+    if (_openId != null) return;
+    setState(() => _openId = organization.id);
+    await showAppDialog<void>(
+      context: context,
+      motion: AppDialogMotion.sideSheet,
+      builder: (_) => _OrganizationDrawer(
+        app: app,
+        orgId: organization.id,
+        onChanged: () {
+          if (mounted) unawaited(_reload());
+        },
+      ),
+    );
+    if (mounted) setState(() => _openId = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final page = _page;
+    final hasPrevious = page != null && page.offset > 0;
+    final hasNext =
+        page != null && page.offset + page.organizations.length < page.total;
+    return SettingsCards(
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(17),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.adminOrgTitle,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    IconButton(
+                      key: const ValueKey('admin_orgs_refresh'),
+                      tooltip: l10n.refresh,
+                      onPressed: _loading ? null : () => unawaited(_reload()),
+                      icon: _loading
+                          ? const SizedBox(
+                              width: 17,
+                              height: 17,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded),
+                    ),
+                  ],
+                ),
+                if (_error case final error?) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    cloudAccessErrorText(context, error),
+                    style: TextStyle(color: palette.red),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    key: const ValueKey('admin_orgs_retry'),
+                    onPressed: _loading ? null : () => unawaited(_reload()),
+                    icon: const Icon(Icons.restart_alt_rounded),
+                    label: Text(l10n.retry),
+                  ),
+                ],
+                if (_loading && page == null) ...[
+                  const SizedBox(height: 14),
+                  const LinearProgressIndicator(),
+                ] else if (page != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    page.total == 0
+                        ? l10n.adminOrgEmpty
+                        : page.organizations.isEmpty
+                        ? l10n.adminOrgEmptyPage
+                        : l10n.adminOrgShowing(
+                            page.offset + 1,
+                            page.offset + page.organizations.length,
+                            page.total,
+                          ),
+                    style: TextStyle(color: palette.muted, fontSize: 12),
+                  ),
+                  if (page.organizations.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _OrganizationsTable(
+                      organizations: page.organizations,
+                      openId: _openId,
+                      onOpen: (organization) =>
+                          unawaited(_open(organization)),
+                    ),
+                  ],
+                  if (hasPrevious || hasNext) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          key: const ValueKey('admin_orgs_previous'),
+                          onPressed: !hasPrevious || _loading
+                              ? null
+                              : () {
+                                  final offset = page.offset - page.limit;
+                                  unawaited(_load(offset < 0 ? 0 : offset));
+                                },
+                          icon: const Icon(Icons.chevron_left_rounded),
+                          label: Text(l10n.previous),
+                        ),
+                        OutlinedButton.icon(
+                          key: const ValueKey('admin_orgs_next'),
+                          onPressed: !hasNext || _loading
+                              ? null
+                              : () => unawaited(
+                                  _load(page.offset + page.limit),
+                                ),
+                          icon: const Icon(Icons.chevron_right_rounded),
+                          label: Text(l10n.next),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Short warning for an organization nobody active can manage.
+class _NoActiveOwner extends StatelessWidget {
+  const _NoActiveOwner({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.palette.orange;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.warning_amber_rounded, size: 14, color: color),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            context.l10n.adminOrgNoActiveOwner,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Looks and behaves like the accounts table of the Users section.
+class _OrganizationsTable extends StatelessWidget {
+  const _OrganizationsTable({
+    required this.organizations,
+    required this.openId,
+    required this.onOpen,
+  });
+
+  final List<_Organization> organizations;
+  final String? openId;
+  final ValueChanged<_Organization> onOpen;
+
+  /// Below this the columns do not fit: each row becomes a block of lines.
+  static const double _compactBelow = 700;
+  static const double _countWidth = 82;
+  static const double _createdWidth = 132;
+  static const double _chevronWidth = 22;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final head = TextStyle(
+      fontSize: 11,
+      fontWeight: FontWeight.w600,
+      color: palette.muted,
+    );
+    Widget label(String text, {TextAlign? align}) => Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: align,
+      style: head,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < _compactBelow;
+        return Container(
+          key: const ValueKey('admin_orgs_table'),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: palette.blockFill(SurfaceScope.depthOf(context) + 1),
+            borderRadius: BorderRadius.circular(
+              SurfaceScope.concentric(
+                context,
+                fallback: AppDensity.of(context).radiusLg,
+                floor: AppDensity.of(context).radiusMd,
+              ),
+            ),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!compact)
+                  Container(
+                    key: const ValueKey('admin_orgs_table_header'),
+                    color: palette.surfaceSoft,
+                    padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
+                    child: Row(
+                      children: [
+                        Expanded(child: label(l10n.adminOrgName)),
+                        const SizedBox(width: 12),
+                        Expanded(child: label(l10n.adminOrgOwners)),
+                        for (final column in [
+                          l10n.cloudAccessMembers,
+                          l10n.cloudAccessTeams,
+                          l10n.adminOrgVaults,
+                        ])
+                          SizedBox(
+                            width: _countWidth,
+                            child: label(column, align: TextAlign.end),
+                          ),
+                        const SizedBox(width: 18),
+                        SizedBox(
+                          width: _createdWidth,
+                          child: label(l10n.adminUsersColumnCreated),
+                        ),
+                        const SizedBox(width: _chevronWidth),
+                      ],
+                    ),
+                  ),
+                for (final (index, organization) in organizations.indexed) ...[
+                  if (index > 0) const Divider(height: 1, thickness: 1),
+                  _row(context, organization, compact),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _row(BuildContext context, _Organization org, bool compact) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final muted = TextStyle(fontSize: 12, color: palette.muted);
+    final name = Text(
+      org.name,
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+    );
+    final owners = org.ownerNames.isEmpty
+        ? null
+        : Text(
+            org.ownerNames.join(', '),
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 12),
+          );
+    final warning = org.activeOwnerCount == 0
+        ? _NoActiveOwner(key: ValueKey('admin_org_no_owner_${org.id}'))
+        : null;
+    final chevron = SizedBox(
+      width: _chevronWidth,
+      child: Icon(
+        Icons.chevron_right_rounded,
+        size: 18,
+        color: palette.muted,
+      ),
+    );
+    return MergeSemantics(
+      key: ValueKey('admin_org_${org.id}'),
+      child: InkWell(
+        onTap: () => onOpen(org),
+        child: Container(
+          color: org.id == openId ? palette.lime.withValues(alpha: .14) : null,
+          padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+          child: Row(
+            children: compact
+                ? [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          name,
+                          if (owners != null) ...[
+                            const SizedBox(height: 3),
+                            owners,
+                          ],
+                          if (warning != null) ...[
+                            const SizedBox(height: 3),
+                            warning,
+                          ],
+                          const SizedBox(height: 5),
+                          Text(
+                            '${l10n.cloudAccessMembers} '
+                            '${_count(org.memberCount)} · '
+                            '${l10n.cloudAccessTeams} '
+                            '${_count(org.teamCount)} · '
+                            '${l10n.adminOrgVaults} '
+                            '${_count(org.vaultCount)}',
+                            style: muted,
+                          ),
+                        ],
+                      ),
+                    ),
+                    chevron,
+                  ]
+                : [
+                    Expanded(child: name),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [?owners, ?warning],
+                      ),
+                    ),
+                    for (final value in [
+                      org.memberCount,
+                      org.teamCount,
+                      org.vaultCount,
+                    ])
+                      SizedBox(
+                        width: _countWidth,
+                        child: Text(
+                          _count(value),
+                          textAlign: TextAlign.end,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    const SizedBox(width: 18),
+                    SizedBox(
+                      width: _createdWidth,
+                      child: Text(
+                        DateFormat.yMMMd().format(org.createdAt.toLocal()),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: muted,
+                      ),
+                    ),
+                    chevron,
+                  ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One organization in a panel over the right edge of the console. It closes
+/// itself when the console or the account and server it was opened for go.
+class _OrganizationDrawer extends StatefulWidget {
+  const _OrganizationDrawer({
+    required this.app,
+    required this.orgId,
+    required this.onChanged,
+  });
+
+  final AppController app;
+  final String orgId;
+  final VoidCallback onChanged;
+
+  @override
+  State<_OrganizationDrawer> createState() => _OrganizationDrawerState();
+}
+
+class _OrganizationDrawerState extends State<_OrganizationDrawer> {
+  late final _Scope _scope = _Scope(widget.app);
+  ModalRoute<Object?>? _route;
+  _Detail? _detail;
+  Object? _loadError;
+  Object? _actionError;
+  bool _loading = false;
+  bool _busy = false;
+  int _request = 0;
+
+  AppController get app => widget.app;
+
+  bool get _live =>
+      mounted &&
+      (_route?.isActive ?? true) &&
+      _scope.current &&
+      app.stage == ClientStage.workspace &&
+      !app.workspaceLocked &&
+      app.page == WorkspacePage.admin;
+
+  @override
+  void initState() {
+    super.initState();
+    // Captured now, not at first use: it names what the panel was opened for.
+    _scope;
+    app.addListener(_onAppChanged);
+    unawaited(_load());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
+
+  @override
+  void dispose() {
+    app.removeListener(_onAppChanged);
+    super.dispose();
+  }
+
+  void _onAppChanged() {
+    if (!mounted || _live) return;
+    final route = _route;
+    if (route != null && route.isActive) route.navigator?.removeRoute(route);
+  }
+
+  Future<void> _load() async {
+    final request = ++_request;
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    _Detail? detail;
+    Object? error;
+    try {
+      detail = _Detail(
+        await CloudAccessService(app).api.adminOrganization(widget.orgId),
+      );
+    } catch (caught) {
+      error = caught;
+    }
+    if (!_live || request != _request) return;
+    setState(() {
+      _loading = false;
+      _loadError = error;
+      if (detail != null) _detail = detail;
+    });
+  }
+
+  Future<void> _makeOwner({
+    required String userId,
+    required String title,
+    required String action,
+  }) async {
+    if (_busy) return;
+    final confirmed = await confirmCloudAction(
+      context,
+      title: title,
+      message: context.l10n.adminOrgOwnerConfirm,
+      action: action,
+      destructive: false,
+    );
+    if (!confirmed || !_live || _busy) return;
+    setState(() {
+      _busy = true;
+      _actionError = null;
+    });
+    Object? error;
+    try {
+      await CloudAccessService(
+        app,
+      ).api.adminSetOrganizationOwner(widget.orgId, userId);
+    } catch (caught) {
+      error = caught;
+    }
+    if (!_live) return;
+    setState(() => _actionError = error);
+    // Also after a refusal: the members shown are what it disagreed with.
+    widget.onChanged();
+    await _load();
+    if (_live) setState(() => _busy = false);
+  }
+
+  String _errorText(Object error) => switch (error) {
+    ApiException(code: 'ORG_MEMBER_REQUIRED') =>
+      context.l10n.adminOrgMemberRequired,
+    _ => cloudAccessErrorText(context, error),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final density = AppDensity.of(context);
+    final content = Column(
+      key: ValueKey('admin_org_drawer_${widget.orgId}'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                context.l10n.adminOrgDetailsTitle,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('admin_org_drawer_close'),
+              tooltip: context.l10n.close,
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
+        SizedBox(height: density.space4),
+        Expanded(child: SingleChildScrollView(child: _body(context))),
+      ],
+    );
+    // iPhone: the route is a system sheet that brings its own surface.
+    if (isIosPhone(context)) {
+      return SafeArea(
+        child: Padding(padding: density.dialogPadding, child: content),
+      );
+    }
+    return Dialog(
+      insetPadding: EdgeInsets.zero,
+      alignment: Alignment.centerRight,
+      child: SizedBox(
+        width: density.dialogLg,
+        height: double.infinity,
+        child: Padding(padding: density.dialogPadding, child: content),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final detail = _detail;
+    final muted = TextStyle(fontSize: 12, color: palette.muted);
+    Widget error(Object value) => Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(_errorText(value), style: TextStyle(color: palette.red)),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_actionError case final value?) error(value),
+        if (_loadError case final value?) ...[
+          error(value),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const ValueKey('admin_org_drawer_retry'),
+              onPressed: _loading ? null : () => unawaited(_load()),
+              icon: const Icon(Icons.restart_alt_rounded),
+              label: Text(l10n.retry),
+            ),
+          ),
+        ],
+        if (_loading) const LinearProgressIndicator(),
+        if (detail != null) ..._details(context, detail, muted),
+      ],
+    );
+  }
+
+  List<Widget> _details(BuildContext context, _Detail detail, TextStyle muted) {
+    final l10n = context.l10n;
+    final org = detail.organization;
+    final selfIsOwner = detail.members.any(
+      (member) =>
+          member.role == 'owner' && app.isCurrentAdminAccount(member.userId),
+    );
+    final enabled = !_busy && !_loading;
+    Widget none() => Text(l10n.adminOrgNone, style: muted);
+    Widget entry(String title, String subtitle, {Widget? trailing}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      // The action drops below the text when both do not fit.
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title, style: const TextStyle(fontSize: 13)),
+              Text(subtitle, style: muted),
+            ],
+          ),
+          ?trailing,
+        ],
+      ),
+    );
+    return [
+      Text(
+        org.name,
+        key: const ValueKey('admin_org_drawer_name'),
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        '${l10n.adminUsersColumnCreated} '
+        '${DateFormat.yMMMd().add_jm().format(org.createdAt.toLocal())}',
+        style: muted,
+      ),
+      if (org.activeOwnerCount == 0) ...[
+        const SizedBox(height: 6),
+        const _NoActiveOwner(),
+      ],
+      if (!selfIsOwner) ...[
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: FilledButton.tonal(
+            key: const ValueKey('admin_org_take_over'),
+            onPressed: !enabled || app.currentAccountId == null
+                ? null
+                : () => unawaited(
+                    _makeOwner(
+                      userId: app.currentAccountId!,
+                      title: l10n.adminOrgTakeOverTitle(org.name),
+                      action: l10n.adminOrgTakeOver,
+                    ),
+                  ),
+            child: Text(l10n.adminOrgTakeOver),
+          ),
+        ),
+      ],
+      CloudAccessSection(
+        title: l10n.cloudAccessMembers,
+        children: [
+          if (detail.members.isEmpty) none(),
+          for (final member in detail.members)
+            KeyedSubtree(
+              key: ValueKey('admin_org_member_${member.userId}'),
+              child: entry(
+                member.username,
+                '${switch (member.role) {
+                  'owner' => l10n.cloudAccessOrgRoleOwner,
+                  'admin' => l10n.cloudAccessOrgRoleAdmin,
+                  'member' => l10n.cloudAccessOrgRoleMember,
+                  _ => member.role,
+                }} · ${switch (member.status) {
+                  'active' => l10n.adminPanelAccountStatusActive,
+                  'disabled' => l10n.adminPanelAccountStatusDisabled,
+                  'deleting' => l10n.adminPanelAccountStatusDeleting,
+                  _ => member.status,
+                }}',
+                trailing:
+                    member.status == 'active' &&
+                        member.role != 'owner' &&
+                        !app.isCurrentAdminAccount(member.userId)
+                    ? TextButton(
+                        key: ValueKey('admin_org_make_owner_${member.userId}'),
+                        onPressed: !enabled
+                            ? null
+                            : () => unawaited(
+                                _makeOwner(
+                                  userId: member.userId,
+                                  title: l10n.adminOrgMakeOwnerTitle(
+                                    member.username,
+                                  ),
+                                  action: l10n.adminOrgMakeOwner,
+                                ),
+                              ),
+                        child: Text(l10n.adminOrgMakeOwner),
+                      )
+                    : null,
+              ),
+            ),
+        ],
+      ),
+      CloudAccessSection(
+        title: l10n.cloudAccessTeams,
+        children: [
+          if (detail.teams.isEmpty) none(),
+          for (final team in detail.teams)
+            entry(
+              team.name,
+              l10n.cloudAccessMemberCount(_count(team.memberCount)),
+            ),
+        ],
+      ),
+      CloudAccessSection(
+        title: l10n.adminOrgVaults,
+        children: [
+          if (detail.vaults.isEmpty) none(),
+          for (final vault in detail.vaults)
+            entry(
+              l10n.adminOrgVaultId(
+                vault.id.length > 8 ? vault.id.substring(0, 8) : vault.id,
+              ),
+              l10n.adminOrgVaultOwner(vault.ownerName),
+            ),
+        ],
+      ),
+    ];
+  }
+}

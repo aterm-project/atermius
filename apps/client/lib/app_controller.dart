@@ -17507,6 +17507,10 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// Lists the account's Vaults again after a membership change made here,
+  /// the way a change from another device is; the selected Vault stays.
+  Future<void> refreshVaultMemberships() => _reloadVaultsForMembershipHint();
+
   @visibleForTesting
   Future<void> reloadVaultsForTesting() => _reloadVaultsForMembershipHint();
 
@@ -28321,6 +28325,8 @@ class AppController extends ChangeNotifier {
           return currentL10n.thisVaultIsInItsDeletion;
         case 'ACCOUNT_OWNS_SHARED_VAULT':
           return currentL10n.theAccountIsStillTheOwner;
+        case 'ACCOUNT_LAST_ORG_OWNER':
+          return currentL10n.teamKeyLastOrgOwner;
         case 'ACCOUNT_DELETION_PENDING':
           return currentL10n.theAccountAlreadyHasAPending;
         case 'ACCOUNT_DELETION_WINDOW_EXPIRED':

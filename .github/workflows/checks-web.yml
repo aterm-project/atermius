@@ -86,5 +86,8 @@ jobs:
       # WebSocket upgrade) is still checked on every push/PR, serving the
       # checked-in web shell (index.html, share-bootstrap.js) without compiling.
       - run: python3 tools/verify_cloud_proxy.py --web-root apps/client/web
+      - name: Organizations, team Vaults and key delivery
+        run: flutter test --concurrency=2 test/team_vault_transfer_plan_test.dart test/organization_management_widget_test.dart test/admin_organizations_test.dart test/team_key_monitor_test.dart test/team_key_delivery_test.dart
+        working-directory: apps/client
       - run: flutter test --concurrency=2 test/session_recovery_test.dart test/desktop_reconnect_test.dart test/telnet_app_controller_test.dart test/terminal_tabs_controller_test.dart test/telnet_local_profile_widget_test.dart test/terminal_tabs_widget_test.dart
         working-directory: apps/client

@@ -22293,4 +22293,263 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get remoteAccessSettingsPreview => 'Превью';
+
+  @override
+  String get orgManageActions => 'Действия с организацией';
+
+  @override
+  String get orgManageTeamActions => 'Действия с командой';
+
+  @override
+  String get orgManageMembers => 'Участники';
+
+  @override
+  String get orgManageRename => 'Переименовать';
+
+  @override
+  String get orgManageDelete => 'Удалить';
+
+  @override
+  String get orgManageRenameOrg => 'Переименовать организацию';
+
+  @override
+  String get orgManageDeleteOrg => 'Удалить организацию';
+
+  @override
+  String orgManageDeleteOrgTitle(String name) {
+    return 'Удалить «$name»?';
+  }
+
+  @override
+  String get orgManageDeleteOrgMessage =>
+      'Команды, участие и приглашения будут удалены. Это нельзя отменить.';
+
+  @override
+  String get orgManageRenameTeam => 'Переименовать команду';
+
+  @override
+  String orgManageDeleteTeamTitle(String name) {
+    return 'Удалить команду «$name»?';
+  }
+
+  @override
+  String orgManageDeleteTeamMessage(String name) {
+    return 'Те, у кого есть доступ только через «$name», сразу его потеряют.';
+  }
+
+  @override
+  String get orgManageDetach => 'Убрать из организации';
+
+  @override
+  String orgManageDetachTitle(String name) {
+    return 'Убрать этот Vault из «$name»?';
+  }
+
+  @override
+  String get orgManageDetachMessage =>
+      'Те, у кого есть доступ через организацию, сразу его потеряют.';
+
+  @override
+  String get orgManageStatusPending => 'Ожидает';
+
+  @override
+  String get orgManageStatusAccepted => 'Принято';
+
+  @override
+  String get orgManageErrorHasVaults =>
+      'Сначала уберите из организации все Vault.';
+
+  @override
+  String get orgManageErrorOrgConflict =>
+      'Организация изменилась или имя занято.';
+
+  @override
+  String get orgManageErrorTeamConflict => 'Команда изменилась или имя занято.';
+
+  @override
+  String get orgManageErrorOrgNameTaken =>
+      'Организация с таким именем уже есть.';
+
+  @override
+  String get orgManageErrorTeamNameTaken => 'Команда с таким именем уже есть.';
+
+  @override
+  String get orgManageErrorGrantsConflict =>
+      'Доступ изменился. Проверьте и повторите.';
+
+  @override
+  String get orgManageErrorMemberRequired =>
+      'Можно выбрать только активного участника.';
+
+  @override
+  String get orgManageActivity => 'Журнал действий';
+
+  @override
+  String get orgManageActivityEmpty => 'Пока нет записей.';
+
+  @override
+  String get orgManageActivityMore => 'Загрузить ещё';
+
+  @override
+  String orgManageEventCreated(String actor) {
+    return '$actor: организация создана';
+  }
+
+  @override
+  String orgManageEventRenamed(String actor) {
+    return '$actor: организация переименована';
+  }
+
+  @override
+  String orgManageEventRoleChanged(String actor, String subject) {
+    return '$actor: изменена роль $subject';
+  }
+
+  @override
+  String orgManageEventMemberRemoved(String actor, String subject) {
+    return '$actor: удалён участник $subject';
+  }
+
+  @override
+  String orgManageEventOwnerSet(String actor, String subject) {
+    return '$actor (администратор сервера): $subject назначен владельцем';
+  }
+
+  @override
+  String orgManageEventInviteCreated(String actor, String subject) {
+    return '$actor: приглашение для $subject';
+  }
+
+  @override
+  String orgManageEventInviteRevoked(String actor, String subject) {
+    return '$actor: отозвано приглашение для $subject';
+  }
+
+  @override
+  String orgManageEventVaultAttached(String actor, String subject) {
+    return '$actor: добавлен Vault $subject';
+  }
+
+  @override
+  String orgManageEventVaultDetached(String actor, String subject) {
+    return '$actor: убран Vault $subject';
+  }
+
+  @override
+  String orgManageEventGrantSet(String actor, String subject) {
+    return '$actor: настроен доступ к Vault для $subject';
+  }
+
+  @override
+  String orgManageEventGrantRemoved(String actor, String subject) {
+    return '$actor: отозван доступ к Vault у $subject';
+  }
+
+  @override
+  String orgManageEventTeamCreated(String actor, String subject) {
+    return '$actor: создана команда $subject';
+  }
+
+  @override
+  String orgManageEventTeamRenamed(String actor, String subject) {
+    return '$actor: переименована команда $subject';
+  }
+
+  @override
+  String orgManageEventTeamDeleted(String actor, String subject) {
+    return '$actor: удалена команда $subject';
+  }
+
+  @override
+  String orgManageEventTeamMembers(String actor, String subject) {
+    return '$actor: изменён состав команды $subject';
+  }
+
+  @override
+  String orgManageEventMemberLeft(String actor) {
+    return '$actor: выход из организации';
+  }
+
+  @override
+  String orgManageEventInviteAccepted(String actor) {
+    return '$actor: приглашение принято';
+  }
+
+  @override
+  String get adminOrgTitle => 'Организации';
+
+  @override
+  String get adminOrgName => 'Название';
+
+  @override
+  String get adminOrgOwners => 'Владельцы';
+
+  @override
+  String get adminOrgVaults => 'Хранилища';
+
+  @override
+  String get adminOrgNoActiveOwner => 'Нет активного владельца';
+
+  @override
+  String adminOrgShowing(int first, int last, int total) {
+    return '$first–$last из $total';
+  }
+
+  @override
+  String get adminOrgEmpty => 'Организаций нет';
+
+  @override
+  String get adminOrgEmptyPage => 'На этой странице пусто';
+
+  @override
+  String get adminOrgDetailsTitle => 'Сведения об организации';
+
+  @override
+  String get adminOrgNone => 'Нет';
+
+  @override
+  String adminOrgVaultId(String id) {
+    return 'Хранилище $id';
+  }
+
+  @override
+  String adminOrgVaultOwner(String user) {
+    return 'Владелец: $user';
+  }
+
+  @override
+  String get adminOrgMakeOwner => 'Сделать владельцем';
+
+  @override
+  String get adminOrgTakeOver => 'Стать владельцем';
+
+  @override
+  String adminOrgMakeOwnerTitle(String user) {
+    return 'Сделать $user владельцем?';
+  }
+
+  @override
+  String adminOrgTakeOverTitle(String name) {
+    return 'Стать владельцем организации $name?';
+  }
+
+  @override
+  String get adminOrgOwnerConfirm =>
+      'Это даёт управление организацией, но не доступ к содержимому её хранилищ.';
+
+  @override
+  String get adminOrgMemberRequired =>
+      'Эта учётная запись больше не является активным участником.';
+
+  @override
+  String teamKeyWaiting(String vault, String count) {
+    return 'Ожидают доступа к $vault: $count';
+  }
+
+  @override
+  String get teamKeyReview => 'Открыть';
+
+  @override
+  String get teamKeyLastOrgOwner =>
+      'Эта учётная запись — единственный владелец организации с другими участниками. Назначьте владельцем другого участника и повторите попытку.';
 }

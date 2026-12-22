@@ -633,6 +633,9 @@ credentials, browser contexts, server process and database are cleared during
 cleanup. Owner/Admin/Editor/Viewer coverage is incomplete: the current wire
 roles and UI expose Owner/Editor/Viewer only.
 
+`test:team-members` covers direct Vault invitations from before organizations
+existed. It does not test organizations, teams, grants or key delivery.
+
 ```sh
 npm run test:team-members
 ```

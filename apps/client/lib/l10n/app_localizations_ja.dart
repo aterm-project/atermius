@@ -20940,4 +20940,254 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get remoteAccessSettingsPreview => 'プレビュー';
+
+  @override
+  String get orgManageActions => '組織の操作';
+
+  @override
+  String get orgManageTeamActions => 'チームの操作';
+
+  @override
+  String get orgManageMembers => 'メンバー';
+
+  @override
+  String get orgManageRename => '名前を変更';
+
+  @override
+  String get orgManageDelete => '削除';
+
+  @override
+  String get orgManageRenameOrg => '組織名を変更';
+
+  @override
+  String get orgManageDeleteOrg => '組織を削除';
+
+  @override
+  String orgManageDeleteOrgTitle(String name) {
+    return '「$name」を削除しますか？';
+  }
+
+  @override
+  String get orgManageDeleteOrgMessage => 'チーム、メンバーシップ、招待も削除されます。元に戻せません。';
+
+  @override
+  String get orgManageRenameTeam => 'チーム名を変更';
+
+  @override
+  String orgManageDeleteTeamTitle(String name) {
+    return 'チーム「$name」を削除しますか？';
+  }
+
+  @override
+  String orgManageDeleteTeamMessage(String name) {
+    return '「$name」経由でのみアクセスしている人は、すぐにアクセスできなくなります。';
+  }
+
+  @override
+  String get orgManageDetach => '組織から外す';
+
+  @override
+  String orgManageDetachTitle(String name) {
+    return 'この Vault を「$name」から外しますか？';
+  }
+
+  @override
+  String get orgManageDetachMessage => '組織経由でアクセスしている人は、すぐにアクセスできなくなります。';
+
+  @override
+  String get orgManageStatusPending => '保留中';
+
+  @override
+  String get orgManageStatusAccepted => '承諾済み';
+
+  @override
+  String get orgManageErrorHasVaults => '先にすべての Vault を組織から外してください。';
+
+  @override
+  String get orgManageErrorOrgConflict => '組織が変更されたか、名前が使用されています。';
+
+  @override
+  String get orgManageErrorTeamConflict => 'チームが変更されたか、名前が使用されています。';
+
+  @override
+  String get orgManageErrorOrgNameTaken => '同じ名前の組織があります。';
+
+  @override
+  String get orgManageErrorTeamNameTaken => '同じ名前のチームがあります。';
+
+  @override
+  String get orgManageErrorGrantsConflict => 'アクセス権が変更されました。確認してもう一度お試しください。';
+
+  @override
+  String get orgManageErrorMemberRequired => '有効なメンバーのみ選択できます。';
+
+  @override
+  String get orgManageActivity => 'アクティビティ';
+
+  @override
+  String get orgManageActivityEmpty => 'まだ記録はありません。';
+
+  @override
+  String get orgManageActivityMore => 'さらに読み込む';
+
+  @override
+  String orgManageEventCreated(String actor) {
+    return '$actor が組織を作成';
+  }
+
+  @override
+  String orgManageEventRenamed(String actor) {
+    return '$actor が組織名を変更';
+  }
+
+  @override
+  String orgManageEventRoleChanged(String actor, String subject) {
+    return '$actor が $subject のロールを変更';
+  }
+
+  @override
+  String orgManageEventMemberRemoved(String actor, String subject) {
+    return '$actor が $subject を削除';
+  }
+
+  @override
+  String orgManageEventOwnerSet(String actor, String subject) {
+    return '$actor がインスタンス管理者として $subject をオーナーに設定';
+  }
+
+  @override
+  String orgManageEventInviteCreated(String actor, String subject) {
+    return '$actor が $subject を招待';
+  }
+
+  @override
+  String orgManageEventInviteRevoked(String actor, String subject) {
+    return '$actor が $subject への招待を取り消し';
+  }
+
+  @override
+  String orgManageEventVaultAttached(String actor, String subject) {
+    return '$actor が Vault $subject を追加';
+  }
+
+  @override
+  String orgManageEventVaultDetached(String actor, String subject) {
+    return '$actor が Vault $subject を除外';
+  }
+
+  @override
+  String orgManageEventGrantSet(String actor, String subject) {
+    return '$actor が $subject の Vault アクセス権を設定';
+  }
+
+  @override
+  String orgManageEventGrantRemoved(String actor, String subject) {
+    return '$actor が $subject の Vault アクセス権を削除';
+  }
+
+  @override
+  String orgManageEventTeamCreated(String actor, String subject) {
+    return '$actor がチーム $subject を作成';
+  }
+
+  @override
+  String orgManageEventTeamRenamed(String actor, String subject) {
+    return '$actor がチーム $subject の名前を変更';
+  }
+
+  @override
+  String orgManageEventTeamDeleted(String actor, String subject) {
+    return '$actor がチーム $subject を削除';
+  }
+
+  @override
+  String orgManageEventTeamMembers(String actor, String subject) {
+    return '$actor がチーム $subject のメンバーを変更';
+  }
+
+  @override
+  String orgManageEventMemberLeft(String actor) {
+    return '$actor が組織を退出';
+  }
+
+  @override
+  String orgManageEventInviteAccepted(String actor) {
+    return '$actor が招待を承諾';
+  }
+
+  @override
+  String get adminOrgTitle => '組織';
+
+  @override
+  String get adminOrgName => '名前';
+
+  @override
+  String get adminOrgOwners => 'オーナー';
+
+  @override
+  String get adminOrgVaults => 'Vault';
+
+  @override
+  String get adminOrgNoActiveOwner => '有効なオーナーなし';
+
+  @override
+  String adminOrgShowing(int first, int last, int total) {
+    return '$total 件中 $first–$last 件';
+  }
+
+  @override
+  String get adminOrgEmpty => '組織はありません';
+
+  @override
+  String get adminOrgEmptyPage => 'このページには何もありません';
+
+  @override
+  String get adminOrgDetailsTitle => '組織の詳細';
+
+  @override
+  String get adminOrgNone => 'なし';
+
+  @override
+  String adminOrgVaultId(String id) {
+    return 'Vault $id';
+  }
+
+  @override
+  String adminOrgVaultOwner(String user) {
+    return 'オーナー: $user';
+  }
+
+  @override
+  String get adminOrgMakeOwner => 'オーナーにする';
+
+  @override
+  String get adminOrgTakeOver => 'オーナーを引き継ぐ';
+
+  @override
+  String adminOrgMakeOwnerTitle(String user) {
+    return '$user をオーナーにしますか？';
+  }
+
+  @override
+  String adminOrgTakeOverTitle(String name) {
+    return '$name のオーナーを引き継ぎますか？';
+  }
+
+  @override
+  String get adminOrgOwnerConfirm => '組織の管理権限が与えられますが、Vault の内容にはアクセスできません。';
+
+  @override
+  String get adminOrgMemberRequired => 'このアカウントは有効なメンバーではなくなっています。';
+
+  @override
+  String teamKeyWaiting(String vault, String count) {
+    return '$vault へのアクセス待ち：$count 人';
+  }
+
+  @override
+  String get teamKeyReview => '確認';
+
+  @override
+  String get teamKeyLastOrgOwner =>
+      'このアカウントは、他のメンバーがいる組織の唯一のオーナーです。別のメンバーをオーナーにしてから、もう一度お試しください。';
 }

@@ -5,13 +5,16 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../api/api_client.dart' show ApiException;
 import '../../cloud/cloud_access_crypto.dart';
 import '../../cloud/cloud_access_service.dart';
 import '../../cloud/pending_cloud_link.dart';
 import '../../credential_visibility/sensitive_clipboard.dart';
 import '../../l10n/l10n.dart';
+import '../app_notice.dart';
 import '../app_theme.dart';
 import 'cloud_access_common.dart';
+import 'organization_activity.dart';
 import 'team_vaults.dart';
 import '../app_motion.dart';
 
@@ -299,29 +302,77 @@ String _orgRole(BuildContext context, String role) => switch (role) {
   _ => context.l10n.cloudAccessOrgRoleMember,
 };
 
-Future<String?> _askText(BuildContext context, String title, String label) {
-  final controller = TextEditingController();
-  return showAppDialog<String>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(title),
-      content: TextField(
-        controller: controller,
-        autofocus: true,
-        decoration: InputDecoration(labelText: label),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(context.l10n.cloudAccessCancel),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, controller.text.trim()),
-          child: Text(context.l10n.cloudAccessSave),
-        ),
-      ],
+String _invitationStatus(BuildContext context, String status) =>
+    switch (status) {
+      'pending' => context.l10n.orgManageStatusPending,
+      'accepted' => context.l10n.orgManageStatusAccepted,
+      'revoked' => context.l10n.cloudAccessStatusRevoked,
+      'expired' => context.l10n.cloudAccessStatusExpired,
+      _ => status,
+    };
+
+Future<String?> _askText(
+  BuildContext context,
+  String title,
+  String label, {
+  String initial = '',
+}) => showAppDialog<String>(
+  context: context,
+  builder: (context) =>
+      _NameDialog(title: title, label: label, initial: initial),
+);
+
+/// Owns its field's controller, so that it lives until the dialog has
+/// animated out.
+class _NameDialog extends StatefulWidget {
+  const _NameDialog({
+    required this.title,
+    required this.label,
+    required this.initial,
+  });
+  final String title;
+  final String label;
+  final String initial;
+
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  late final controller = TextEditingController(text: widget.initial)
+    ..selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: widget.initial.length,
+    );
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  void _save() => Navigator.pop(context, controller.text.trim());
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      controller: controller,
+      autofocus: true,
+      decoration: InputDecoration(labelText: widget.label),
+      onSubmitted: (_) => _save(),
     ),
-  ).whenComplete(controller.dispose);
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: Text(context.l10n.cloudAccessCancel),
+      ),
+      FilledButton(
+        onPressed: _save,
+        child: Text(context.l10n.cloudAccessSave),
+      ),
+    ],
+  );
 }
 
 class OrganizationDetailPage extends StatefulWidget {
@@ -380,7 +431,98 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
       await action();
       await _load();
     } catch (e) {
+      // Edited elsewhere meanwhile: show the team as it is now.
+      if (e is ApiException && e.code == 'TEAM_REVISION_CONFLICT') {
+        await _load();
+      }
       if (mounted) setState(() => error = cloudAccessErrorText(context, e));
+    }
+  }
+
+  /// Like [_run] for renaming and deleting: the action may start far from
+  /// the error line, so failures are shown as a notice, and what changed
+  /// elsewhere is reloaded.
+  Future<bool> _manage(Future<void> Function() action) async {
+    try {
+      await action();
+      return true;
+    } catch (e) {
+      if (!mounted) return false;
+      AppNotices.of(context).show(cloudAccessErrorText(context, e));
+      await _load();
+      return false;
+    }
+  }
+
+  Future<void> _renameOrg() async {
+    final l10n = context.l10n;
+    final current = '${org!['name']}';
+    final revision = org!['revision'] as int;
+    final name = await _askText(
+      context,
+      l10n.orgManageRenameOrg,
+      l10n.cloudAccessOrganizationName,
+      initial: current,
+    );
+    if (name == null || name.isEmpty || name == current) return;
+    if (await _manage(
+      () => service.api.renameOrg(widget.orgId, name, revision),
+    )) {
+      await _load();
+    }
+  }
+
+  Future<void> _deleteOrg() async {
+    final l10n = context.l10n;
+    if (!await confirmCloudAction(
+      context,
+      title: l10n.orgManageDeleteOrgTitle('${org!['name']}'),
+      message: l10n.orgManageDeleteOrgMessage,
+      action: l10n.orgManageDelete,
+    )) {
+      return;
+    }
+    if (await _manage(() => service.api.deleteOrg(widget.orgId)) && mounted) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  Future<void> _renameTeam(Map team) async {
+    final l10n = context.l10n;
+    final current = '${team['name']}';
+    final name = await _askText(
+      context,
+      l10n.orgManageRenameTeam,
+      l10n.cloudAccessTeamName,
+      initial: current,
+    );
+    if (name == null || name.isEmpty || name == current) return;
+    if (await _manage(
+      () => service.api.renameTeam(
+        widget.orgId,
+        team['team_id'] as String,
+        name,
+        team['revision'] as int,
+      ),
+    )) {
+      await _load();
+    }
+  }
+
+  Future<void> _deleteTeam(Map team) async {
+    final l10n = context.l10n;
+    if (!await confirmCloudAction(
+      context,
+      title: l10n.orgManageDeleteTeamTitle('${team['name']}'),
+      message: l10n.orgManageDeleteTeamMessage('${team['name']}'),
+      action: l10n.orgManageDelete,
+    )) {
+      return;
+    }
+    if (await _manage(
+      () => service.api.deleteTeam(widget.orgId, team['team_id'] as String),
+    )) {
+      await _load();
     }
   }
 
@@ -455,7 +597,6 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
       ),
     );
     final name = username.text.trim();
-    username.dispose();
     if (ok != true) return;
     await _run(() async {
       final created = await service.api.createInvitation(
@@ -538,6 +679,27 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(o == null ? l10n.cloudAccessOrganizations : '${o['name']}'),
+        actions: [
+          if (manager)
+            PopupMenuButton<String>(
+              key: const ValueKey('org-actions'),
+              tooltip: l10n.orgManageActions,
+              icon: Icon(appMoreIcon(context)),
+              onSelected: (value) =>
+                  value == 'rename' ? _renameOrg() : _deleteOrg(),
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: 'rename',
+                  child: Text(l10n.orgManageRename),
+                ),
+                if (o?['role'] == 'owner')
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Text(l10n.orgManageDeleteOrg),
+                  ),
+              ],
+            ),
+        ],
       ),
       body: o == null
           ? Center(
@@ -694,18 +856,31 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                         ),
                         onTap: manager ? () => _editTeam(team) : null,
                         trailing: manager
-                            ? IconButton(
-                                tooltip: l10n.cloudAccessRemove,
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  size: 18,
+                            ? PopupMenuButton<String>(
+                                key: ValueKey(
+                                  'org-team-actions-${team['team_id']}',
                                 ),
-                                onPressed: () => _run(
-                                  () => service.api.deleteTeam(
-                                    widget.orgId,
-                                    team['team_id'] as String,
+                                tooltip: l10n.orgManageTeamActions,
+                                icon: Icon(appMoreIcon(context)),
+                                onSelected: (value) => switch (value) {
+                                  'members' => _editTeam(team),
+                                  'rename' => _renameTeam(team),
+                                  _ => _deleteTeam(team),
+                                },
+                                itemBuilder: (context) => [
+                                  PopupMenuItem(
+                                    value: 'members',
+                                    child: Text(l10n.orgManageMembers),
                                   ),
-                                ),
+                                  PopupMenuItem(
+                                    value: 'rename',
+                                    child: Text(l10n.orgManageRename),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'delete',
+                                    child: Text(l10n.orgManageDelete),
+                                  ),
+                                ],
                               )
                             : null,
                       ),
@@ -730,7 +905,7 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                             '${invite['intended_username'] ?? l10n.cloudAccessAnyAccount} · ${_orgRole(context, '${invite['role']}')}',
                           ),
                           subtitle: Text(
-                            '${invite['status']} · ${l10n.cloudAccessValidUntil(cloudAccessShortTime(context, invite['expires_at'] as String?))}',
+                            '${_invitationStatus(context, '${invite['status']}')} · ${l10n.cloudAccessValidUntil(cloudAccessShortTime(context, invite['expires_at'] as String?))}',
                           ),
                           trailing: invite['status'] == 'pending'
                               ? TextButton(
@@ -744,6 +919,28 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                                 )
                               : null,
                         ),
+                    ],
+                  ),
+                if (manager && service.organizationsV2Available)
+                  CloudAccessSection(
+                    title: l10n.orgManageActivity,
+                    children: [
+                      ListTile(
+                        key: const ValueKey('org-activity'),
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.history, size: 18),
+                        title: Text(l10n.orgManageActivity),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => OrganizationActivityPage(
+                              service: service,
+                              orgId: widget.orgId,
+                            ),
+                          ),
+                        ),
+                      ),
                     ],
                   ),
               ],

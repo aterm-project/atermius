@@ -34,6 +34,29 @@ then (for a move) deletes the originals from the source Vault. If the source
 cannot be re-selected at that point the copies stay and the user is told the
 originals were kept. The server never sees Host records in either Vault.
 
+### Managing organizations
+
+* Owners and admins rename organizations and teams; only an owner deletes an
+  organization, and only after every Vault has left it.
+* Only the Vault owner removes a Vault from its organization
+  (`DELETE /api/v1/vaults/{id}/organization`). Grant-derived access is blocked
+  at once; direct members keep theirs; the owner still rotates the Vault key.
+* Owners and admins read the organization activity log. It is server-side
+  metadata; Vault subjects carry only the Vault ID.
+* Instance administrators list all organizations on the administration
+  **Organizations** page and can make an active member, or themselves, an
+  owner. This is recorded and never gives a Vault key.
+* Keys arrive on their own: a signed-in, unlocked client asks the server what
+  is waiting, accepts deliveries for its device, and tells Vault owners who is
+  waiting. Delivering a key remains the owner's confirmed action.
+* Account deletion is refused (`ACCOUNT_LAST_ORG_OWNER`) for the only active
+  owner of an organization that has other members. Otherwise the organization
+  stays after the account is purged; one with no member left is removed and any
+  Vault still attached is detached.
+
+The activity log, the administrator page and automatic key arrival need a
+server that advertises `organizations_v2`.
+
 ### Trust model of temporary links (not end-to-end encrypted)
 
 When an owner creates a link, the Host's login is sealed (`crypto_box_seal`)

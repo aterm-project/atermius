@@ -1,0 +1,207 @@
+// Small pieces for acceptance tests against an ALREADY DEPLOYED instance
+// (copied from test/support/cloud_real_server.dart; nothing here starts a
+// server). Nothing here may print or put into a failure message a username,
+// password, token or the instance URL.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:aterm_client/api/api_client.dart';
+import 'package:aterm_client/app_controller.dart';
+import 'package:aterm_client/cloud/cloud_access_service.dart';
+import 'package:aterm_client/storage/client_database.dart';
+import 'package:aterm_client/storage/secure_store.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:sodium/sodium_sumo.dart';
+
+/// A failed check. [message] is fixed text without account or instance data.
+class AcceptanceFailure implements Exception {
+  AcceptanceFailure(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+void check(bool condition, String what) {
+  if (!condition) throw AcceptanceFailure(what);
+}
+
+/// What may be said about an error: never its message, which can carry the
+/// URL or an account name.
+String safeError(Object error) => switch (error) {
+  AcceptanceFailure() => error.message,
+  ApiException() => 'HTTP ${error.statusCode} ${error.code}',
+  CloudAccessException() => 'client refused: ${error.code}',
+  _ => '${error.runtimeType}',
+};
+
+/// Runs [body] with output suppressed (app logs may name the instance) and
+/// reports its failure by [safeError] only. Errors of the app's background
+/// work are dropped; every step is checked by its own result.
+Future<void> quietly(Future<void> Function() body) {
+  final done = Completer<void>();
+  runZonedGuarded(
+    () async {
+      try {
+        await body();
+        done.complete();
+      } catch (error) {
+        done.completeError(AcceptanceFailure(safeError(error)));
+      }
+    },
+    (_, _) {},
+    zoneSpecification: ZoneSpecification(print: (_, _, _, _) {}),
+  );
+  return done.future;
+}
+
+typedef Credentials = ({String username, String password});
+
+/// `{"owner":{"username":..,"password":..},"member":{..}}`, readable by the
+/// current user only.
+({Credentials owner, Credentials member}) readAccounts(String path) {
+  final file = File(path);
+  check(file.existsSync(), 'the accounts file does not exist');
+  check(
+    Platform.isWindows || file.statSync().mode & 0x3f == 0,
+    'the accounts file must not be accessible to group or others (chmod 600)',
+  );
+  try {
+    final json = jsonDecode(file.readAsStringSync()) as Map;
+    Credentials account(String key) {
+      final entry = json[key] as Map;
+      return (
+        username: (entry['username'] as String).trim().toLowerCase(),
+        password: entry['password'] as String,
+      );
+    }
+
+    final accounts = (owner: account('owner'), member: account('member'));
+    check(
+      accounts.owner.username != accounts.member.username,
+      'the owner and member accounts must differ',
+    );
+    return accounts;
+  } on AcceptanceFailure {
+    rethrow;
+  } catch (_) {
+    // A parse error would quote the file, passwords included.
+    throw AcceptanceFailure('the accounts file is not in the expected format');
+  }
+}
+
+/// Per-device key prefix, so both test devices share the mock storage without
+/// sharing secrets.
+class PrefixedStorage extends FlutterSecureStorage {
+  const PrefixedStorage(this.prefix);
+  final String prefix;
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) => super.write(key: '$prefix$key', value: value);
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) => super.read(key: '$prefix$key');
+
+  @override
+  Future<bool> containsKey({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) => super.containsKey(key: '$prefix$key');
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) => super.delete(key: '$prefix$key');
+}
+
+/// One new device of one account.
+class Device {
+  Device(SodiumSumo sodium, this.credentials, String storagePrefix)
+    : app = AppController(
+        sodium: sodium,
+        database: ClientDatabase.forTesting(NativeDatabase.memory()),
+        secureStore: ClientSecureStore(PrefixedStorage(storagePrefix)),
+      ) {
+    service = CloudAccessService(app);
+  }
+
+  final Credentials credentials;
+  final AppController app;
+  late final CloudAccessService service;
+
+  String get accountId => app.account!.accountId;
+
+  Future<void> signIn(String url) async {
+    await app.configureServer(url);
+    check(app.instance != null, 'the instance could not be reached');
+    final mfa = await app.login(
+      username: credentials.username,
+      password: credentials.password,
+    );
+    check(mfa == null, 'use test accounts without multi-factor sign-in');
+    check(app.authenticated, 'sign-in did not open the workspace');
+    await idle(app);
+  }
+
+  /// Revokes the device this run enrolled, then clears the local session.
+  Future<void> revokeSelf() async {
+    final api = app.api;
+    final identity = app.identity;
+    if (app.session == null || api == null || identity == null) return;
+    await api.revokeDevice(identity.deviceId);
+    try {
+      await app.logout();
+    } catch (_) {
+      // The session went with the device; logout still clears local state.
+    }
+  }
+}
+
+Future<void> idle(AppController app) async {
+  for (var i = 0; i < 1200 && (app.syncing || app.busy); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 25));
+  }
+}
+
+/// Selects [vaultId] and synchronizes it, failing unless that really happened:
+/// an empty Host list must never come from a Vault that was not read.
+Future<void> openVault(AppController app, String vaultId) async {
+  await app.selectVault(vaultId);
+  check(app.activeVault?.id == vaultId, 'a Vault could not be opened');
+  await idle(app);
+  await app.synchronize();
+  await idle(app);
+  check(
+    !app.syncing && const {'idle', 'deletion_pending'}.contains(app.syncStatus),
+    'a Vault could not be synchronized',
+  );
+}

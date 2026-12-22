@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../api/api_client.dart' show ApiException;
 import '../../app_controller.dart';
 import '../../cloud/cloud_access_service.dart';
 import '../../cloud/host_share_plan.dart';
@@ -1178,8 +1179,15 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
       final list = await service.api.orgs();
       Map<String, dynamic>? detail;
       final attached = g['organization'];
-      if (attached is Map)
-        detail = await service.api.org(attached['org_id'] as String);
+      if (attached is Map) {
+        try {
+          detail = await service.api.org(attached['org_id'] as String);
+        } on ApiException {
+          // A Vault owner who is no longer in the organization still sees
+          // the grants and can remove the Vault from it.
+          if (g['caller_is_vault_owner'] != true) rethrow;
+        }
+      }
       Map<String, dynamic>? dist;
       try {
         dist = await service.api.keyDistribution(widget.vaultId);
@@ -1206,10 +1214,31 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
       await action();
       await _load();
     } catch (e) {
+      // Someone else changed the grants: show what they are now.
+      if (e is ApiException && e.code == 'GRANTS_REVISION_CONFLICT') {
+        await _load();
+      }
       if (mounted) setState(() => error = cloudAccessErrorText(context, e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  Future<void> _detach(String organization) async {
+    final l10n = context.l10n;
+    if (!await confirmCloudAction(
+      context,
+      title: l10n.orgManageDetachTitle(organization),
+      message: l10n.orgManageDetachMessage,
+      action: l10n.cloudAccessRemove,
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    await _run(() async {
+      await service.api.detachVault(widget.vaultId);
+      await service.app.refreshVaultOrganizations();
+    });
   }
 
   @override
@@ -1270,12 +1299,35 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
     final members = (org?['members'] as List? ?? const []).cast<Map>();
     final teams = (org?['teams'] as List? ?? const []).cast<Map>();
     final dist = distribution;
+    // Grants can name neither the Vault owner nor somebody who has one.
+    final owner = (org?['vaults'] as List? ?? const [])
+        .cast<Map>()
+        .where((v) => v['vault_id'] == widget.vaultId)
+        .firstOrNull?['owner_username'];
+    final granted = {
+      for (final grant in (g['grants'] as List).cast<Map>())
+        '${grant['principal_type']}:${grant['principal_id']}',
+    };
+    final choices = <((String, String), String)>[
+      for (final team in teams)
+        if (!granted.contains('team:${team['team_id']}'))
+          (
+            ('team', team['team_id'] as String),
+            l10n.cloudAccessTeamLabel('${team['name']}'),
+          ),
+      for (final member in members)
+        if (member['username'] != owner &&
+            !granted.contains('user:${member['user_id']}'))
+          (('user', member['user_id'] as String), '${member['username']}'),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         CloudAccessSection(
           title: l10n.cloudAccessGrantsIn('${attached['name']}'),
           trailing: PopupMenuButton<(String, String)>(
+            key: const ValueKey('vault-add-grant'),
+            enabled: !busy && choices.isNotEmpty,
             tooltip: l10n.cloudAccessAddGrant,
             icon: const Icon(Icons.person_add_alt),
             onSelected: (choice) => _run(
@@ -1288,16 +1340,8 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
               ),
             ),
             itemBuilder: (context) => [
-              for (final team in teams)
-                PopupMenuItem(
-                  value: ('team', team['team_id'] as String),
-                  child: Text(l10n.cloudAccessTeamLabel('${team['name']}')),
-                ),
-              for (final member in members)
-                PopupMenuItem(
-                  value: ('user', member['user_id'] as String),
-                  child: Text('${member['username']}'),
-                ),
+              for (final (value, label) in choices)
+                PopupMenuItem(value: value, child: Text(label)),
             ],
           ),
           children: [
@@ -1455,6 +1499,18 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
           ),
         if (error != null)
           Text(error!, style: TextStyle(color: context.palette.red)),
+        if (g['caller_is_vault_owner'] == true)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton(
+              key: const ValueKey('vault-remove-from-org'),
+              style: TextButton.styleFrom(foregroundColor: context.palette.red),
+              onPressed: busy
+                  ? null
+                  : () => _detach('${attached['name']}'),
+              child: Text(l10n.orgManageDetach),
+            ),
+          ),
       ],
     );
   }

@@ -1,10 +1,12 @@
 // Owner/member workflows for cloud access, composed from the existing
 // AppController (Vault keys, signed membership invitations, KnownHosts) and
 // the cloud access HTTP API.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
 import '../api/api_client.dart';
@@ -120,6 +122,11 @@ class CloudAccessService {
   List<String> get _capabilities => app.instance?.capabilities ?? const [];
   bool get linksAvailable => _capabilities.contains('share_links');
   bool get organizationsAvailable => _capabilities.contains('organizations');
+
+  /// The server offers key status, the organization activity log and
+  /// organization administration. Older servers only have `organizations`.
+  bool get organizationsV2Available =>
+      _capabilities.contains('organizations_v2');
   bool protocolAvailable(HostProtocol protocol) => switch (protocol) {
     HostProtocol.ssh => _capabilities.contains('share_gateway_ssh'),
     HostProtocol.rdp => _capabilities.contains('share_gateway_rdp'),
@@ -902,26 +909,90 @@ class CloudAccessService {
     );
   }
 
-  /// Opens deliveries addressed to this device and accepts them through the
-  /// existing Vault invitation endpoint, for the account that asked.
+  /// Opens deliveries addressed to this device and accepts their Vault
+  /// invitations for the account that asked, and returns how many it took.
+  ///
+  /// The selected Vault is never changed: the invitation is accepted on the
+  /// server only and the Vault list is then refreshed the way a membership
+  /// change from another device is, which keeps the selection (not
+  /// `AppController.acceptVaultInvitation`, which selects the new Vault).
+  ///
+  /// Each delivery stands on its own; the first failure is thrown only when
+  /// none was accepted. A network failure or the end of the session aborts.
   Future<int> acceptDeliveries() async {
     final s = captureScope(vaultId: '');
+    void guard() {
+      verifyScope(s);
+      if (app.workspaceLocked) {
+        throw const CloudAccessException('scope_changed');
+      }
+    }
+
     final deliveries =
         (await _api(s).myDeliveries())['deliveries'] as List? ?? const [];
     var accepted = 0;
+    // Taken meanwhile, for example by another window of the desktop app.
+    var taken = 0;
+    (Object, StackTrace)? failure;
     for (final raw in deliveries) {
-      final delivery = Map<String, dynamic>.from(raw as Map);
-      verifyScope(s);
-      final token = openSealedToken(
-        app.sodium,
-        delivery['sealed_token'] as String,
-        app.identity!,
-      );
-      await app.acceptVaultInvitation(token);
-      verifyScope(s);
-      await _api(s).markDeliveryOpened(delivery['delivery_id'] as String);
-      accepted++;
+      guard();
+      try {
+        final delivery = Map<String, dynamic>.from(raw as Map);
+        final token = openSealedToken(
+          app.sodium,
+          delivery['sealed_token'] as String,
+          app.identity!,
+        );
+        var used = false;
+        try {
+          await s.client.acceptInvitation(token, const {});
+        } on ApiException catch (error) {
+          if (error.code != 'INVITATION_USED') rethrow;
+          used = true;
+        }
+        used ? taken++ : accepted++;
+        guard();
+        try {
+          await _api(s).markDeliveryOpened(delivery['delivery_id'] as String);
+        } catch (_) {
+          // The Vault is ours already; the next check finds the invitation
+          // used and marks the delivery then.
+          guard();
+        }
+      } catch (error, stack) {
+        if (_endsDeliveries(error)) rethrow;
+        guard();
+        failure ??= (error, stack);
+      }
+    }
+    if (accepted + taken > 0) await _showAcceptedVaults(guard);
+    if (accepted + taken == 0 && failure != null) {
+      Error.throwWithStackTrace(failure.$1, failure.$2);
     }
     return accepted;
+  }
+
+  static bool _endsDeliveries(Object error) =>
+      error is OperationScopeEndedException ||
+      error is CloudAccessException ||
+      error is ApiTransportException ||
+      error is TimeoutException ||
+      error is http.ClientException ||
+      (error is ApiException &&
+          (error.statusCode == 401 || error.code == 'DEVICE_REVOKED'));
+
+  Future<void> _showAcceptedVaults(void Function() guard) async {
+    try {
+      // A refresh that is already running may have listed the Vaults before
+      // the acceptance: let it finish, then ask again.
+      await app.waitForMembershipRefresh();
+    } catch (_) {}
+    guard();
+    try {
+      await app.refreshVaultMemberships();
+    } catch (_) {
+      // Accepted all the same; the periodic account refresh lists it.
+    }
+    guard();
   }
 }

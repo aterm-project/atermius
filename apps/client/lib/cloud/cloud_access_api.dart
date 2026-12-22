@@ -65,6 +65,26 @@ class CloudAccessApi {
       _api.post('/api/v1/orgs', {'name': name});
   Future<Map<String, dynamic>> org(String orgId) =>
       _api.get('/api/v1/orgs/$orgId');
+  Future<Map<String, dynamic>> renameOrg(
+    String orgId,
+    String name,
+    int expectedRevision,
+  ) => _api.put('/api/v1/orgs/$orgId', {
+    'name': name,
+    'expected_revision': expectedRevision,
+  });
+  Future<Map<String, dynamic>> deleteOrg(String orgId) =>
+      _api.delete('/api/v1/orgs/$orgId');
+
+  /// Newest first; pass the previous page's `next_before` for older events.
+  Future<Map<String, dynamic>> orgAudit(
+    String orgId, {
+    int limit = 50,
+    int? before,
+  }) => _api.get(
+    '/api/v1/orgs/$orgId/audit',
+    query: {'limit': '$limit', if (before != null) 'before': '$before'},
+  );
   Future<Map<String, dynamic>> setMemberRole(
     String orgId,
     String userId,
@@ -94,6 +114,15 @@ class CloudAccessApi {
       _api.post('/api/v1/org-invitations/accept', {'token': token});
   Future<Map<String, dynamic>> createTeam(String orgId, String name) =>
       _api.post('/api/v1/orgs/$orgId/teams', {'name': name});
+  Future<Map<String, dynamic>> renameTeam(
+    String orgId,
+    String teamId,
+    String name,
+    int expectedRevision,
+  ) => _api.put('/api/v1/orgs/$orgId/teams/$teamId', {
+    'name': name,
+    'expected_revision': expectedRevision,
+  });
   Future<Map<String, dynamic>> deleteTeam(String orgId, String teamId) =>
       _api.delete('/api/v1/orgs/$orgId/teams/$teamId');
   Future<Map<String, dynamic>> setTeamMembers(
@@ -155,6 +184,27 @@ class CloudAccessApi {
       _api.get('/api/v1/cloud/key-deliveries');
   Future<Map<String, dynamic>> markDeliveryOpened(String id) =>
       _api.post('/api/v1/cloud/key-deliveries/$id/opened', const {});
+
+  /// What waits for this device or for this account as a Vault owner.
+  Future<Map<String, dynamic>> keyStatus() =>
+      _api.get('/api/v1/cloud/key-status');
+
+  // Instance administration ----------------------------------------------------
+  Future<Map<String, dynamic>> adminOrganizations({
+    int limit = 50,
+    int offset = 0,
+  }) => _api.get(
+    '/api/v1/admin/organizations',
+    query: {'limit': '$limit', 'offset': '$offset'},
+  );
+  Future<Map<String, dynamic>> adminOrganization(String orgId) =>
+      _api.get('/api/v1/admin/organizations/$orgId');
+  Future<Map<String, dynamic>> adminSetOrganizationOwner(
+    String orgId,
+    String userId,
+  ) => _api.put('/api/v1/admin/organizations/$orgId/owner', {
+    'user_id': userId,
+  });
 }
 
 /// Guest-domain client: same-origin requests that rely on the HttpOnly guest

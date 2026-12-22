@@ -35019,6 +35019,396 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Preview'**
   String get remoteAccessSettingsPreview;
+
+  /// No description provided for @orgManageActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Organization actions'**
+  String get orgManageActions;
+
+  /// No description provided for @orgManageTeamActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Team actions'**
+  String get orgManageTeamActions;
+
+  /// No description provided for @orgManageMembers.
+  ///
+  /// In en, this message translates to:
+  /// **'Members'**
+  String get orgManageMembers;
+
+  /// No description provided for @orgManageRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get orgManageRename;
+
+  /// No description provided for @orgManageDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get orgManageDelete;
+
+  /// No description provided for @orgManageRenameOrg.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename organization'**
+  String get orgManageRenameOrg;
+
+  /// No description provided for @orgManageDeleteOrg.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete organization'**
+  String get orgManageDeleteOrg;
+
+  /// No description provided for @orgManageDeleteOrgTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {name}?'**
+  String orgManageDeleteOrgTitle(String name);
+
+  /// No description provided for @orgManageDeleteOrgMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Its teams, memberships and invitations are deleted. This cannot be undone.'**
+  String get orgManageDeleteOrgMessage;
+
+  /// No description provided for @orgManageRenameTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename team'**
+  String get orgManageRenameTeam;
+
+  /// No description provided for @orgManageDeleteTeamTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete team {name}?'**
+  String orgManageDeleteTeamTitle(String name);
+
+  /// No description provided for @orgManageDeleteTeamMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'People who only have access through {name} lose that access immediately.'**
+  String orgManageDeleteTeamMessage(String name);
+
+  /// No description provided for @orgManageDetach.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from organization'**
+  String get orgManageDetach;
+
+  /// No description provided for @orgManageDetachTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this Vault from {name}?'**
+  String orgManageDetachTitle(String name);
+
+  /// No description provided for @orgManageDetachMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'People who have access through the organization lose it at once.'**
+  String get orgManageDetachMessage;
+
+  /// No description provided for @orgManageStatusPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get orgManageStatusPending;
+
+  /// No description provided for @orgManageStatusAccepted.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted'**
+  String get orgManageStatusAccepted;
+
+  /// No description provided for @orgManageErrorHasVaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove all Vaults from the organization first.'**
+  String get orgManageErrorHasVaults;
+
+  /// No description provided for @orgManageErrorOrgConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'The organization changed or the name is taken.'**
+  String get orgManageErrorOrgConflict;
+
+  /// No description provided for @orgManageErrorTeamConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'The team changed or the name is taken.'**
+  String get orgManageErrorTeamConflict;
+
+  /// No description provided for @orgManageErrorOrgNameTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'An organization with this name already exists.'**
+  String get orgManageErrorOrgNameTaken;
+
+  /// No description provided for @orgManageErrorTeamNameTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'A team with this name already exists.'**
+  String get orgManageErrorTeamNameTaken;
+
+  /// No description provided for @orgManageErrorGrantsConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Access changed meanwhile. Check it and try again.'**
+  String get orgManageErrorGrantsConflict;
+
+  /// No description provided for @orgManageErrorMemberRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Only an active member can be chosen.'**
+  String get orgManageErrorMemberRequired;
+
+  /// No description provided for @orgManageActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get orgManageActivity;
+
+  /// No description provided for @orgManageActivityEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No activity yet.'**
+  String get orgManageActivityEmpty;
+
+  /// No description provided for @orgManageActivityMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get orgManageActivityMore;
+
+  /// No description provided for @orgManageEventCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} created the organization'**
+  String orgManageEventCreated(String actor);
+
+  /// No description provided for @orgManageEventRenamed.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} renamed the organization'**
+  String orgManageEventRenamed(String actor);
+
+  /// No description provided for @orgManageEventRoleChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} changed the role of {subject}'**
+  String orgManageEventRoleChanged(String actor, String subject);
+
+  /// No description provided for @orgManageEventMemberRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} removed {subject}'**
+  String orgManageEventMemberRemoved(String actor, String subject);
+
+  /// No description provided for @orgManageEventOwnerSet.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} made {subject} an owner as instance administrator'**
+  String orgManageEventOwnerSet(String actor, String subject);
+
+  /// No description provided for @orgManageEventInviteCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} invited {subject}'**
+  String orgManageEventInviteCreated(String actor, String subject);
+
+  /// No description provided for @orgManageEventInviteRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} revoked the invitation for {subject}'**
+  String orgManageEventInviteRevoked(String actor, String subject);
+
+  /// No description provided for @orgManageEventVaultAttached.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} added Vault {subject}'**
+  String orgManageEventVaultAttached(String actor, String subject);
+
+  /// No description provided for @orgManageEventVaultDetached.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} removed Vault {subject}'**
+  String orgManageEventVaultDetached(String actor, String subject);
+
+  /// No description provided for @orgManageEventGrantSet.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} set Vault access for {subject}'**
+  String orgManageEventGrantSet(String actor, String subject);
+
+  /// No description provided for @orgManageEventGrantRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} removed Vault access from {subject}'**
+  String orgManageEventGrantRemoved(String actor, String subject);
+
+  /// No description provided for @orgManageEventTeamCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} created team {subject}'**
+  String orgManageEventTeamCreated(String actor, String subject);
+
+  /// No description provided for @orgManageEventTeamRenamed.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} renamed team {subject}'**
+  String orgManageEventTeamRenamed(String actor, String subject);
+
+  /// No description provided for @orgManageEventTeamDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} deleted team {subject}'**
+  String orgManageEventTeamDeleted(String actor, String subject);
+
+  /// No description provided for @orgManageEventTeamMembers.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} changed the members of team {subject}'**
+  String orgManageEventTeamMembers(String actor, String subject);
+
+  /// No description provided for @orgManageEventMemberLeft.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} left the organization'**
+  String orgManageEventMemberLeft(String actor);
+
+  /// No description provided for @orgManageEventInviteAccepted.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} accepted an invitation'**
+  String orgManageEventInviteAccepted(String actor);
+
+  /// No description provided for @adminOrgTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizations'**
+  String get adminOrgTitle;
+
+  /// No description provided for @adminOrgName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get adminOrgName;
+
+  /// No description provided for @adminOrgOwners.
+  ///
+  /// In en, this message translates to:
+  /// **'Owners'**
+  String get adminOrgOwners;
+
+  /// No description provided for @adminOrgVaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Vaults'**
+  String get adminOrgVaults;
+
+  /// No description provided for @adminOrgNoActiveOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'No active owner'**
+  String get adminOrgNoActiveOwner;
+
+  /// No description provided for @adminOrgShowing.
+  ///
+  /// In en, this message translates to:
+  /// **'{first}–{last} of {total}'**
+  String adminOrgShowing(int first, int last, int total);
+
+  /// No description provided for @adminOrgEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No organizations'**
+  String get adminOrgEmpty;
+
+  /// No description provided for @adminOrgEmptyPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing on this page'**
+  String get adminOrgEmptyPage;
+
+  /// No description provided for @adminOrgDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Organization details'**
+  String get adminOrgDetailsTitle;
+
+  /// No description provided for @adminOrgNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get adminOrgNone;
+
+  /// No description provided for @adminOrgVaultId.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault {id}'**
+  String adminOrgVaultId(String id);
+
+  /// No description provided for @adminOrgVaultOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner: {user}'**
+  String adminOrgVaultOwner(String user);
+
+  /// No description provided for @adminOrgMakeOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Make owner'**
+  String get adminOrgMakeOwner;
+
+  /// No description provided for @adminOrgTakeOver.
+  ///
+  /// In en, this message translates to:
+  /// **'Take over as owner'**
+  String get adminOrgTakeOver;
+
+  /// No description provided for @adminOrgMakeOwnerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Make {user} an owner?'**
+  String adminOrgMakeOwnerTitle(String user);
+
+  /// No description provided for @adminOrgTakeOverTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Take over {name} as owner?'**
+  String adminOrgTakeOverTitle(String name);
+
+  /// No description provided for @adminOrgOwnerConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'This gives control of the organization but no access to its Vault contents.'**
+  String get adminOrgOwnerConfirm;
+
+  /// No description provided for @adminOrgMemberRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'This account is no longer an active member.'**
+  String get adminOrgMemberRequired;
+
+  /// No description provided for @teamKeyWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for access to {vault}: {count}'**
+  String teamKeyWaiting(String vault, String count);
+
+  /// No description provided for @teamKeyReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review'**
+  String get teamKeyReview;
+
+  /// No description provided for @teamKeyLastOrgOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'This account is the only Owner of an organization with other members. Make another member an Owner, then try again.'**
+  String get teamKeyLastOrgOwner;
 }
 
 class _AppLocalizationsDelegate

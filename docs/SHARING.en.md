@@ -23,7 +23,15 @@ A team Vault is an encrypted Vault that belongs to an organization. Use it to ha
    - A Host that other Hosts still use as their jump Host can only be copied, or moved together with them.
    - Everyone with access to the target Vault can connect to these Hosts and use the logins saved with them.
 4. When you create a Host and can write to more than one Vault, the editor shows **Save to** at the top, so the Host can go straight into a team Vault without passing through your personal one.
-5. Members receive team Vaults delivered to their device when they open the **Organizations** page, and switch to them from the Vault list in the top menu, where team Vaults are labeled with their organization. Editors can add Hosts to a team Vault; Viewers can only use them.
+5. While a member is signed in and unlocked, team Vaults delivered to their device arrive on their own (checked shortly after sign-in or unlock, on return to the foreground and every few minutes); opening the **Organizations** page receives them too, and is still the only way with an older server. Members then switch to them from the Vault list in the top menu, where team Vaults are labeled with their organization. Editors can add Hosts to a team Vault; Viewers can only use them. The Vault owner is told when people are waiting for access; checking the fingerprint and delivering the key still needs the owner's confirmation.
+
+## Managing an organization
+
+- **Rename and delete**: owners and administrators can rename the organization and its teams; only an owner can delete the organization, and not while a Vault is still in it. Deleting a team also removes its grants.
+- **Remove a Vault from the organization**: only the Vault owner can. The server blocks access that came through the organization at once; direct Vault members keep theirs. The owner still needs to rotate the Vault key.
+- **Activity**: owners and administrators can see changes to members, teams, invitations, Vaults and grants. Vault names are encrypted, so the server's log holds only the Vault ID.
+- **Instance administrators**: **Organizations** in the administration pages lists every organization and can make an active member, or the administrator themselves, an owner (to take over an organization with no usable owner). This gives control of the organization and no Vault key.
+- **Deleting an account**: it is refused while you are the only active owner of an organization that has other members; make another member an owner first. Otherwise the organization stays for the remaining members. When the account is purged, an organization with no member left is removed.
 
 ## Temporary browser links
 

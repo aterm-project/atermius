@@ -19972,4 +19972,253 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get remoteAccessSettingsPreview => '预览';
+
+  @override
+  String get orgManageActions => '组织操作';
+
+  @override
+  String get orgManageTeamActions => '团队操作';
+
+  @override
+  String get orgManageMembers => '成员';
+
+  @override
+  String get orgManageRename => '重命名';
+
+  @override
+  String get orgManageDelete => '删除';
+
+  @override
+  String get orgManageRenameOrg => '重命名组织';
+
+  @override
+  String get orgManageDeleteOrg => '删除组织';
+
+  @override
+  String orgManageDeleteOrgTitle(String name) {
+    return '删除“$name”？';
+  }
+
+  @override
+  String get orgManageDeleteOrgMessage => '其团队、成员关系和邀请将一并删除，且无法撤销。';
+
+  @override
+  String get orgManageRenameTeam => '重命名团队';
+
+  @override
+  String orgManageDeleteTeamTitle(String name) {
+    return '删除团队“$name”？';
+  }
+
+  @override
+  String orgManageDeleteTeamMessage(String name) {
+    return '仅通过“$name”获得访问权限的人会立即失去该权限。';
+  }
+
+  @override
+  String get orgManageDetach => '从组织中移除';
+
+  @override
+  String orgManageDetachTitle(String name) {
+    return '将此 Vault 从“$name”中移除？';
+  }
+
+  @override
+  String get orgManageDetachMessage => '通过组织获得访问权限的人会立即失去权限。';
+
+  @override
+  String get orgManageStatusPending => '待接受';
+
+  @override
+  String get orgManageStatusAccepted => '已接受';
+
+  @override
+  String get orgManageErrorHasVaults => '请先将所有 Vault 从组织中移除。';
+
+  @override
+  String get orgManageErrorOrgConflict => '组织已被修改，或名称已被使用。';
+
+  @override
+  String get orgManageErrorTeamConflict => '团队已被修改，或名称已被使用。';
+
+  @override
+  String get orgManageErrorOrgNameTaken => '同名组织已存在。';
+
+  @override
+  String get orgManageErrorTeamNameTaken => '同名团队已存在。';
+
+  @override
+  String get orgManageErrorGrantsConflict => '访问权限已被修改，请核对后重试。';
+
+  @override
+  String get orgManageErrorMemberRequired => '只能选择状态正常的成员。';
+
+  @override
+  String get orgManageActivity => '活动记录';
+
+  @override
+  String get orgManageActivityEmpty => '暂无记录。';
+
+  @override
+  String get orgManageActivityMore => '加载更多';
+
+  @override
+  String orgManageEventCreated(String actor) {
+    return '$actor 创建了组织';
+  }
+
+  @override
+  String orgManageEventRenamed(String actor) {
+    return '$actor 重命名了组织';
+  }
+
+  @override
+  String orgManageEventRoleChanged(String actor, String subject) {
+    return '$actor 更改了 $subject 的角色';
+  }
+
+  @override
+  String orgManageEventMemberRemoved(String actor, String subject) {
+    return '$actor 移除了 $subject';
+  }
+
+  @override
+  String orgManageEventOwnerSet(String actor, String subject) {
+    return '$actor 以实例管理员身份将 $subject 设为所有者';
+  }
+
+  @override
+  String orgManageEventInviteCreated(String actor, String subject) {
+    return '$actor 邀请了 $subject';
+  }
+
+  @override
+  String orgManageEventInviteRevoked(String actor, String subject) {
+    return '$actor 撤销了给 $subject 的邀请';
+  }
+
+  @override
+  String orgManageEventVaultAttached(String actor, String subject) {
+    return '$actor 添加了 Vault $subject';
+  }
+
+  @override
+  String orgManageEventVaultDetached(String actor, String subject) {
+    return '$actor 移除了 Vault $subject';
+  }
+
+  @override
+  String orgManageEventGrantSet(String actor, String subject) {
+    return '$actor 设置了 $subject 的 Vault 访问权限';
+  }
+
+  @override
+  String orgManageEventGrantRemoved(String actor, String subject) {
+    return '$actor 移除了 $subject 的 Vault 访问权限';
+  }
+
+  @override
+  String orgManageEventTeamCreated(String actor, String subject) {
+    return '$actor 创建了团队 $subject';
+  }
+
+  @override
+  String orgManageEventTeamRenamed(String actor, String subject) {
+    return '$actor 重命名了团队 $subject';
+  }
+
+  @override
+  String orgManageEventTeamDeleted(String actor, String subject) {
+    return '$actor 删除了团队 $subject';
+  }
+
+  @override
+  String orgManageEventTeamMembers(String actor, String subject) {
+    return '$actor 更改了团队 $subject 的成员';
+  }
+
+  @override
+  String orgManageEventMemberLeft(String actor) {
+    return '$actor 退出了组织';
+  }
+
+  @override
+  String orgManageEventInviteAccepted(String actor) {
+    return '$actor 接受了邀请';
+  }
+
+  @override
+  String get adminOrgTitle => '组织';
+
+  @override
+  String get adminOrgName => '名称';
+
+  @override
+  String get adminOrgOwners => '所有者';
+
+  @override
+  String get adminOrgVaults => 'Vault';
+
+  @override
+  String get adminOrgNoActiveOwner => '无可用所有者';
+
+  @override
+  String adminOrgShowing(int first, int last, int total) {
+    return '第 $first–$last 个，共 $total 个';
+  }
+
+  @override
+  String get adminOrgEmpty => '暂无组织';
+
+  @override
+  String get adminOrgEmptyPage => '本页没有内容';
+
+  @override
+  String get adminOrgDetailsTitle => '组织详情';
+
+  @override
+  String get adminOrgNone => '无';
+
+  @override
+  String adminOrgVaultId(String id) {
+    return 'Vault $id';
+  }
+
+  @override
+  String adminOrgVaultOwner(String user) {
+    return '所有者：$user';
+  }
+
+  @override
+  String get adminOrgMakeOwner => '设为所有者';
+
+  @override
+  String get adminOrgTakeOver => '接管为所有者';
+
+  @override
+  String adminOrgMakeOwnerTitle(String user) {
+    return '将 $user 设为所有者？';
+  }
+
+  @override
+  String adminOrgTakeOverTitle(String name) {
+    return '接管 $name 并成为所有者？';
+  }
+
+  @override
+  String get adminOrgOwnerConfirm => '这会授予组织的管理权，但无法访问其中 Vault 的内容。';
+
+  @override
+  String get adminOrgMemberRequired => '该账户已不是可用成员。';
+
+  @override
+  String teamKeyWaiting(String vault, String count) {
+    return '等待访问 $vault 的人数：$count';
+  }
+
+  @override
+  String get teamKeyReview => '查看';
+
+  @override
+  String get teamKeyLastOrgOwner => '此账户是某个还有其他成员的组织的唯一所有者。请先将另一名成员设为所有者，然后重试。';
 }

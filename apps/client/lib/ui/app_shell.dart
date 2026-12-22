@@ -13,6 +13,7 @@ import 'cloud_access/organizations_page.dart' show CloudAccessAccountCard;
 import 'cloud_access/share_host_dialog.dart' show showCloudShareDialog;
 import 'cloud_access/team_vaults.dart';
 import '../cloud/cloud_access_service.dart' show CloudAccessService;
+import '../cloud/team_key_monitor.dart' show TeamKeyNotices;
 import 'app_menu.dart';
 import '../desktop/desktop_keyboard_mode.dart';
 import '../platform/file_window_tracking.dart';
@@ -176,6 +177,7 @@ import '../web_update/web_app_update_monitor.dart';
 import '../l10n/l10n.dart';
 import 'app_language_settings.dart';
 import 'account_settings.dart';
+import 'admin_organizations.dart';
 import 'admin_panel.dart';
 import 'admin_workspace_agents.dart';
 // credential-visibility
@@ -431,6 +433,12 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
   int _controllerNotificationGeneration = 0;
   int _archiveValidationGeneration = 0;
 
+  /// Team Vault keys arrive on their own; owners are told who waits.
+  late final _teamKeys = TeamKeyNotices(
+    app,
+    context: () => mounted ? context : null,
+  );
+
   VoidCallback? _unregisterTrackedFileProvider;
   void _onTrackedFilesChanged() {
     if (mounted) setState(() {});
@@ -474,6 +482,7 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
   @override
   void initState() {
     super.initState();
+    _teamKeys.start();
     _unregisterTrackedFileProvider = registerTrackedFileProvider(
       _trackedFileDescriptor,
       scopeEpoch: () => _scopeGeneration,
@@ -572,6 +581,7 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
 
   @override
   void dispose() {
+    _teamKeys.dispose();
     _unregisterTabTransfer?.call();
     dialogFrames.dispose();
     _unregisterTrackedFileProvider?.call();
@@ -20612,6 +20622,17 @@ List<AdminPanelSection> _adminPanelSections(
         _AdminAccountsCard(app: app),
         _AdminAccountInvitationsCard(app: app),
       ],
+    ),
+  ),
+  AdminPanelSection(
+    id: 'organizations',
+    icon: Icons.apartment_outlined,
+    title: (l10n) => l10n.adminOrgTitle,
+    wide: true,
+    available: (app) => CloudAccessService(app).organizationsV2Available,
+    builder: (_, app) => AdminOrganizationsSection(
+      key: ValueKey((app, app.api, app.authScopeToken)),
+      app: app,
     ),
   ),
   AdminPanelSection(

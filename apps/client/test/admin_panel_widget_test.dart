@@ -28,6 +28,7 @@ import 'support/settings_navigation.dart';
 const _adminSectionIds = [
   'instance',
   'users',
+  'security',
   'instance-vaults',
   'backup',
   'audit',
@@ -564,6 +565,7 @@ void main() {
           'instance',
           'users',
           'access',
+          'security',
           'instance-vaults',
           'backup',
           'audit',
@@ -745,9 +747,11 @@ void main() {
             .sections
             .map((section) => section.id)
             .toSet();
-        expect(ids.intersection(_adminSectionIds.toSet()), isEmpty);
+        // Settings has its own "security" section, for the account.
+        final adminOnly = _adminSectionIds.toSet()..remove('security');
+        expect(ids.intersection(adminOnly), isEmpty);
         expect(ids, containsAll(['workspace', 'security', 'vaults', 'about']));
-        for (final id in _adminSectionIds) {
+        for (final id in adminOnly) {
           expect(find.byKey(ValueKey('settings_category_$id')), findsNothing);
         }
         final l10n = currentL10n;
