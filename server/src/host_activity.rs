@@ -20,9 +20,10 @@ use sqlx::{Row, Sqlite, Transaction};
 use crate::{ApiError, AppState, auth::AuthUser, cloud};
 
 pub(crate) const TTL_SECONDS: i64 = 90;
-const MIN_PUT_INTERVAL_MILLIS: i64 = 5_000;
+/// Shared by the windows of one session, each of which reports every 30 seconds.
+const MIN_PUT_INTERVAL_MILLIS: i64 = 1_000;
 const MAX_CONNECTIONS: usize = 64;
-const MAX_SESSIONS_PER_USER_VAULT: i64 = 8;
+const MAX_WINDOWS_PER_USER_VAULT: i64 = 16;
 const MAX_LIVE_ROWS_INSTANCE_WIDE: i64 = 100_000;
 const MAX_MAINTENANCE_SECONDS: i64 = 30 * 24 * 60 * 60;
 const MAX_NOTE_BYTES: usize = 2 * 1024;
@@ -48,6 +49,8 @@ fn invalid() -> ApiError {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Report {
+    /// One window of the app: windows of one login share its session.
+    client_id: String,
     connections: Vec<Connection>,
 }
 #[derive(Deserialize)]
@@ -74,7 +77,7 @@ pub(crate) async fn get(
     Ok(Json(body))
 }
 
-/// Replaces what this session reported in this Vault.
+/// Replaces what this window of this session reported in this Vault.
 pub(crate) async fn put(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -83,7 +86,7 @@ pub(crate) async fn put(
 ) -> Result<Json<Value>, ApiError> {
     enabled(&state)?;
     let user = crate::current_user(&state, &headers).await?;
-    if report.connections.len() > MAX_CONNECTIONS {
+    if report.connections.len() > MAX_CONNECTIONS || !crate::is_canonical_uuid(&report.client_id) {
         return Err(invalid());
     }
     let now = Utc::now();
@@ -137,17 +140,18 @@ pub(crate) async fn put(
         .with_retry_after((MIN_PUT_INTERVAL_MILLIS / 1000) as u64));
     }
 
-    sqlx::query("DELETE FROM host_activity WHERE vault_id=? AND session_id=?")
+    sqlx::query("DELETE FROM host_activity WHERE vault_id=? AND session_id=? AND client_id=?")
         .bind(&vault_id)
         .bind(&user.session_id)
+        .bind(&report.client_id)
         .execute(&mut *tx)
         .await
         .map_err(ApiError::internal)?;
     if !connections.is_empty() {
-        let sessions: i64 = sqlx::query_scalar(
-            "SELECT COUNT(DISTINCT a.session_id) FROM host_activity a \
+        let windows: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM (SELECT DISTINCT a.session_id,a.client_id FROM host_activity a \
              JOIN sessions s ON s.session_id=a.session_id \
-             WHERE a.vault_id=? AND a.user_id=? AND a.expires_at>? AND s.revoked_at IS NULL",
+             WHERE a.vault_id=? AND a.user_id=? AND a.expires_at>? AND s.revoked_at IS NULL)",
         )
         .bind(&vault_id)
         .bind(&user.user_id)
@@ -161,7 +165,7 @@ pub(crate) async fn put(
                 .fetch_one(&mut *tx)
                 .await
                 .map_err(ApiError::internal)?;
-        if sessions >= MAX_SESSIONS_PER_USER_VAULT
+        if windows >= MAX_WINDOWS_PER_USER_VAULT
             || rows + connections.len() as i64 > MAX_LIVE_ROWS_INSTANCE_WIDE
         {
             // Keep the rate gate, so overflow cannot be retried without bound.
@@ -175,13 +179,14 @@ pub(crate) async fn put(
     let expires_at = (now + Duration::seconds(TTL_SECONDS)).timestamp();
     for (connection, started_at) in connections {
         sqlx::query(
-            "INSERT INTO host_activity(vault_id,user_id,device_id,session_id,connection_id,host_id,via,started_at,expires_at) \
-             VALUES(?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO host_activity(vault_id,user_id,device_id,session_id,client_id,connection_id,host_id,via,started_at,expires_at) \
+             VALUES(?,?,?,?,?,?,?,?,?,?)",
         )
         .bind(&vault_id)
         .bind(&user.user_id)
         .bind(&user.device_id)
         .bind(&user.session_id)
+        .bind(&report.client_id)
         .bind(&connection.connection_id)
         .bind(&connection.host_id)
         .bind(&connection.via)

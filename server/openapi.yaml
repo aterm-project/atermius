@@ -4300,10 +4300,12 @@ paths:
         '404': {description: Vault not found or not accessible}
         '503': {description: HOST_ACTIVITY_DISABLED}
     put:
-      summary: Replace the connections this session reports in this Vault
+      summary: Replace the connections one window reports in this Vault
       description: >-
-        Leases live 90 seconds; an empty list clears them. One report per
-        session and Vault every five seconds (clearing is not refused). Only
+        client_id names one window of the app: windows of one login session
+        report separately and never replace each other's connections. Leases
+        live 90 seconds; an empty list clears them. One report per session
+        and Vault every second (clearing is not refused). Only
         the Host record id, the way it is reached and the start time are
         accepted; nothing is logged or audited.
       requestBody:
@@ -4313,8 +4315,9 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [connections]
+              required: [client_id, connections]
               properties:
+                client_id: {type: string, format: uuid}
                 connections:
                   type: array
                   maxItems: 64

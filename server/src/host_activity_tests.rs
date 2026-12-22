@@ -29,10 +29,20 @@ async fn reopen_gate(world: &World) {
         .await
         .unwrap();
 }
+const WINDOW: &str = "6d0f8f0e-3c1b-4c57-9a55-0f6f0a8a1c01";
 async fn report(
     world: &World,
     account: &Account,
     vault: &str,
+    connections: Vec<Value>,
+) -> (StatusCode, Value) {
+    report_from(world, account, vault, WINDOW, connections).await
+}
+async fn report_from(
+    world: &World,
+    account: &Account,
+    vault: &str,
+    window: &str,
     connections: Vec<Value>,
 ) -> (StatusCode, Value) {
     reopen_gate(world).await;
@@ -41,7 +51,7 @@ async fn report(
             account,
             Method::PUT,
             &path(vault),
-            Some(json!({"connections": connections})),
+            Some(json!({"client_id": window, "connections": connections})),
         )
         .await
 }
@@ -64,7 +74,7 @@ async fn host_activity_is_members_only_and_every_loss_of_access_hides_it() {
     let (host, _) = world.host(&vault).await;
     for (method, body) in [
         (Method::GET, None),
-        (Method::PUT, Some(json!({"connections": []}))),
+        (Method::PUT, Some(json!({"client_id": WINDOW, "connections": []}))),
     ] {
         let (status, _) = world.bearer(&stranger, method, &path(&vault), body).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
@@ -91,14 +101,19 @@ async fn host_activity_is_members_only_and_every_loss_of_access_hides_it() {
     );
 
     // Too soon: refused and nothing changes. Clearing is never refused.
+    sqlx::query("UPDATE host_activity_limits SET last_put_at=?")
+        .bind(Utc::now().timestamp_millis() + 60_000)
+        .execute(&world.state.db)
+        .await
+        .unwrap();
     let again = world
-        .bearer(&viewer, Method::PUT, &path(&vault), Some(json!({"connections": [entry]})))
+        .bearer(&viewer, Method::PUT, &path(&vault), Some(json!({"client_id": WINDOW, "connections": [entry]})))
         .await;
     assert_eq!(again.0, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(again.1["error"]["code"], "HOST_ACTIVITY_RATE_LIMITED");
     assert_eq!(usage(&world, &owner, &vault).await.len(), 1);
     let cleared = world
-        .bearer(&viewer, Method::PUT, &path(&vault), Some(json!({"connections": []})))
+        .bearer(&viewer, Method::PUT, &path(&vault), Some(json!({"client_id": WINDOW, "connections": []})))
         .await;
     assert_eq!(cleared.0, StatusCode::OK);
     assert!(usage(&world, &owner, &vault).await.is_empty());
@@ -196,7 +211,9 @@ async fn host_activity_reports_are_bounded_and_carry_nothing_else() {
     let (status, _) = report(&world, &owner, &vault, full).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(usage(&world, &owner, &vault).await.len(), 64);
-    // A report replaces the session's previous one.
+    let (status, _) = report_from(&world, &owner, &vault, "window-1", vec![good.clone()]).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // A report replaces the window's previous one.
     let mut ahead = good.clone();
     ahead["started_at"] = json!(in_hours(5));
     let (_, value) = report(&world, &owner, &vault, vec![ahead]).await;
@@ -204,13 +221,26 @@ async fn host_activity_reports_are_bounded_and_carry_nothing_else() {
     let started = DateTime::parse_from_rfc3339(value["usage"][0]["started_at"].as_str().unwrap()).unwrap();
     assert!(started <= Utc::now());
 
-    // The ninth live session of one account in one Vault is refused.
-    for index in 0..8 {
-        let session = world
+    // Another window of the same login reports, and clears, only its own.
+    let other = Uuid::new_v4().to_string();
+    let (_, value) =
+        report_from(&world, &owner, &vault, &other, vec![connection(&host, "server")]).await;
+    assert_eq!(value["usage"].as_array().unwrap().len(), 2);
+    let (_, value) = report_from(&world, &owner, &vault, &other, Vec::new()).await;
+    assert_eq!(value["usage"].as_array().unwrap().len(), 1);
+    assert_eq!(value["usage"][0]["via"], "device");
+
+    // The seventeenth live window of one account in one Vault is refused,
+    // whichever login it belongs to.
+    for index in 0..16 {
+        let window = Uuid::new_v4().to_string();
+        let another = world
             .sign_in(&owner.user_id, &owner.device_id, owner.signing.clone())
             .await;
-        let (status, value) = report(&world, &session, &vault, vec![connection(&host, "direct")]).await;
-        if index < 7 {
+        let session = if index % 2 == 0 { &another } else { &owner };
+        let (status, value) =
+            report_from(&world, session, &vault, &window, vec![connection(&host, "direct")]).await;
+        if index < 15 {
             assert_eq!(status, StatusCode::OK, "{index} {value}");
         } else {
             assert_eq!(status, StatusCode::CONFLICT);
