@@ -107,7 +107,8 @@ fn regular_files(directory: &Path) -> Vec<PathBuf> {
     fs::read_dir(directory)
         .unwrap()
         .map(|entry| entry.unwrap().path())
-        .filter(|path| fs::symlink_metadata(path).unwrap().file_type().is_file())
+        // SQLite removes a sidecar of its own while the directory is read.
+        .filter(|path| fs::symlink_metadata(path).is_ok_and(|data| data.file_type().is_file()))
         .collect()
 }
 
