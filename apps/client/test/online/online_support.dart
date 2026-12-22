@@ -9,12 +9,15 @@ import 'dart:io';
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/cloud/cloud_access_service.dart';
+import 'package:aterm_client/crypto/vault_crypto.dart';
+import 'package:aterm_client/domain/models.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' show ClientException;
 import 'package:sodium/sodium_sumo.dart';
+import 'package:uuid/uuid.dart';
 
 /// A failed check. [message] is fixed text without account or instance data.
 class AcceptanceFailure implements Exception {
@@ -71,7 +74,10 @@ class _TrustOne extends HttpOverrides {
 
   @override
   HttpClient createHttpClient(SecurityContext? context) =>
-      super.createHttpClient(context ?? trusted);
+      super.createHttpClient(context ?? trusted)
+        // A new connection for every request: the way to the test instance
+        // drops connections that stay open.
+        ..idleTimeout = Duration.zero;
 }
 
 typedef Credentials = ({String username, String password});
@@ -269,4 +275,82 @@ Future<void> openVault(AppController app, String vaultId) async {
     !app.syncing && const {'idle', 'deletion_pending'}.contains(app.syncStatus),
     'a Vault could not be synchronized',
   );
+}
+
+/// The signed-in account must not own anything with Hosts in it.
+Future<void> requireNoHosts(Device device) async {
+  final app = device.app;
+  final previous = app.activeVault?.id;
+  final owned = [
+    for (final vault in app.vaults)
+      if (vault.role == 'owner') vault.id,
+  ];
+  for (final vaultId in owned) {
+    await openVault(app, vaultId);
+    check(
+      app.hosts.isEmpty,
+      'refusing to run: a test account owns a Vault that has Hosts',
+    );
+  }
+  if (previous != null) await app.selectVault(previous);
+  await idle(app);
+}
+
+HostRecord syntheticHost(
+  String name,
+  int last, {
+  String? id,
+  String password = 'synthetic-not-a-secret',
+}) => HostRecord(
+  id: id ?? const Uuid().v4(),
+  name: name,
+  address: '192.0.2.$last',
+  port: 22,
+  protocol: HostProtocol.ssh,
+  username: 'acceptance',
+  login: HostLogin(kind: AuthKind.password, password: password),
+);
+
+Future<List<String>> listedVaultIds(Device device) async {
+  final answer = await device.app.api!.get('/api/v1/vaults');
+  return [
+    for (final vault in answer['vaults'] as List)
+      (vault as Map)['vault_id'] as String,
+  ];
+}
+
+Future<void> saveInVault(Device device, String vaultId, HostRecord host) async {
+  final previous = device.app.activeVault!.id;
+  await openVault(device.app, vaultId);
+  await device.app.saveHost(host);
+  await openVault(device.app, vaultId);
+  check(device.app.pendingCount == 0, 'a Host was not synchronized');
+  await device.app.selectVault(previous);
+  await idle(device.app);
+}
+
+Future<String> loginVerifier(Device device) async {
+  final client = device.app.api!;
+  final prelogin = await retryLostConnection(
+    () => client.prelogin(device.credentials.username),
+  );
+  final verifier = await device.app.crypto.deriveLoginVerifier(
+    device.credentials.password,
+    KdfParameters.fromJson(Map<String, dynamic>.from(prelogin['kdf'] as Map)),
+  );
+  return encodeBase64Url(verifier);
+}
+
+Future<void> refusedWith(
+  Set<String> codes,
+  Future<Object?> Function() request,
+  String what,
+) async {
+  try {
+    await request();
+  } on ApiException catch (error) {
+    check(codes.contains(error.code), '$what (${error.code})');
+    return;
+  }
+  throw AcceptanceFailure(what);
 }

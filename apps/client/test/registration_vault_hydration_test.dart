@@ -4167,7 +4167,13 @@ void _vaultManagerTests(SodiumSumo Function() sodium) {
             name: 'New device',
           ),
         );
+        app.setVaultActiveMembersForTesting(api.vaultId, 1);
         await app.createVaultInvitation(recipient: recipient, role: 'viewer');
+        expect(
+          app.vaultIsShared(api.vaultId),
+          isTrue,
+          reason: 'known at once, not only after the next membership load',
+        );
       } finally {
         device.dispose();
       }

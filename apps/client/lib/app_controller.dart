@@ -3196,6 +3196,10 @@ class AppController extends ChangeNotifier {
   /// Active members per Vault, from its latest verified membership.
   final Map<String, int> _vaultActiveMembers = {};
 
+  static int _activeMembers(Iterable<Object?> members) => members
+      .where((member) => member is Map && member['state'] == 'active')
+      .length;
+
   /// Whether [vaultId] has more than one active member.
   bool vaultIsShared(String vaultId) =>
       (_vaultActiveMembers[vaultId] ?? 0) > 1;
@@ -7569,9 +7573,7 @@ class AppController extends ChangeNotifier {
         // Only this account (as Owner) is or may become a member: data in it
         // reaches no other account (the account wallpaper lives here).
         final signedMembers = latestMembership.manifest['members'] as List;
-        _vaultActiveMembers[vault.id] = signedMembers
-            .where((member) => member is Map && member['state'] == 'active')
-            .length;
+        _vaultActiveMembers[vault.id] = _activeMembers(signedMembers);
         if (signedMembers.every(
               (member) =>
                   member is Map &&
@@ -19543,6 +19545,7 @@ class AppController extends ChangeNotifier {
       );
       // Someone else is now invited: no longer a Vault of this account only.
       _soloOwnedVaultIds.remove(vault.id);
+      _vaultActiveMembers[vault.id] = _activeMembers(members);
       _vaultDescriptors = _vaultDescriptors
           .map((item) => item.id == updated.id ? updated : item)
           .toList(growable: false);

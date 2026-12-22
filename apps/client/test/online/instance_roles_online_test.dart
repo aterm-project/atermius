@@ -10,8 +10,6 @@
 // short is cleaned up by the next one.
 import 'dart:io';
 
-import 'package:aterm_client/api/api_client.dart';
-import 'package:aterm_client/crypto/vault_crypto.dart';
 import 'package:aterm_client/domain/instance_access.dart';
 import 'package:crypto/crypto.dart' as hash;
 import 'package:flutter/foundation.dart';
@@ -70,32 +68,6 @@ class Authenticator {
     _used = _now() ~/ _step;
     return totp(secret, _used);
   }
-}
-
-Future<String> loginVerifier(Device device) async {
-  final client = device.app.api!;
-  final prelogin = await retryLostConnection(
-    () => client.prelogin(device.credentials.username),
-  );
-  final verifier = await device.app.crypto.deriveLoginVerifier(
-    device.credentials.password,
-    KdfParameters.fromJson(Map<String, dynamic>.from(prelogin['kdf'] as Map)),
-  );
-  return encodeBase64Url(verifier);
-}
-
-Future<void> refusedWith(
-  Set<String> codes,
-  Future<Object?> Function() request,
-  String what,
-) async {
-  try {
-    await request();
-  } on ApiException catch (error) {
-    check(codes.contains(error.code), '$what (${error.code})');
-    return;
-  }
-  throw AcceptanceFailure(what);
 }
 
 Future<InstanceAccess> access(Device device) async {

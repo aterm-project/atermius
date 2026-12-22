@@ -44,56 +44,6 @@ class Created {
   bool keyDelivered = false;
 }
 
-/// The signed-in account must not own anything with Hosts in it.
-Future<void> requireNoHosts(Device device) async {
-  final app = device.app;
-  final previous = app.activeVault?.id;
-  final owned = [
-    for (final vault in app.vaults)
-      if (vault.role == 'owner') vault.id,
-  ];
-  for (final vaultId in owned) {
-    await openVault(app, vaultId);
-    check(
-      app.hosts.isEmpty,
-      'refusing to run: a test account owns a Vault that has Hosts',
-    );
-  }
-  if (previous != null) await app.selectVault(previous);
-  await idle(app);
-}
-
-HostRecord syntheticHost(String name, int last) => HostRecord(
-  id: const Uuid().v4(),
-  name: name,
-  address: '192.0.2.$last',
-  port: 22,
-  protocol: HostProtocol.ssh,
-  username: 'acceptance',
-  login: const HostLogin(
-    kind: AuthKind.password,
-    password: 'synthetic-not-a-secret',
-  ),
-);
-
-Future<List<String>> listedVaultIds(Device device) async {
-  final answer = await device.app.api!.get('/api/v1/vaults');
-  return [
-    for (final vault in answer['vaults'] as List)
-      (vault as Map)['vault_id'] as String,
-  ];
-}
-
-Future<void> saveInVault(Device device, String vaultId, HostRecord host) async {
-  final previous = device.app.activeVault!.id;
-  await openVault(device.app, vaultId);
-  await device.app.saveHost(host);
-  await openVault(device.app, vaultId);
-  check(device.app.pendingCount == 0, 'a Host was not synchronized');
-  await device.app.selectVault(previous);
-  await idle(device.app);
-}
-
 Future<void> until(bool Function() done, String what) async {
   for (var i = 0; i < 100 && !done(); i++) {
     await Future<void>.delayed(const Duration(milliseconds: 100));

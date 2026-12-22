@@ -57,6 +57,42 @@ originals were kept. The server never sees Host records in either Vault.
 The activity log, the administrator page and automatic key arrival need a
 server that advertises `organizations_v2`.
 
+### Administrators, people leaving and working on the same Host
+
+* **Roles of the instance.** Accounts in `ATERMIUS_ADMIN_USERNAMES` stay root
+  administrators. Root can give other accounts the role of administrator
+  (accounts, invitations, sessions, organizations) or auditor (read only) on
+  the administration **Roles** page. These roles work only with two-step
+  sign-in, so the server needs its key file (`deploy/compose.mfa.yaml`).
+  Neither role gives a Vault key (`instance_roles_v1`).
+* **Vault managers.** A Vault owner appoints editors as managers. A manager
+  invites people, delivers keys, changes roles and removes members, but cannot
+  touch the owner or other managers, transfer or delete the Vault, or change
+  its organization. Appointing needs a current app on every active device of
+  every member; the app names the devices that are in the way
+  (`membership_roles_v2`).
+* **Taking over.** Once an owner's account is disabled, a manager can take the
+  Vault over. The server alone knows that the account is disabled, so every
+  member is told once who took over from whom, and it is logged. A Vault whose
+  only key holder is gone cannot be recovered by anyone.
+* **Removing a person.** One panel, on the administration page and in the
+  organization, goes through the account, their Vaults, their organizations,
+  the key rotations that are left and the list of credentials to replace.
+* **Credentials to replace.** Rotating a key only protects what is written
+  afterwards. Key holders therefore get a list of the passwords and keys the
+  person could read, made on their own device; the server learns nothing about
+  it. A row counts as done when the secret itself differs from every version
+  the person could read, or when it is ticked off (kept on that device).
+* **Who is using a Host.** Members see who has a connection open and since
+  when, and can mark a Host as under maintenance; the mark is a notice, not a
+  lock. The server learns which record ID is in use, by whom, how and since
+  when, never a name, address or command. Reports lapse after 90 seconds and
+  are not logged. `ATERMIUS_HOST_ACTIVITY_ENABLED=false` turns this off
+  (`host_activity_v1`).
+* **Joining a session.** A member can ask to join a colleague's Server Sync
+  session. Its owner lets them in, one person types at a time, and the owner
+  can take the keyboard back or remove them (`cloud_ssh_join_v1`).
+
 ### Trust model of temporary links (not end-to-end encrypted)
 
 When an owner creates a link, the Host's login is sealed (`crypto_box_seal`)
