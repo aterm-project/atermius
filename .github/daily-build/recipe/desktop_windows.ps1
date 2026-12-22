@@ -52,25 +52,30 @@ if (-not "$latest".StartsWith('17.')) { throw "build_rdp_windows.ps1 picks the n
 $Info.visual_studio = [ordered]@{ display = $vs[0].displayName; version = $vs[0].installationVersion }
 Write-Host '::endgroup::'
 
-Write-Host '::group::vcpkg openssl + zlib (x64-windows-static-md)'
+Write-Host '::group::vcpkg openssl + zlib (x64-windows-static-md), libusb (x64-windows, DLL)'
 $Vcpkg = Need 'VCPKG_INSTALLATION_ROOT'
 $env:VCPKG_MAX_CONCURRENCY = "$Workers"
 $env:VCPKG_DEFAULT_BINARY_CACHE = $VcpkgCache
 $env:VCPKG_DISABLE_METRICS = '1'
-& (Join-Path $Vcpkg 'vcpkg.exe') install openssl:x64-windows-static-md zlib:x64-windows-static-md
+& (Join-Path $Vcpkg 'vcpkg.exe') install openssl:x64-windows-static-md zlib:x64-windows-static-md libusb:x64-windows
+# libusb is LGPL-2.1 and ships as its own DLL; the version is pinned.
+$LibusbVersion = '1.0.30'
+if (-not (@(& (Join-Path $Vcpkg 'vcpkg.exe') list libusb) -match "^libusb:x64-windows\s+$([regex]::Escape($LibusbVersion))(#\d+)?\s")) {
+    throw "vcpkg installed another libusb than the pinned $LibusbVersion."
+}
 $Info.vcpkg = [ordered]@{
     commit = (git -C $Vcpkg rev-parse HEAD).Trim()
     # `vcpkg list` accepts at most one filter. Query once, then retain both
     # installed target packages for the release evidence.
     packages = @(& (Join-Path $Vcpkg 'vcpkg.exe') list | ForEach-Object { "$_".Trim() } |
-        Where-Object { $_ -match '^(openssl|zlib):x64-windows-static-md\s' })
+        Where-Object { $_ -match '^((openssl|zlib):x64-windows-static-md|libusb:x64-windows)\s' })
 }
 Write-Host '::endgroup::'
 
 Write-Host '::group::RDP engine (build_rdp_windows.ps1)'
 & (Join-Path $Root 'integration/native/build_rdp_windows.ps1') -VcpkgRoot $Vcpkg -Workers $Workers
 $Bundle = Join-Path $Root 'apps/client/native/desktop/build/windows/bundle'
-foreach ($f in 'atermius_rdp.dll', 'build-manifest.json', 'licenses/desktop/FreeRDP.txt', 'licenses/desktop/OpenSSL.txt', 'licenses/desktop/zlib.txt') {
+foreach ($f in 'atermius_rdp.dll', 'libusb-1.0.dll', 'build-manifest.json', 'licenses/desktop/FreeRDP.txt', 'licenses/desktop/OpenSSL.txt', 'licenses/desktop/zlib.txt', 'licenses/desktop/libusb-LGPL-2.1.txt') {
     if (!(Test-Path -LiteralPath (Join-Path $Bundle $f) -PathType Leaf)) { throw "Engine bundle lacks $f." }
 }
 $EngineSha = Sha256 (Join-Path $Bundle 'atermius_rdp.dll')
@@ -121,7 +126,7 @@ Push-Location $App
 # The tag is compiled in so the app can find newer releases (lib/app_update).
 try { flutter build windows --release --no-pub --target lib/main.dart "--dart-define=ATERMIUS_RELEASE_TAG=$Tag" } finally { Pop-Location }
 $Release = Join-Path $App 'build/windows/x64/runner/Release'
-foreach ($f in 'aterm_client.exe', 'flutter_windows.dll', 'atermius_rdp.dll', 'msvcp140.dll', 'vcruntime140.dll',
+foreach ($f in 'aterm_client.exe', 'flutter_windows.dll', 'atermius_rdp.dll', 'libusb-1.0.dll', 'data/licenses/desktop/libusb-LGPL-2.1.txt', 'msvcp140.dll', 'vcruntime140.dll',
                'data/app.so', 'data/icudtl.dat',
                'data/licenses/desktop/FreeRDP.txt', 'data/licenses/desktop/OpenSSL.txt', 'data/licenses/desktop/zlib.txt') {
     if (!(Test-Path -LiteralPath (Join-Path $Release $f) -PathType Leaf)) { throw "Release output lacks $f." }
@@ -164,7 +169,7 @@ $name = "atermius-desktop-windows-x64-$version-$Suffix.zip"
     --attach "flutter=$(Join-Path $Meta 'flutter-version.json')" --attach "engine_manifest=$(Join-Path $Meta 'engine-manifest.json')" `
     --attach "windows=$(Join-Path $Meta 'windows.json')" --attach "bundle_files=$(Join-Path $Meta 'bundle-files.json')" `
     --note 'Portable ZIP (no installer, not code-signed; SmartScreen may warn). Extract the whole folder and start aterm_client.exe.' `
-    --note 'Includes the embedded RDP engine atermius_rdp.dll (FreeRDP 3.33.0 + OpenSSL/zlib from vcpkg, versions in the evidence) with licenses under data/licenses/desktop.' `
+    --note 'Includes the embedded RDP engine atermius_rdp.dll (FreeRDP 3.33.0 + OpenSSL/zlib from vcpkg, versions in the evidence) and libusb-1.0.dll (LGPL-2.1, replaceable), with licenses under data/licenses/desktop.' `
     --note 'Bundles the Microsoft Visual C++ x64 runtime DLLs beside aterm_client.exe for clean Windows installations.' | Out-Null
 Get-ChildItem -LiteralPath $Out | Format-Table Name, Length
 Write-Host '::endgroup::'

@@ -81,6 +81,7 @@ class _AccountMfaPanelState extends State<AccountMfaPanel> {
       return await showAppDialog<String>(
         context: context,
         builder: (dialogContext) => AlertDialog(
+          scrollable: true,
           title: Text(title),
           content: PasswordField(
             fieldKey: const ValueKey('mfa_current_password'),
@@ -120,6 +121,7 @@ class _AccountMfaPanelState extends State<AccountMfaPanel> {
       return await showAppDialog<({String password, String totpCode})>(
         context: context,
         builder: (dialogContext) => AlertDialog(
+          scrollable: true,
           title: Text(title),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -198,6 +200,7 @@ class _AccountMfaPanelState extends State<AccountMfaPanel> {
         context: context,
         barrierDismissible: false,
         builder: (dialogContext) => AlertDialog(
+          scrollable: true,
           title: Text(context.l10n.setUpAuthenticatorApp),
           content: SizedBox(
             width: appDialogWidth(context, 480),
@@ -311,6 +314,7 @@ class _AccountMfaPanelState extends State<AccountMfaPanel> {
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
+          scrollable: true,
           title: Text(context.l10n.saveYourMfaRecoveryCodes),
           content: SizedBox(
             width: appDialogWidth(context, 480),
@@ -411,8 +415,8 @@ class _AccountMfaPanelState extends State<AccountMfaPanel> {
             setState(() {
               _unconfirmedCodes = !saved;
               _notice = saved
-                  ? 'Two-factor sign-in is enabled.'
-                  : 'Two-factor sign-in is enabled, but the recovery codes were not confirmed as saved. Rotate the codes to display a replacement set.';
+                  ? context.l10n.mfaEnabledNotice
+                  : context.l10n.mfaEnabledCodesUnsaved;
             });
           }
         } finally {
@@ -470,6 +474,7 @@ class _AccountMfaPanelState extends State<AccountMfaPanel> {
     final consent = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
         title: Text(context.l10n.disableTwoFactorSignIn),
         content: Text(
           context.l10n.youWillBeAbleToSign,
@@ -510,7 +515,7 @@ class _AccountMfaPanelState extends State<AccountMfaPanel> {
       if (mounted) {
         setState(() {
           _unconfirmedCodes = false;
-          _notice = 'Two-factor sign-in was disabled.';
+          _notice = context.l10n.mfaDisabledNotice;
         });
       }
     });
@@ -539,30 +544,29 @@ class _AccountMfaPanelState extends State<AccountMfaPanel> {
                   ),
                   const SizedBox(width: 9),
                   Expanded(
-                    child: Text(
-                      context.l10n.twoFactorSignIn,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  Chip(
-                    label: Text(
-                      enabled == null
-                          ? 'Loading…'
-                          : enabled
-                          ? context.l10n.enabled
-                          : context.l10n.disabled,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          context.l10n.twoFactorSignIn,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      Chip(
+                        label: Text(
+                          enabled == null
+                              ? context.l10n.mfaStatusLoading
+                              : enabled
+                              ? context.l10n.enabled
+                              : context.l10n.disabled,
+                        ),
+                      ),
+                      ],
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 7),
-              Text(
-                context.l10n.useAnAuthenticatorAppOrA,
-                style: TextStyle(
-                  color: context.palette.muted,
-                  height: 1.45,
-                  fontSize: 12,
-                ),
               ),
               if (enabled == true) ...[
                 const SizedBox(height: 8),

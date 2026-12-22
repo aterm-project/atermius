@@ -2034,7 +2034,7 @@ class _McpSettingsPanelState extends State<McpSettingsPanel> {
       return '$protocols · ${host.address}';
     }
     final user = host.username.isEmpty ? '' : '${host.username}@';
-    return '${host.protocol.name.toUpperCase()} · $user${host.address}:${host.port}';
+    return '${host.protocol.name.toUpperCase()} · $user${host.endpoint}';
   }
 
   Widget _machineRow(

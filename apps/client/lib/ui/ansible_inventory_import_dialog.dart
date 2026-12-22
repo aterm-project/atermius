@@ -385,7 +385,7 @@ class _AnsibleInventoryImportDialogState
               ? _stalePreviewMessage
               : savedCount == 0
               ? context.l10n.noHostsWereImportedTheVault
-              : '$savedCount Host(s) were saved before an error. Review the Hosts page before retrying.';
+              : context.l10n.importSavedBeforeError(savedCount);
         });
       }
     } on Object {
@@ -393,7 +393,7 @@ class _AnsibleInventoryImportDialogState
         setState(() {
           _error = savedCount == 0
               ? context.l10n.noHostsWereImportedTheVault
-              : '$savedCount Host(s) were saved before an error. Review the Hosts page before retrying.';
+              : context.l10n.importSavedBeforeError(savedCount);
         });
       }
     } finally {
@@ -436,11 +436,10 @@ class _AnsibleInventoryImportDialogState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(context.l10n.pasteOrChooseAStaticIni),
-            const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               key: const ValueKey('ansible_inventory_source_selector'),
               initialValue: _selectedSourceId,
+              isExpanded: true,
               decoration: InputDecoration(
                 labelText: context.l10n.inventorySource,
               ),
@@ -454,6 +453,7 @@ class _AnsibleInventoryImportDialogState
                     value: entry.key,
                     child: Text(
                       '${entry.value} · ${entry.key.substring(0, 8)}',
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
               ],
@@ -467,7 +467,6 @@ class _AnsibleInventoryImportDialogState
               maxLength: 128,
               decoration: InputDecoration(
                 labelText: context.l10n.sourceLabel,
-                helperText: context.l10n.savedInEncryptedHostMetadataFile,
               ),
               onChanged: (_) {
                 _sourceLabelEdited = true;
@@ -510,7 +509,12 @@ class _AnsibleInventoryImportDialogState
                   key: const ValueKey('ansible_inventory_pick_file'),
                   onPressed: _busy ? null : _chooseFile,
                   icon: const Icon(Icons.file_open_outlined),
-                  label: Text(_sourceName ?? context.l10n.chooseInventoryFile),
+                  label: Text(
+                    _sourceName == null ||
+                            _sourceName == context.l10n.pastedInventory
+                        ? context.l10n.chooseInventoryFile
+                        : _sourceName!,
+                  ),
                 ),
                 FilledButton.tonalIcon(
                   key: const ValueKey('ansible_inventory_review'),
@@ -546,8 +550,6 @@ class _AnsibleInventoryImportDialogState
                 key: const ValueKey('ansible_inventory_preview_summary'),
                 style: Theme.of(context).textTheme.titleSmall,
               ),
-              const SizedBox(height: 4),
-              Text(context.l10n.reviewEachFieldConflictManualEdits),
               if (plan?.staleMarkingAllowed == false &&
                   plan?.staleMarkingReason != null)
                 Padding(
@@ -934,13 +936,13 @@ class _AnsibleRefreshPreviewTile extends StatelessWidget {
       final subtitleLines = <String>[
         if (host != null)
           context.l10n.importPlannedEndpoint(
-            '${host.username}@${host.address}:${host.port}',
+            '${host.username}@${host.endpoint}',
           ),
         if (host?.tags.isNotEmpty == true)
           context.l10n.importHostTags(host!.tags.join(', ')),
         if (row.existing != null)
           context.l10n.importSavedEndpoint(
-            '${row.existing!.username}@${row.existing!.address}:${row.existing!.port}',
+            '${row.existing!.username}@${row.existing!.endpoint}',
           ),
         if (row.note != null) row.note!,
       ];
@@ -1062,13 +1064,13 @@ class _AnsibleRefreshPreviewTile extends StatelessWidget {
               [
                 if (host != null)
                   context.l10n.importPlannedEndpoint(
-                    '${host.username}@${host.address}:${host.port}',
+                    '${host.username}@${host.endpoint}',
                   ),
                 if (host?.tags.isNotEmpty == true)
                   context.l10n.importHostTags(host!.tags.join(', ')),
                 if (row.existing != null)
                   context.l10n.importSavedEndpoint(
-                    '${row.existing!.username}@${row.existing!.address}:${row.existing!.port}',
+                    '${row.existing!.username}@${row.existing!.endpoint}',
                   ),
                 if (row.note != null) row.note!,
               ].join('\n'),

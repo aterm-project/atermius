@@ -276,7 +276,7 @@ void main() {
       );
       expect(
         find.text(
-          'Saved. These encrypted semantic bindings will sync to devices with access to this Vault.',
+          'Shortcuts saved',
         ),
         findsOneWidget,
       );

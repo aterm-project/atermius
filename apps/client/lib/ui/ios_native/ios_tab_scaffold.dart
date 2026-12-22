@@ -168,11 +168,17 @@ class _TabBarItem extends StatelessWidget {
               ),
             ],
           );
-    final label = Text(
-      item.label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: IosType.caption2.copyWith(color: color),
+    // Six tabs share a phone's width: shrink a long label rather than cut it.
+    final label = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          item.label,
+          maxLines: 1,
+          style: IosType.caption2.copyWith(color: color),
+        ),
+      ),
     );
     return Semantics(
       button: true,

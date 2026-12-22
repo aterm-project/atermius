@@ -131,7 +131,8 @@ class _PullDownLayout extends StatelessWidget {
     final spaceBelow = screen.height - anchor.bottom - media.padding.bottom - 12;
     final spaceAbove = anchor.top - media.padding.top - 12;
     final below = spaceBelow >= 220 || spaceBelow >= spaceAbove;
-    final maxHeight = (below ? spaceBelow : spaceAbove).clamp(120.0, 560.0);
+    final space = below ? spaceBelow : spaceAbove;
+    final maxHeight = space < 120 ? 120.0 : space;
     final curved = CurvedAnimation(
       parent: animation,
       curve: const Cubic(0.2, 0.9, 0.3, 1.08),

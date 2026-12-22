@@ -371,17 +371,26 @@ class IosListRow extends StatelessWidget {
           top: 8,
           bottom: 8,
         ),
-        child: Row(
+        child: LayoutBuilder(
+          builder: (context, constraints) => Row(
           children: [
             if (leading != null) ...[
               leading!,
               const SizedBox(width: IosMetrics.iconTextGap),
             ],
-            Expanded(child: content),
-            if (value != null) ...[
-              const SizedBox(width: 8),
+            if (value == null)
+              Expanded(child: content)
+            else ...[
+              // The title is read first: the value gets what it leaves, and
+              // never less than a third of the row.
               ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 180),
+                constraints: BoxConstraints(
+                  maxWidth: constraints.maxWidth * 0.6,
+                ),
+                child: content,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
                 child: Text(
                   value!,
                   maxLines: 1,
@@ -417,6 +426,7 @@ class IosListRow extends StatelessWidget {
               ),
             },
           ],
+          ),
         ),
       ),
     );

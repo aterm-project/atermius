@@ -33,7 +33,7 @@ Future<HostRecord?> chooseQuickConnectHost(
                   ),
                   title: Text(host.name),
                   subtitle: Text(
-                    '${host.username}@${host.address}:${host.port}',
+                    '${host.username}@${host.endpoint}',
                   ),
                   monoSubtitle: true,
                   accessory: IosRowAccessory.chevron,
@@ -60,7 +60,7 @@ Future<HostRecord?> chooseQuickConnectHost(
               Navigator.pop(dialogContext, host);
             },
             child: Text(
-              '${host.name}\n${host.username}@${host.address}:${host.port}',
+              '${host.name}\n${host.username}@${host.endpoint}',
             ),
           ),
       ],

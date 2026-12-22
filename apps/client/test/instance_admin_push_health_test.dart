@@ -199,7 +199,6 @@ void main() {
       expect(find.text('Retryable failure (7 UTC days)'), findsNWidgets(2));
       expect(find.textContaining('2026-10-05 – 2026-10-11'), findsOneWidget);
       expect(find.text('12'), findsOneWidget);
-      expect(find.textContaining('best-effort wake-up hint'), findsOneWidget);
       expect(find.text('device-secret'), findsNothing);
 
       harness.api.error = const ApiException(

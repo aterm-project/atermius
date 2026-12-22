@@ -152,6 +152,14 @@ class _CredentialVisibilityAdminCardState
   bool _busy = false;
   String? _error;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_load());
+    });
+  }
+
   Future<void> _run(Future<void> Function() action) async {
     if (_busy) return;
     setState(() {
@@ -290,7 +298,7 @@ class _CredentialVisibilityAdminCardState
               Expanded(
                 child: Text(
                   l10n.cvSectionTitle,
-                  style: theme.textTheme.titleSmall,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
               IconButton(
@@ -301,12 +309,12 @@ class _CredentialVisibilityAdminCardState
               ),
             ],
           ),
-          Text(l10n.cvAdminDescription, style: muted),
           if (overview != null) ...[
             const SizedBox(height: 14),
             DropdownButtonFormField<CredentialVisibilityMode>(
               key: const ValueKey('credential_visibility_admin_default'),
               initialValue: overview.defaultMode,
+              isExpanded: true,
               decoration: InputDecoration(
                 labelText: l10n.cvAdminDefaultMode,
                 isDense: true,
@@ -315,7 +323,10 @@ class _CredentialVisibilityAdminCardState
                 for (final mode in CredentialVisibilityMode.values)
                   DropdownMenuItem(
                     value: mode,
-                    child: Text(credentialVisibilityModeLabel(l10n, mode)),
+                    child: Text(
+                      credentialVisibilityModeLabel(l10n, mode),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
               ],
               onChanged: _busy
@@ -844,6 +855,7 @@ class CredentialVisibilityInvitationField extends StatelessWidget {
       child: DropdownButtonFormField<CredentialVisibilityMode?>(
         key: const ValueKey('admin_account_invitation_credential_visibility'),
         initialValue: value,
+        isExpanded: true,
         decoration: InputDecoration(
           labelText: l10n.cvSectionTitle,
           isDense: true,
@@ -851,12 +863,18 @@ class CredentialVisibilityInvitationField extends StatelessWidget {
         items: [
           DropdownMenuItem<CredentialVisibilityMode?>(
             value: null,
-            child: Text(l10n.cvInstanceDefaultOption),
+            child: Text(
+              l10n.cvInstanceDefaultOption,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
           for (final mode in CredentialVisibilityMode.values)
             DropdownMenuItem<CredentialVisibilityMode?>(
               value: mode,
-              child: Text(credentialVisibilityModeLabel(l10n, mode)),
+              child: Text(
+                credentialVisibilityModeLabel(l10n, mode),
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
         ],
         onChanged: onChanged,

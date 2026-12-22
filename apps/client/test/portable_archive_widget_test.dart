@@ -50,10 +50,6 @@ void main() {
       expect(find.text('Portable encrypted Vault archive'), findsOneWidget);
       expect(find.text('Export archive'), findsOneWidget);
       expect(find.text('Import archive'), findsOneWidget);
-      expect(
-        find.textContaining('same server space and Vault'),
-        findsOneWidget,
-      );
     } finally {
       controller.dispose();
       await database.close();

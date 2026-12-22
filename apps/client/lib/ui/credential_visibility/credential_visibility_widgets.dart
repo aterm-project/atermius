@@ -22,7 +22,7 @@ import '../settings_scaffold.dart';
 import '../surfaces.dart';
 
 String formatCredentialVisibilityTime(DateTime value) =>
-    DateFormat.yMMMd().add_jm().format(value.toLocal());
+    DateFormat.yMMMd(currentL10n.localeName).add_jm().format(value.toLocal());
 
 String credentialVisibilityModeLabel(
   AppLocalizations l10n,

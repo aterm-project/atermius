@@ -276,7 +276,14 @@ void main() {
     for (final entity in Directory('lib').listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       final path = entity.path.replaceAll(r'\', '/');
-      if (path == 'lib/ui/password_field.dart') continue;
+      if (const {
+        'lib/ui/password_field.dart',
+        // The iOS look of the same field, and the unlock page with its own eye.
+        'lib/ui/ios_native/ios_form.dart',
+        'lib/ui/ios_native/ios_unlock_view.dart',
+      }.contains(path)) {
+        continue;
+      }
       final lines = entity.readAsLinesSync();
       for (var index = 0; index < lines.length; index++) {
         if (lines[index].contains('obscureText')) {

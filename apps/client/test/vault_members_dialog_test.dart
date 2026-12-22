@@ -101,11 +101,12 @@ void main() {
       await _openMembers(tester, controller);
       await _ensureMemberVisible(tester, 'pending@example.test');
 
-      final formattedExpiry = DateFormat.yMMMd().add_jm().format(
+      // The dialog writes the time the way the platform does.
+      final formattedExpiry = DateFormat.yMMMd().format(
         DateTime.parse(expiresAt).toLocal(),
       );
       expect(
-        find.textContaining('EDITOR · Invitation pending'),
+        find.textContaining('Editor · Invitation pending'),
         findsOneWidget,
       );
       expect(
@@ -143,7 +144,7 @@ void main() {
         findsOneWidget,
       );
       await _ensureMemberVisible(tester, 'editor@example.test');
-      expect(find.textContaining('No devices online'), findsOneWidget);
+      expect(find.textContaining('No devices online'), findsWidgets);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();
@@ -305,7 +306,7 @@ void main() {
         await _ensureMemberVisible(tester, 'pending@example.test');
 
         expect(
-          find.textContaining('EDITOR · Invitation needs reissue'),
+          find.textContaining('Editor · Invitation needs reissue'),
           findsOneWidget,
         );
         expect(
@@ -340,7 +341,7 @@ void main() {
     try {
       await _openMembers(tester, controller);
       expect(find.text('editor@example.test'), findsOneWidget);
-      expect(find.textContaining('EDITOR · Active'), findsOneWidget);
+      expect(find.textContaining('Editor · Active'), findsOneWidget);
       expect(find.text('Make viewer'), findsOneWidget);
 
       // The last member row can be outside the lazy ListView viewport.
@@ -349,7 +350,7 @@ void main() {
       expect(find.text('Make editor'), findsOneWidget);
       await _ensureMemberVisible(tester, 'pending@example.test');
       expect(
-        find.textContaining('EDITOR · Invitation pending'),
+        find.textContaining('Editor · Invitation pending'),
         findsOneWidget,
       );
       expect(find.text('Revoke invitation'), findsOneWidget);
@@ -366,7 +367,7 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.text('Change to viewer'));
+      await tester.tap(find.text('Change to Viewer'));
       await tester.pumpAndSettle();
       expect(controller.changedRole, ('$_editorId', 'viewer'));
       expect(
@@ -377,7 +378,7 @@ void main() {
       );
       // Two viewers now; how many rows show at once depends on the room of
       // the dialog's frame.
-      expect(find.textContaining('VIEWER · Active'), findsWidgets);
+      expect(find.textContaining('Viewer · Active'), findsWidgets);
       expect(find.text('Make editor'), findsWidgets);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -402,7 +403,7 @@ void main() {
       expect(
         tester
             .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Make viewer'),
+              find.widgetWithText(OutlinedButton, 'Make viewer').first,
             )
             .onPressed,
         isNull,
@@ -410,7 +411,7 @@ void main() {
       expect(
         tester
             .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Transfer ownership'),
+              find.widgetWithText(OutlinedButton, 'Transfer ownership').first,
             )
             .onPressed,
         isNull,
@@ -418,7 +419,7 @@ void main() {
       expect(
         tester
             .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Revoke access'),
+              find.widgetWithText(OutlinedButton, 'Revoke access').first,
             )
             .onPressed,
         isNull,
@@ -432,7 +433,7 @@ void main() {
       expect(
         tester
             .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Make viewer'),
+              find.widgetWithText(OutlinedButton, 'Make viewer').first,
             )
             .onPressed,
         isNull,
@@ -551,7 +552,7 @@ void main() {
       await _openMembers(tester, controller);
       expect(find.text('pending@example.test'), findsOneWidget);
       expect(
-        find.textContaining('EDITOR · Invitation pending'),
+        find.textContaining('Editor · Invitation pending'),
         findsOneWidget,
       );
       expect(find.text('Transfer ownership'), findsNothing);

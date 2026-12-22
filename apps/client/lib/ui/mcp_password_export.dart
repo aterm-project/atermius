@@ -79,6 +79,7 @@ McpPasswordExport? mcpPasswordExport(
           return McpUiProtected(
             child: AlertDialog(
               key: const ValueKey('mcp_password_export_request'),
+              scrollable: true,
               icon: Icon(Icons.warning_amber_rounded, color: colors.error),
               title: Text(l10n.mcpPasswordExportRequestTitle),
               content: Text(

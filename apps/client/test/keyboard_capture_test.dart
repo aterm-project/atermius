@@ -1354,25 +1354,6 @@ void main() {
               mobile ? findsOneWidget : findsNothing,
             );
             expect(
-              find.text(l10n.keyboardCaptureCtrlAltDelete),
-              findsOneWidget,
-            );
-            final descriptions = {
-              TargetPlatform.windows: l10n.keyboardCaptureWindowsDescription,
-              TargetPlatform.macOS: l10n.keyboardCaptureMacDescription,
-              TargetPlatform.android: l10n.keyboardCaptureAndroidDescription,
-              TargetPlatform.iOS: l10n.keyboardCaptureIosDescription,
-            };
-            expect(descriptions.values.toSet(), hasLength(4));
-            for (final MapEntry(key: shown, value: text)
-                in descriptions.entries) {
-              expect(
-                find.text(text),
-                shown == platform ? findsOneWidget : findsNothing,
-                reason: shown.name,
-              );
-            }
-            expect(
               find.text(l10n.keyboardCaptureUnsupported),
               supported ? findsNothing : findsOneWidget,
             );

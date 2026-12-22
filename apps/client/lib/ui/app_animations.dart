@@ -182,11 +182,9 @@ class AppAnimationsSetting extends StatelessWidget {
               key: const ValueKey('app_animations_switch'),
               contentPadding: EdgeInsets.zero,
               title: Text(l10n.appAnimationsTitle),
-              subtitle: Text(
-                animations.automatic && animations.lowMemory
-                    ? l10n.appAnimationsLowMemory
-                    : l10n.appAnimationsDescription,
-              ),
+              subtitle: animations.automatic && animations.lowMemory
+                  ? Text(l10n.appAnimationsLowMemory)
+                  : null,
               value: animations.enabled,
               onChanged: (value) => unawaited(animations.setEnabled(value)),
             ),

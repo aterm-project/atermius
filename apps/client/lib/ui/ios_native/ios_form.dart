@@ -1,7 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../l10n/l10n.dart';
+import '../../mcp/mcp_ui.dart';
+import '../mcp_ui_scope.dart';
+import '../password_field.dart' show passwordRevealKey;
 import '../workspace_controls.dart' show WorkspaceAction;
 import 'ios_icons.dart';
 import 'ios_large_title_page.dart';
@@ -20,7 +26,7 @@ class IosTextFieldRow extends StatelessWidget {
     this.placeholder,
     this.fieldKey,
     this.keyboardType,
-    this.obscureText = false,
+    this.secret = false,
     this.onChanged,
     this.onSubmitted,
     this.enabled = true,
@@ -42,7 +48,9 @@ class IosTextFieldRow extends StatelessWidget {
   final String? placeholder;
   final Key? fieldKey;
   final TextInputType? keyboardType;
-  final bool obscureText;
+
+  /// A password: hidden, with a button that shows it again.
+  final bool secret;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
   final bool enabled;
@@ -66,7 +74,7 @@ class IosTextFieldRow extends StatelessWidget {
     final multiline = (maxLines ?? 2) > 1;
     final style = (mono ? IosType.mono.copyWith(fontSize: 16) : IosType.body)
         .copyWith(color: enabled ? c.label : c.secondaryLabel);
-    final field = CupertinoTextField(
+    Widget buildInput(TextAlign align, {bool hidden = false}) => CupertinoTextField(
       key: fieldKey,
       controller: controller,
       placeholder: placeholder,
@@ -74,23 +82,34 @@ class IosTextFieldRow extends StatelessWidget {
       style: style,
       decoration: null,
       padding: EdgeInsets.zero,
-      keyboardType: keyboardType,
-      obscureText: obscureText,
+      keyboardType: secret && !hidden
+          ? TextInputType.visiblePassword
+          : keyboardType,
+      obscureText: hidden,
       onChanged: onChanged,
       onSubmitted: onSubmitted,
       enabled: enabled,
       autofillHints: autofillHints,
       textInputAction: textInputAction,
-      maxLines: obscureText ? 1 : maxLines,
+      maxLines: secret ? 1 : maxLines,
       minLines: minLines,
       focusNode: focusNode,
       inputFormatters: inputFormatters,
       autofocus: autofocus,
       autocorrect: false,
-      enableSuggestions: !obscureText && !mono,
+      enableSuggestions: !secret && !mono,
+      enableIMEPersonalizedLearning: !secret,
       cursorColor: c.tint,
-      textAlign:
-          textAlign ??
+      textAlign: align,
+    );
+    Widget buildField(TextAlign align) => secret
+        ? _IosSecretField(
+            fieldKey: fieldKey,
+            builder: (hidden) => buildInput(align, hidden: hidden),
+          )
+        : buildInput(align);
+    final field = buildField(
+      textAlign ??
           (label == null || multiline ? TextAlign.start : TextAlign.end),
     );
     return Column(
@@ -120,20 +139,56 @@ class IosTextFieldRow extends StatelessWidget {
                       field,
                     ],
                   )
-                : Row(
-                    children: [
-                      SizedBox(
-                        width: labelWidth,
-                        child: Text(
-                          label!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: IosType.body.copyWith(color: c.label),
+                : LayoutBuilder(
+                    // Labels keep the common column and take more, up to
+                    // half the row, only when they need it.
+                    builder: (context, constraints) {
+                      final labelStyle = IosType.body.copyWith(color: c.label);
+                      final maxLabel = math.max(
+                        labelWidth,
+                        constraints.maxWidth * 0.5,
+                      );
+                      final painter = TextPainter(
+                        text: TextSpan(
+                          text: label,
+                          style: DefaultTextStyle.of(
+                            context,
+                          ).style.merge(labelStyle),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(child: field),
-                    ],
+                        maxLines: 2,
+                        textDirection: Directionality.of(context),
+                        textScaler: MediaQuery.textScalerOf(context),
+                      )..layout(maxWidth: maxLabel);
+                      // A label that half the row cannot hold without cutting
+                      // a word goes above its field.
+                      final stacked =
+                          painter.didExceedMaxLines ||
+                          painter.minIntrinsicWidth > maxLabel;
+                      painter.dispose();
+                      if (stacked) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(label!, style: labelStyle),
+                            const SizedBox(height: 4),
+                            buildField(textAlign ?? TextAlign.start),
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minWidth: labelWidth,
+                              maxWidth: maxLabel,
+                            ),
+                            child: Text(label!, style: labelStyle),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: field),
+                        ],
+                      );
+                    },
                   ),
           ),
         ),
@@ -169,6 +224,61 @@ class IosPickerOption<T> {
   final String label;
   final IconData? icon;
   final String? subtitle;
+}
+
+/// The iOS counterpart of PasswordField: hidden until the eye is tapped.
+class _IosSecretField extends StatefulWidget {
+  const _IosSecretField({required this.fieldKey, required this.builder});
+
+  final Key? fieldKey;
+  final Widget Function(bool hidden) builder;
+
+  @override
+  State<_IosSecretField> createState() => _IosSecretFieldState();
+}
+
+class _IosSecretFieldState extends State<_IosSecretField> {
+  bool _revealed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = IosColors.of(context);
+    final l10n = context.l10n;
+    final fieldKey = widget.fieldKey;
+    // An AI client may type into the field, but never reads or shows it.
+    return McpUiScope.secret(
+      child: Row(
+        children: [
+          Expanded(child: widget.builder(!_revealed)),
+          Semantics(
+            label: _revealed
+                ? l10n.passwordRevealHide
+                : l10n.passwordRevealShow,
+            button: true,
+            excludeSemantics: true,
+            child: CupertinoButton(
+              key: fieldKey is ValueKey<String>
+                  ? passwordRevealKey(fieldKey.value)
+                  : null,
+              padding: const EdgeInsetsDirectional.only(start: 12),
+              minimumSize: const Size(34, 22),
+              onPressed: () {
+                if (McpUiGuard.active && !_revealed) return;
+                setState(() => _revealed = !_revealed);
+              },
+              child: Icon(
+                _revealed
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                size: 20,
+                color: c.secondaryLabel,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// 枚举选择行：左标签 + 右侧当前值 + `⌃⌄`（≤ 6 项弹下拉菜单）或 `›`（> 6 项 push 勾选列表）。

@@ -62,6 +62,7 @@ import 'tab_throw.dart';
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
@@ -2872,6 +2873,16 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
           return saved;
         },
       );
+      desktop.saveDeviceSettings = (updated) async {
+        final saved = await DesktopDisplayPersistence.saveLocal(
+          repository: repository,
+          updated: updated,
+          isCurrent: current,
+          devices: true,
+        );
+        adoptSavedHost(saved);
+        return saved;
+      };
       final previousDesktop = reuseSession?.desktop;
       if (reuseSession != null) {
         tab = reuseSession;
@@ -6657,6 +6668,7 @@ _showMessage(
                               : _savedLocalHost(session.host),
                           isConnected: session.connected.value,
                           needsAttention: session.progress.question != null,
+                          audio: session.desktop?.audio,
                           status: session.progress.question != null
                               ? context.l10n.connectProgressStageAwaitingUser
                               : session.progress.isLoading
@@ -6785,7 +6797,7 @@ _showMessage(
                           : context.l10n.localUnlocked,
                       detail: session == null
                           ? context.l10n.hostsAndSignInDetailsAre
-                          : '${session.host.username.isEmpty ? '' : '${session.host.username}@'}${session.host.address}:${session.host.port} · ${session.isTelnet ? '${context.l10n.telnetProtocolUnencrypted} · ' : ''}${session.connected.value ? context.l10n.connected : session.progress.isLoading ? context.l10n.connecting : context.l10n.disconnected}',
+                          : '${session.host.username.isEmpty ? '' : '${session.host.username}@'}${session.host.endpoint} · ${session.isTelnet ? '${context.l10n.telnetProtocolUnencrypted} · ' : ''}${session.connected.value ? context.l10n.connected : session.progress.isLoading ? context.l10n.connecting : context.l10n.disconnected}',
                       health: session != null && session.connected.value
                           ? sshConnectionHealthOf(session.connection)
                           : null,
@@ -7111,12 +7123,6 @@ _showMessage(
     children: [
       Text(context.l10n.localProfile2, style: Theme.of(context).textTheme.headlineSmall,
         ),
-      const SizedBox(height: 6),
-      Text(
-        context.l10n.profileHostAndCredentialRecordsAre,
-        style: Theme.of(context).textTheme.bodyMedium
-            ?.copyWith(color: context.palette.muted),
-      ),
       const SizedBox(height: 18),
       if (_catalogLoading)
         const Center(child: CircularProgressIndicator())
@@ -7132,7 +7138,6 @@ _showMessage(
           _EmptyState(
             icon: Icons.lock_person_outlined,
             title: context.l10n.noLocalProfilesYet,
-            description: context.l10n.afterCreatingALocalProfileYou,
           )
         else ...[
           Text(context.l10n.chooseAProfileToUnlock, style: Theme.of(context).textTheme.titleMedium,
@@ -7215,7 +7220,9 @@ _showMessage(
           ),
         ),
         subtitle: Text(
-          context.l10n.createdFormatdate(_formatDate(profile.createdAt)),
+          context.l10n.createdFormatdate(
+            MaterialLocalizations.of(context).formatShortDate(profile.createdAt),
+          ),
         ),
         trailing: const Icon(Icons.chevron_right),
         onTap: _busy
@@ -7342,30 +7349,33 @@ _showMessage(
             },
           ),
         if (_groups.isNotEmpty && !files)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-            child: Row(
-              children: [
-                for (final group in _groups)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ActionChip(
-                          key: ValueKey('local_host_group_${group.id}'),
-                          avatar: const Icon(Icons.folder_outlined, size: 16),
-                          label: Text(group.name),
-                          onPressed: _busy || kIsWeb
-                              ? null
-                              : () => _connectGroup(group),
-                        ),
-                        _groupMenu(group),
-                      ],
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+              child: Row(
+                children: [
+                  for (final group in _groups)
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ActionChip(
+                            key: ValueKey('local_host_group_${group.id}'),
+                            avatar: const Icon(Icons.folder_outlined, size: 16),
+                            label: Text(group.name),
+                            onPressed: _busy || kIsWeb
+                                ? null
+                                : () => _connectGroup(group),
+                          ),
+                          _groupMenu(group),
+                        ],
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         if (kIsWeb) _WebLocalVaultSshNotice(onReturnToWorkspace: _exit),
@@ -7560,7 +7570,7 @@ _showMessage(
     final cardShape = HostCardMetrics.cardShape(context);
     final cardPadding = HostCardMetrics.padding.copyWith(right: 4);
     final subtitle = Text(
-      '${host.username}@${host.address}:${host.port}',
+      '${host.username}@${host.endpoint}',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       strutStyle: metrics.subtitleTextStrut,
@@ -7726,7 +7736,8 @@ _showMessage(
       for (final group in _groups)
         if (group.defaultCredentialId == id) context.l10n.groupName(group.name),
     ];
-    return KeychainPage(
+    return _scrollWhenShort(
+      KeychainPage(
       entries: [
         for (final credential in _credentials)
           KeychainEntry(
@@ -7746,8 +7757,6 @@ _showMessage(
       addButtonKey: const ValueKey('local_credential_add'),
       rowKeyPrefix: 'local_credential_',
       emptyText: context.l10n.noCredentialsYet,
-      scopeLabel:
-          '${context.l10n.r7NavKeychainSubtitle} · ${context.l10n.profileSubstring(profile.record.profileId.substring(0, 8))}',
       onAdd: _addCredential,
       onEdit: (entry) {
         final summary = _credentials
@@ -7769,6 +7778,7 @@ _showMessage(
           icon: const Icon(Icons.lock_outline),
           label: Text(context.l10n.lockAndReturnToProfiles),
         ),
+      ),
       ),
     );
   }
@@ -7809,36 +7819,32 @@ _showMessage(
     return parent == null ? context.l10n.parentMissing : context.l10n.parentName(parent.name);
   }
 
-  Widget _buildSnippets(UnlockedLocalProfile profile) => Column(
+  Widget _buildSnippets(UnlockedLocalProfile profile) => _scrollWhenShort(
+    Column(
     children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.l10n.snippets,
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  Text(
-                    context.l10n.profileSubstring(profile.record.profileId.substring(0, 8),
-                    ),
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: context.palette.muted),
-                  ),
-                ],
+        child: SizedBox(
+          width: double.infinity,
+          // The button drops below the title when both do not fit on a line.
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              Text(
+                context.l10n.snippets,
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
-            ),
-            FilledButton.icon(
-              key: const ValueKey('local_snippet_add'),
-              onPressed: _busy ? null : _addSnippet,
-              icon: const Icon(Icons.add),
-              label: Text(context.l10n.addSnippet),
-            ),
-          ],
+              FilledButton.icon(
+                key: const ValueKey('local_snippet_add'),
+                onPressed: _busy ? null : _addSnippet,
+                icon: const Icon(Icons.add),
+                label: Text(context.l10n.addSnippet),
+              ),
+            ],
+          ),
         ),
       ),
       Padding(
@@ -7947,6 +7953,7 @@ _showMessage(
         ),
       ),
     ],
+    ),
   );
 
   Widget _buildPreferences() => SettingsScaffold(
@@ -7974,6 +7981,7 @@ _showMessage(
                 children: [
                   DropdownButtonFormField<_LocalWorkspace>(
                     key: const ValueKey('local_default_section_dropdown'),
+                    isExpanded: true,
                     initialValue: _defaultSectionChoice,
                     decoration: InputDecoration(labelText: context.l10n.defaultWorkspace,
                           ),
@@ -8395,34 +8403,32 @@ _showMessage(
     ),
   );
 
-  Widget _buildGroups(UnlockedLocalProfile profile) => Column(
+  Widget _buildGroups(UnlockedLocalProfile profile) => _scrollWhenShort(
+    Column(
     children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(context.l10n.groups, style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  Text(
-                    context.l10n.profileSubstring(profile.record.profileId.substring(0, 8),
-                    ),
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: context.palette.muted),
-                  ),
-                ],
+        child: SizedBox(
+          width: double.infinity,
+          // The button drops below the title when both do not fit on a line.
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              Text(
+                context.l10n.groups,
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
-            ),
-            FilledButton.icon(
-              key: const ValueKey('local_group_add'),
-              onPressed: _busy ? null : _addGroup,
-              icon: const Icon(Icons.add),
-              label: Text(context.l10n.addGroup),
-            ),
-          ],
+              FilledButton.icon(
+                key: const ValueKey('local_group_add'),
+                onPressed: _busy ? null : _addGroup,
+                icon: const Icon(Icons.add),
+                label: Text(context.l10n.addGroup),
+              ),
+            ],
+          ),
         ),
       ),
       if (_busy) const LinearProgressIndicator(),
@@ -8466,6 +8472,7 @@ _showMessage(
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
                   final (group, depth) = _flattenGroups()[index];
+                  final narrow = MediaQuery.sizeOf(context).width < 360;
                   final childrenCount = _groups
                       .where((item) => item.parentId == group.id)
                       .length;
@@ -8476,9 +8483,10 @@ _showMessage(
                     child: ListTile(
                       key: ValueKey('local_group_${group.id}'),
                       contentPadding: EdgeInsetsDirectional.only(
-                        start: 16 + depth * 22,
-                        end: 12,
+                        start: narrow ? 8 + depth * 12 : 16 + depth * 22,
+                        end: narrow ? 4 : 12,
                       ),
+                      horizontalTitleGap: narrow ? 8 : null,
                       leading: CircleAvatar(
                         radius: AppDensity.of(context).isCompact ? 16 : 18,
                         backgroundColor: group.color == 0
@@ -8513,8 +8521,26 @@ _showMessage(
         ),
       ),
     ],
+    ),
   );
 }
+
+/// [page] fills the height it is given, or scrolls when a phone keyboard or a
+/// very short window leaves less than its header and buttons need.
+Widget _scrollWhenShort(Widget page) => LayoutBuilder(
+  builder: (context, constraints) {
+    final needed = MediaQuery.textScalerOf(context).scale(420);
+    return SingleChildScrollView(
+      physics: constraints.maxHeight < needed
+          ? null
+          : const NeverScrollableScrollPhysics(),
+      child: SizedBox(
+        height: math.max(constraints.maxHeight, needed),
+        child: page,
+      ),
+    );
+  },
+);
 
 class _WebLocalVaultSshNotice extends StatelessWidget {
   const _WebLocalVaultSshNotice({required this.onReturnToWorkspace});
@@ -8598,13 +8624,13 @@ class _EmptyState extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.description,
+    this.description,
     this.action,
   });
 
   final IconData icon;
   final String title;
-  final String description;
+  final String? description;
   final Widget? action;
 
   @override
@@ -8622,13 +8648,15 @@ class _EmptyState extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(title, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 6),
-            Text(
-              description,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: context.palette.muted),
-            ),
+            if (description case final description?) ...[
+              const SizedBox(height: 6),
+              Text(
+                description,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: context.palette.muted),
+              ),
+            ],
             if (action case final action?) ...[
               const SizedBox(height: 16),
               action,
@@ -8697,48 +8725,47 @@ class _LocalArchivePasswordDialogState
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.creating ? context.l10n.setLocalArchivePassphrase : context.l10n.enterLocalArchivePassphrase,
     ),
+    scrollable: true,
     content: SizedBox(
       width: appDialogWidth(context, 420),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PasswordField(
-              fieldKey: const ValueKey('local_archive_password'),
-              controller: _password,
-              autofocus: true,
-              decoration: InputDecoration(labelText: context.l10n.localArchivePassphrase,
-              ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PasswordField(
+            fieldKey: const ValueKey('local_archive_password'),
+            controller: _password,
+            autofocus: true,
+            decoration: InputDecoration(labelText: context.l10n.localArchivePassphrase,
             ),
-            if (widget.confirm) ...[
-              const SizedBox(height: 10),
-              PasswordField(
-                fieldKey: const ValueKey('local_archive_password_confirm'),
-                controller: _confirmation,
-                decoration: InputDecoration(labelText: context.l10n.confirmLocalArchivePassphrase,
-                ),
-              ),
-            ],
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: context.palette.red),
-                ),
-              ),
-            ],
+          ),
+          if (widget.confirm) ...[
             const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                context.l10n.thisPassphraseIsSeparateFromThe,
-                style: const TextStyle(fontSize: 12, height: 1.4),
+            PasswordField(
+              fieldKey: const ValueKey('local_archive_password_confirm'),
+              controller: _confirmation,
+              decoration: InputDecoration(labelText: context.l10n.confirmLocalArchivePassphrase,
               ),
             ),
           ],
-        ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                _error!,
+                style: TextStyle(color: context.palette.red),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              context.l10n.thisPassphraseIsSeparateFromThe,
+              style: const TextStyle(fontSize: 12, height: 1.4),
+            ),
+          ),
+        ],
       ),
     ),
     actions: [
@@ -8991,122 +9018,121 @@ class _LocalGroupEditorDialogState extends State<_LocalGroupEditorDialog> {
     return AlertDialog(
       title: Text(widget.existing == null ? context.l10n.addLocalGroup : context.l10n.editLocalGroup,
       ),
+      scrollable: true,
       content: SizedBox(
         width: appDialogWidth(context, 480),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                key: const ValueKey('local_group_name'),
-                controller: _name,
-                autofocus: true,
-                maxLength: 128,
-                decoration: InputDecoration(labelText: context.l10n.groupName2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              key: const ValueKey('local_group_name'),
+              controller: _name,
+              autofocus: true,
+              maxLength: 128,
+              decoration: InputDecoration(labelText: context.l10n.groupName2),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              key: const ValueKey('local_group_parent'),
+              isExpanded: true,
+              initialValue: _parentId,
+              decoration: InputDecoration(labelText: context.l10n.parentGroup,
               ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                key: const ValueKey('local_group_parent'),
-                initialValue: _parentId,
-                decoration: InputDecoration(labelText: context.l10n.parentGroup,
+              items: [
+                DropdownMenuItem(value: '', child: Text(context.l10n.topLevelGroup),
                 ),
-                items: [
-                  DropdownMenuItem(value: '', child: Text(context.l10n.topLevelGroup),
+                ...parents.map(
+                  (group) => DropdownMenuItem(
+                    value: group.id,
+                    child: Text(group.name, overflow: TextOverflow.ellipsis),
                   ),
-                  ...parents.map(
-                    (group) => DropdownMenuItem(
-                      value: group.id,
-                      child: Text(group.name),
-                    ),
-                  ),
-                  if (_parentId.isNotEmpty &&
-                      !parents.any((group) => group.id == _parentId))
-                    DropdownMenuItem(
-                      value: _parentId,
-                      child: Text(context.l10n.previousParentUnavailable),
-                    ),
-                ],
-                onChanged: (value) => setState(() => _parentId = value ?? ''),
-              ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<String>(
-                key: const ValueKey('local_group_default_credential'),
-                initialValue: _defaultCredentialId,
-                isExpanded: true,
-                decoration: InputDecoration(
-                  labelText: context.l10n.defaultCredential,
-                  helperText: context.l10n.whenAHostDoesntSelectA,
                 ),
-                items: [
-                  DropdownMenuItem(value: '', child: Text(context.l10n.noDefaultCredential),
+                if (_parentId.isNotEmpty &&
+                    !parents.any((group) => group.id == _parentId))
+                  DropdownMenuItem(
+                    value: _parentId,
+                    child: Text(context.l10n.previousParentUnavailable),
                   ),
-                  ...widget.credentials.map(
-                    (credential) => DropdownMenuItem(
-                      value: credential.id,
-                      child: Text(
-                        '${credential.name} · ${credential.username} · ${credential.kind == AuthKind.password ? context.l10n.password2 : context.l10n.sshPrivateKey}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                  if (_defaultCredentialId.isNotEmpty &&
-                      !widget.credentials.any(
-                        (credential) => credential.id == _defaultCredentialId,
-                      ))
-                    DropdownMenuItem(
-                      value: _defaultCredentialId,
-                      child: Text(context.l10n.previousDefaultCredentialUnavailable,
-                      ),
-                    ),
-                ],
-                onChanged: (value) => setState(() {
-                  _defaultCredentialId = value ?? '';
-                }),
+              ],
+              onChanged: (value) => setState(() => _parentId = value ?? ''),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              key: const ValueKey('local_group_default_credential'),
+              initialValue: _defaultCredentialId,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: context.l10n.defaultCredential,
               ),
-              const SizedBox(height: 10),
-              DropdownButtonFormField<int>(
-                key: const ValueKey('local_group_color'),
-                initialValue: _color,
-                decoration: InputDecoration(labelText: context.l10n.color),
-                items: [
-                  for (final color in colors)
-                    DropdownMenuItem(
-                      value: color,
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 10,
-                            backgroundColor: color == 0
-                                ? context.palette.surfaceRaised
-                                : Color(0xFF000000 | color),
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            color == 0
-                                ? context.l10n.defaultLabel
-                                : '#${color.toRadixString(16).toUpperCase()}',
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-                onChanged: (value) => setState(() => _color = value ?? 0),
-              ),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
+              items: [
+                DropdownMenuItem(value: '', child: Text(context.l10n.noDefaultCredential),
+                ),
+                ...widget.credentials.map(
+                  (credential) => DropdownMenuItem(
+                    value: credential.id,
                     child: Text(
-                      _error!,
-                      key: const ValueKey('local_group_editor_error'),
-                      style: TextStyle(color: context.palette.red),
+                      '${credential.name} · ${credential.username} · ${credential.kind == AuthKind.password ? context.l10n.password2 : context.l10n.sshPrivateKey}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),
-            ],
-          ),
+                if (_defaultCredentialId.isNotEmpty &&
+                    !widget.credentials.any(
+                      (credential) => credential.id == _defaultCredentialId,
+                    ))
+                  DropdownMenuItem(
+                    value: _defaultCredentialId,
+                    child: Text(context.l10n.previousDefaultCredentialUnavailable,
+                    ),
+                  ),
+              ],
+              onChanged: (value) => setState(() {
+                _defaultCredentialId = value ?? '';
+              }),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<int>(
+              key: const ValueKey('local_group_color'),
+              initialValue: _color,
+              decoration: InputDecoration(labelText: context.l10n.color),
+              items: [
+                for (final color in colors)
+                  DropdownMenuItem(
+                    value: color,
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 10,
+                          backgroundColor: color == 0
+                              ? context.palette.surfaceRaised
+                              : Color(0xFF000000 | color),
+                        ),
+                        const SizedBox(width: 10),
+                        Text(
+                          color == 0
+                              ? context.l10n.defaultLabel
+                              : '#${color.toRadixString(16).toUpperCase()}',
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _color = value ?? 0),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _error!,
+                    key: const ValueKey('local_group_editor_error'),
+                    style: TextStyle(color: context.palette.red),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
       actions: [
@@ -9240,7 +9266,11 @@ class _LocalSnippetEditorDialogState extends State<_LocalSnippetEditorDialog> {
       }
       Navigator.pop(context, candidate);
     } on Object catch (error) {
-      setState(() => _error = error.toString());
+      setState(
+        () => _error = error is FormatException
+            ? error.message
+            : error.toString(),
+      );
     }
   }
 
@@ -9248,141 +9278,141 @@ class _LocalSnippetEditorDialogState extends State<_LocalSnippetEditorDialog> {
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.existing == null ? context.l10n.addLocalSnippet : context.l10n.editLocalSnippet,
     ),
+    scrollable: true,
     content: SizedBox(
       width: appDialogWidth(context, 600),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              key: const ValueKey('local_snippet_title'),
-              controller: _title,
-              autofocus: true,
-              maxLength: 128,
-              decoration: InputDecoration(labelText: context.l10n.snippetTitle2,
-              ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const ValueKey('local_snippet_title'),
+            controller: _title,
+            autofocus: true,
+            maxLength: 128,
+            decoration: InputDecoration(labelText: context.l10n.snippetTitle2,
             ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<SnippetExecutionMode>(
-              key: const ValueKey('local_snippet_mode'),
-              initialValue: _mode,
-              decoration: InputDecoration(labelText: context.l10n.executionType,
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<SnippetExecutionMode>(
+            key: const ValueKey('local_snippet_mode'),
+            isExpanded: true,
+            initialValue: _mode,
+            decoration: InputDecoration(labelText: context.l10n.executionType,
+            ),
+            items: [
+              DropdownMenuItem(
+                value: SnippetExecutionMode.script,
+                child: Text(context.l10n.script),
               ),
+              DropdownMenuItem(
+                value: SnippetExecutionMode.bashCommand,
+                child: Text(context.l10n.structuredBashCommand),
+              ),
+            ],
+            onChanged: (value) {
+              if (value == null) return;
+              setState(() {
+                _mode = value;
+                if (value == SnippetExecutionMode.bashCommand) {
+                  _shell = 'bash';
+                }
+                _error = null;
+              });
+            },
+          ),
+          const SizedBox(height: 10),
+          if (_mode == SnippetExecutionMode.script) ...[
+            DropdownButtonFormField<String>(
+              key: const ValueKey('local_snippet_shell'),
+              isExpanded: true,
+              initialValue: _shell,
+              decoration: InputDecoration(labelText: context.l10n.shellLabel),
               items: [
-                DropdownMenuItem(
-                  value: SnippetExecutionMode.script,
-                  child: Text(context.l10n.script),
+                const DropdownMenuItem(value: 'bash', child: Text('Bash')),
+                const DropdownMenuItem(
+                  value: 'powershell',
+                  child: Text('PowerShell'),
                 ),
-                DropdownMenuItem(
-                  value: SnippetExecutionMode.bashCommand,
-                  child: Text(context.l10n.structuredBashCommand),
-                ),
+                if (_shell != 'bash' && _shell != 'powershell')
+                  DropdownMenuItem(
+                    value: _shell,
+                    child: Text(context.l10n.existingShellLabelShell(_shell)),
+                  ),
               ],
               onChanged: (value) {
-                if (value == null) return;
-                setState(() {
-                  _mode = value;
-                  if (value == SnippetExecutionMode.bashCommand) {
-                    _shell = 'bash';
-                  }
-                  _error = null;
-                });
+                if (value != null) setState(() => _shell = value);
               },
             ),
             const SizedBox(height: 10),
-            if (_mode == SnippetExecutionMode.script) ...[
-              DropdownButtonFormField<String>(
-                key: const ValueKey('local_snippet_shell'),
-                initialValue: _shell,
-                decoration: InputDecoration(labelText: context.l10n.shellLabel),
-                items: [
-                  const DropdownMenuItem(value: 'bash', child: Text('Bash')),
-                  const DropdownMenuItem(
-                    value: 'powershell',
-                    child: Text('PowerShell'),
-                  ),
-                  if (_shell != 'bash' && _shell != 'powershell')
-                    DropdownMenuItem(
-                      value: _shell,
-                      child: Text(context.l10n.existingShellLabelShell(_shell)),
-                    ),
-                ],
-                onChanged: (value) {
-                  if (value != null) setState(() => _shell = value);
-                },
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                key: const ValueKey('local_snippet_body'),
-                controller: _body,
-                minLines: 5,
-                maxLines: 12,
-                autocorrect: false,
-                enableSuggestions: false,
-                style: const TextStyle(fontFamily: 'monospace'),
-                decoration: InputDecoration(
-                  labelText: context.l10n.scriptBody,
-                  alignLabelWithHint: true,
-                ),
-              ),
-            ] else ...[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(context.l10n.structuredCommandsSupportBashOnlyHere),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                key: const ValueKey('local_snippet_program'),
-                controller: _program,
-                decoration: InputDecoration(labelText: context.l10n.program),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                key: const ValueKey('local_snippet_parameters'),
-                controller: _parameters,
-                minLines: 3,
-                maxLines: 6,
-                style: const TextStyle(fontFamily: 'monospace'),
-                decoration: InputDecoration(
-                  labelText: context.l10n.parameterDefinitionsJsonArray,
-                  helperText: context.l10n.textParametersAndPasswordCredentialReferences,
-                  alignLabelWithHint: true,
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                key: const ValueKey('local_snippet_arguments'),
-                controller: _arguments,
-                minLines: 3,
-                maxLines: 7,
-                style: const TextStyle(fontFamily: 'monospace'),
-                decoration: InputDecoration(
-                  labelText: context.l10n.argumentsJsonArray,
-                  alignLabelWithHint: true,
-                ),
-              ),
-            ],
-            const SizedBox(height: 10),
             TextField(
-              key: const ValueKey('local_snippet_tags'),
-              controller: _tags,
-              decoration: InputDecoration(labelText: context.l10n.tagsCommaSeparated,
+              key: const ValueKey('local_snippet_body'),
+              controller: _body,
+              minLines: 5,
+              maxLines: 12,
+              autocorrect: false,
+              enableSuggestions: false,
+              style: const TextStyle(fontFamily: 'monospace'),
+              decoration: InputDecoration(
+                labelText: context.l10n.scriptBody,
+                alignLabelWithHint: true,
               ),
             ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    _error!,
-                    key: const ValueKey('local_snippet_editor_error'),
-                    style: TextStyle(color: context.palette.red),
-                  ),
+          ] else ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(context.l10n.structuredCommandsSupportBashOnlyHere),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const ValueKey('local_snippet_program'),
+              controller: _program,
+              decoration: InputDecoration(labelText: context.l10n.program),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const ValueKey('local_snippet_parameters'),
+              controller: _parameters,
+              minLines: 3,
+              maxLines: 6,
+              style: const TextStyle(fontFamily: 'monospace'),
+              decoration: InputDecoration(
+                labelText: context.l10n.parameterDefinitionsJsonArray,
+                alignLabelWithHint: true,
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const ValueKey('local_snippet_arguments'),
+              controller: _arguments,
+              minLines: 3,
+              maxLines: 7,
+              style: const TextStyle(fontFamily: 'monospace'),
+              decoration: InputDecoration(
+                labelText: context.l10n.argumentsJsonArray,
+                alignLabelWithHint: true,
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          TextField(
+            key: const ValueKey('local_snippet_tags'),
+            controller: _tags,
+            decoration: InputDecoration(labelText: context.l10n.tagsCommaSeparated,
+            ),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  _error!,
+                  key: const ValueKey('local_snippet_editor_error'),
+                  style: TextStyle(color: context.palette.red),
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     ),
     actions: [
@@ -9525,101 +9555,101 @@ class _LocalCredentialEditorDialogState
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.existing == null ? context.l10n.addLocalCredential : context.l10n.editLocalCredential,
     ),
+    scrollable: true,
     content: SizedBox(
-      width: 520,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              key: const ValueKey('local_credential_name'),
-              controller: _name,
-              autofocus: true,
-              decoration: InputDecoration(labelText: context.l10n.credentialName,
-              ),
+      width: appDialogWidth(context, 520),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const ValueKey('local_credential_name'),
+            controller: _name,
+            autofocus: true,
+            decoration: InputDecoration(labelText: context.l10n.credentialName,
             ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const ValueKey('local_credential_username'),
-              controller: _username,
-              decoration: InputDecoration(labelText: context.l10n.userName),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const ValueKey('local_credential_username'),
+            controller: _username,
+            decoration: InputDecoration(labelText: context.l10n.userName),
+          ),
+          const SizedBox(height: 10),
+          DropdownButtonFormField<AuthKind>(
+            key: const ValueKey('local_credential_kind'),
+            isExpanded: true,
+            initialValue: _kind,
+            decoration: InputDecoration(labelText: context.l10n.authenticationType,
             ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<AuthKind>(
-              key: const ValueKey('local_credential_kind'),
-              initialValue: _kind,
-              decoration: InputDecoration(labelText: context.l10n.authenticationType,
+            items: [
+              DropdownMenuItem(value: AuthKind.password, child: Text(context.l10n.password2),
               ),
-              items: [
-                DropdownMenuItem(value: AuthKind.password, child: Text(context.l10n.password2),
-                ),
-                DropdownMenuItem(
-                  value: AuthKind.privateKey,
-                  child: Text(context.l10n.sshPrivateKey),
-                ),
-              ],
-              onChanged: (value) {
-                if (value != null) _selectKind(value);
-              },
-            ),
-            const SizedBox(height: 10),
-            PasswordField(
-              // A new type starts obscured again.
-              key: ValueKey('local_credential_secret_field_${_kind.name}'),
-              fieldKey: ValueKey(
-                _kind == AuthKind.password
-                    ? 'local_credential_secret'
-                    : 'local_credential_private_key',
+              DropdownMenuItem(
+                value: AuthKind.privateKey,
+                child: Text(context.l10n.sshPrivateKey),
               ),
-              controller: _secret,
-              revealedMaxLines: _kind == AuthKind.privateKey ? 5 : 1,
-              showTooltip: _kind == AuthKind.privateKey
-                  ? context.l10n.showKey
-                  : null,
-              hideTooltip: _kind == AuthKind.privateKey
-                  ? context.l10n.hideKey
-                  : null,
-              decoration: InputDecoration(
-                labelText: _kind == AuthKind.password ? context.l10n.password2 : context.l10n.sshPrivateKey,
-                helperText: widget.existing == null
-                    ? null
-                    : context.l10n.leaveBlankToKeepTheCurrent,
-              ),
-            ),
-            if (_kind == AuthKind.privateKey) ...[
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: KeychainKeyFileButton(
-                  onLoaded: (text) => setState(() {
-                    _secret.text = text;
-                    _error = null;
-                  }),
-                  onError: (message) => setState(() => _error = message),
-                ),
-              ),
-              PasswordField(
-                fieldKey: const ValueKey('local_credential_passphrase'),
-                controller: _passphrase,
-                decoration: InputDecoration(labelText: context.l10n.privateKeyPassphraseOptional,
-                ),
-              ),
-              const SizedBox(height: 10),
-              KeychainCertificateField(controller: _certificate),
             ],
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    _error!,
-                    key: const ValueKey('local_credential_editor_error'),
-                    style: TextStyle(color: context.palette.red),
-                  ),
+            onChanged: (value) {
+              if (value != null) _selectKind(value);
+            },
+          ),
+          const SizedBox(height: 10),
+          PasswordField(
+            // A new type starts obscured again.
+            key: ValueKey('local_credential_secret_field_${_kind.name}'),
+            fieldKey: ValueKey(
+              _kind == AuthKind.password
+                  ? 'local_credential_secret'
+                  : 'local_credential_private_key',
+            ),
+            controller: _secret,
+            revealedMaxLines: _kind == AuthKind.privateKey ? 5 : 1,
+            showTooltip: _kind == AuthKind.privateKey
+                ? context.l10n.showKey
+                : null,
+            hideTooltip: _kind == AuthKind.privateKey
+                ? context.l10n.hideKey
+                : null,
+            decoration: InputDecoration(
+              labelText: _kind == AuthKind.password ? context.l10n.password2 : context.l10n.sshPrivateKey,
+              helperText: widget.existing == null
+                  ? null
+                  : context.l10n.leaveBlankToKeepTheCurrent,
+            ),
+          ),
+          if (_kind == AuthKind.privateKey) ...[
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: KeychainKeyFileButton(
+                onLoaded: (text) => setState(() {
+                  _secret.text = text;
+                  _error = null;
+                }),
+                onError: (message) => setState(() => _error = message),
+              ),
+            ),
+            PasswordField(
+              fieldKey: const ValueKey('local_credential_passphrase'),
+              controller: _passphrase,
+              decoration: InputDecoration(labelText: context.l10n.privateKeyPassphraseOptional,
+              ),
+            ),
+            const SizedBox(height: 10),
+            KeychainCertificateField(controller: _certificate),
+          ],
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  _error!,
+                  key: const ValueKey('local_credential_editor_error'),
+                  style: TextStyle(color: context.palette.red),
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     ),
     actions: [
@@ -10545,7 +10575,7 @@ throw StateError(context.l10n.snippetChanged);
     historyNotice: () => _history.storageFailed
         ? context.l10n.couldntSaveHistoryCommandsInMemory
         : _history.enabled
-        ? context.l10n.bashRecordingIsOnClickTo
+        ? null
         : context.l10n.completedCommandsAreRecordedAfterEnabling,
     onConfigureHistory: _configureHistory,
     onClearHistory: _history.clear,

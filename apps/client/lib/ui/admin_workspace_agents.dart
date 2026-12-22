@@ -201,15 +201,12 @@ class _WorkspaceAgentsAdminState extends State<WorkspaceAgentsAdmin>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: IconButton(
-            key: const ValueKey('workspace_agents_refresh'),
-            tooltip: l.refresh,
-            icon: const Icon(Icons.refresh),
-            onPressed: busy ? null : () => _load(),
+        // With the nodes on screen the button sits in their heading.
+        if (data == null || !data.configured)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: _refreshButton(busy),
           ),
-        ),
         if (_loading && data == null) const LinearProgressIndicator(),
         if (_error != null)
           Semantics(
@@ -227,7 +224,7 @@ class _WorkspaceAgentsAdminState extends State<WorkspaceAgentsAdmin>
             ),
           ),
         if (data != null && data.configured) ...[
-          _card(l.waNodes, [
+          _card(l.waNodes, action: _refreshButton(busy), [
             OutlinedButton.icon(
               key: const ValueKey('workspace_register_node'),
               onPressed: busy
@@ -322,13 +319,30 @@ class _WorkspaceAgentsAdminState extends State<WorkspaceAgentsAdmin>
     );
   }
 
-  Widget _card(String title, List<Widget> children) => Card(
+  Widget _refreshButton(bool busy) => IconButton(
+    key: const ValueKey('workspace_agents_refresh'),
+    tooltip: context.l10n.refresh,
+    icon: const Icon(Icons.refresh_rounded),
+    onPressed: busy ? null : () => _load(),
+  );
+
+  Widget _card(String title, List<Widget> children, {Widget? action}) => Card(
     child: Padding(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(17),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+              ?action,
+            ],
+          ),
           const SizedBox(height: 8),
           ...children,
         ],
@@ -599,7 +613,6 @@ class _MigrateState extends State<_Migrate> {
     return AlertDialog(
       title: Text('${l.waMigrate} · ${c.name}'),
       content: _dialogBody([
-        Text(l.waMigrationHelp),
         _nodePicker(
           context,
           widget.nodes,
@@ -736,7 +749,6 @@ class _RegisterNodeState extends State<_RegisterNode> {
     return AlertDialog(
       title: Text(l.waRegister),
       content: _dialogBody([
-        Text(l.waDescriptorHelp),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: OutlinedButton.icon(

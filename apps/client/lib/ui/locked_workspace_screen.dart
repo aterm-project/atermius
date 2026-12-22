@@ -86,7 +86,6 @@ class _LockedWorkspaceScreenState extends State<LockedWorkspaceScreen> {
         wrapInScaffold: true,
         title: context.l10n.workspaceLocked,
         vaultName: shortVault,
-        subtitle: context.l10n.yourAccountStaysSignedInWhile,
         statusLabel: _statusLabel,
         statusBusy: app.syncStatus == 'locked_receiving',
         errorText: app.errorMessage,
@@ -118,6 +117,7 @@ class _LockedWorkspaceScreenState extends State<LockedWorkspaceScreen> {
     final palette = _lockedPaletteOf(context);
     final panelRadius = BorderRadius.circular(density.radiusDialog);
 
+    final narrow = MediaQuery.sizeOf(context).width < 420;
     final unlockCard = Card(
       // A Card merges its content into one accessibility node by default.
       // That turned the password field into a card-sized field announced as
@@ -130,7 +130,7 @@ class _LockedWorkspaceScreenState extends State<LockedWorkspaceScreen> {
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(),
       child: Padding(
-        padding: const EdgeInsets.all(28),
+        padding: EdgeInsets.all(narrow ? 20 : 28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -163,11 +163,6 @@ class _LockedWorkspaceScreenState extends State<LockedWorkspaceScreen> {
               context.l10n.workspaceLocked,
               textAlign: TextAlign.center,
               style: theme.textTheme.headlineSmall,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              context.l10n.yourAccountStaysSignedInWhile,
-              textAlign: TextAlign.center,
             ),
             if (app.insecureServerOrigin case final insecureOrigin?) ...[
               const SizedBox(height: 14),
@@ -263,7 +258,7 @@ class _LockedWorkspaceScreenState extends State<LockedWorkspaceScreen> {
                       maxWidth: appDialogWidth(context, 460),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.all(24),
+                      padding: EdgeInsets.all(narrow ? 12 : 24),
                       child: GlassSurface(
                         borderRadius: panelRadius,
                         tint: palette.surface,

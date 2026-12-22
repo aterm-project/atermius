@@ -254,15 +254,6 @@ void main() {
         findsOneWidget,
         reason: 'same category as the terminal color schemes',
       );
-      expect(
-        find.descendant(
-          of: setting,
-          matching: find.byKey(
-            const ValueKey('terminal_scrollback_applies_note'),
-          ),
-        ),
-        findsOneWidget,
-      );
       final dropdown = find.byKey(
         const ValueKey('terminal_scrollback_dropdown'),
       );

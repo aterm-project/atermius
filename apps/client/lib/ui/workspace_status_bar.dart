@@ -83,8 +83,12 @@ class WorkspaceStatusBar extends StatelessWidget {
                     const Icon(Icons.lock_outline, size: 13),
                     const SizedBox(width: 6),
                     // connecting → connected / disconnected cross-fades.
-                    Flexible(
-                      flex: 2,
+                    // The state keeps its own width; the address takes
+                    // what is left and is the part that gets cut.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: constraints.maxWidth * 0.45,
+                      ),
                       child: MotionSwitcher(
                         alignment: AlignmentDirectional.centerStart,
                         child: Text(
@@ -99,7 +103,6 @@ class WorkspaceStatusBar extends StatelessWidget {
                     ),
                     SizedBox(width: narrow ? 8 : 14),
                     Expanded(
-                      flex: 3,
                       child: GestureDetector(
                         onSecondaryTap: onProperties,
                         onTap: onProperties,
@@ -113,7 +116,10 @@ class WorkspaceStatusBar extends StatelessWidget {
                     ),
                     if (health != null) ...[
                       SizedBox(width: narrow ? 6 : 10),
-                      Flexible(
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth * 0.25,
+                        ),
                         child: _StatusBarHealthPill(
                           health: health!,
                           compact: narrow,

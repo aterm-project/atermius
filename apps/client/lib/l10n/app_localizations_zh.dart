@@ -13,9 +13,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rdpHardwareAcceleration => 'RDP 硬件加速';
 
   @override
-  String get rdpAccelerationHint => '优先使用 GPU 解码和显示，无法使用时自动回退。更改后需重启应用。';
-
-  @override
   String get rdpAccelerationPending => '已保存。请完全退出 Atermius（包括系统托盘）并重新启动以应用更改。';
 
   @override
@@ -33,7 +30,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String languageSettingSystemResolved(Object language) {
-    return '跟随系统 · 当前为$language';
+    return '当前为$language';
   }
 
   @override
@@ -66,7 +63,7 @@ class AppLocalizationsZh extends AppLocalizations {
     ).add_jm();
     final String expiresAtString = expiresAtDateFormat.format(expiresAt);
 
-    return '请输入验证器应用中的六位代码以继续。此验证将于 $expiresAtString 过期。';
+    return '请在 $expiresAtString 前完成验证。';
   }
 
   @override
@@ -76,7 +73,7 @@ class AppLocalizationsZh extends AppLocalizations {
     ).add_jm();
     final String expiresAtString = expiresAtDateFormat.format(expiresAt);
 
-    return '请输入一次性恢复码以继续。此验证将于 $expiresAtString 过期。';
+    return '请在 $expiresAtString 前完成验证。';
   }
 
   @override
@@ -115,9 +112,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get forwardRuntimeDisconnected => '未连接。你现在可以编辑配置；通过 SSH 连接此主机后即可启动它们。';
-
-  @override
-  String get forwardRuntimeRunningNote => '运行中的转发保留在此设备上，并会在此 SSH 连接结束时自动停止。';
 
   @override
   String forwardStatusRunning(int active, int total) {
@@ -212,8 +206,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get passwordOptionalLabel => '密码（可选）';
 
   @override
+  String get knownHostTrusted => '已信任';
+
+  @override
+  String get knownHostRevoked => '已撤销';
+
+  @override
+  String get archivePasswordsDontMatch => '两次输入的归档密码不一致。';
+
+  @override
+  String get termiusImportLabeledOnly => '仅导入/更新有备注的主机';
+
+  @override
+  String get exportHostsUnavailable => '无法加载要导出的主机。';
+
+  @override
+  String importSavedBeforeError(int count) {
+    return '出错前已保存 $count 台主机。重试前请检查主机列表。';
+  }
+
+  @override
   String quotedHostName(Object name) {
-    return 'Host“$name”';
+    return '主机“$name”';
   }
 
   @override
@@ -358,11 +372,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String recycleBinPurgeConsentLine(Object consent) {
     return '$consent。';
-  }
-
-  @override
-  String recycleBinPurgeConsentLineOwner(Object consent) {
-    return '$consent。同意仅适用于此删除标记。启用后，受限的维护任务可能会在其恢复截止时间和其他必要检查之后将其清除。启用同意不会立即清除；离线设备副本和导出文件不会被移除。';
   }
 
   @override
@@ -2775,7 +2784,7 @@ class AppLocalizationsZh extends AppLocalizations {
     String valueValue,
     String valueValue2,
   ) {
-    return '账户已进入删除宽限期。服务端 purge_after：$deadline。当前会话与本机解锁密钥已清除；宽限期内可在登录页撤销，撤销后必须重新登录.$valueValue$valueValue2';
+    return '账户将于 $deadline 删除，在此之前可在登录页撤销。$valueValue$valueValue2';
   }
 
   @override
@@ -4002,11 +4011,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get theServerDoesntSupportResizingOnly => '服务器不支持调整分辨率，只能本地缩放。';
 
   @override
-  String get theServerSupportsLiveResizingDisplay => '服务器支持实时调整分辨率（显示控制通道）。';
+  String get theServerSupportsLiveResizingDisplay => '服务器支持实时调整分辨率。';
 
   @override
-  String get theServerSupportsResizingExtendeddesktopsize =>
-      '服务器支持调整分辨率（ExtendedDesktopSize）。';
+  String get theServerSupportsResizingExtendeddesktopsize => '服务器支持调整分辨率。';
 
   @override
   String get theServerDoesntOfferDisplayControl => '服务器未提供显示控制，新分辨率在重新连接后生效。';
@@ -4383,23 +4391,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get defaultPrinter => '默认打印机';
 
   @override
-  String get displayClipboardAndLocalResources => '显示、剪贴板和本机资源';
-
-  @override
   String get doNotPlay => '不播放';
-
-  @override
-  String get eachMonitorCanBeOpenedIn => '每个显示器都可以在单独的窗口中打开';
 
   @override
   String get leaveOnRemoteComputer => '保留在远程计算机上';
 
   @override
   String get off2 => '关闭';
-
-  @override
-  String get onlyDevicesAlreadyUsingTheWinusb =>
-      '仅限已在使用 WinUSB 驱动程序的设备，不会安装驱动程序。';
 
   @override
   String get playOnThisComputer => '在此计算机上播放';
@@ -4433,9 +4431,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get savedRdpOptionsWereWrittenBy => '已保存的 RDP 选项由更新版本写入，已被忽略。保存将替换它们。';
-
-  @override
-  String get usbDevicesVendorProduct => 'USB 设备（vendor:product）';
 
   @override
   String get vncDisplay => 'VNC 显示';
@@ -4519,9 +4514,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get remoteDesktopsUsePasswordLoginWithout =>
       '远程桌面使用密码登录。持久 SSH 转发规则需在 SSH 主机上配置。';
-
-  @override
-  String get desktopJumpTunnelHint => '连接时会通过所选 SSH 跳板机自动建立本地临时转发，关闭会话后自动释放。';
 
   @override
   String get desktopJumpNativeRequired => '请在原生客户端打开此主机以使用所选 SSH 跳板机。';
@@ -5046,8 +5038,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get addThisAccountInYourAuthenticator =>
-      '在验证器应用中添加此账户，然后输入当前的六位代码。设置密钥是临时的，此客户端永远不会保存它。';
+  String get addThisAccountInYourAuthenticator => '在验证器应用中添加此账户，再输入 6 位验证码。';
 
   @override
   String get authenticatorCode => '验证器代码';
@@ -5062,8 +5053,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get disabled => '已停用';
 
   @override
-  String get eachCodeCanBeUsedOnce =>
-      '如果无法使用验证器，每个恢复码可使用一次。请将其保存在密码管理器或其他安全位置。完整恢复码仅显示这一次；此客户端不会保存或复制它们。';
+  String get eachCodeCanBeUsedOnce => '每个恢复码只能用一次，且仅在此时显示。';
 
   @override
   String get enabled => '已启用';
@@ -5140,10 +5130,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get twoFactorSignIn => '双重验证登录';
-
-  @override
-  String get useAnAuthenticatorAppOrA =>
-      '使用验证器应用或一次性恢复码作为第二登录因素。服务器以加密方式存储 TOTP 种子；客户端仅在显示所需的时间内保留设置密钥和恢复码。';
 
   @override
   String get verifyAndEnable => '验证并启用';
@@ -5301,10 +5287,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get aRandomRecoveryCodeEncryptsA =>
-      '随机恢复码会加密一个独立的恢复身份。该身份保存保险库纪元密钥的密封副本；你的账户密钥并不是保险库密钥。请将恢复码保存在此设备之外。';
-
-  @override
   String get aSplitWorkspaceNeedsAtLeast => '分屏工作区至少需要两个窗格';
 
   @override
@@ -5341,17 +5323,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountDeletion => '账户删除';
 
   @override
-  String get accountDeletionImmediatelyRevokesAllSessions =>
-      '删除账户会立即撤销所有会话和设备。到服务器截止时间时，个人保险库和账户数据会被清除；你在他人保险库中的成员资格和密钥访问会被移除。其他成员的共享保险库数据不会被删除。如果你是仍有其他活动或受邀成员的共享保险库的所有者，必须先处理该成员资格。';
-
-  @override
   String get accountDeletionScheduledByTheServer => '服务器已安排删除账户。';
 
   @override
   String accountDeletionScheduledServerPurgeAfter(
     Object accountDeletionPurgeAfter,
   ) {
-    return '已安排删除账户。服务器 purge_after：$accountDeletionPurgeAfter。';
+    return '已安排于 $accountDeletionPurgeAfter 删除账户。';
   }
 
   @override
@@ -5445,9 +5423,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get addCredentialSecretParameter => '添加凭据机密参数';
 
   @override
-  String get addAPasswordOrPrivateKey => '添加密码或私钥身份，然后将其关联到主机。';
-
-  @override
   String get addCredential2 => '添加凭据';
 
   @override
@@ -5465,13 +5440,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get addYourFirstHost => '添加你的第一台主机';
-
-  @override
-  String get adjustTheSearchOrGroupFilter => '调整搜索或分组筛选以查看更多主机。';
-
-  @override
-  String get afterConfirmationThisFingerprintIsSaved =>
-      '确认后，此指纹将加密保存在当前保险库中，本地立即生效，离线也可连接；同步可用时会同步到其他设备。之后如果密钥变化，客户端会拒绝连接。';
 
   @override
   String algorithmAlgorithm(String algorithm) {
@@ -5593,24 +5561,12 @@ class AppLocalizationsZh extends AppLocalizations {
       'Bash 非交互执行 · 需要兼容 POSIX 的登录 Shell 和 Bash';
 
   @override
-  String get bashOnlyEachArgvItemIs =>
-      '仅限 Bash。每个 argv 项都是字面值或参数引用，并作为一个 Shell 单词加引号。';
-
-  @override
   String get batchCommandExecution => '批量命令执行';
 
   @override
   String bindingsAreEncryptedInCurrentvaultnameAnd(String currentVaultName) {
     return '绑定在 $currentVaultName 中加密，并同步到有权访问此保险库的设备。';
   }
-
-  @override
-  String get bindingsSyncAsSemanticActionsMod =>
-      '快捷键随保险库同步，仅在终端输入时生效。mod 在 Apple 平台是 Command，其他平台是 Control。';
-
-  @override
-  String get bothRevisionsStayEncryptedInLocal =>
-      '两个修订版本都会加密保留在本地存储中。请选择要基于当前远程头部成为新修订版本的分支。';
 
   @override
   String branchShortauditid(String shortAuditId) {
@@ -5717,19 +5673,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chooseAHostFromTheActive => '从当前保险库中选择一台主机。替换会作为加密的布局更新保存，不会建立连接。';
 
   @override
-  String get chooseALocalEncryptedArchiveOr =>
-      '选择本地加密归档或其远程副本，在服务保持在线时准备独立副本。远程字节在发布暂存前会根据其摘要和归档认证进行检查。此操作不会激活副本或替换实时数据；之后的离线切换由运营者处理。';
-
-  @override
-  String get chooseALocalEncryptedArchiveTo =>
-      '选择本地加密归档，在服务保持在线时准备独立副本。发布暂存前会再次检查归档。此操作不会激活副本或替换实时数据；之后的离线切换由运营者处理。';
-
-  @override
   String get chooseANewMasterPasswordDifferent => '请选择一个与当前不同的新主密码。';
-
-  @override
-  String get chooseASourceForEachChanged =>
-      '为每个已更改的字段选择来源。冲突分支是已验证的落选版本；当前保险库版本是已提交的最新版本。';
 
   @override
   String get chooseActiveVaultDevicesThatMay =>
@@ -5737,10 +5681,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chooseConnectedHosts => '选择已连接的主机';
-
-  @override
-  String get chooseHowOftenThisServerCreates =>
-      '选择此服务器创建加密备份的频率。归档目标和加密密钥在服务器上保持私密。';
 
   @override
   String get chooseOneDeviceAlreadyApprovedFor =>
@@ -5805,10 +5745,6 @@ class AppLocalizationsZh extends AppLocalizations {
       '比较每个值和记录 ID。所选记录 ID 保持生效；其他记录会通过加密删除标记移除。';
 
   @override
-  String get compareThisPublicFingerprintWithAnother =>
-      '请通过独立渠道将此公开指纹与另一台设备或可信管理员进行比对，以确认实例身份。';
-
-  @override
   String get compatibilityReportNotReported => '兼容性报告 · 未报告';
 
   @override
@@ -5859,10 +5795,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get connectAnSshHostToBrowse => '连接 SSH 主机以浏览远程文件。';
-
-  @override
-  String get connectionSettingsAreKeptAsOne =>
-      '连接设置作为一个整体保存。请检查原始基线和两个已验证分支，然后选择一个完整的整体。其中包括地址、端口、SSH 用户名、认证方式、所选凭据、路由、代理、转发规则和主机信任设置。';
 
   @override
   String connectionsToEndpointUsingAlgorithmWill(
@@ -5994,13 +5926,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get createVault => '创建保险库';
 
   @override
-  String get createADedicatedReadOnlyBearer =>
-      '为 GET /api/v1/admin/metrics 创建专用的只读 Bearer 凭据。机密只显示一次，此应用永远不会保存它。';
-
-  @override
-  String get createAGroupToOrganizeRelated => '创建分组来整理相关服务器。';
-
-  @override
   String get createAnotherVault => '创建另一个保险库';
 
   @override
@@ -6028,14 +5953,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get createSplitWorkspace => '创建分屏工作区';
 
   @override
-  String get createUsernameBoundInvitationsAndReview => '创建绑定用户名的邀请并查看其状态。';
-
-  @override
   String get createYourFirstGroup => '创建第一个分组';
-
-  @override
-  String get createYourFirstHostAndAttach =>
-      '创建你的第一台主机，并附加一个客户端加密的 SSH 凭据。这里没有任何示例或演示数据。';
 
   @override
   String get created => '创建时间';
@@ -6075,10 +5993,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String credentialReferenceNameWasNotFound(String name) {
     return '在此保险库中未找到凭据引用 $name';
   }
-
-  @override
-  String get credentialSelectionProxySettingsForwardingDetails =>
-      '凭据选择、代理设置、转发详情和主机信任材料已被遮蔽，它们会从所选分支保留。';
 
   @override
   String get credentialStatus => '凭据状态';
@@ -6170,10 +6084,6 @@ class AppLocalizationsZh extends AppLocalizations {
       '正在删除账户 · 管理操作不可用';
 
   @override
-  String get deletingThisVaultStartsTheServer =>
-      '删除此保险库会启动服务器配置的宽限期。成员立即变为只读；确切的清除截止时间由服务器返回。';
-
-  @override
   String get deletionCanceledPendingEncryptedSyncCan => '已取消删除；待处理的加密同步可以继续。';
 
   @override
@@ -6255,9 +6165,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get disableAccount2 => '停用账户？';
 
   @override
-  String get disableOrReEnableAccountsAnd => '停用或重新启用账户，并撤销其活动会话。';
-
-  @override
   String get disableRecovery => '停用恢复';
 
   @override
@@ -6319,10 +6226,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get dynamicForwardingIsALoopbackOnly =>
       '动态转发是仅限回环地址、无 SOCKS 认证的 SOCKS5 CONNECT 代理。请仅在受信任的设备上使用。';
-
-  @override
-  String get eachDeviceKeepsItsPrivateSigning =>
-      '每台设备都在本地保存其私有签名和加密密钥。批准只会发送不透明的密封信封，其中包含此设备可访问的每个保险库密钥纪元。切勿批准你未发起的注册。';
 
   @override
   String get eachSelectedHostReceivesReferencedCredential =>
@@ -6399,10 +6302,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get encryptedBackup => '加密备份';
 
   @override
-  String get encryptedBackupsAreCreatedOnThe =>
-      '运营者在实例数据目录之外配置仅所有者可访问的 ATERMIUS_BACKUP_ARCHIVE_DIR 和 ATERMIUS_BACKUP_KEY_FILE 路径后，服务器才会创建加密备份。此客户端不会发送任何归档或密钥路径。';
-
-  @override
   String encryptedObjectBlocksCount(int count) {
     return '加密对象块：$count';
   }
@@ -6462,10 +6361,6 @@ class AppLocalizationsZh extends AppLocalizations {
       '必须所有活动保险库设备都支持脱敏 v1，才能清除此记录。请升级或停用不支持的设备后重试。';
 
   @override
-  String get everyRoleChangeAndRevocationCommits =>
-      '每次角色变更和撤销都会提交一个带新密钥纪元的签名成员资格更新。所有者和所有保留的活动成员设备都会收到新密钥。';
-
-  @override
   String get executionMode => '执行模式';
 
   @override
@@ -6499,10 +6394,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get exportArchive => '导出归档';
 
   @override
-  String get exportTheFixedServerHistoryCurrent =>
-      '导出固定的服务器历史、当前删除标记、本地发件箱/冲突分支和加密对象块。单独的归档密码会使用 Argon2id 和 XChaCha20-Poly1305 保护文件。';
-
-  @override
   String get failed2 => '失败';
 
   @override
@@ -6516,10 +6407,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get filterCommands => '筛选命令';
-
-  @override
-  String get fingerprintsApprovedDuringSshConnectionAre =>
-      'SSH 连接期间批准的指纹会在此保险库中加密，并同步到其设备。撤销同样会被加密，并保留可见的批准历史。旧的仅设备固定记录不会作为保险库信任导入。';
 
   @override
   String get finish => '完成';
@@ -6624,9 +6511,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get hostsWithoutAnOverrideInheritThe => '未设置覆盖值的主机会继承最近分组的默认值。';
-
-  @override
   String get iStoredThisCodeSecurely => '我已妥善保存此代码';
 
   @override
@@ -6682,10 +6566,6 @@ class AppLocalizationsZh extends AppLocalizations {
       '输入会加密发送给主机，并随主机批准的租约到期。调整尺寸仍被禁用；只提供实时输出。';
 
   @override
-  String get installationWideEventsSeparateFromAccount =>
-      '安装范围的事件，独立于账户和保险库审计页面。';
-
-  @override
   String get instance => '实例';
 
   @override
@@ -6711,10 +6591,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get instanceSigningKeyFingerprintSha256 => '实例签名密钥指纹 · SHA-256';
-
-  @override
-  String get instanceWideBootstrapAndNetworkPolicy =>
-      '实例范围的引导和网络策略由自托管服务器运营者管理。';
 
   @override
   String get interrupted => '已中断';
@@ -6797,9 +6673,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get keepCurrentOwner => '保留当前所有者';
-
-  @override
-  String get keepRepeatableCommandsInTheSame => '将可重复使用的命令与主机保存在同一个加密保险库中。';
 
   @override
   String get keepScheduledDeletion => '保留计划删除';
@@ -6944,10 +6817,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get maintenance => '维护';
 
   @override
-  String get maintenanceRunsTheConfiguredRetentionAnd =>
-      '维护会执行已配置的保留期和过期对象清理。服务器会报告可用的实例操作。';
-
-  @override
   String get makeEditor => '设为编辑者';
 
   @override
@@ -6960,9 +6829,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get manageVaultMembers => '管理保险库成员';
-
-  @override
-  String get masterPasswordIsUsedOnlyFor => '主密码仅用于客户端密钥派生。';
 
   @override
   String get maxRelayConnectionsPerUser => '每个用户的最大中继连接数';
@@ -6985,8 +6851,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get missingHost => '主机缺失';
 
   @override
-  String get moveEncryptedLocalHostsCredentialsGroups =>
-      '将加密的本地主机、凭据、分组、片段和受支持的工作区偏好迁移到一个新的空同步保险库。本地配置保持不变；在服务器确认所有暂存记录之前，迁移会暂停本地编辑。';
+  String get moveEncryptedLocalHostsCredentialsGroups => '本地配置会保留；导入期间无法编辑。';
 
   @override
   String moveOrUnassignHostcountHostS(
@@ -7132,9 +6997,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noInvitationsOnThisPage => '此页没有邀请。';
 
   @override
-  String get noJobs => '没有任务';
-
-  @override
   String get noMatchingHosts2 => '没有匹配的主机';
 
   @override
@@ -7245,10 +7107,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get onlineStatusUnavailable => '在线状态不可用';
 
   @override
-  String get onlyASignedEnrollmentFromAn =>
-      '只有来自活动设备的签名注册才能加入此账户。设备会收到可访问保险库（如有）的密封密钥。';
-
-  @override
   String get onlyAlreadyConnectedSshSessionsAre =>
       '只能使用已连接的 SSH 会话。至少选择两台主机；发送任何命令前都会逐一检查。';
 
@@ -7286,9 +7144,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get optionalBackgroundSyncHintsForThis =>
       '此设备可选的后台同步提示。iOS 在可用时优先使用 APNs。';
-
-  @override
-  String get organizeYourHostsIntoGroups => '将你的主机整理到分组中。';
 
   @override
   String get otherSyncIssue => '其他同步问题';
@@ -7367,10 +7222,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pasteThePublicRequestFromThe => '粘贴新浏览器中的公开申请。其中永远不包含私钥。';
 
   @override
-  String get pasteTheRecipientsSignedPublicDevice =>
-      '粘贴接收者已签名的公开设备卡。该账户必须已存在于此实例上，且卡片必须与将接受邀请的活动设备匹配。';
-
-  @override
   String get pending => '待处理';
 
   @override
@@ -7429,10 +7280,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get previewOnly => '仅预览';
 
   @override
-  String get previewStructuredCommandsOrReviewAnd =>
-      '预览结构化命令，或在发送到活动终端前检查并确认脚本。';
-
-  @override
   String get previous => '上一页';
 
   @override
@@ -7443,9 +7290,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get privateKey => '私钥';
-
-  @override
-  String get privateSigningAndEncryptionKeysStay => '私有签名和加密密钥保留在此设备的安全存储中。';
 
   @override
   String get profileName => '配置名称';
@@ -7488,9 +7332,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get publicDeviceCardJson => '公开设备卡 JSON';
 
   @override
-  String get pushIsABestEffortWake => '推送只是尽力而为的唤醒提示，不能证明已送达或已同步。';
-
-  @override
   String get pushProviderHealth => '推送提供方健康状况';
 
   @override
@@ -7522,14 +7363,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get readOnlyGracePeriodAllMembers =>
-      'Read-only grace period · 所有成员可继续读取；写入与成员变更已暂停。可在 Settings 创建独立密码保护的加密归档。';
-
-  @override
-  String get readOnlyInstanceIdentityUsageAnd => '只读的实例身份、用量和中继状态。';
-
-  @override
-  String get readOnlyProviderConfigurationAggregateQueue =>
-      '只读的提供方配置、汇总队列计数和适配器结果。';
+      '只读宽限期 · 所有成员可继续读取；写入与成员变更已暂停。可在“数据与迁移”中导出加密归档。';
 
   @override
   String get ready => '就绪';
@@ -7569,10 +7403,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get recordsAndConflictsRemainEncryptedExisting =>
       '记录和冲突保持加密。现有的本地分支和其他保险库会被保留。不支持跨空间迁移和 ID 重新映射。';
-
-  @override
-  String get recordsAreDecryptedOnlyOnThis =>
-      '记录只在此设备上解密。如果同一删除标记仍为当前状态，恢复会创建一个新的签名修订版本。';
 
   @override
   String get recoveryInProgress => '正在恢复';
@@ -7841,14 +7671,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get restoreDefaults => '恢复默认值';
-
-  @override
-  String get restoreIsRestrictedToTheSame =>
-      '恢复仅限于同一服务器空间和保险库。服务器已清除的数据不包含在内；请将下载的归档和密码与此设备分开保存。';
-
-  @override
-  String get restorePreparesAnIsolatedCopyWhile =>
-      '恢复会在服务保持在线时准备隔离副本。之后的离线切换由运营者处理。';
 
   @override
   String get restoreStaging => '恢复暂存';
@@ -8140,9 +7962,6 @@ class AppLocalizationsZh extends AppLocalizations {
       'SSH exec 在派发后失败。命令可能已经开始执行，其远程完成情况未知。不会重试。';
 
   @override
-  String get sshHostKeyChangesAreRejected => '首次验证信任后，SSH 主机密钥的变更会被拒绝。';
-
-  @override
   String sshHostKeyFingerprintFingerprint(String fingerprint) {
     return 'SSH 主机密钥指纹：$fingerprint';
   }
@@ -8254,10 +8073,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get savingAndPreviewingDoNotConnect =>
-      '保存和预览不会建立连接。选择任意窗格，然后拆分它以添加另一个主机节点。';
-
-  @override
   String get scheduleVaultDeletion => '安排删除保险库';
 
   @override
@@ -8294,9 +8109,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secureTerminalWorkspace => '安全终端工作区';
 
   @override
-  String get securityPolicy => '安全策略';
-
-  @override
   String get selectAnActiveVaultBeforeEnabling => '启用同步前请选择活动保险库。';
 
   @override
@@ -8329,9 +8141,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sessionId => '会话 ID';
-
-  @override
-  String get setTheIntervalBelowThenSave => '在下方设置间隔，然后保存更改。';
 
   @override
   String setTheSharedTerminalTextSize(
@@ -8418,10 +8227,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get showsTheLatestCompletedBackupAttempt =>
-      '显示此服务器记录的最近一次已完成备份尝试。当归档在此节点上已不可用时，大小可能未知。这并不能确认归档仍然存在，也不能确认隔离恢复一定会成功。';
-
-  @override
   String get sideBySide => '左右并排';
 
   @override
@@ -8483,11 +8288,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get splitWorkspaceSavedEncryptedToThis => '分屏工作区已加密保存到此保险库。';
-
-  @override
-  String splitControlsCountDividersEachRatio(int count) {
-    return '分屏控件 · $count 条分隔线 · 每个比例决定第一个子项的大小';
-  }
 
   @override
   String get splitSelectedPane => '拆分所选窗格';
@@ -8729,9 +8529,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get theDefaultPreferenceWasConfirmedAfter => '默认偏好已在保险库同步后确认。';
 
   @override
-  String get theFullScriptIsReviewedBefore => '完整脚本会在发送到活动 PTY 之前接受检查。';
-
-  @override
   String get theLastResponseWasNotConfirmed =>
       '上一次响应未得到确认。服务器可能已更改密码。重试会发送完全相同的请求；不会为重试保存任何密码。请记住新密码。退出登录会清除此重试请求。';
 
@@ -8741,10 +8538,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get theLocalLayoutBranchWasSaved => '本地布局分支已另存为新的加密工作区。';
-
-  @override
-  String get theOperatingSystemWillAskFor =>
-      '只有在你开启此项时，操作系统才会请求通知权限。保险库数据仍通过经过认证的 WebSocket 或轮询方式同步。';
 
   @override
   String get theOptInRemoteBashHook =>
@@ -8762,9 +8555,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get thePreviousCodeWasNotConfirmed => '上一个代码未确认已保存。请轮换恢复以显示替代代码。';
 
   @override
-  String get theSecretIsReadFromThe => '运行此片段时会从加密凭据中读取机密；它永远不会被复制到片段记录或预览中。';
-
-  @override
   String get theSelectedDefaultPreferenceWasConfirmed => '所选默认偏好已在保险库同步后确认。';
 
   @override
@@ -8777,19 +8567,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get theSelectedTerminalThemeWasConfirmed => '所选终端主题已在保险库同步后确认。';
 
   @override
-  String get theServerCanCopyEncryptedInstance =>
-      '服务器可将加密的实例归档复制到运营者配置的 S3 兼容目标。目标和凭据保留在服务器上。访问检查仅执行 HeadBucket，不验证上传、分段操作、恢复或提供方范围的互操作性。';
-
-  @override
   String get theServerDidNotRequestA => '服务器未请求响应。';
 
   @override
   String get theServerFirstValidatesThatThis =>
       '服务器会先验证此副本及其回执是否属于此恢复任务；如果无法验证，则不会改动这些文件。确认清理会永久移除这个隔离副本；源加密归档和活动服务数据保持不变。之后你可以从源归档重新准备隔离副本。';
-
-  @override
-  String get theServerReceivesPasswordDerivedVerifiers =>
-      '服务器会收到由密码派生的验证器和新加密的账户密钥信封。你的主密码和账户密钥保留在此设备上。';
 
   @override
   String get theServerRequiresANewerWeb => '服务器需要更新的 Web 客户端协议。';
@@ -8879,8 +8661,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '此卡片包含账户和设备公钥以及自证签名，不包含私钥或保险库密钥。请通过可信渠道发送给保险库所有者。';
 
   @override
-  String get thisCodeIsShownOnceAnyone =>
-      '此代码只显示一次。任何持有它的人都能恢复此账户中的保险库密钥。请将其保存在密码管理器或其他安全位置。此客户端永远不会保存它。';
+  String get thisCodeIsShownOnceAnyone => '仅显示这一次。任何拿到它的人都能恢复你的保险库密钥。';
 
   @override
   String get thisConflictNoLongerSupportsPassword =>
@@ -8896,9 +8677,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get thisExactFingerprintWasRevokedBefore =>
       '此确切指纹此前已被撤销。重新批准会为此保险库创建新的加密信任记录并同步到其设备。继续前请通过独立渠道核实。';
-
-  @override
-  String get thisFormNeverSubmitsCredentialText => '此表单从不直接向服务器提交凭据文本。';
 
   @override
   String thisGrantsRoleAccessToAll(String role) {
@@ -8934,9 +8712,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get thisMobileAppBuildHasNo =>
       '此移动应用构建未配置 Firebase 项目。请使用此应用的 Firebase 选项构建以启用提供方令牌注册。对于 FCM 投递，Firebase 项目必须与服务器服务账号项目一致；iOS APNs 投递使用服务器的 APNs 配置。WebSocket 和轮询同步仍然可用。';
-
-  @override
-  String get thisPasswordIsUsedOnlyTo => '此密码仅用于解密此归档。';
 
   @override
   String thisRecordsConsentForThisExact(String recordDisplayName) {
@@ -9120,8 +8895,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get uploadAFileOrCreateA => '上传文件或创建文件夹即可开始。';
 
   @override
-  String get useAtLeast12CharactersIf =>
-      '至少使用 12 个字符。如果响应丢失，客户端只会在内存中保留完全相同的重试请求，而不会保留任一密码。';
+  String get useAtLeast12CharactersIf => '至少 12 个字符。';
 
   @override
   String get useConflictBranch => '使用冲突分支';
@@ -9131,10 +8905,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get useSyncedVersion => '使用已同步版本';
-
-  @override
-  String get useTheAccountAndApprovedDevice =>
-      '使用邀请中指定的账户和已批准设备。令牌在经过认证的请求正文中发送，永远不会添加到 URL 中。';
 
   @override
   String get useTheConflictBranchTuple => '使用冲突分支的设置整体';
@@ -9212,14 +8982,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get vaultKeyState => '保险库密钥状态';
 
   @override
-  String get vaultMetadataAndStorageLimitsEncrypted =>
-      '保险库元数据和存储限制。加密的名称和内容永远不会显示。';
-
-  @override
   String get vaultName => '保险库名称';
-
-  @override
-  String get vaultNameHostsCredentialsAndSnippets => '保险库名称、主机、凭据和片段在同步前已加密。';
 
   @override
   String get vaultPreferenceDataNeedsAttentionBefore =>
@@ -9439,15 +9202,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String labelforIdSubstringDeletedFormat(
-    String labelFor,
-    String substring,
-    String format,
-  ) {
-    return '$labelFor · ID $substring · 删除于 $format';
-  }
-
-  @override
   String missingcountMissing(int missingCount) {
     return '缺少 $missingCount 项';
   }
@@ -9468,15 +9222,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String pendingcountEncryptedLocalChangeSAre(int pendingCount) {
     return '仍有 $pendingCount 项加密的本地更改在发件箱中。保险库只读期间它们不会被推送；它们保留在此浏览器中，只有在截止时间前取消删除才能继续同步。';
-  }
-
-  @override
-  String roleKeyEpochActivekeyepochMembershipMembershipversion(
-    String role,
-    String activeKeyEpoch,
-    String membershipVersion,
-  ) {
-    return '$role · 密钥纪元 $activeKeyEpoch · 成员资格 $membershipVersion';
   }
 
   @override
@@ -9509,10 +9254,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get configuredMeansThisServerProcessLoaded =>
-      '“已配置”表示此服务器进程已加载提供方适配器，并不确认连通性或工作进程是否存活。推送只是尽力而为的唤醒提示，不能证明已送达或已同步；经过认证的 WebSocket 或轮询仍是事实依据。';
-
-  @override
   String get previousPage => '上一页';
 
   @override
@@ -9536,10 +9277,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hosts => '主机';
-
-  @override
-  String get onlyTheHostIdTabOrder =>
-      '仅同步 Host ID、标签顺序、双窗格方向与分割比例。凭据、运行中的 SSH 会话、终端输出、SFTP 路径和文件状态不会写入工作区记录。';
 
   @override
   String get retryFromTheFirstPage => '从第一页重试';
@@ -9569,7 +9306,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get change => '修改';
 
   @override
-  String get openOneOrMoreTabsOn => '先在 Terminal 页面打开一个或多个标签，再保存为命名布局。';
+  String get openOneOrMoreTabsOn => '连接主机后，把打开的标签保存为布局。';
 
   @override
   String get conflictResolved => '冲突已解决。';
@@ -9607,15 +9344,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get refresh => '刷新';
 
   @override
-  String get namedTerminalLayoutsSyncEncryptedIncluding =>
-      '加密同步命名终端布局，包括标签顺序或双窗格方向与分割比例。预览不会建立连接；每个窗格都要单独确认 Connect。';
-
-  @override
   String get encryptedBackupJobSubmitted => '加密备份任务已提交';
-
-  @override
-  String get readOnlyViewOfCommittedAccount =>
-      '只读查看已提交的账户与当前 Vault 管理操作；不会记录 SSH 命令、主机名或凭据。';
 
   @override
   String get syncAndConflicts => '同步与冲突';
@@ -9690,9 +9419,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get bashRecordingIsOnUpTo => '已启用 Bash 记录，最多 500 条。点击填入，按 Enter 执行。';
-
-  @override
   String get multiFactorAuthenticationEnabled => '已启用多重身份验证';
 
   @override
@@ -9700,10 +9426,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get committed => '已提交';
-
-  @override
-  String get committedAdminActionsAppearHereNew =>
-      '已提交的管理操作会显示在这里。新事件不会插入正在浏览的分页游标。';
 
   @override
   String get sshRelayConnectionTicketIssued => '已签发 SSH Relay 连接票据';
@@ -9725,7 +9447,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String showingEventsForCurrentvaultnameSwitchingThe(String currentVaultName) {
-    return '当前显示 $currentVaultName 的事件。切换顶部 Vault 后会重新从第一页加载。';
+    return '当前显示 $currentVaultName 的事件';
   }
 
   @override
@@ -9789,9 +9511,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get fileEngineChoiceMessage => '选择此窗口使用的文件传输协议。';
-
-  @override
   String get filesSearchHint => '搜索要打开文件的 SSH 主机';
 
   @override
@@ -9805,9 +9524,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get fileManager => '文件管理';
-
-  @override
-  String get passwordsAndKeysForNewHosts2 => '新主机的密码和密钥在主机详情内设置。';
 
   @override
   String get newLabel => '新建';
@@ -10319,9 +10035,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get needsANewChoice => '需重新选择';
 
   @override
-  String get aDeviceKeyPairIsGenerated => '设备密钥对仅在此浏览器中生成并保存。请将公开申请发送到已获批准的设备。';
-
-  @override
   String get aPrivateSshWorkspaceThatSyncs =>
       '私有 SSH 工作区，在你的设备之间同步加密的连接、凭据和命令片段。';
 
@@ -10399,9 +10112,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get enterAValidRecoveryCodeAnd => '请输入有效的恢复码和匹配的新主密码。';
-
-  @override
-  String get enterTheUrlOfYourSelf => '输入你的自托管 Atermius 实例的 URL。';
 
   @override
   String get fingerprintReturnedByThisServerSha => '此服务器返回的指纹 · SHA-256';
@@ -10490,10 +10200,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get recoveryWasCancelledNoAccountChanges => '恢复已取消。未提交任何账户更改。';
 
   @override
-  String get remoteServersRequireHttpsHttpIs =>
-      '远程服务器必须使用 HTTPS。仅 localhost、127.0.0.1 或 ::1 开发环境允许 HTTP。';
-
-  @override
   String get requestThisDevice => '申请添加此设备';
 
   @override
@@ -10504,9 +10210,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get selfHosted => '自托管';
-
-  @override
-  String get secretsAreEncryptedInThisClient => '机密信息在同步前已在此客户端加密。';
 
   @override
   String get serverUrl => '服务器 URL';
@@ -10521,18 +10224,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get storeTheNewRecoveryCode => '保存新的恢复码';
 
   @override
-  String get theBootstrapTokenIsOneUse => '引导令牌只能使用一次。服务器永远不会收到你的主密码或生成的保险库密钥。';
-
-  @override
-  String get theFirstAccountCreatesItsVault => '第一个账户会在此设备上创建其保险库密钥。';
-
-  @override
   String get theServerReturnedADifferentSigning =>
       '服务器为同一实例返回了不同的签名密钥。请通过独立渠道与管理员或另一台受信任设备比较候选指纹。确认前不会发送任何账户登录或认证请求。';
-
-  @override
-  String get thisOneUseInvitationIsBound =>
-      '此一次性邀请绑定到上方显示的邮箱。服务器永远不会收到你的主密码或生成的保险库密钥。';
 
   @override
   String get thisReplacesTheOldCodeStore => '这会替换旧代码。请将其保存在此设备之外；它无法再次显示。';
@@ -10550,13 +10243,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get useAuthenticatorCode => '使用验证器代码';
 
   @override
-  String get useTheAccountNameAndMaster => '使用账户名和主密码。此恢复不会恢复会话，之后请重新登录。';
-
-  @override
-  String get useTheSaved256BitRecovery =>
-      '使用已保存的 256 位恢复码恢复保险库密钥访问并注册此设备。请设置新的主密码。服务器永远不会收到恢复码或明文保险库密钥。';
-
-  @override
   String get verifyAndUnlock => '验证并解锁';
 
   @override
@@ -10564,9 +10250,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get verifyYourIdentity => '验证你的身份';
-
-  @override
-  String get yourPasswordUnlocksTheAccountKey => '你的密码会在本地解锁账户密钥。';
 
   @override
   String get yourServersYourKeysYourWorkspace => '你的服务器。\n你的密钥。\n你的工作区。';
@@ -10728,10 +10411,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get encryptingAndTransferring => '正在加密并传输…';
 
   @override
-  String get filesAreEncryptedOnThisDevice =>
-      '文件在上传前已在此设备加密。名称、类型、文件密钥和文件内容都保存在加密的主机记录中。';
-
-  @override
   String get noAttachmentsSavedForThisHost => '此主机尚未保存附件。';
 
   @override
@@ -10813,9 +10492,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get jumpHost => '跳板主机';
-
-  @override
-  String get loginDetailsBelongToThisHost => '登录信息属于此主机，并与其一起加密。';
 
   @override
   String get noGroup => '无分组';
@@ -10963,7 +10639,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hostActions => 'Host 操作';
 
   @override
-  String get whenAHostDoesntSelectA => 'Host 未显式选择凭据时，使用最近祖先分组的默认凭据。';
+  String get whenAHostDoesntSelectA => '主机未单独选择凭据时，使用最近上级分组的默认凭据。';
 
   @override
   String get localHostRevisionIsMissing => '缺少本地主机修订版本。';
@@ -11351,9 +11027,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get savingTheLocalEncryptedArchiveWas => '已取消保存本地加密归档。';
 
   @override
-  String get bashRecordingIsOnClickTo => '已启用 Bash 记录。点击填入，按 Enter 执行。';
-
-  @override
   String get revoked => '已撤销';
 
   @override
@@ -11611,7 +11284,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get thisPassphraseIsSeparateFromThe =>
-      '此口令独立于本地配置主密码；请另行保存。归档内容采用 Argon2id 和 XChaCha20-Poly1305 加密。';
+      '请单独保管此归档口令。它与本地配置主密码无关，丢失后无法找回。';
 
   @override
   String get thisWorkspaceIsProtectedByThe => '此工作区由操作系统账户的安全存储保护；锁定会关闭当前会话。';
@@ -11902,12 +11575,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '部分独立窗口或窗口位置未能恢复，会话保留在当前窗口。';
 
   @override
-  String profileSubstring(String substring) {
-    return '配置 $substring';
-  }
-
-  @override
-  String get profileHostAndCredentialRecordsAre => '配置、Host 和凭据记录使用本地加密密钥保护。';
+  String get profileHostAndCredentialRecordsAre => '配置、主机和凭据记录使用本地加密密钥保护。';
 
   @override
   String get theProfileWasClosedButAutomatic =>
@@ -12050,10 +11718,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get workspaceLocked => '工作区已锁定';
-
-  @override
-  String get yourAccountStaysSignedInWhile =>
-      '你的账户保持登录。锁定期间，此设备可以接收并保存已签名的密文，但无法解密记录，也无法创建或上传更改。';
 
   @override
   String get allowExternalAiToPerformActions => '允许外部 AI 执行操作';
@@ -12306,6 +11970,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fileName => '文件名';
 
   @override
+  String get fileCompareOriginal => '原始版本';
+
+  @override
+  String get transferFinishing => '正在完成…';
+
+  @override
   String get latestRemote => '最新的远程版本';
 
   @override
@@ -12326,10 +11996,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get theRemoteFileChangedAfterYou =>
       '远程文件在你打开后已被更改。你的草稿尚未保存。请比较版本、另存新副本，或明确覆盖最新版本。';
-
-  @override
-  String get utf8TextUpTo10 =>
-      '最大 10 MiB 的 UTF-8 文本。草稿仅保存在内存中，不会同步。SFTP 无法在远程路径被并发修改时保证比较并交换或不跟随链接打开；请避免编辑共享可写目录中的文件。';
 
   @override
   String get yourDraft => '你的草稿';
@@ -12485,9 +12151,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get refreshQuickCommands => '刷新快捷指令';
 
   @override
-  String get saveEncryptedAsSnippets => '加密保存为 Snippets';
-
-  @override
   String get singleLineCommand => '单行指令';
 
   @override
@@ -12524,7 +12187,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get couldntReadQuickCommandsRefreshAnd => '无法读取快捷指令，请刷新重试。';
 
   @override
-  String get showsCommandsCompletedOnTheCurrent => '显示当前主机已完成的命令；点击填入，不自动执行。';
+  String get terminalNoQuickCommands => '还没有快捷指令';
+
+  @override
+  String get terminalNoHistory => '还没有记录到命令';
 
   @override
   String get noMatchingEntries => '暂无匹配条目';
@@ -12537,9 +12203,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get clearLocalHistory => '清空本机历史';
-
-  @override
-  String get clickToInsertPressEnterTo => '点击填入，按 Enter 执行。此处展示无参数的单行 Bash 指令。';
 
   @override
   String get removeSearchTerm => '移除搜索词';
@@ -12588,7 +12251,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fileExceeds1GibTransferLimit => '文件超过 1 GiB 传输上限。';
 
   @override
-  String get mobileDownloadsUpTo16Mib => '移动端最多下载 16 MiB。完整文件验证后才会打开保存选择器。';
+  String get mobileDownloadsUpTo16Mib => '移动端最多下载 16 MiB。';
 
   @override
   String get preparingTransfer => '正在准备传输…';
@@ -12597,11 +12260,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get remoteFilePath => '远程文件路径';
 
   @override
-  String get sftpCompatibilityDownloadsUpTo16 =>
-      'SFTP 兼容模式最多下载 16 MiB。在此平台上，SCP 需要流式保存目标。';
+  String get sftpCompatibilityDownloadsUpTo16 => 'SFTP 兼容模式最多下载 16 MiB。';
 
   @override
-  String get singleFilesUpTo1Gib => '单个文件最大 1 GiB。现有目标永远不会被替换。SFTP 文件在上传期间可见。';
+  String get singleFilesUpTo1Gib => '单个文件最大 1 GiB。不会覆盖已有文件。';
 
   @override
   String get streamingFileSavesAreUnavailableOn => '此平台不支持流式保存文件。';
@@ -12787,10 +12449,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get desktopRdpMultimonResolutionHelp =>
       '启用“使用所有本地显示器”时忽略此设置：每个显示器保持自身尺寸。';
-
-  @override
-  String get desktopRdpAutomaticResolutionHelp =>
-      '自动模式通过 RDP 显示控制跟随窗口尺寸；固定尺寸在连接时请求。';
 
   @override
   String get desktopUseAllLocalMonitors => '使用所有本地显示器';
@@ -14199,10 +13857,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get telnetInteractiveLogin => '在终端中交互登录（不发送任何已保存信息）';
 
   @override
-  String get telnetLoginInteractiveHint =>
-      'Telnet 采用交互式登录：请在终端中输入用户名和密码。已保存的密码、密钥和钥匙串条目绝不会通过 Telnet 发送。';
-
-  @override
   String get telnetPlaintextWarningTitle => 'Telnet 未加密';
 
   @override
@@ -14345,7 +13999,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String themeSettingSystemResolved(Object theme) {
-    return '跟随系统 · 当前为$theme';
+    return '当前为$theme';
   }
 
   @override
@@ -14365,9 +14019,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get appAnimationsTitle => '动画';
-
-  @override
-  String get appAnimationsDescription => '页面、对话框和菜单打开或关闭时的动画效果。';
 
   @override
   String get appAnimationsLowMemory => '此电脑内存小于 16 GB，默认关闭。';
@@ -14961,10 +14612,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cloudAccessGatewayTrustNotice =>
-      '访客通过本服务器的网关连接。为此，该 Host 的登录信息会加密交给服务器网关保管，直到链接被撤销或过期。服务器运营者（或入侵服务器者）可以解开它并看到会话内容。访客不会通过此功能获得密码或私钥，但在会话中可以执行该账户允许的任何操作。请使用专用的低权限账户。';
+      '访客通过本服务器的网关连接。为此，该主机的登录信息会加密交给服务器网关保管，直到链接被撤销或过期。服务器运营者（或入侵服务器者）可以解开它并看到会话内容。访客不会通过此功能获得密码或私钥，但在会话中可以执行该账户允许的任何操作。请使用专用的低权限账户。';
 
   @override
-  String get cloudAccessLinksHeading => '此 Host 的链接';
+  String get cloudAccessLinksHeading => '此主机的链接';
 
   @override
   String get cloudAccessNewLink => '新建链接';
@@ -15028,7 +14679,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cloudAccessRevokeLinkMessage =>
-      '链接立即失效，活动的访客会话会在几秒内关闭。撤销无法撤回访客已在 Host 上执行的操作。';
+      '链接立即失效，活动的访客会话会在几秒内关闭。撤销无法撤回访客已在主机上执行的操作。';
 
   @override
   String get cloudAccessRotateTitle => '生成新的链接密钥？';
@@ -15061,8 +14712,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudAccessCustom => '自定义…';
 
   @override
-  String cloudAccessWindowSummary(String start, String end, String utc) {
-    return '从 $start 到 $end（本地时间；UTC $utc）。以服务器时钟为准。';
+  String cloudAccessWindowUntil(String end) {
+    return '有效至 $end。';
+  }
+
+  @override
+  String cloudAccessWindowSummary(String start, String end) {
+    return '从 $start 到 $end。';
   }
 
   @override
@@ -15096,13 +14752,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudAccessViewOnly => '仅观看';
 
   @override
-  String get cloudAccessViewOnlyHelp => '服务器会阻止键盘、鼠标与粘贴。';
+  String get cloudAccessClipboardToRemote => '允许粘贴到主机';
 
   @override
-  String get cloudAccessClipboardToRemote => '允许粘贴到 Host';
-
-  @override
-  String get cloudAccessClipboardFromRemote => '允许从 Host 复制';
+  String get cloudAccessClipboardFromRemote => '允许从主机复制';
 
   @override
   String get cloudAccessFilesLocked => '访客无法使用文件传输、驱动器、打印与录制。';
@@ -15116,9 +14769,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cloudAccessGuestTitle => '向访客显示的标题（可选）';
-
-  @override
-  String get cloudAccessGuestTitleHelp => '使用链接密钥加密，服务器无法读取。';
 
   @override
   String get cloudAccessCancel => '取消';
@@ -15165,29 +14815,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String cloudAccessSessionEnded(String reason) {
-    return '已结束（$reason）';
-  }
-
-  @override
   String get cloudAccessTerminate => '结束会话';
 
   @override
   String get cloudAccessAuditEvents => '审计（仅元数据）';
 
   @override
-  String get cloudAccessMembersExplainer =>
-      '成员通过加密 Vault 获得此 Host。只有在你逐一确认对方设备后，接收者才会获得 Vault 密钥；组织管理员无法自行获得。';
+  String get cloudAccessDedicatedVault => '仅共享此主机';
 
   @override
-  String get cloudAccessDedicatedVault => '仅共享此 Host';
-
-  @override
-  String get cloudAccessDedicatedVaultHelp =>
-      '将创建一个新的共享 Vault，只包含此 Host 的副本及下列项目。当前 Vault 中的其他 Host 和凭据保持私密。';
-
-  @override
-  String get cloudAccessSharingVaultName => '共享 Vault 名称';
+  String get cloudAccessSharingVaultName => '共享保险库名称';
 
   @override
   String cloudAccessSharingVaultDefaultName(String name) {
@@ -15219,12 +14856,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String cloudAccessBlockerMissingJump(String name) {
-    return '$name 使用的跳板主机不在此 Vault 中。';
+    return '$name 使用的跳板主机不在此保险库中。';
   }
 
   @override
   String cloudAccessBlockerMissingCredential(String name) {
-    return '$name 引用的凭据不在此 Vault 中。';
+    return '$name 引用的凭据不在此保险库中。';
   }
 
   @override
@@ -15233,25 +14870,22 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get cloudAccessConsentCopy => '我同意将上述项目复制到新 Vault。';
+  String get cloudAccessConsentCopy => '我同意将上述项目复制到新保险库。';
 
   @override
-  String get cloudAccessCreateSharingVault => '创建共享 Vault';
+  String get cloudAccessCreateSharingVault => '创建共享保险库';
 
   @override
-  String get cloudAccessWholeVaultHeading => '或共享整个 Vault';
+  String get cloudAccessWholeVaultHeading => '或共享整个保险库';
 
   @override
-  String get cloudAccessWholeVaultHelp => '接收者将看到当前 Vault 中的所有 Host、凭据和代码片段。';
+  String get cloudAccessWholeVaultHelp => '接收者将看到当前保险库中的所有主机、凭据和代码片段。';
 
   @override
-  String get cloudAccessManageWholeVault => '管理整个 Vault 的访问';
+  String get cloudAccessManageWholeVault => '管理整个保险库的访问';
 
   @override
   String get cloudAccessAttachOrg => '选择组织';
-
-  @override
-  String get cloudAccessAttachOrgHelp => '授权针对你管理的某个组织的成员和团队。';
 
   @override
   String get cloudAccessAttach => '使用';
@@ -15285,10 +14919,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudAccessKeyDistribution => '等待密钥';
 
   @override
-  String get cloudAccessKeyDistributionHelp =>
-      '在分发 Vault 密钥前，请通过其他渠道与接收者核对每个指纹。';
-
-  @override
   String get cloudAccessWaitingForDevice => '等待接收者在设备上打开“组织”';
 
   @override
@@ -15310,7 +14940,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String cloudAccessConfirmFingerprintMessage(String user, String fingerprint) {
-    return '将 Vault 密钥交付给 $user 的设备 $fingerprint？仅在 $user 已向你确认此指纹时继续。';
+    return '将保险库密钥交付给 $user 的设备 $fingerprint？仅在 $user 已向你确认此指纹时继续。';
   }
 
   @override
@@ -15318,7 +14948,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cloudAccessRemovalPending =>
-      '服务器访问已被阻止。请轮换 Vault 密钥以在加密层面移除此成员，并更换其见过的凭据。';
+      '服务器访问已被阻止。请轮换保险库密钥以在加密层面移除此成员，并更换其见过的凭据。';
 
   @override
   String get cloudAccessKeepDirect => '保留为直接成员';
@@ -15334,10 +14964,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cloudAccessOrganizationsSubtitle => '成员、团队与邀请';
-
-  @override
-  String get cloudAccessOrganizationsExplainer =>
-      '组织名称、成员、角色与团队对本服务器可见。加入组织本身不会给你任何 Vault 密钥。';
 
   @override
   String get cloudAccessPendingJoin => '你打开了组织邀请——请查看';
@@ -15363,24 +14989,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudAccessJoin => '加入';
 
   @override
-  String get cloudAccessJoined => '已加入。Vault 所有者仍需确认你的设备，你才会收到共享 Vault。';
+  String get cloudAccessJoined => '已加入。保险库所有者仍需确认你的设备，你才会收到共享保险库。';
 
   @override
-  String get cloudAccessSharedVaultKeys => '共享 Vault 密钥';
+  String get cloudAccessSharedVaultKeys => '共享保险库密钥';
 
   @override
-  String get cloudAccessSharedVaultKeysHelp => '发布本设备的公钥，并接受所有者已确认本设备的 Vault。';
-
-  @override
-  String get cloudAccessCheckDeliveries => '检查共享 Vault';
+  String get cloudAccessCheckDeliveries => '检查共享保险库';
 
   @override
   String cloudAccessDeliveriesAccepted(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '已添加 $count 个共享 Vault。',
-      zero: '没有新的共享 Vault。',
+      other: '已添加 $count 个共享保险库。',
+      zero: '没有新的共享保险库。',
     );
     return '$_temp0';
   }
@@ -15424,9 +15047,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudAccessInviteUsername => '用户名（可选）';
 
   @override
-  String get cloudAccessInviteUsernameHelp => '将邀请限定于某个现有账户。新用户需先获得实例管理员的账户邀请。';
-
-  @override
   String get cloudAccessRole => '角色';
 
   @override
@@ -15452,7 +15072,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get cloudAccessRemoveMemberMessage =>
-      '通过组织授权获得的访问将被立即阻止。随后 Vault 所有者应轮换受影响 Vault 的密钥。';
+      '通过组织授权获得的访问将被立即阻止。随后保险库所有者应轮换受影响保险库的密钥。';
 
   @override
   String get cloudAccessTeams => '团队';
@@ -15484,35 +15104,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudAccessErrorOrganizationsUnavailable => '此服务器未启用组织。';
 
   @override
-  String get cloudAccessErrorProtocolUnavailable => '此服务器不支持共享该 Host 的协议。';
+  String get cloudAccessErrorProtocolUnavailable => '此服务器不支持共享该主机的协议。';
 
   @override
-  String get cloudAccessErrorOwnerRequired => '只有 Vault 所有者可以通过链接共享。';
+  String get cloudAccessErrorOwnerRequired => '只有保险库所有者可以通过链接共享。';
 
   @override
-  String get cloudAccessErrorJumpHost => '使用跳板主机的 Host 无法通过网关共享。';
+  String get cloudAccessErrorJumpHost => '使用跳板主机的主机无法通过网关共享。';
 
   @override
-  String get cloudAccessErrorPortForward => '带有端口转发配置的 Host 无法通过网关共享。';
+  String get cloudAccessErrorPortForward => '带有端口转发配置的主机无法通过网关共享。';
 
   @override
-  String get cloudAccessErrorHostKeyRequired => '共享前请先连接一次并信任此 Host 的 SSH 密钥。';
+  String get cloudAccessErrorHostKeyRequired => '共享前请先连接一次并信任此主机的 SSH 密钥。';
 
   @override
-  String get cloudAccessErrorCertificateRequired =>
-      '共享前请先连接一次并信任此 Host 的 RDP 证书。';
+  String get cloudAccessErrorCertificateRequired => '共享前请先连接一次并信任此主机的 RDP 证书。';
 
   @override
-  String get cloudAccessErrorLoginRequired => '共享前请为此 Host 保存登录信息。';
+  String get cloudAccessErrorLoginRequired => '共享前请为此主机保存登录信息。';
 
   @override
-  String get cloudAccessErrorHostChanged => 'Host 已更改或尚未同步。请同步后重试。';
+  String get cloudAccessErrorHostChanged => '主机已更改或尚未同步。请同步后重试。';
 
   @override
   String get cloudAccessErrorPlanBlocked => '请先解决列出的问题。';
 
   @override
-  String get cloudAccessErrorTargetDenied => '服务器的共享策略不允许此 Host 地址。';
+  String get cloudAccessErrorTargetDenied => '服务器的共享策略不允许此主机地址。';
 
   @override
   String get cloudAccessErrorSlugTaken => '此地址不可用。';
@@ -15644,19 +15263,19 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String cloudAccessApplyRoleMessage(String user, String role) {
-    return '$user 将成为$role。这会从本设备签署新的成员清单并轮换 Vault 密钥。';
+    return '$user 将成为$role。这会从本设备签署新的成员清单并轮换保险库密钥。';
   }
 
   @override
   String get cloudAccessErrorScopeChanged =>
-      '此操作期间账户、服务器或所选 Vault 已变更，未发送任何内容，请重试。';
+      '此操作期间账户、服务器或所选保险库已变更，未发送任何内容，请重试。';
 
   @override
-  String get cloudAccessErrorNotSynced => '共享 Vault 已创建但尚未同步。请先同步再添加成员。';
+  String get cloudAccessErrorNotSynced => '共享保险库已创建但尚未同步。请先同步再添加成员。';
 
   @override
   String get cloudAccessErrorScopeEndedCommitted =>
-      '服务器已完成此操作的一部分（例如已创建 Vault 或邀请）后，账户、服务器或所选 Vault 发生了变更。该部分不会被撤销；请先检查后再重试。';
+      '服务器已完成此操作的一部分（例如已创建保险库或邀请）后，账户、服务器或所选保险库发生了变更。该部分不会被撤销；请先检查后再重试。';
 
   @override
   String get mcpAccessModeDenied => '拒绝';
@@ -15771,8 +15390,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get mcpAndroidForwardingHint =>
-      '要让通过 USB 调试连接的电脑访问 MCP，请在电脑上运行以下命令，再使用连接配置。';
+  String get mcpAndroidForwardingHint => '在 USB 连接的电脑上运行';
 
   @override
   String get mcpForegroundNotificationTitle => '外部 AI 接入已开启';
@@ -15876,18 +15494,126 @@ class AppLocalizationsZh extends AppLocalizations {
   String get desktopKeyboardModeTitle => '远程桌面键盘模式';
 
   @override
-  String get desktopKeyboardOverlay => '悬浮叠加（保持分辨率）';
+  String get desktopKeyboardOverlay => '悬浮叠加';
+
+  @override
+  String get terminalShortcutsSaved => '快捷键已保存';
+
+  @override
+  String get syncConflictsPending => '有冲突待处理';
+
+  @override
+  String get conflictKindConcurrentEdit => '两处同时修改';
+
+  @override
+  String get conflictKindDeleteEdit => '修改与删除冲突';
+
+  @override
+  String get conflictKindIdReuse => 'ID 重复使用';
+
+  @override
+  String get conflictKindOtherDevice => '来自其他设备';
+
+  @override
+  String get conflictKindOther => '冲突';
+
+  @override
+  String get mergeColumnBase => '原版本';
+
+  @override
+  String get mergeColumnConflict => '冲突版本';
+
+  @override
+  String get mergeColumnCurrent => '当前版本';
+
+  @override
+  String get mergeLoading => '正在加载…';
+
+  @override
+  String get mergeReviewing => '正在查看…';
+
+  @override
+  String get mergeFieldProtocol => '协议';
+
+  @override
+  String get mergeFieldRdpCertificate => 'RDP 证书 SHA-256';
+
+  @override
+  String get mergeFieldAddress => '地址';
+
+  @override
+  String get mergeFieldPort => '端口';
+
+  @override
+  String get mergeFieldSshUsername => 'SSH 用户名';
+
+  @override
+  String get mergeFieldAuthentication => '认证方式';
+
+  @override
+  String get mergeFieldHostLogin => '主机登录信息';
+
+  @override
+  String get mergeFieldCredentialOverride => 'SSH 凭据覆盖';
+
+  @override
+  String get mergeFieldProxy => '代理设置';
+
+  @override
+  String get mergeFieldJumpRoute => '跳板机路由';
+
+  @override
+  String get mergeFieldForwarding => '端口转发';
+
+  @override
+  String get mergeFieldHostTrust => '主机信任';
+
+  @override
+  String get mergeValueInvalid => '无效或不可用';
+
+  @override
+  String get mergeValueNotConfigured => '未配置';
+
+  @override
+  String get mergeValueNone => '无';
+
+  @override
+  String get mergeValueConfigured => '已配置';
+
+  @override
+  String get mergeValueNoOverride => '不覆盖';
+
+  @override
+  String get mergeValueSelected => '••••••••（已选择）';
+
+  @override
+  String get mergeValueTrusted => '••••••••（已配置）';
+
+  @override
+  String get mergeValueNoTrust => '没有信任记录';
+
+  @override
+  String mergeValueDefault(String value) {
+    return '$value（默认）';
+  }
+
+  @override
+  String mergeValueHost(String id) {
+    return '主机 $id…';
+  }
+
+  @override
+  String mergeValueRouteSteps(int count) {
+    return '$count 段路由';
+  }
+
+  @override
+  String mergeValueRules(int count) {
+    return '$count 条转发规则';
+  }
 
   @override
   String get desktopKeyboardResize => '跟随键盘调整';
-
-  @override
-  String get desktopKeyboardOverlayDescription =>
-      '键盘和特殊键栏叠加在桌面上，不改变远端分辨率或画面缩放。';
-
-  @override
-  String get desktopKeyboardResizeDescription =>
-      '桌面缩小至键盘上方的可见区域；跟随窗口大小的会话也会调整远端分辨率。';
 
   @override
   String get desktopKeyboardSaveFailed => '当前选择已生效，但未能保存，请重试。';
@@ -15903,26 +15629,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get keyboardCaptureFocused => '会话获得焦点时';
-
-  @override
-  String get keyboardCaptureWindowsDescription =>
-      '远程桌面获得键盘焦点且鼠标指针位于其上时，Windows 键、Alt+Tab、Ctrl+Esc、Alt+F4、Print Screen 等系统快捷键将发送到远程计算机。将指针移出远程桌面即可在本机使用这些快捷键。';
-
-  @override
-  String get keyboardCaptureMacDescription =>
-      '远程桌面获得键盘焦点且鼠标指针位于其上时，Command+Tab、Command+空格、Control+方向键等系统快捷键将发送到远程计算机。将指针移出远程桌面即可在本机使用这些快捷键。';
-
-  @override
-  String get keyboardCaptureAndroidDescription =>
-      '在 Android 允许的设备上，当 Atermius 为当前前台窗口且远程桌面获得焦点时，硬件键盘的 Meta 键、Alt+Tab 等系统快捷键将发送到远程计算机。主屏幕、最近任务等系统保留按键始终由本机处理。';
-
-  @override
-  String get keyboardCaptureIosDescription =>
-      '当 Atermius 为当前活动窗口且远程桌面获得焦点时，硬件键盘的 Tab、空格和方向键组合将发送到远程计算机，即使键盘导航原本会使用这些按键。Command+Tab、Command+空格、Command+H、地球仪键和截屏等 iPadOS 快捷键始终由本机处理。';
-
-  @override
-  String get keyboardCaptureCtrlAltDelete =>
-      '按 Ctrl+Alt+End 发送 Ctrl+Alt+Delete；Ctrl+Alt+Home 打开会话菜单。';
 
   @override
   String get keyboardCapturePermissionRequired =>
@@ -15962,10 +15668,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get rdpStoragePickerFailed => '无法选择本机文件夹，请换一个当前设备上的目录重试。';
-
-  @override
-  String get rdpDriveMappingHelp =>
-      '映射的磁盘和文件夹显示在远程会话的 \\\\tsclient 下，重新连接后生效。Android 实时磁盘映射需要文件访问授权。';
 
   @override
   String get rdpRenameMapping => '重命名映射';
@@ -16268,10 +15970,6 @@ class AppLocalizationsZh extends AppLocalizations {
       '此服务器上的新账户默认处于管理员可见模式：管理员可以查看你保存的主机密码、私钥和口令。你的主密码不会发送到服务器。你的邀请可能指定了不同的模式，登录后会提示你。';
 
   @override
-  String get cvAdminDescription =>
-      '设置新账户默认是私密加密还是管理员可见，管理托管密钥，并查看托管的凭据。每次查看都会被记录并通知该用户。';
-
-  @override
   String get cvAdminLoad => '加载凭据可见性';
 
   @override
@@ -16555,9 +16253,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get wallpaperOverlayAuto => '自动';
 
   @override
-  String get wallpaperOverlayHint => '自动调节遮罩以保持文字清晰。调低可让壁纸更明显。';
-
-  @override
   String get mcpListenScope => '监听范围';
 
   @override
@@ -16792,13 +16487,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get terminalScrollbackTitle => '回滚缓冲区';
 
   @override
-  String get terminalScrollbackDescription =>
-      '历史输出压缩存于内存，超出部分写入加密临时文件，关闭标签页时删除。历史不同步。';
-
-  @override
-  String get terminalScrollbackDescriptionMemoryOnly => '历史输出压缩存于内存。历史不同步。';
-
-  @override
   String get terminalScrollbackFieldLabel => '每个终端保留的行数';
 
   @override
@@ -16810,9 +16498,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String terminalScrollbackLinesDefault(String count) {
     return '$count 行（默认）';
   }
-
-  @override
-  String get terminalScrollbackAppliesToNew => '仅对新开的终端生效。';
 
   @override
   String get connecting => '正在连接';
@@ -16835,9 +16520,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sessionReconnectTitle => '自动重连';
-
-  @override
-  String get sessionReconnectDescription => 'SSH/Telnet 断开后自动重试。已输入的内容不会重发。';
 
   @override
   String get sessionReconnectSwitch => '断开后自动重连';
@@ -16865,9 +16547,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String sessionReconnectChoiceDefault(String choice) {
     return '$choice（默认）';
   }
-
-  @override
-  String get sessionReconnectNote => '达到时限后可手动重连。更改对正在重连的会话也生效。';
 
   @override
   String get keybarResetTextSize => '字号复原';
@@ -16924,9 +16603,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get adminUserDetailsTitle => '用户详情';
-
-  @override
-  String get adminUsersSelectHint => '点击用户查看详情和可用操作。';
 
   @override
   String get adminUserNoLongerListed => '此账户已不在列表中。';
@@ -17018,10 +16694,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get waDescriptor => '公开登记 JSON';
 
   @override
-  String get waDescriptorHelp =>
-      '选择 provision.py enroll --prepare-only 生成的 .public.json 文件，或粘贴该文件的内容。';
-
-  @override
   String get waChooseFile => '选择公开登记文件';
 
   @override
@@ -17093,10 +16765,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get waTarget => '目标节点';
 
   @override
-  String get waMigrationHelp =>
-      '迁移会停止工作区并断开 SSH 会话，保留文件、SSH 地址和主机指纹。目标节点须使用相同镜像及出口网络。';
-
-  @override
   String get waAbort => '取消迁移';
 
   @override
@@ -17141,10 +16809,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get desktopClipboardTextSyncHelp =>
-      '连接期间，任意一端复制的文本都会自动同步。机密内容只会通过会话菜单中的“粘贴本机剪贴板文本”发送。';
-
-  @override
   String get desktopClipboardRemoteTooLarge => '远程剪贴板文本超过 64 KiB，未复制到本机。';
 
   @override
@@ -17184,9 +16848,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get vncClipboardLatin1Only => 'VNC 剪贴板只支持 Latin-1 文本，无法发送此文本。';
-
-  @override
-  String get vncDisplayAndClipboard => '分辨率、本地缩放与剪贴板';
 
   @override
   String get hostSortRecentRequested => '最近连接';
@@ -17247,29 +16908,29 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String teamVaultPutTitle(String name) {
-    return '将 $name 放入仓库';
+    return '将 $name 放入保险库';
   }
 
   @override
   String teamVaultPutTitleMany(String count) {
-    return '将 $count 台主机放入仓库';
+    return '将 $count 台主机放入保险库';
   }
 
   @override
-  String get teamVaultTarget => '目标仓库';
+  String get teamVaultTarget => '目标保险库';
 
   @override
-  String get teamVaultNew => '新建团队仓库';
+  String get teamVaultNew => '新建团队保险库';
 
   @override
-  String get teamVaultNoTargets => '没有其他可写入的仓库。请先新建一个团队仓库。';
+  String get teamVaultNoTargets => '没有其他可写入的保险库。请先新建一个团队保险库。';
 
   @override
-  String get teamVaultPersonal => '个人仓库';
+  String get teamVaultPersonal => '个人保险库';
 
   @override
   String teamVaultTeamOf(String org) {
-    return '团队仓库 · $org';
+    return '团队保险库 · $org';
   }
 
   @override
@@ -17280,7 +16941,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String teamVaultModeMoveHelp(String source) {
-    return '目标仓库中的副本同步完成后，主机会从 $source 中移除。它用到的凭据和跳板主机会一并复制，同时仍保留在 $source 中。';
+    return '目标保险库中的副本同步完成后，主机会从 $source 中移除。它用到的凭据和跳板主机会一并复制，同时仍保留在 $source 中。';
   }
 
   @override
@@ -17297,7 +16958,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get teamVaultAlsoCopied => '将一并复制：';
 
   @override
-  String get teamVaultVisibleNotice => '所有能访问目标仓库的成员都可以连接这些主机，并使用随主机保存的登录信息。';
+  String get teamVaultVisibleNotice => '所有能访问目标保险库的成员都可以连接这些主机，并使用随主机保存的登录信息。';
 
   @override
   String teamVaultTransferDone(String count, String vault) {
@@ -17306,44 +16967,39 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get teamVaultErrorCopiedNotRemoved =>
-      '主机已复制到目标仓库，但原主机未能移除。如不再需要，请在此处手动删除。';
+      '主机已复制到目标保险库，但原主机未能移除。如不再需要，请在此处手动删除。';
 
   @override
-  String get teamVaultErrorTargetReadOnly => '你无法向该仓库添加主机。';
+  String get teamVaultErrorTargetReadOnly => '你无法向该保险库添加主机。';
 
   @override
-  String get teamVaultErrorSourceReadOnly => '当前仓库对你是只读的，主机只能复制，不能移出。';
+  String get teamVaultErrorSourceReadOnly => '当前保险库对你是只读的，主机只能复制，不能移出。';
 
   @override
   String get teamVaultErrorMoveBlocked => '仍有其他主机通过所选主机跳转。请改为复制，或将它们一起移动。';
 
   @override
-  String get teamVaultErrorNotSynced => '主机已写入目标仓库但尚未同步完成。未移除任何内容；请同步后检查目标仓库。';
+  String get teamVaultErrorNotSynced =>
+      '主机已写入目标保险库但尚未同步完成。未移除任何内容；请同步后检查目标保险库。';
 
   @override
-  String get teamVaultErrorOtherOrganization => '该仓库已属于其他组织。';
+  String get teamVaultErrorOtherOrganization => '该保险库已属于其他组织。';
 
   @override
-  String get teamVaultNewTitle => '新建团队仓库';
+  String get teamVaultNewTitle => '新建团队保险库';
 
   @override
-  String get teamVaultNewHelp => '团队仓库是归属于组织的加密仓库。放入其中的主机，可供你授权的团队和成员使用。';
-
-  @override
-  String get teamVaultName => '仓库名称';
+  String get teamVaultName => '保险库名称';
 
   @override
   String get teamVaultOrganization => '组织';
 
   @override
   String get teamVaultNoManagedOrg =>
-      '只有组织的所有者或管理员可以新建团队仓库。请先创建组织，或请对方将你设为管理员。';
+      '只有组织的所有者或管理员可以新建团队保险库。请先创建组织，或请对方将你设为管理员。';
 
   @override
   String get teamVaultAccessHeading => '谁可以使用';
-
-  @override
-  String get teamVaultAccessHelp => '为团队或单个成员选择角色。每位成员都要在下一步由你确认其设备后，才会收到仓库密钥。';
 
   @override
   String get teamVaultNoAccess => '不授权';
@@ -17355,22 +17011,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get teamVaultCreate => '创建';
 
   @override
-  String get teamVaultCreatedHelp =>
-      '团队仓库已创建。请在下方逐一确认成员设备以交付密钥；尚未登记设备的成员会在登录后出现。';
-
-  @override
   String teamVaultAccessTitle(String name) {
     return '访问权限 · $name';
   }
 
   @override
-  String get teamVaultsHeading => '团队仓库';
+  String get teamVaultsHeading => '团队保险库';
 
   @override
-  String get teamVaultsEmpty => '你在该组织中还没有团队仓库。仓库所有者授权并确认你的设备后，会显示在这里。';
+  String get teamVaultsEmpty => '你在该组织中还没有团队保险库。保险库所有者授权并确认你的设备后，会显示在这里。';
 
   @override
-  String get teamVaultsEmptyManager => '还没有团队仓库。新建一个，然后从主机菜单把主机放进去。';
+  String get teamVaultsEmptyManager => '还没有团队保险库。新建一个，然后从主机菜单把主机放进去。';
 
   @override
   String get teamVaultCurrent => '当前打开';
@@ -17386,7 +17038,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String teamVaultReceived(String count) {
-    return '已有 $count 个团队仓库添加到此设备。';
+    return '已有 $count 个团队保险库添加到此设备。';
   }
 
   @override
@@ -17565,10 +17217,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get syncPolicyTitle => '记录版本历史';
-
-  @override
-  String get syncPolicyDescription =>
-      '两台设备修改同一条记录时，以最新版本为准，较早的版本保留在服务器上。在此设置服务器为每条记录保留多少个版本；超出的版本从最旧的开始移除。';
 
   @override
   String get syncPolicyLimitLabel => '每条记录保留的历史版本数';
@@ -17756,10 +17404,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get logsRecordSubtitle =>
-      '仅对开启后新建的会话生效。保存终端显示的内容（包括服务器回显的文字），从不记录按键或隐藏的密码输入。';
-
-  @override
   String logsRecordKeepCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -17909,10 +17553,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get rdpPermissionOpenSettings => '打开应用设置';
-
-  @override
-  String get usbSerialDialogDetail =>
-      '通过 USB OTG 使用连接到本设备的 USB 转串口适配器，以 8N1、无流控方式打开。支持 CDC-ACM、FTDI、Silicon Labs CP210x、WCH CH340/CH341 和 Prolific PL2303。不会在服务器上运行任何内容。';
 
   @override
   String get usbSerialAdaptersHeading => 'USB 串口适配器';
@@ -18127,9 +17767,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get appUpdateAutomatic => '自动下载更新';
-
-  @override
-  String get appUpdateAutomaticHelp => '新版本会在后台下载，准备就绪后会提示安装。';
 
   @override
   String get appUpdateStatusCurrent => '已是最新版本。';
@@ -18353,9 +17990,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabDuplicateSwitchToCopy => '复制标签后切换到副本';
 
   @override
-  String get tabDuplicateSwitchToCopyOff => '关闭时，复制标签只在标签栏里静默添加副本，不跳转。';
-
-  @override
   String get settingsTerminalDescription => '设置终端字号、配色、回滚历史和关键词高亮。';
 
   @override
@@ -18541,7 +18175,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get deviceCodeSignInTitle => '设备码登录';
 
   @override
-  String get deviceCodeSignInHelp => '输入你在终端发起 Atermius 登录后显示的设备码。只批准你自己控制的终端。';
+  String get deviceCodeSignInHelp => '只批准你自己控制的终端。';
 
   @override
   String get deviceCodeFieldLabel => '设备码';
@@ -18590,18 +18224,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get instanceSecurityPolicyTitle => '实例安全策略';
 
   @override
-  String get instanceSecurityDeviceCodeHelp => '关闭后，尚未兑换的设备码会失效。已登录的终端仍可注销。';
-
-  @override
   String get instanceSecurityDeviceCodeLifetime => '设备码有效期（秒）';
 
   @override
   String get instanceSecurityNetworkProtection => '自动网段封禁';
-
-  @override
-  String instanceSecurityNetworkHelp(int seconds) {
-    return '按 IPv4 /24 或 IPv6 /48 网段统计 $seconds 秒内的认证失败次数。';
-  }
 
   @override
   String get instanceSecurityFailureThreshold => '触发封禁的失败次数';
@@ -20020,7 +19646,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String orgManageDetachTitle(String name) {
-    return '将此 Vault 从“$name”中移除？';
+    return '将此保险库从“$name”中移除？';
   }
 
   @override
@@ -20033,7 +19659,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get orgManageStatusAccepted => '已接受';
 
   @override
-  String get orgManageErrorHasVaults => '请先将所有 Vault 从组织中移除。';
+  String get orgManageErrorHasVaults => '请先将所有保险库从组织中移除。';
 
   @override
   String get orgManageErrorOrgConflict => '组织已被修改，或名称已被使用。';
@@ -20099,22 +19725,22 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String orgManageEventVaultAttached(String actor, String subject) {
-    return '$actor 添加了 Vault $subject';
+    return '$actor 添加了保险库 $subject';
   }
 
   @override
   String orgManageEventVaultDetached(String actor, String subject) {
-    return '$actor 移除了 Vault $subject';
+    return '$actor 移除了保险库 $subject';
   }
 
   @override
   String orgManageEventGrantSet(String actor, String subject) {
-    return '$actor 设置了 $subject 的 Vault 访问权限';
+    return '$actor 设置了 $subject 的保险库访问权限';
   }
 
   @override
   String orgManageEventGrantRemoved(String actor, String subject) {
-    return '$actor 移除了 $subject 的 Vault 访问权限';
+    return '$actor 移除了 $subject 的保险库访问权限';
   }
 
   @override
@@ -20221,6 +19847,45 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get teamKeyLastOrgOwner => '此账户是某个还有其他成员的组织的唯一所有者。请先将另一名成员设为所有者，然后重试。';
+
+  @override
+  String get auditInstanceRoleSet => '已设置实例角色';
+
+  @override
+  String get auditInstanceRoleRemoved => '已移除实例角色';
+
+  @override
+  String get auditOrganizationOwnerSet => '已指定组织所有者';
+
+  @override
+  String get auditOrganizationMemberRemoved => '已移除组织成员';
+
+  @override
+  String get auditEscrowKeyCreated => '已创建托管密钥';
+
+  @override
+  String get auditEscrowKeyReset => '已重置托管密钥';
+
+  @override
+  String get auditEscrowKeyWrapStored => '已为管理员开通托管密钥';
+
+  @override
+  String get auditEscrowListed => '已列出托管的保险库';
+
+  @override
+  String get auditEscrowViewed => '已查看用户凭据';
+
+  @override
+  String get auditCredentialPolicyChanged => '已更改默认凭据可见性';
+
+  @override
+  String get auditCredentialVisibilityChanged => '已更改账户的凭据可见性';
+
+  @override
+  String get auditSecurityPolicyUpdated => '已更改安全策略';
+
+  @override
+  String get auditSecurityNetworkUnblocked => '已解除网段封禁';
 
   @override
   String get adminRoleSection => '角色';
@@ -20399,7 +20064,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offboardTodoColumnIssue => '事项';
 
   @override
-  String get offboardTodoColumnVault => '仓库';
+  String get offboardTodoColumnVault => '保险库';
 
   @override
   String get offboardTodoColumnPeople => '相关人员';
@@ -20663,7 +20328,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get credReplaceColumnHosts => '主机';
 
   @override
-  String get credReplaceColumnVault => '仓库';
+  String get credReplaceColumnVault => '保险库';
 
   @override
   String get credReplaceEmpty => '没有内容';
@@ -20679,7 +20344,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String credReplaceUnopened(String count) {
-    return '本机无法读取的仓库：$count';
+    return '本机无法读取的保险库：$count';
   }
 
   @override
@@ -20725,4 +20390,357 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get adminRoleNoTwoStepServer => '这台服务器没有配置两步验证，管理员和审计员角色不会生效。';
+
+  @override
+  String get hostSearchHintShort => '搜索主机';
+
+  @override
+  String hostsDeleteConfirmBody(String name) {
+    return '「$name」将从你的所有设备上删除。';
+  }
+
+  @override
+  String get adminStatusInactive => '已失效';
+
+  @override
+  String adminAccountCounts(
+    String total,
+    String active,
+    String disabled,
+    String deleting,
+  ) {
+    return '共 $total · 正常 $active · 已停用 $disabled · 删除中 $deleting';
+  }
+
+  @override
+  String adminVaultCountLine(String active, String deleting) {
+    return '正常 $active · 删除中 $deleting';
+  }
+
+  @override
+  String adminStorageLine(String used, String reserved, String quota) {
+    return '已用 $used · 预留 $reserved · 配额 $quota';
+  }
+
+  @override
+  String get adminConfigured => '已配置';
+
+  @override
+  String adminLocalTime(String time) {
+    return '$time（本地时间）';
+  }
+
+  @override
+  String get adminIsolatedCopy => '隔离副本';
+
+  @override
+  String get adminSubmitting => '正在提交…';
+
+  @override
+  String get adminArchiveManual => '手动';
+
+  @override
+  String get adminArchiveScheduled => '计划';
+
+  @override
+  String get adminReenableTitle => '重新启用账户？';
+
+  @override
+  String adminReenableBody(String username) {
+    return '重新启用 $username，让对方可以再次登录？';
+  }
+
+  @override
+  String get adminReenableAction => '重新启用账户';
+
+  @override
+  String get adminColumnOwner => '所有者';
+
+  @override
+  String get adminColumnTime => '时间';
+
+  @override
+  String get adminColumnAction => '操作';
+
+  @override
+  String get adminColumnType => '类型';
+
+  @override
+  String get adminVaultDetails => '保险库详情';
+
+  @override
+  String get adminEventDetails => '事件详情';
+
+  @override
+  String get adminJobDetails => '任务详情';
+
+  @override
+  String get adminInvitationDetails => '邀请详情';
+
+  @override
+  String get vaultMemberInvited => '待接受';
+
+  @override
+  String get vaultMemberExpired => '已过期';
+
+  @override
+  String get vaultStatusUnavailable => '不可用';
+
+  @override
+  String get vaultDeletionScheduling => '正在安排…';
+
+  @override
+  String get vaultDeletionCanceling => '正在取消…';
+
+  @override
+  String vaultDevicesOnline(int count, String time) {
+    return '$count 台设备在线 · 最近活动 $time';
+  }
+
+  @override
+  String get orgManageNoTeams => '还没有团队。';
+
+  @override
+  String get orgManageNoInvitations => '还没有邀请。';
+
+  @override
+  String get cloudAccessSessionOver => '已结束';
+
+  @override
+  String get cloudAccessEndedByOwner => '由所有者结束';
+
+  @override
+  String get cloudAccessEndedByGuest => '访客已退出';
+
+  @override
+  String get cloudAccessEndedReplaced => '已被新会话取代';
+
+  @override
+  String get cloudAccessEndedNewSecret => '已换发新链接';
+
+  @override
+  String get cloudAccessEventLinkCreated => '创建了链接';
+
+  @override
+  String get cloudAccessEventLinkUpdated => '修改了链接';
+
+  @override
+  String get cloudAccessEventLinkRevoked => '撤销了链接';
+
+  @override
+  String get cloudAccessEventLinkRotated => '换发了链接';
+
+  @override
+  String get cloudAccessEventRedeemed => '打开了链接';
+
+  @override
+  String get cloudAccessEventRedeemDenied => '拒绝打开链接';
+
+  @override
+  String get cloudAccessEventGuestTerminated => '结束了访客会话';
+
+  @override
+  String get cloudAccessEventConnected => '开始连接';
+
+  @override
+  String get cloudAccessEventDisconnected => '连接结束';
+
+  @override
+  String get cloudAccessEventHostKeyRejected => '主机密钥被拒绝';
+
+  @override
+  String get cloudAccessEventLoginSealed => '保存了链接使用的登录信息';
+
+  @override
+  String get cloudAccessEventLoginRemoved => '移除了登录信息';
+
+  @override
+  String get cloudAccessEventLoginMismatch => '主机与链接不一致';
+
+  @override
+  String get cloudAccessEventFailed => '失败';
+
+  @override
+  String hostsRecycleDeletedLine(String type, String time) {
+    return '$type · 删除于 $time';
+  }
+
+  @override
+  String get hostsRecycleUnknownRecord => '无法读取的历史记录';
+
+  @override
+  String get hostsRecycleNoRevision => '删除前没有可用的版本。';
+
+  @override
+  String get hostsRecycleRevisionGone => '之前的版本已不可用。';
+
+  @override
+  String get hostsRecycleRestorePending => '恢复操作正在等待同步。';
+
+  @override
+  String get hostsRecycleSyncFirst => '请先同步此保险库再恢复。';
+
+  @override
+  String get hostsRecyclePendingChange => '此记录有尚未同步的本地改动。';
+
+  @override
+  String get hostsRecycleReadOnly => '此保险库当前为只读。';
+
+  @override
+  String get mfaStatusLoading => '加载中…';
+
+  @override
+  String get mfaEnabledNotice => '双重验证登录已启用。';
+
+  @override
+  String get mfaEnabledCodesUnsaved => '双重验证登录已启用，但未确认保存恢复码。请轮换恢复码以重新显示一组。';
+
+  @override
+  String get mfaDisabledNotice => '双重验证登录已停用。';
+
+  @override
+  String adminDaysCount(int count) {
+    return '$count 天';
+  }
+
+  @override
+  String get hostsTransferFailed => '失败';
+
+  @override
+  String get hostsTransferDone => '已完成';
+
+  @override
+  String get hostsTransferReady => '可以保存';
+
+  @override
+  String get hostsTransferWaiting => '等待中';
+
+  @override
+  String get hostsTransferRunning => '进行中';
+
+  @override
+  String get hostsColorBlue => '蓝色';
+
+  @override
+  String get hostsColorTeal => '青色';
+
+  @override
+  String get hostsColorGreen => '绿色';
+
+  @override
+  String get hostsColorYellow => '黄色';
+
+  @override
+  String get hostsColorOrange => '橙色';
+
+  @override
+  String get hostsColorPurple => '紫色';
+
+  @override
+  String get desktopSoundMute => '静音';
+
+  @override
+  String get desktopSoundUnmute => '取消静音';
+
+  @override
+  String get desktopSoundOn => '声音已开';
+
+  @override
+  String get desktopSoundMuted => '已静音';
+
+  @override
+  String get desktopSoundVolume => '音量';
+
+  @override
+  String get desktopSoundOffForHost => '此主机未开启本机声音';
+
+  @override
+  String get desktopSoundNoDevice => '本设备没有声音输出';
+
+  @override
+  String get desktopSoundUnsupported => '此连接方式没有声音';
+
+  @override
+  String get desktopDevicesDisks => '磁盘';
+
+  @override
+  String get desktopDevicesUsb => 'USB 设备';
+
+  @override
+  String get desktopDevicesNoUsb => '没有 USB 设备';
+
+  @override
+  String get desktopDevicesAfterReconnect => '重新连接后生效';
+
+  @override
+  String get desktopDevicesReconnect => '重新连接';
+
+  @override
+  String get desktopDevicesSaveFailed => '无法保存到主机设置';
+
+  @override
+  String get desktopDevicesReadOnly => '此会话中无法更改';
+
+  @override
+  String desktopDevicesChangeFailed(String name) {
+    return '无法切换“$name”';
+  }
+
+  @override
+  String get desktopUsbSystemDriver => '系统正在使用';
+
+  @override
+  String get desktopUsbInput => '本机正在使用的输入设备';
+
+  @override
+  String get desktopUsbHub => 'USB 集线器';
+
+  @override
+  String get desktopUsbStorage => '作为磁盘映射';
+
+  @override
+  String get desktopUsbPermission => '未获授权';
+
+  @override
+  String get desktopUsbFailed => '无法打开';
+
+  @override
+  String get desktopUsbAbsent => '未插入';
+
+  @override
+  String get iosQuickConnect => '快速连接';
+
+  @override
+  String get iosAllHosts => '全部主机';
+
+  @override
+  String get iosUngrouped => '未分组';
+
+  @override
+  String get iosGroupBySection => '按分组分区显示';
+
+  @override
+  String get iosSubgroups => '子分组';
+
+  @override
+  String get iosDiscardChanges => '放弃更改';
+
+  @override
+  String get iosCopyAddress => '复制地址';
+
+  @override
+  String iosCopiedValue(String value) {
+    return '已复制 $value';
+  }
+
+  @override
+  String get iosHostAddressCopied => '已复制主机地址';
+
+  @override
+  String iosSwitchSession(int count) {
+    return '切换会话（$count）';
+  }
+
+  @override
+  String get iosProbeLink => '立即探活链路';
 }

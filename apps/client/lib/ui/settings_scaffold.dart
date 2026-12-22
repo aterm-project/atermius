@@ -562,14 +562,22 @@ class SettingsCards extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gap = isIosPhone(context) ? 20.0 : AppDensity.of(context).space5;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) SizedBox(height: gap),
-          children[i],
+    final theme = Theme.of(context);
+    // Plain [Card] children line up with [SettingsCard]: the gap between them
+    // is the list's, not the theme's card margin.
+    return Theme(
+      data: theme.copyWith(
+        cardTheme: theme.cardTheme.copyWith(margin: EdgeInsets.zero),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0) SizedBox(height: gap),
+            children[i],
+          ],
         ],
-      ],
+      ),
     );
   }
 }
@@ -606,7 +614,8 @@ class SettingsCard extends StatelessWidget {
               : const EdgeInsets.all(IosMetrics.rowPaddingH));
       final body = ClipRSuperellipse(
         borderRadius: BorderRadius.circular(IosMetrics.groupRadius),
-        child: ColoredBox(
+        // Material, not a plain color: the rows inside paint their ink on it.
+        child: Material(
           color: colors.cell,
           child: effectivePadding == EdgeInsets.zero
               ? child

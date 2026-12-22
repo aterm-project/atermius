@@ -377,10 +377,6 @@ class _WallpaperSettingsState extends State<WallpaperSettings> {
                 ),
               ),
               const SizedBox(height: 4),
-              Text(
-                l10n.wallpaperOverlayHint,
-                style: IosType.footnote.copyWith(color: colors.secondaryLabel),
-              ),
               if (wallpapers.writeFailed) ...[
                 const SizedBox(height: 4),
                 Text(
@@ -420,17 +416,9 @@ class _WallpaperSettingsState extends State<WallpaperSettings> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                Icon(Icons.wallpaper_outlined, size: 20, color: palette.muted),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    l10n.wallpaperSettingTitle,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-              ],
+            Text(
+              l10n.wallpaperSettingTitle,
+              style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 10),
             Align(
@@ -558,10 +546,6 @@ class _WallpaperSettingsState extends State<WallpaperSettings> {
               onChanged: (value) =>
                   wallpapers.setOverlay(value / 100, persist: false),
               onChangeEnd: (value) => wallpapers.setOverlay(value / 100),
-            ),
-            Text(
-              l10n.wallpaperOverlayHint,
-              style: TextStyle(color: palette.muted, fontSize: 12, height: 1.4),
             ),
             if (wallpapers.writeFailed) ...[
               const SizedBox(height: 8),

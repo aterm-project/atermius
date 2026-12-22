@@ -6,6 +6,7 @@ import '../l10n/l10n.dart';
 import '../terminal/session_recovery.dart';
 import 'app_density.dart';
 import 'app_theme.dart';
+import 'connect_progress_view.dart' show PaneWidthFloor;
 import 'surfaces.dart';
 
 /// `m:ss` until the automatic reconnect attempts stop, rounded up so the
@@ -136,7 +137,9 @@ class _SessionRecoveryOverlayState extends State<SessionRecoveryOverlay> {
       children: [
         widget.child,
         if (model.interrupted)
-          Center(
+          PaneWidthFloor(
+            minWidth: 240,
+            child: Center(
             child: Padding(
               padding: const EdgeInsets.all(12),
               // A floating block over the paused session: block radius and
@@ -163,6 +166,7 @@ class _SessionRecoveryOverlayState extends State<SessionRecoveryOverlay> {
               ),
             ),
           ),
+          ),
       ],
     );
   }
@@ -177,7 +181,11 @@ class _SessionRecoveryOverlayState extends State<SessionRecoveryOverlay> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(l10n.connectionLost, textAlign: TextAlign.center),
+        Text(
+          l10n.connectionLost,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
         if (reasonLabel != null) ...[
           const SizedBox(height: 2),
           Text(

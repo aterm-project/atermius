@@ -70,7 +70,7 @@ void main() {
 
       expect(
         find.text(
-          'Read-only grace period · All members can keep reading; writes and member changes are paused. You can create a separately password-protected encrypted archive in Settings.',
+          'Read-only grace period · All members can keep reading; writes and member changes are paused. An encrypted archive can be exported under Data & migration.',
         ),
         findsOneWidget,
       );

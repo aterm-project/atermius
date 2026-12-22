@@ -432,33 +432,55 @@ class _CredentialReplacementPanelState
         const SizedBox(height: 8),
         if (list != null && rows.isEmpty)
           Text(l10n.credReplaceEmpty, style: muted)
-        else if (rows.isNotEmpty) ...[
-          _line([
-            Text(l10n.credReplaceColumnName, style: muted),
-            Text(l10n.credReplaceColumnHosts, style: muted),
-            Text(l10n.credReplaceColumnVault, style: muted),
-          ]),
-          for (final row in rows)
-            InkWell(
-              key: ValueKey('cred_replace_row_${row.tickKey(widget.userId)}'),
-              onTap: () => unawaited(_openRow(row)),
-              child: _line([
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(row.name, style: const TextStyle(fontSize: 13)),
-                    Text(_status(l10n, row), style: muted),
-                  ],
-                ),
-                Text(
-                  row.hosts.map((host) => host.name).join(', '),
-                  style: muted,
-                ),
-                Text(_vaultName(row), style: muted),
-              ]),
-            ),
-        ],
+        else if (rows.isNotEmpty)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // Three columns leave a few letters each on a phone.
+              final columns = constraints.maxWidth >= 480;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (columns)
+                    _line([
+                      Text(l10n.credReplaceColumnName, style: muted),
+                      Text(l10n.credReplaceColumnHosts, style: muted),
+                      Text(l10n.credReplaceColumnVault, style: muted),
+                    ]),
+                  for (final row in rows) _entry(context, row, columns),
+                ],
+              );
+            },
+          ),
       ],
+    );
+  }
+
+  Widget _entry(BuildContext context, ReplacementRow row, bool columns) {
+    final l10n = context.l10n;
+    final muted = TextStyle(fontSize: 12, color: context.palette.muted);
+    final cells = [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(row.name, style: const TextStyle(fontSize: 13)),
+          Text(_status(l10n, row), style: muted),
+        ],
+      ),
+      Text(row.hosts.map((host) => host.name).join(', '), style: muted),
+      Text(_vaultName(row), style: muted),
+    ];
+    return InkWell(
+      key: ValueKey('cred_replace_row_${row.tickKey(widget.userId)}'),
+      onTap: () => unawaited(_openRow(row)),
+      child: columns
+          ? _line(cells)
+          : Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: cells,
+              ),
+            ),
     );
   }
 

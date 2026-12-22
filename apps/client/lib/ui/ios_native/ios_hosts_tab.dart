@@ -62,8 +62,8 @@ int countIosGroupHosts(IosWorkspaceData scope, String groupId) {
 
 /// 生成主机副标题等宽地址文案（`user@host:port` 或 `host:port`）。
 String formatIosHostEndpoint(HostRecord host) => host.username.trim().isEmpty
-    ? '${host.address}:${host.port}'
-    : '${host.username}@${host.address}:${host.port}';
+    ? host.endpoint
+    : '${host.username}@${host.endpoint}';
 
 /// 将任意 WorkspaceAction 图标规范化为圆润 Material rounded 字形。
 IconData normalizeIosRoundedIcon(IconData icon) {
@@ -124,15 +124,10 @@ class _IosHostsTabState extends State<IosHostsTab> {
   bool _sectionByGroup = false;
   HostSortOrder get _sortOrder => HostSortController.instance.order;
 
-  bool get _isZh =>
-      Localizations.localeOf(context).languageCode
-          .toLowerCase()
-          .startsWith('zh');
-
-  String get _quickConnectTitle => _isZh ? '快速连接' : 'Quick Connect';
-  String get _allHostsTitle => _isZh ? '全部主机' : context.l10n.hosts;
-  String get _ungroupedTitle => _isZh ? '未分组' : 'Ungrouped';
-  String get _groupBySectionLabel => _isZh ? '按分组分区显示' : 'Group by Folder';
+  String get _quickConnectTitle => context.l10n.iosQuickConnect;
+  String get _allHostsTitle => context.l10n.iosAllHosts;
+  String get _ungroupedTitle => context.l10n.iosUngrouped;
+  String get _groupBySectionLabel => context.l10n.iosGroupBySection;
 
   List<GroupRecord> _topLevelGroups(IosWorkspaceData scope) {
     final knownIds = {for (final g in scope.groups) g.id};
@@ -721,12 +716,9 @@ class IosHostRow extends StatelessWidget {
     }
     final endpoint = formatIosHostEndpoint(host);
     unawaited(Clipboard.setData(ClipboardData(text: endpoint)));
-    final isZh = Localizations.localeOf(context).languageCode
-        .toLowerCase()
-        .startsWith('zh');
     IosToast.show(
       context,
-      isZh ? '已复制 $endpoint' : 'Copied $endpoint',
+      context.l10n.iosCopiedValue(endpoint),
       kind: IosToastKind.success,
     );
   }
@@ -754,9 +746,6 @@ class IosHostRow extends StatelessWidget {
     void appendCopyAction() {
       if (insertedCopy) return;
       insertedCopy = true;
-      final isZh = Localizations.localeOf(outerContext).languageCode
-          .toLowerCase()
-          .startsWith('zh');
       widgets.add(
         Builder(
           builder: (menuCtx) => CupertinoContextMenuAction(
@@ -767,7 +756,7 @@ class IosHostRow extends StatelessWidget {
                 _copyEndpoint(outerContext, scope);
               }
             },
-            child: Text(isZh ? '复制地址' : outerContext.l10n.copy),
+            child: Text(outerContext.l10n.iosCopyAddress),
           ),
         ),
       );
@@ -1007,7 +996,9 @@ class _IosContextPreviewShell extends StatelessWidget {
       240.0,
       360.0,
     );
+    // A Center that fills the height would leave the context menu none.
     return Center(
+      heightFactor: 1,
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: maxWidth),
         child: ClipRSuperellipse(

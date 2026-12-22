@@ -295,19 +295,32 @@ Future<void> showHostProperties(
       }.entries)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 112,
-                child: Text(
-                  entry.key,
-                  style: apple ? TextStyle(color: palette.muted) : null,
+          // A narrow phone has no room for a label column: its words would
+          // break inside themselves.
+          child: MediaQuery.sizeOf(context).width < 360
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      entry.key,
+                      style: TextStyle(color: palette.muted, fontSize: 12),
+                    ),
+                    SelectableText(entry.value),
+                  ],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 112,
+                      child: Text(
+                        entry.key,
+                        style: apple ? TextStyle(color: palette.muted) : null,
+                      ),
+                    ),
+                    Expanded(child: SelectableText(entry.value)),
+                  ],
                 ),
-              ),
-              Expanded(child: SelectableText(entry.value)),
-            ],
-          ),
         ),
     ];
     final contentColumn = Column(

@@ -239,8 +239,7 @@ void main() {
     harness.api.schedule = _disabledSchedule;
     try {
       await _pumpSettings(tester, harness.app);
-      await tester.ensureVisible(find.text('Load backup schedule'));
-      await tester.tap(find.text('Load backup schedule'));
+      // The section loads when it is first shown.
       await tester.pumpAndSettle();
       expect(find.text('Server backup configuration ready'), findsOneWidget);
       expect(find.text('No scheduled backup runs recorded'), findsOneWidget);
@@ -296,8 +295,7 @@ void main() {
     harness.api.schedule = _enabledSchedule;
     try {
       await _pumpSettings(tester, harness.app);
-      await tester.ensureVisible(find.text('Load backup schedule'));
-      await tester.tap(find.text('Load backup schedule'));
+      // The section loads when it is first shown.
       await tester.pumpAndSettle();
       expect(find.text('Next run'), findsOneWidget);
       expect(find.text('Last run status'), findsOneWidget);
@@ -322,8 +320,7 @@ void main() {
       harness.api.schedule = _unconfiguredSchedule;
       try {
         await _pumpSettings(tester, harness.app);
-        await tester.ensureVisible(find.text('Load backup schedule'));
-        await tester.tap(find.text('Load backup schedule'));
+        // The section loads when it is first shown.
         await tester.pumpAndSettle();
         expect(
           find.text('Server backup configuration not ready'),
@@ -357,8 +354,7 @@ void main() {
     );
     try {
       await _pumpSettings(tester, harness.app);
-      await tester.ensureVisible(find.text('Load backup schedule'));
-      await tester.tap(find.text('Load backup schedule'));
+      // The section loads when it is first shown.
       await tester.pumpAndSettle();
       await tester.tap(
         find.byKey(const ValueKey('admin-backup-schedule-enabled')),

@@ -149,6 +149,24 @@ void main() {
     },
   );
 
+  test('unlocking right after a lock waits for the port', () async {
+    final port = await _freePort();
+    listen.value = McpListenSettings(port: port, enabled: true).encode();
+    String? scope = 'local:one';
+    final service = create()..attach(_workspace(() => scope));
+    await service.reloadPermissions();
+    await _until(() => service.running);
+    for (var round = 0; round < 20; round++) {
+      scope = null;
+      service.workspaceChanged();
+      scope = 'local:one';
+      service.workspaceChanged();
+      await _until(() => service.running || service.autoStartFailed);
+      expect(service.autoStartFailed, isFalse, reason: 'round $round');
+      expect(service.endpoint!.port, port);
+    }
+  });
+
   test(
     'nothing starts by itself when MCP is off or in other windows',
     () async {

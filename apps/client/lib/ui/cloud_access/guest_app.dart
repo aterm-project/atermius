@@ -326,7 +326,7 @@ class _GuestPageState extends State<GuestPage> {
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: switch (stage) {
               _GuestStage.loading => const CircularProgressIndicator(),
@@ -456,28 +456,48 @@ class _ReadyView extends StatelessWidget {
         const SizedBox(height: 12),
         for (final target in targets)
           Card(
-            child: ListTile(
-              leading: Icon(
-                switch (target['protocol']) {
-                  'ssh' => Icons.terminal,
-                  'rdp' => AtermiusIcons.remoteDesktop,
-                  _ => Icons.desktop_windows_outlined,
-                },
-                color: target['protocol'] == 'ssh'
-                    ? palette.teal
-                    : palette.hostBlue,
-              ),
-              title: Text(
-                display?.targets[target['target_id']] ??
-                    '${target['protocol']}'.toUpperCase(),
-              ),
-              subtitle: Text('${target['protocol']}'.toUpperCase()),
-              trailing: FilledButton(
-                onPressed: target['available'] == true
-                    ? () => onConnect(target)
-                    : null,
-                child: Text(l10n.cloudAccessGuestConnect),
-              ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                // Beside the button a name gets no room on a narrow phone.
+                final narrow =
+                    constraints.maxWidth <
+                    MediaQuery.textScalerOf(context).scale(300);
+                final connect = FilledButton(
+                  onPressed: target['available'] == true
+                      ? () => onConnect(target)
+                      : null,
+                  child: Text(l10n.cloudAccessGuestConnect),
+                );
+                final tile = ListTile(
+                  leading: Icon(
+                    switch (target['protocol']) {
+                      'ssh' => Icons.terminal,
+                      'rdp' => AtermiusIcons.remoteDesktop,
+                      _ => Icons.desktop_windows_outlined,
+                    },
+                    color: target['protocol'] == 'ssh'
+                        ? palette.teal
+                        : palette.hostBlue,
+                  ),
+                  title: Text(
+                    display?.targets[target['target_id']] ??
+                        '${target['protocol']}'.toUpperCase(),
+                  ),
+                  subtitle: Text('${target['protocol']}'.toUpperCase()),
+                  trailing: narrow ? null : connect,
+                );
+                if (!narrow) return tile;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    tile,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: connect,
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         const SizedBox(height: 8),

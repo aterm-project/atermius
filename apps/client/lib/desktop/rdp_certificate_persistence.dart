@@ -92,7 +92,13 @@ class RdpCertificatePersistence {
 /// protocol, so the settings of a multi-protocol Host's other protocols are
 /// kept; the returned Host is that view of the saved record.
 class DesktopDisplayPersistence {
-  static HostRecord _merged(HostRecord? saved, HostRecord updated) {
+  /// [devices] merges what a session shares (microphone, camera, printers,
+  /// smart cards) in place of the display choices.
+  static HostRecord _merged(
+    HostRecord? saved,
+    HostRecord updated, {
+    required bool devices,
+  }) {
     final current = saved?.tryForProtocol(updated.protocol);
     if (current == null ||
         current.revisionId == null ||
@@ -110,14 +116,22 @@ class DesktopDisplayPersistence {
           throw StateError(currentL10n.theHostsRdpOptionsWereSaved);
         }
         final wanted = RdpSettings.of(updated);
-        manifest = RdpSettings.of(current)
-            .copyWith(
-              resolution: wanted.resolution,
-              width: wanted.width,
-              height: wanted.height,
-              scaling: wanted.scaling,
-            )
-            .applyTo(current.manifest);
+        final settings = RdpSettings.of(current);
+        manifest =
+            (devices
+                    ? settings.copyWith(
+                        microphone: wanted.microphone,
+                        cameras: wanted.cameras,
+                        printers: wanted.printers,
+                        smartCards: wanted.smartCards,
+                      )
+                    : settings.copyWith(
+                        resolution: wanted.resolution,
+                        width: wanted.width,
+                        height: wanted.height,
+                        scaling: wanted.scaling,
+                      ))
+                .applyTo(current.manifest);
       case HostProtocol.vnc:
         final raw = current.manifest?[vncSettingsManifestKey];
         if (raw != null) {
@@ -139,10 +153,11 @@ class DesktopDisplayPersistence {
     required LocalHostRepository repository,
     required HostRecord updated,
     required bool Function() isCurrent,
+    bool devices = false,
   }) async {
     if (!isCurrent()) throw StateError(currentL10n.theWorkspaceChanged);
     final current = await repository.getHost(updated.id);
-    final merged = _merged(current, updated);
+    final merged = _merged(current, updated, devices: devices);
     if (!isCurrent()) throw StateError(currentL10n.theWorkspaceChanged);
     final saved = await repository.updateHost(
       host: merged,
@@ -155,10 +170,11 @@ class DesktopDisplayPersistence {
     required AppController controller,
     required HostRecord updated,
     required bool Function() isCurrent,
+    bool devices = false,
   }) async {
     if (!isCurrent()) throw StateError(currentL10n.theWorkspaceChanged);
     final current = controller.hosts.where((h) => h.id == updated.id).firstOrNull;
-    final merged = _merged(current, updated);
+    final merged = _merged(current, updated, devices: devices);
     await controller.saveHostAtRevision(
       merged,
       expectedRevisionId: current!.revisionId!,

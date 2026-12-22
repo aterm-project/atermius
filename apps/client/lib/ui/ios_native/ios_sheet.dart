@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import 'ios_tokens.dart';
 
 /// Sheet 顶部拖拽横条（36×5、圆角、tertiaryLabel）。
@@ -60,7 +61,7 @@ class IosSheetScaffold extends StatelessWidget {
   final bool actionBusy;
   final bool Function()? isDirty;
 
-  /// “放弃更改”按钮文案；默认中英文自适应。
+  /// “放弃更改”按钮文案。
   final String? discardLabel;
   final ScrollController? scrollController;
 
@@ -68,7 +69,7 @@ class IosSheetScaffold extends StatelessWidget {
     if (isDirty?.call() ?? false) {
       final discard = await showIosDestructiveConfirm(
         context,
-        action: discardLabel ?? _discardText(context),
+        action: discardLabel ?? context.l10n.iosDiscardChanges,
       );
       if (!discard || !context.mounted) return;
     }
@@ -98,18 +99,39 @@ class IosSheetScaffold extends StatelessWidget {
               const IosSheetGrabber(),
               SizedBox(
                 height: 48,
-                child: NavigationToolbar(
+                // Like a system navigation bar, the header does not follow
+                // Dynamic Type, and a long title shrinks instead of cutting.
+                child: MediaQuery.withNoTextScaling(
+                  child: NavigationToolbar(
                   middleSpacing: 8,
                   leading: _SheetTextButton(
                     key: cancelKey,
                     label: cancelLabel ?? l10n.cancelButtonLabel,
                     onTap: () => _attemptCancel(context),
                   ),
-                  middle: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: IosType.headline.copyWith(color: c.label),
+                  middle: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final style = IosType.headline.copyWith(color: c.label);
+                      final painter = TextPainter(
+                        text: TextSpan(
+                          text: title,
+                          style: DefaultTextStyle.of(context).style.merge(style),
+                        ),
+                        maxLines: 1,
+                        textDirection: Directionality.of(context),
+                      )..layout(maxWidth: constraints.maxWidth);
+                      final long = painter.didExceedMaxLines;
+                      painter.dispose();
+                      return Text(
+                        title,
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: long
+                            ? style.copyWith(fontSize: 13, height: 1.2)
+                            : style,
+                      );
+                    },
                   ),
                   trailing: actionLabel == null
                       ? null
@@ -124,6 +146,7 @@ class IosSheetScaffold extends StatelessWidget {
                           bold: true,
                           onTap: canAct ? onAction : null,
                         ),
+                  ),
                 ),
               ),
               Expanded(
@@ -151,9 +174,6 @@ class IosSheetScaffold extends StatelessWidget {
     );
   }
 }
-
-String _discardText(BuildContext context) =>
-    Localizations.localeOf(context).languageCode == 'zh' ? '放弃更改' : 'Discard Changes';
 
 class _SheetTextButton extends StatelessWidget {
   const _SheetTextButton({

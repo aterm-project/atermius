@@ -13,10 +13,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get rdpHardwareAcceleration => 'RDP hardware acceleration';
 
   @override
-  String get rdpAccelerationHint =>
-      'Prefer GPU decoding and display when available. Changes require an app restart.';
-
-  @override
   String get rdpAccelerationPending =>
       'Saved. Quit Atermius completely, including the system tray, then reopen it to apply the change.';
 
@@ -36,7 +32,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String languageSettingSystemResolved(Object language) {
-    return 'System default · currently $language';
+    return 'Currently $language';
   }
 
   @override
@@ -71,7 +67,7 @@ class AppLocalizationsEn extends AppLocalizations {
     ).add_jm();
     final String expiresAtString = expiresAtDateFormat.format(expiresAt);
 
-    return 'Enter a six-digit code from your authenticator app to continue. This challenge expires $expiresAtString.';
+    return 'This sign-in expires $expiresAtString.';
   }
 
   @override
@@ -81,7 +77,7 @@ class AppLocalizationsEn extends AppLocalizations {
     ).add_jm();
     final String expiresAtString = expiresAtDateFormat.format(expiresAt);
 
-    return 'Enter a one-time recovery code to continue. This challenge expires $expiresAtString.';
+    return 'This sign-in expires $expiresAtString.';
   }
 
   @override
@@ -129,10 +125,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get forwardRuntimeDisconnected =>
       'Not connected. You can edit profiles now; connect this Host over SSH to start them.';
-
-  @override
-  String get forwardRuntimeRunningNote =>
-      'Running forwards stay on this device and stop automatically when this SSH connection ends.';
 
   @override
   String forwardStatusRunning(int active, int total) {
@@ -225,6 +217,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get passwordOptionalLabel => 'Password (optional)';
+
+  @override
+  String get knownHostTrusted => 'TRUSTED';
+
+  @override
+  String get knownHostRevoked => 'REVOKED';
+
+  @override
+  String get archivePasswordsDontMatch => 'The archive passwords don\'t match.';
+
+  @override
+  String get termiusImportLabeledOnly => 'Import and update labeled hosts only';
+
+  @override
+  String get exportHostsUnavailable => 'Couldn\'t load the hosts to export.';
+
+  @override
+  String importSavedBeforeError(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hosts were',
+      one: '1 host was',
+    );
+    return '$_temp0 saved before an error. Check Hosts before retrying.';
+  }
 
   @override
   String quotedHostName(Object name) {
@@ -407,11 +425,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String recycleBinPurgeConsentLine(Object consent) {
     return '$consent.';
-  }
-
-  @override
-  String recycleBinPurgeConsentLineOwner(Object consent) {
-    return '$consent. Consent applies to this exact tombstone. When enabled, bounded Maintenance may purge it after its restore deadline and other required checks. Enabling consent does not purge it immediately; offline device copies and exports are not removed.';
   }
 
   @override
@@ -3324,7 +3337,7 @@ class AppLocalizationsEn extends AppLocalizations {
     String valueValue,
     String valueValue2,
   ) {
-    return 'The account entered its deletion grace period. Server purge_after: $deadline. The current session and this device\'s unlock key were cleared; during the grace period you can cancel on the sign-in page, then you must sign in again.$valueValue$valueValue2';
+    return 'The account will be deleted on $deadline. Until then you can cancel this on the sign-in page.$valueValue$valueValue2';
   }
 
   @override
@@ -4798,11 +4811,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get theServerSupportsLiveResizingDisplay =>
-      'The server supports live resizing (display control channel).';
+      'The server supports live resizing.';
 
   @override
   String get theServerSupportsResizingExtendeddesktopsize =>
-      'The server supports resizing (ExtendedDesktopSize).';
+      'The server supports resizing.';
 
   @override
   String get theServerDoesntOfferDisplayControl =>
@@ -5248,25 +5261,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get defaultPrinter => 'Default printer';
 
   @override
-  String get displayClipboardAndLocalResources =>
-      'Display, clipboard and local resources';
-
-  @override
   String get doNotPlay => 'Do not play';
-
-  @override
-  String get eachMonitorCanBeOpenedIn =>
-      'Each monitor can be opened in its own window';
 
   @override
   String get leaveOnRemoteComputer => 'Leave on remote computer';
 
   @override
   String get off2 => 'Off';
-
-  @override
-  String get onlyDevicesAlreadyUsingTheWinusb =>
-      'Only devices already using the WinUSB driver. No driver is installed.';
 
   @override
   String get playOnThisComputer => 'Play on this computer';
@@ -5303,9 +5304,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get savedRdpOptionsWereWrittenBy =>
       'Saved RDP options were written by a newer version and are ignored. Saving replaces them.';
-
-  @override
-  String get usbDevicesVendorProduct => 'USB devices (vendor:product)';
 
   @override
   String get vncDisplay => 'VNC display';
@@ -5400,10 +5398,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get remoteDesktopsUsePasswordLoginWithout =>
       'Remote desktops use password login. Configure saved SSH forwarding rules on an SSH host.';
-
-  @override
-  String get desktopJumpTunnelHint =>
-      'Connecting opens a temporary local port through the selected SSH jump host. Closing the session releases it.';
 
   @override
   String get desktopJumpNativeRequired =>
@@ -5998,7 +5992,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get addThisAccountInYourAuthenticator =>
-      'Add this account in your authenticator app, then enter the current six-digit code. The setup secret is temporary and is never saved by this client.';
+      'Add this account in your authenticator app, then enter the 6-digit code.';
 
   @override
   String get authenticatorCode => 'Authenticator code';
@@ -6014,7 +6008,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get eachCodeCanBeUsedOnce =>
-      'Each code can be used once if you lose access to your authenticator. Save them in a password manager or another secure place. This is the only time the full codes are shown; this client does not save or copy them.';
+      'Each code works once and is shown only now.';
 
   @override
   String get enabled => 'Enabled';
@@ -6093,10 +6087,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get twoFactorSignIn => 'Two-factor sign-in';
-
-  @override
-  String get useAnAuthenticatorAppOrA =>
-      'Use an authenticator app or a one-time recovery code as a second sign-in factor. The server stores the TOTP seed encrypted; the client keeps setup secrets and recovery codes only long enough to display them.';
 
   @override
   String get verifyAndEnable => 'Verify and enable';
@@ -6288,10 +6278,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get aRandomRecoveryCodeEncryptsA =>
-      'A random recovery code encrypts a separate Recovery identity. That identity stores sealed copies of Vault epoch keys; your account key is not a Vault key. Keep the code outside this device.';
-
-  @override
   String get aSplitWorkspaceNeedsAtLeast =>
       'A split Workspace needs at least two panes';
 
@@ -6329,10 +6315,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountDeletion => 'Account deletion';
 
   @override
-  String get accountDeletionImmediatelyRevokesAllSessions =>
-      'Account deletion immediately revokes all sessions and devices. At the server deadline, personal Vaults and account data are purged; your membership and key access to other people’s Vaults are removed. Other members’ shared Vault data is not deleted. An Owner of a shared Vault with other active or invited members must resolve that membership first.';
-
-  @override
   String get accountDeletionScheduledByTheServer =>
       'Account deletion scheduled by the server.';
 
@@ -6340,7 +6322,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String accountDeletionScheduledServerPurgeAfter(
     Object accountDeletionPurgeAfter,
   ) {
-    return 'Account deletion scheduled. Server purge_after: $accountDeletionPurgeAfter.';
+    return 'Deletion scheduled for $accountDeletionPurgeAfter.';
   }
 
   @override
@@ -6434,10 +6416,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addCredentialSecretParameter => 'Add Credential secret parameter';
 
   @override
-  String get addAPasswordOrPrivateKey =>
-      'Add a password or private-key identity, then link it to a host.';
-
-  @override
   String get addCredential2 => 'Add credential';
 
   @override
@@ -6455,14 +6433,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get addYourFirstHost => 'Add your first host';
-
-  @override
-  String get adjustTheSearchOrGroupFilter =>
-      'Adjust the search or group filter to see more hosts.';
-
-  @override
-  String get afterConfirmationThisFingerprintIsSaved =>
-      'After confirmation, this fingerprint is saved as an encrypted record in the current Vault and can be used immediately, including offline. It syncs to other devices when available. The client rejects later connections when the key changes.';
 
   @override
   String algorithmAlgorithm(String algorithm) {
@@ -6599,24 +6569,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'Bash non-interactive execution · requires a POSIX-compatible login shell and Bash';
 
   @override
-  String get bashOnlyEachArgvItemIs =>
-      'Bash only. Each argv item is a literal or parameter reference and is quoted as one shell word.';
-
-  @override
   String get batchCommandExecution => 'Batch command execution';
 
   @override
   String bindingsAreEncryptedInCurrentvaultnameAnd(String currentVaultName) {
     return 'Bindings are encrypted in $currentVaultName and sync to devices with access to this Vault.';
   }
-
-  @override
-  String get bindingsSyncAsSemanticActionsMod =>
-      'Shortcuts sync with the vault and work while terminal input is focused. Use mod for Command on Apple and Control elsewhere.';
-
-  @override
-  String get bothRevisionsStayEncryptedInLocal =>
-      'Both revisions stay encrypted in local storage. Choose the branch to become a new revision based on the current remote head.';
 
   @override
   String branchShortauditid(String shortAuditId) {
@@ -6725,20 +6683,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Choose a Host from the active Vault. The replacement is saved as an encrypted layout update; it will not connect.';
 
   @override
-  String get chooseALocalEncryptedArchiveOr =>
-      'Choose a local encrypted archive or its remote replica to prepare a separate copy while the service stays online. Remote bytes are checked against their digest and archive authentication before the stage is published. This action does not activate the copy or replace live data; operators handle any later offline cutover.';
-
-  @override
-  String get chooseALocalEncryptedArchiveTo =>
-      'Choose a local encrypted archive to prepare a separate copy while the service stays online. The archive is checked again before the stage is published. This action does not activate the copy or replace live data; operators handle any later offline cutover.';
-
-  @override
   String get chooseANewMasterPasswordDifferent =>
       'Choose a new master password different from the current one.';
-
-  @override
-  String get chooseASourceForEachChanged =>
-      'Choose a source for each changed field. The conflict branch is the verified losing version; the current Vault version is the committed head.';
 
   @override
   String get chooseActiveVaultDevicesThatMay =>
@@ -6746,10 +6692,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chooseConnectedHosts => 'Choose connected Hosts';
-
-  @override
-  String get chooseHowOftenThisServerCreates =>
-      'Choose how often this server creates an encrypted backup. The archive destination and encryption key stay private on the server.';
 
   @override
   String get chooseOneDeviceAlreadyApprovedFor =>
@@ -6821,10 +6763,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Compare each value and record ID. The chosen record ID stays active; the other records are removed with encrypted tombstones.';
 
   @override
-  String get compareThisPublicFingerprintWithAnother =>
-      'Compare this public fingerprint with another device or a trusted administrator over a separate channel to confirm the instance identity.';
-
-  @override
   String get compatibilityReportNotReported =>
       'Compatibility report · not reported';
 
@@ -6884,10 +6822,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get connectAnSshHostToBrowse =>
       'Connect an SSH host to browse remote files.';
-
-  @override
-  String get connectionSettingsAreKeptAsOne =>
-      'Connection settings are kept as one tuple. Review the original base and both verified branches, then select one complete tuple. This includes the address, port, SSH username, authentication method, selected Credential, route, proxy, forwarding rules, and host trust settings.';
 
   @override
   String connectionsToEndpointUsingAlgorithmWill(
@@ -7036,14 +6970,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get createVault => 'Create Vault';
 
   @override
-  String get createADedicatedReadOnlyBearer =>
-      'Create a dedicated read-only Bearer credential for GET /api/v1/admin/metrics. The secret is shown once and never saved by this app.';
-
-  @override
-  String get createAGroupToOrganizeRelated =>
-      'Create a group to organize related servers.';
-
-  @override
   String get createAnotherVault => 'Create another Vault';
 
   @override
@@ -7071,15 +6997,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get createSplitWorkspace => 'Create split Workspace';
 
   @override
-  String get createUsernameBoundInvitationsAndReview =>
-      'Create username-bound invitations and review their status.';
-
-  @override
   String get createYourFirstGroup => 'Create your first group';
-
-  @override
-  String get createYourFirstHostAndAttach =>
-      'Create your first host and attach a client-side encrypted SSH credential. Nothing here is sample or demo data.';
 
   @override
   String get created => 'Created';
@@ -7120,10 +7038,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String credentialReferenceNameWasNotFound(String name) {
     return 'Credential reference $name was not found in this Vault';
   }
-
-  @override
-  String get credentialSelectionProxySettingsForwardingDetails =>
-      'Credential selection, proxy settings, forwarding details, and host trust material are masked. They are preserved from the selected branch.';
 
   @override
   String get credentialStatus => 'Credential status';
@@ -7216,10 +7130,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Deleting account · administrative actions unavailable';
 
   @override
-  String get deletingThisVaultStartsTheServer =>
-      'Deleting this Vault starts the server configured grace period. Members become read-only immediately; the exact purge deadline is returned by the server.';
-
-  @override
   String get deletionCanceledPendingEncryptedSyncCan =>
       'Deletion canceled; pending encrypted sync can resume.';
 
@@ -7306,10 +7216,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get disableAccount2 => 'Disable account?';
 
   @override
-  String get disableOrReEnableAccountsAnd =>
-      'Disable or re-enable accounts and revoke their active sessions.';
-
-  @override
   String get disableRecovery => 'Disable recovery';
 
   @override
@@ -7378,10 +7284,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get dynamicForwardingIsALoopbackOnly =>
       'Dynamic forwarding is a loopback-only SOCKS5 CONNECT proxy without SOCKS authentication. Use it only on a trusted device.';
-
-  @override
-  String get eachDeviceKeepsItsPrivateSigning =>
-      'Each device keeps its private signing and encryption keys locally. Approval sends only opaque sealed envelopes containing each Vault key epoch that this device can access. Never approve an enrollment you did not request.';
 
   @override
   String get eachSelectedHostReceivesReferencedCredential =>
@@ -7460,10 +7362,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get encryptedBackup => 'Encrypted backup';
 
   @override
-  String get encryptedBackupsAreCreatedOnThe =>
-      'Encrypted backups are created on the server after the operator configures owner-only ATERMIUS_BACKUP_ARCHIVE_DIR and ATERMIUS_BACKUP_KEY_FILE paths outside the instance data directory. No archive or key paths are sent by this client.';
-
-  @override
   String encryptedObjectBlocksCount(int count) {
     return 'Encrypted object blocks: $count';
   }
@@ -7526,10 +7424,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Every active Vault device must support redaction v1 before this record can be purged. Upgrade or retire unsupported devices, then retry.';
 
   @override
-  String get everyRoleChangeAndRevocationCommits =>
-      'Every role change and revocation commits a signed membership update with a new key epoch. The Owner and all retained active member devices receive the new key.';
-
-  @override
   String get executionMode => 'Execution mode';
 
   @override
@@ -7563,10 +7457,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportArchive => 'Export archive';
 
   @override
-  String get exportTheFixedServerHistoryCurrent =>
-      'Export the fixed server history, current tombstones, local outbox/conflict branches and encrypted object blocks. A separate archive password protects the file with Argon2id and XChaCha20-Poly1305.';
-
-  @override
   String get failed2 => 'Failed';
 
   @override
@@ -7580,10 +7470,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get filterCommands => 'Filter commands';
-
-  @override
-  String get fingerprintsApprovedDuringSshConnectionAre =>
-      'Fingerprints approved during SSH connection are encrypted in this Vault and sync to its devices. Revocation is also encrypted and leaves the approval history visible. Old device-only pins are not imported as Vault trust.';
 
   @override
   String get finish => 'Finish';
@@ -7691,10 +7577,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get hostsWithoutAnOverrideInheritThe =>
-      'Hosts without an override inherit the nearest Group default.';
-
-  @override
   String get iStoredThisCodeSecurely => 'I stored this code securely';
 
   @override
@@ -7758,10 +7640,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Input is encrypted to the host and expires with the host-approved lease. Resize remains disabled; only live output is available.';
 
   @override
-  String get installationWideEventsSeparateFromAccount =>
-      'Installation-wide events, separate from account and Vault audit pages.';
-
-  @override
   String get instance => 'Instance';
 
   @override
@@ -7788,10 +7666,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get instanceSigningKeyFingerprintSha256 =>
       'Instance signing key fingerprint · SHA-256';
-
-  @override
-  String get instanceWideBootstrapAndNetworkPolicy =>
-      'Instance-wide bootstrap and network policy are managed by the self-hosted server operator.';
 
   @override
   String get interrupted => 'Interrupted';
@@ -7874,10 +7748,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get keepCurrentOwner => 'Keep current Owner';
-
-  @override
-  String get keepRepeatableCommandsInTheSame =>
-      'Keep repeatable commands in the same encrypted vault as your hosts.';
 
   @override
   String get keepScheduledDeletion => 'Keep scheduled deletion';
@@ -8028,10 +7898,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get maintenance => 'Maintenance';
 
   @override
-  String get maintenanceRunsTheConfiguredRetentionAnd =>
-      'Maintenance runs the configured retention and expired-object cleanup pass. The server reports which instance actions are available.';
-
-  @override
   String get makeEditor => 'Make editor';
 
   @override
@@ -8044,10 +7910,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get manageVaultMembers => 'Manage Vault members';
-
-  @override
-  String get masterPasswordIsUsedOnlyFor =>
-      'Master password is used only for client-side key derivation.';
 
   @override
   String get maxRelayConnectionsPerUser => 'Max relay connections per user';
@@ -8071,7 +7933,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get moveEncryptedLocalHostsCredentialsGroups =>
-      'Move encrypted local Hosts, Credentials, Groups, Snippets, and supported workspace preferences into a new empty sync Vault. The local profile stays intact; migration pauses local edits until every staged record is confirmed by the server.';
+      'The local profile is kept. It cannot be edited while importing.';
 
   @override
   String moveOrUnassignHostcountHostS(
@@ -8233,9 +8095,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noInvitationsOnThisPage => 'No invitations on this page.';
 
   @override
-  String get noJobs => 'No jobs';
-
-  @override
   String get noMatchingHosts2 => 'No matching hosts';
 
   @override
@@ -8356,10 +8215,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onlineStatusUnavailable => 'Online status unavailable';
 
   @override
-  String get onlyASignedEnrollmentFromAn =>
-      'Only a signed enrollment from an active device can join this account. Devices receive sealed keys for accessible Vaults, if any.';
-
-  @override
   String get onlyAlreadyConnectedSshSessionsAre =>
       'Only already-connected SSH sessions are available. Select at least two Hosts; each will be reviewed before any command is sent.';
 
@@ -8401,9 +8256,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get optionalBackgroundSyncHintsForThis =>
       'Optional background sync hints for this device. iOS prefers APNs when available.';
-
-  @override
-  String get organizeYourHostsIntoGroups => 'Organize your hosts into groups.';
 
   @override
   String get otherSyncIssue => 'Other sync issue';
@@ -8485,10 +8337,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Paste the public request from the new browser. Private keys are never included.';
 
   @override
-  String get pasteTheRecipientsSignedPublicDevice =>
-      'Paste the recipient’s signed public Device Card. The account must already exist on this instance and the card must match the active device that will accept the invite.';
-
-  @override
   String get pending => 'Pending';
 
   @override
@@ -8551,10 +8399,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get previewOnly => 'Preview only';
 
   @override
-  String get previewStructuredCommandsOrReviewAnd =>
-      'Preview structured commands, or review and confirm scripts before sending them to an active terminal.';
-
-  @override
   String get previous => 'Previous';
 
   @override
@@ -8565,10 +8409,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privateKey => 'Private key';
-
-  @override
-  String get privateSigningAndEncryptionKeysStay =>
-      'Private signing and encryption keys stay in this device secure store.';
 
   @override
   String get profileName => 'Profile name';
@@ -8611,10 +8451,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get publicDeviceCardJson => 'Public Device Card JSON';
 
   @override
-  String get pushIsABestEffortWake =>
-      'Push is a best-effort wake-up hint. It does not prove delivery or synchronization.';
-
-  @override
   String get pushProviderHealth => 'Push provider health';
 
   @override
@@ -8646,15 +8482,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get readOnlyGracePeriodAllMembers =>
-      'Read-only grace period · All members can keep reading; writes and member changes are paused. You can create a separately password-protected encrypted archive in Settings.';
-
-  @override
-  String get readOnlyInstanceIdentityUsageAnd =>
-      'Read-only instance identity, usage and relay status.';
-
-  @override
-  String get readOnlyProviderConfigurationAggregateQueue =>
-      'Read-only provider configuration, aggregate queue counts, and adapter outcomes.';
+      'Read-only grace period · All members can keep reading; writes and member changes are paused. An encrypted archive can be exported under Data & migration.';
 
   @override
   String get ready => 'Ready';
@@ -8694,10 +8522,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get recordsAndConflictsRemainEncryptedExisting =>
       'Records and conflicts remain encrypted. Existing local branches and other Vaults are preserved. Cross-space migration and ID remapping are not supported.';
-
-  @override
-  String get recordsAreDecryptedOnlyOnThis =>
-      'Records are decrypted only on this device. Restore creates a new signed revision if the same tombstone is still current.';
 
   @override
   String get recoveryInProgress => 'Recovery in progress';
@@ -8974,14 +8798,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get restoreDefaults => 'Restore defaults';
-
-  @override
-  String get restoreIsRestrictedToTheSame =>
-      'Restore is restricted to the same server space and Vault. Server-purged data is not included; store the downloaded archive and password separately from this device.';
-
-  @override
-  String get restorePreparesAnIsolatedCopyWhile =>
-      'Restore prepares an isolated copy while the service stays online. Operators handle any later offline cutover.';
 
   @override
   String get restoreStaging => 'Restore staging';
@@ -9287,10 +9103,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'SSH exec failed after dispatch. The command may have started; its remote completion is unknown. It was not retried.';
 
   @override
-  String get sshHostKeyChangesAreRejected =>
-      'SSH host key changes are rejected after first verified trust.';
-
-  @override
   String sshHostKeyFingerprintFingerprint(String fingerprint) {
     return 'SSH host key fingerprint: $fingerprint';
   }
@@ -9403,10 +9215,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get savingAndPreviewingDoNotConnect =>
-      'Saving and previewing do not connect. Choose any pane, then split it to add another Host leaf.';
-
-  @override
   String get scheduleVaultDeletion => 'Schedule Vault deletion';
 
   @override
@@ -9441,9 +9249,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secureTerminalWorkspace => 'Secure terminal workspace';
-
-  @override
-  String get securityPolicy => 'Security policy';
 
   @override
   String get selectAnActiveVaultBeforeEnabling =>
@@ -9482,10 +9287,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sessionId => 'Session ID';
-
-  @override
-  String get setTheIntervalBelowThenSave =>
-      'Set the interval below, then save your changes.';
 
   @override
   String setTheSharedTerminalTextSize(
@@ -9580,10 +9381,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get showsTheLatestCompletedBackupAttempt =>
-      'Shows the latest completed backup attempt recorded by this server. The size can be unknown when an archive is no longer available to this node. This does not confirm that the archive still exists or that an isolated restore will succeed.';
-
-  @override
   String get sideBySide => 'Side by side';
 
   @override
@@ -9646,17 +9443,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get splitWorkspaceSavedEncryptedToThis =>
       'Split Workspace saved encrypted to this Vault.';
-
-  @override
-  String splitControlsCountDividersEachRatio(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count dividers',
-      one: '1 divider',
-    );
-    return 'Split controls · $_temp0 · each ratio sizes the first child';
-  }
 
   @override
   String get splitSelectedPane => 'Split selected pane';
@@ -9907,10 +9693,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'The default preference was confirmed after Vault sync.';
 
   @override
-  String get theFullScriptIsReviewedBefore =>
-      'The full script is reviewed before sending to the active PTY.';
-
-  @override
   String get theLastResponseWasNotConfirmed =>
       'The last response was not confirmed. The server may already have changed the password. Retry sends the exact same request; no password is stored for retry. Remember the new password. Signing out clears this retry request.';
 
@@ -9921,10 +9703,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get theLocalLayoutBranchWasSaved =>
       'The local layout branch was saved as a new encrypted workspace.';
-
-  @override
-  String get theOperatingSystemWillAskFor =>
-      'The operating system will ask for notification permission only when you turn this on. Vault data still syncs through the authenticated WebSocket or polling path.';
 
   @override
   String get theOptInRemoteBashHook =>
@@ -9944,10 +9722,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'The previous code was not confirmed as stored. Rotate recovery to show a replacement code.';
 
   @override
-  String get theSecretIsReadFromThe =>
-      'The secret is read from the encrypted Credential when you run this Snippet; it is never copied into the Snippet record or preview.';
-
-  @override
   String get theSelectedDefaultPreferenceWasConfirmed =>
       'The selected default preference was confirmed after Vault sync.';
 
@@ -9964,20 +9738,12 @@ class AppLocalizationsEn extends AppLocalizations {
       'The selected terminal theme was confirmed after Vault sync.';
 
   @override
-  String get theServerCanCopyEncryptedInstance =>
-      'The server can copy encrypted instance archives to an operator-configured S3-compatible target. The destination and credentials remain on the server. The access check performs HeadBucket only; it does not verify uploads, multipart operations, restore, or provider-wide interoperability.';
-
-  @override
   String get theServerDidNotRequestA =>
       'The server did not request a response.';
 
   @override
   String get theServerFirstValidatesThatThis =>
       'The server first validates that this copy and its receipt belong to this restore job. It leaves the files untouched if it cannot verify them. Confirmed cleanup permanently removes only this isolated copy; the source encrypted archive and active service data remain unchanged. You can prepare another isolated copy from the source archive later.';
-
-  @override
-  String get theServerReceivesPasswordDerivedVerifiers =>
-      'The server receives password-derived verifiers and a newly encrypted account-key envelope. Your master password and account key stay on this device.';
 
   @override
   String get theServerRequiresANewerWeb =>
@@ -10078,7 +9844,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get thisCodeIsShownOnceAnyone =>
-      'This code is shown once. Anyone who has it can recover the Vault keys in this account. Store it in a password manager or another secure place. It is never saved by this client.';
+      'Shown only once. Anyone with it can recover your Vault keys.';
 
   @override
   String get thisConflictNoLongerSupportsPassword =>
@@ -10094,10 +9860,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get thisExactFingerprintWasRevokedBefore =>
       'This exact fingerprint was revoked before. Reapproval creates a new encrypted trust record for this Vault and syncs it to its devices. Verify it out of band before continuing.';
-
-  @override
-  String get thisFormNeverSubmitsCredentialText =>
-      'This form never submits credential text directly to the server.';
 
   @override
   String thisGrantsRoleAccessToAll(String role) {
@@ -10134,10 +9896,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get thisMobileAppBuildHasNo =>
       'This mobile app build has no Firebase project configured. Build with this app’s Firebase options to enable provider token registration. For FCM delivery, the Firebase project must match the server service-account project; iOS APNs delivery uses the server APNs configuration. WebSocket and polling sync remain available.';
-
-  @override
-  String get thisPasswordIsUsedOnlyTo =>
-      'This password is used only to decrypt this archive.';
 
   @override
   String thisRecordsConsentForThisExact(String recordDisplayName) {
@@ -10325,8 +10083,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Upload a file or create a folder to get started.';
 
   @override
-  String get useAtLeast12CharactersIf =>
-      'Use at least 12 characters. If the response is lost, the client keeps only the exact retry request in memory, not either password.';
+  String get useAtLeast12CharactersIf => 'At least 12 characters.';
 
   @override
   String get useConflictBranch => 'Use conflict branch';
@@ -10336,10 +10093,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get useSyncedVersion => 'Use synced version';
-
-  @override
-  String get useTheAccountAndApprovedDevice =>
-      'Use the account and approved device named by the invitation. The token is sent in the authenticated request body and is never added to a URL.';
 
   @override
   String get useTheConflictBranchTuple => 'Use the conflict branch tuple';
@@ -10426,15 +10179,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vaultKeyState => 'Vault key state';
 
   @override
-  String get vaultMetadataAndStorageLimitsEncrypted =>
-      'Vault metadata and storage limits. Encrypted names and contents are never shown.';
-
-  @override
   String get vaultName => 'Vault name';
-
-  @override
-  String get vaultNameHostsCredentialsAndSnippets =>
-      'Vault name, hosts, credentials and snippets are encrypted before sync.';
 
   @override
   String get vaultPreferenceDataNeedsAttentionBefore =>
@@ -10690,15 +10435,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String labelforIdSubstringDeletedFormat(
-    String labelFor,
-    String substring,
-    String format,
-  ) {
-    return '$labelFor · ID $substring · Deleted $format';
-  }
-
-  @override
   String missingcountMissing(int missingCount) {
     return '$missingCount missing';
   }
@@ -10725,15 +10461,6 @@ class AppLocalizationsEn extends AppLocalizations {
       one: '1 encrypted local change is',
     );
     return '$_temp0 still in the outbox. They will not be pushed while the Vault is read-only; they remain on this browser and can resume syncing only if deletion is canceled before the deadline.';
-  }
-
-  @override
-  String roleKeyEpochActivekeyepochMembershipMembershipversion(
-    String role,
-    String activeKeyEpoch,
-    String membershipVersion,
-  ) {
-    return '$role · key epoch $activeKeyEpoch · membership $membershipVersion';
   }
 
   @override
@@ -10778,10 +10505,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get configuredMeansThisServerProcessLoaded =>
-      '“Configured” means this server process loaded the provider adapter; it does not confirm connectivity or worker liveness. Push is a best-effort wake-up hint, not proof of delivery or sync; authenticated WebSocket or polling remains the source of truth.';
-
-  @override
   String get previousPage => 'Previous page';
 
   @override
@@ -10806,10 +10529,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hosts => 'Hosts';
-
-  @override
-  String get onlyTheHostIdTabOrder =>
-      'Only the Host ID, tab order, split direction and split ratio are synced. Credentials, running SSH sessions, terminal output, SFTP paths and file state are never written to workspace records.';
 
   @override
   String get retryFromTheFirstPage => 'Retry from the first page';
@@ -10843,7 +10562,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get openOneOrMoreTabsOn =>
-      'Open one or more tabs on the Terminal page first, then save them as a named layout.';
+      'Connect to a host, then save its tabs as a layout.';
 
   @override
   String get conflictResolved => 'Conflict resolved.';
@@ -10885,15 +10604,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get refresh => 'Refresh';
 
   @override
-  String get namedTerminalLayoutsSyncEncryptedIncluding =>
-      'Named terminal layouts sync encrypted, including tab order or split direction and ratio. Previews never connect; each pane needs its own Connect confirmation.';
-
-  @override
   String get encryptedBackupJobSubmitted => 'Encrypted backup job submitted';
-
-  @override
-  String get readOnlyViewOfCommittedAccount =>
-      'Read-only view of committed account and current Vault admin actions; SSH commands, host names and credentials aren\'t recorded.';
 
   @override
   String get syncAndConflicts => 'Sync and conflicts';
@@ -10975,10 +10686,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get bashRecordingIsOnUpTo =>
-      'Bash recording is on (up to 500 entries). Click to insert, press Enter to run.';
-
-  @override
   String get multiFactorAuthenticationEnabled =>
       'Multi-factor authentication enabled';
 
@@ -10987,10 +10694,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get committed => 'Committed';
-
-  @override
-  String get committedAdminActionsAppearHereNew =>
-      'Committed admin actions appear here. New events aren\'t inserted into the page cursor you\'re browsing.';
 
   @override
   String get sshRelayConnectionTicketIssued =>
@@ -11015,7 +10718,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String showingEventsForCurrentvaultnameSwitchingThe(String currentVaultName) {
-    return 'Showing events for $currentVaultName. Switching the Vault at the top reloads from the first page.';
+    return 'Showing events for $currentVaultName.';
   }
 
   @override
@@ -11087,10 +10790,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get fileEngineChoiceMessage =>
-      'Choose the file transfer protocol for this window.';
-
-  @override
   String get filesSearchHint => 'Search SSH hosts to open their files';
 
   @override
@@ -11106,10 +10805,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get fileManager => 'File manager';
-
-  @override
-  String get passwordsAndKeysForNewHosts2 =>
-      'Passwords and keys for new hosts are set in the host details.';
 
   @override
   String get newLabel => 'New';
@@ -11689,10 +11384,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get needsANewChoice => 'Needs a new choice';
 
   @override
-  String get aDeviceKeyPairIsGenerated =>
-      'A device key pair is generated and saved only in this browser. Send the public request to a device that is already approved.';
-
-  @override
   String get aPrivateSshWorkspaceThatSyncs =>
       'A private SSH workspace that syncs encrypted connections, credentials and snippets across your devices.';
 
@@ -11777,10 +11468,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get enterAValidRecoveryCodeAnd =>
       'Enter a valid recovery code and matching new master password.';
-
-  @override
-  String get enterTheUrlOfYourSelf =>
-      'Enter the URL of your self-hosted Atermius instance.';
 
   @override
   String get fingerprintReturnedByThisServerSha =>
@@ -11876,10 +11563,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Recovery was cancelled. No account changes were committed.';
 
   @override
-  String get remoteServersRequireHttpsHttpIs =>
-      'Remote servers require HTTPS. HTTP is allowed only for localhost, 127.0.0.1 or ::1 development.';
-
-  @override
   String get requestThisDevice => 'Request this device';
 
   @override
@@ -11891,10 +11574,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get selfHosted => 'SELF-HOSTED';
-
-  @override
-  String get secretsAreEncryptedInThisClient =>
-      'Secrets are encrypted in this client before sync.';
 
   @override
   String get serverUrl => 'Server URL';
@@ -11909,20 +11588,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get storeTheNewRecoveryCode => 'Store the new recovery code';
 
   @override
-  String get theBootstrapTokenIsOneUse =>
-      'The bootstrap token is one-use. The server never receives your master password or the generated Vault key.';
-
-  @override
-  String get theFirstAccountCreatesItsVault =>
-      'The first account creates its Vault key on this device.';
-
-  @override
   String get theServerReturnedADifferentSigning =>
       'The server returned a different signing key for the same instance. Compare the candidate fingerprint with an administrator or another trusted device over a separate channel. No account login or authentication request is sent before you confirm.';
-
-  @override
-  String get thisOneUseInvitationIsBound =>
-      'This one-use invitation is bound to the email shown above. The server never receives your master password or the generated Vault key.';
 
   @override
   String get thisReplacesTheOldCodeStore =>
@@ -11942,14 +11609,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get useAuthenticatorCode => 'Use authenticator code';
 
   @override
-  String get useTheAccountNameAndMaster =>
-      'Use the account name and master password. This recovery does not restore a session; sign in again afterward.';
-
-  @override
-  String get useTheSaved256BitRecovery =>
-      'Use the saved 256-bit recovery code to restore Vault key access and enroll this device. Choose a new master password. The server never receives the recovery code or plaintext Vault keys.';
-
-  @override
   String get verifyAndUnlock => 'Verify and unlock';
 
   @override
@@ -11957,10 +11616,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get verifyYourIdentity => 'Verify your identity';
-
-  @override
-  String get yourPasswordUnlocksTheAccountKey =>
-      'Your password unlocks the account key locally.';
 
   @override
   String get yourServersYourKeysYourWorkspace =>
@@ -12142,10 +11797,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get encryptingAndTransferring => 'Encrypting and transferring…';
 
   @override
-  String get filesAreEncryptedOnThisDevice =>
-      'Files are encrypted on this device before upload. Names, types, file keys and file contents stay inside the encrypted host record.';
-
-  @override
   String get noAttachmentsSavedForThisHost =>
       'No attachments saved for this host.';
 
@@ -12236,10 +11887,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get jumpHost => 'Jump Host';
-
-  @override
-  String get loginDetailsBelongToThisHost =>
-      'Login details belong to this Host and are encrypted with it.';
 
   @override
   String get noGroup => 'No group';
@@ -12853,10 +12500,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Saving the local encrypted archive was cancelled.';
 
   @override
-  String get bashRecordingIsOnClickTo =>
-      'Bash recording is on. Click to insert, press Enter to run.';
-
-  @override
   String get revoked => 'Revoked';
 
   @override
@@ -13158,7 +12801,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get thisPassphraseIsSeparateFromThe =>
-      'This passphrase is separate from the local profile master password; store it separately. Archive contents are encrypted with Argon2id and XChaCha20-Poly1305.';
+      'Keep this passphrase separately. It is not the local profile password and cannot be recovered.';
 
   @override
   String get thisWorkspaceIsProtectedByThe =>
@@ -13482,11 +13125,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Some separate windows or window positions couldn\'t be restored; sessions stay in the current window.';
 
   @override
-  String profileSubstring(String substring) {
-    return 'Profile $substring';
-  }
-
-  @override
   String get profileHostAndCredentialRecordsAre =>
       'Profile, Host and credential records are protected with a local encryption key.';
 
@@ -13647,10 +13285,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get workspaceLocked => 'Workspace locked';
-
-  @override
-  String get yourAccountStaysSignedInWhile =>
-      'Your account stays signed in. While locked, this device can receive and store signed ciphertext, but it cannot decrypt records or create or upload changes.';
 
   @override
   String get allowExternalAiToPerformActions =>
@@ -13935,6 +13569,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get fileName => 'File name';
 
   @override
+  String get fileCompareOriginal => 'Original';
+
+  @override
+  String get transferFinishing => 'Finishing…';
+
+  @override
   String get latestRemote => 'Latest remote';
 
   @override
@@ -13955,10 +13595,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get theRemoteFileChangedAfterYou =>
       'The remote file changed after you opened it. Your draft has not been saved. Compare versions, save a new copy, or explicitly overwrite the latest version.';
-
-  @override
-  String get utf8TextUpTo10 =>
-      'UTF-8 text up to 10 MiB. The draft stays in memory and is not synchronized. SFTP cannot guarantee compare-and-swap or no-follow open against a concurrent remote path change; avoid editing files in shared writable directories.';
 
   @override
   String get yourDraft => 'Your draft';
@@ -14120,9 +13756,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get refreshQuickCommands => 'Refresh quick commands';
 
   @override
-  String get saveEncryptedAsSnippets => 'Save encrypted as Snippets';
-
-  @override
   String get singleLineCommand => 'Single-line command';
 
   @override
@@ -14163,8 +13796,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Couldn\'t read quick commands. Refresh and try again.';
 
   @override
-  String get showsCommandsCompletedOnTheCurrent =>
-      'Shows commands completed on the current host. Click to insert; nothing runs automatically.';
+  String get terminalNoQuickCommands => 'No quick commands yet';
+
+  @override
+  String get terminalNoHistory => 'No commands recorded yet';
 
   @override
   String get noMatchingEntries => 'No matching entries';
@@ -14177,10 +13812,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clearLocalHistory => 'Clear local history';
-
-  @override
-  String get clickToInsertPressEnterTo =>
-      'Click to insert, press Enter to run. Shows single-line Bash commands without parameters.';
 
   @override
   String get removeSearchTerm => 'Remove search term';
@@ -14232,8 +13863,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'File exceeds 1 GiB transfer limit.';
 
   @override
-  String get mobileDownloadsUpTo16Mib =>
-      'Mobile downloads up to 16 MiB. The save picker opens after the complete file is verified.';
+  String get mobileDownloadsUpTo16Mib => 'Mobile downloads up to 16 MiB.';
 
   @override
   String get preparingTransfer => 'Preparing transfer…';
@@ -14243,11 +13873,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sftpCompatibilityDownloadsUpTo16 =>
-      'SFTP compatibility downloads up to 16 MiB. SCP requires a streaming save destination on this platform.';
+      'SFTP compatibility downloads up to 16 MiB.';
 
   @override
   String get singleFilesUpTo1Gib =>
-      'Single files up to 1 GiB. Existing destinations are never replaced. SFTP files are visible while uploading.';
+      'Single files up to 1 GiB. Existing files are never replaced.';
 
   @override
   String get streamingFileSavesAreUnavailableOn =>
@@ -14448,10 +14078,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get desktopRdpMultimonResolutionHelp =>
       'Ignored while \"Use all local monitors\" is on: each monitor keeps its own size.';
-
-  @override
-  String get desktopRdpAutomaticResolutionHelp =>
-      'Automatic follows the window through RDP display control; fixed sizes are requested at connect.';
 
   @override
   String get desktopUseAllLocalMonitors => 'Use all local monitors';
@@ -15431,7 +15057,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String r7ImportApply(int count) {
-    return 'Import $count hosts';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hosts',
+      one: '1 host',
+    );
+    return 'Import $_temp0';
   }
 
   @override
@@ -15686,7 +15318,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String r7ImportExportSummary(int count) {
-    return '$count hosts will be exported.';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count hosts',
+      one: '1 host',
+    );
+    return '$_temp0 will be exported.';
   }
 
   @override
@@ -15986,10 +15624,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Interactive in terminal (nothing saved is sent)';
 
   @override
-  String get telnetLoginInteractiveHint =>
-      'Telnet login is interactive: type your user name and password in the terminal. Saved passwords, keys and Keychain items are never sent over Telnet.';
-
-  @override
   String get telnetPlaintextWarningTitle => 'Telnet is not encrypted';
 
   @override
@@ -16141,7 +15775,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String themeSettingSystemResolved(Object theme) {
-    return 'Match system · currently $theme';
+    return 'Currently $theme';
   }
 
   @override
@@ -16163,10 +15797,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appAnimationsTitle => 'Animations';
-
-  @override
-  String get appAnimationsDescription =>
-      'Motion when pages, dialogs and menus open and close.';
 
   @override
   String get appAnimationsLowMemory =>
@@ -16912,8 +16542,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudAccessCustom => 'Custom…';
 
   @override
-  String cloudAccessWindowSummary(String start, String end, String utc) {
-    return 'From $start until $end (your local time; $utc UTC). The server clock decides.';
+  String cloudAccessWindowUntil(String end) {
+    return 'Until $end.';
+  }
+
+  @override
+  String cloudAccessWindowSummary(String start, String end) {
+    return 'From $start until $end.';
   }
 
   @override
@@ -16952,10 +16587,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudAccessViewOnly => 'View only';
 
   @override
-  String get cloudAccessViewOnlyHelp =>
-      'Keyboard, mouse and paste are blocked by the server.';
-
-  @override
   String get cloudAccessClipboardToRemote => 'Allow pasting into the Host';
 
   @override
@@ -16974,10 +16605,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudAccessGuestTitle => 'Title shown to the guest (optional)';
-
-  @override
-  String get cloudAccessGuestTitleHelp =>
-      'Encrypted with the link secret; the server cannot read it.';
 
   @override
   String get cloudAccessCancel => 'Cancel';
@@ -17025,26 +16652,13 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String cloudAccessSessionEnded(String reason) {
-    return 'Ended ($reason)';
-  }
-
-  @override
   String get cloudAccessTerminate => 'End session';
 
   @override
   String get cloudAccessAuditEvents => 'Audit (metadata only)';
 
   @override
-  String get cloudAccessMembersExplainer =>
-      'Members get this Host through an encrypted Vault. Recipients receive the Vault key only after you confirm each of their devices; organization admins cannot obtain it on their own.';
-
-  @override
   String get cloudAccessDedicatedVault => 'Share only this Host';
-
-  @override
-  String get cloudAccessDedicatedVaultHelp =>
-      'A new sharing Vault is created with a copy of this Host and only the items listed below. Other Hosts and credentials in your current Vault stay private.';
 
   @override
   String get cloudAccessSharingVaultName => 'Sharing Vault name';
@@ -17113,10 +16727,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudAccessAttachOrg => 'Choose an organization';
 
   @override
-  String get cloudAccessAttachOrgHelp =>
-      'Grants refer to members and teams of one organization you manage.';
-
-  @override
   String get cloudAccessAttach => 'Use';
 
   @override
@@ -17146,10 +16756,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudAccessKeyDistribution => 'Waiting for keys';
-
-  @override
-  String get cloudAccessKeyDistributionHelp =>
-      'Compare each fingerprint with the recipient through another channel before delivering the Vault key.';
 
   @override
   String get cloudAccessWaitingForDevice =>
@@ -17204,10 +16810,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Members, teams and invitations';
 
   @override
-  String get cloudAccessOrganizationsExplainer =>
-      'Organization names, members, roles and teams are visible to this server. Joining an organization never gives you a Vault key by itself.';
-
-  @override
   String get cloudAccessPendingJoin =>
       'You opened an organization invitation — review it';
 
@@ -17237,10 +16839,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudAccessSharedVaultKeys => 'Shared Vault keys';
-
-  @override
-  String get cloudAccessSharedVaultKeysHelp =>
-      'Publishes this device\'s public keys and accepts Vaults whose owners confirmed this device.';
 
   @override
   String get cloudAccessCheckDeliveries => 'Check for shared Vaults';
@@ -17295,10 +16893,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get cloudAccessInviteUsername => 'Username (optional)';
-
-  @override
-  String get cloudAccessInviteUsernameHelp =>
-      'Limit the invitation to one existing account. New people first need an account invitation from an instance administrator.';
 
   @override
   String get cloudAccessRole => 'Role';
@@ -17681,8 +17275,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get mcpAndroidForwardingHint =>
-      'For a computer connected over USB debugging, run this command on the computer, then use the connection configuration there.';
+  String get mcpAndroidForwardingHint => 'Run on the computer connected by USB';
 
   @override
   String get mcpForegroundNotificationTitle => 'External AI access is on';
@@ -17794,18 +17387,126 @@ class AppLocalizationsEn extends AppLocalizations {
   String get desktopKeyboardModeTitle => 'Remote desktop keyboard mode';
 
   @override
-  String get desktopKeyboardOverlay => 'Overlay (keep resolution)';
+  String get desktopKeyboardOverlay => 'Overlay';
+
+  @override
+  String get terminalShortcutsSaved => 'Shortcuts saved';
+
+  @override
+  String get syncConflictsPending => 'Conflicts to review';
+
+  @override
+  String get conflictKindConcurrentEdit => 'Edited on two devices';
+
+  @override
+  String get conflictKindDeleteEdit => 'Edited and deleted';
+
+  @override
+  String get conflictKindIdReuse => 'Reused ID';
+
+  @override
+  String get conflictKindOtherDevice => 'From another device';
+
+  @override
+  String get conflictKindOther => 'Conflict';
+
+  @override
+  String get mergeColumnBase => 'Base';
+
+  @override
+  String get mergeColumnConflict => 'Conflict';
+
+  @override
+  String get mergeColumnCurrent => 'Current';
+
+  @override
+  String get mergeLoading => 'Loading…';
+
+  @override
+  String get mergeReviewing => 'Reviewing…';
+
+  @override
+  String get mergeFieldProtocol => 'Protocol';
+
+  @override
+  String get mergeFieldRdpCertificate => 'RDP certificate SHA-256';
+
+  @override
+  String get mergeFieldAddress => 'Address';
+
+  @override
+  String get mergeFieldPort => 'Port';
+
+  @override
+  String get mergeFieldSshUsername => 'SSH username';
+
+  @override
+  String get mergeFieldAuthentication => 'Authentication';
+
+  @override
+  String get mergeFieldHostLogin => 'Host login';
+
+  @override
+  String get mergeFieldCredentialOverride => 'SSH credential override';
+
+  @override
+  String get mergeFieldProxy => 'Proxy settings';
+
+  @override
+  String get mergeFieldJumpRoute => 'Jump Host route';
+
+  @override
+  String get mergeFieldForwarding => 'Port forwarding';
+
+  @override
+  String get mergeFieldHostTrust => 'Host trust';
+
+  @override
+  String get mergeValueInvalid => 'Invalid or unavailable';
+
+  @override
+  String get mergeValueNotConfigured => 'Not configured';
+
+  @override
+  String get mergeValueNone => 'None';
+
+  @override
+  String get mergeValueConfigured => 'Configured';
+
+  @override
+  String get mergeValueNoOverride => 'No override';
+
+  @override
+  String get mergeValueSelected => '•••••••• (selected)';
+
+  @override
+  String get mergeValueTrusted => '•••••••• (configured)';
+
+  @override
+  String get mergeValueNoTrust => 'No recorded trust';
+
+  @override
+  String mergeValueDefault(String value) {
+    return '$value (default)';
+  }
+
+  @override
+  String mergeValueHost(String id) {
+    return 'Host $id…';
+  }
+
+  @override
+  String mergeValueRouteSteps(int count) {
+    return '$count route step(s)';
+  }
+
+  @override
+  String mergeValueRules(int count) {
+    return '$count forwarding rule(s)';
+  }
 
   @override
   String get desktopKeyboardResize => 'Resize to keyboard';
-
-  @override
-  String get desktopKeyboardOverlayDescription =>
-      'Show the keyboard and special keys over the desktop without changing its resolution or scaling.';
-
-  @override
-  String get desktopKeyboardResizeDescription =>
-      'Shrink the desktop to the space above the keyboard. Window-following sessions also update the remote resolution.';
 
   @override
   String get desktopKeyboardSaveFailed =>
@@ -17822,26 +17523,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get keyboardCaptureFocused => 'When the session is focused';
-
-  @override
-  String get keyboardCaptureWindowsDescription =>
-      'The Windows key, Alt+Tab, Ctrl+Esc, Alt+F4, Print Screen and other system shortcuts go to the remote computer while the remote desktop has keyboard focus and the pointer is over it. Move the pointer off the remote desktop to use them locally.';
-
-  @override
-  String get keyboardCaptureMacDescription =>
-      'Command+Tab, Command+Space, Control+arrow keys and other system shortcuts go to the remote computer while the remote desktop has keyboard focus and the pointer is over it. Move the pointer off the remote desktop to use them locally.';
-
-  @override
-  String get keyboardCaptureAndroidDescription =>
-      'Where Android allows it, system shortcuts from a hardware keyboard, such as the Meta key and Alt+Tab, go to the remote computer while Atermius is the active front window and the remote desktop has focus. Home, Recents and other reserved keys always stay on this device.';
-
-  @override
-  String get keyboardCaptureIosDescription =>
-      'Tab, Space and arrow-key combinations from a hardware keyboard go to the remote computer, even where keyboard navigation would use them, while Atermius is the active window and the remote desktop has focus. iPadOS shortcuts such as Command+Tab, Command+Space, Command+H, the Globe key and screenshots always stay on this device.';
-
-  @override
-  String get keyboardCaptureCtrlAltDelete =>
-      'Press Ctrl+Alt+End to send Ctrl+Alt+Delete. Ctrl+Alt+Home opens the session menu.';
 
   @override
   String get keyboardCapturePermissionRequired =>
@@ -17883,10 +17564,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get rdpStoragePickerFailed =>
       'Could not choose a local folder. Try another folder on this device.';
-
-  @override
-  String get rdpDriveMappingHelp =>
-      'Mapped disks and folders appear under \\\\tsclient in the remote session. Changes apply after reconnecting. Android requires file access permission for live disk mapping.';
 
   @override
   String get rdpRenameMapping => 'Rename mapping';
@@ -18216,10 +17893,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'New accounts on this server are admin-visible by default: administrators can view the host passwords, private keys and passphrases you save. Your master password is never sent to the server. Your invitation may set a different mode; you\'ll be told after you sign in.';
 
   @override
-  String get cvAdminDescription =>
-      'Choose whether new accounts are private or admin-visible, manage the escrow key, and view escrowed credentials. Every view is recorded and shown to the user.';
-
-  @override
   String get cvAdminLoad => 'Load credential visibility';
 
   @override
@@ -18518,10 +18191,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get wallpaperOverlayAuto => 'Automatic';
 
   @override
-  String get wallpaperOverlayHint =>
-      'Automatic adjusts for text contrast. Lower values show more of the wallpaper.';
-
-  @override
   String get mcpListenScope => 'Listen on';
 
   @override
@@ -18767,14 +18436,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get terminalScrollbackTitle => 'Scrollback';
 
   @override
-  String get terminalScrollbackDescription =>
-      'History is compressed in memory. Overflow goes to an encrypted temporary file deleted when the tab closes. Nothing is synced.';
-
-  @override
-  String get terminalScrollbackDescriptionMemoryOnly =>
-      'History is compressed in memory. Nothing is synced.';
-
-  @override
   String get terminalScrollbackFieldLabel => 'Lines kept per terminal';
 
   @override
@@ -18786,9 +18447,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String terminalScrollbackLinesDefault(String count) {
     return '$count lines (default)';
   }
-
-  @override
-  String get terminalScrollbackAppliesToNew => 'Applies to new terminals only.';
 
   @override
   String get connecting => 'Connecting';
@@ -18812,10 +18470,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sessionReconnectTitle => 'Automatic reconnect';
-
-  @override
-  String get sessionReconnectDescription =>
-      'Retries dropped SSH and Telnet sessions without resending input.';
 
   @override
   String get sessionReconnectSwitch =>
@@ -18856,10 +18510,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String sessionReconnectChoiceDefault(String choice) {
     return '$choice (default)';
   }
-
-  @override
-  String get sessionReconnectNote =>
-      'Reconnect manually after the time limit. Changes apply to retries in progress.';
 
   @override
   String get keybarResetTextSize => 'Reset text size';
@@ -18918,10 +18568,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminUserDetailsTitle => 'User details';
-
-  @override
-  String get adminUsersSelectHint =>
-      'Select a user to see its details and actions.';
 
   @override
   String get adminUserNoLongerListed =>
@@ -19022,10 +18668,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get waDescriptor => 'Public registration JSON';
 
   @override
-  String get waDescriptorHelp =>
-      'Import the .public.json file from provision.py enroll --prepare-only, or paste its contents.';
-
-  @override
   String get waChooseFile => 'Choose public JSON';
 
   @override
@@ -19100,10 +18742,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get waTarget => 'Destination node';
 
   @override
-  String get waMigrationHelp =>
-      'Migration stops the workspace and its SSH sessions. Files, SSH address and host key are preserved. The destination must use the same image and egress network.';
-
-  @override
   String get waAbort => 'Cancel migration';
 
   @override
@@ -19147,10 +18785,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String waRetrying(String node) {
     return '$node is retrying this operation. Check the agent log for details.';
   }
-
-  @override
-  String get desktopClipboardTextSyncHelp =>
-      'Text copied on either side is synced automatically while connected. Secrets are sent only with Paste local clipboard text in the session menu.';
 
   @override
   String get desktopClipboardRemoteTooLarge =>
@@ -19198,10 +18832,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get vncClipboardLatin1Only =>
       'The VNC clipboard carries only Latin-1 text, so this text can\'t be sent.';
-
-  @override
-  String get vncDisplayAndClipboard =>
-      'Resolution, local scaling and clipboard';
 
   @override
   String get hostSortRecentRequested => 'Recently requested';
@@ -19350,10 +18980,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teamVaultNewTitle => 'New team Vault';
 
   @override
-  String get teamVaultNewHelp =>
-      'A team Vault is an encrypted Vault that belongs to an organization. Hosts you put in it are available to the teams and members you grant access to.';
-
-  @override
   String get teamVaultName => 'Vault name';
 
   @override
@@ -19367,10 +18993,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teamVaultAccessHeading => 'Who can use it';
 
   @override
-  String get teamVaultAccessHelp =>
-      'Choose a role for teams or individual members. Each person receives the Vault key only after you confirm their device in the next step.';
-
-  @override
   String get teamVaultNoAccess => 'No access';
 
   @override
@@ -19379,10 +19001,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get teamVaultCreate => 'Create';
-
-  @override
-  String get teamVaultCreatedHelp =>
-      'The team Vault was created. Confirm each member\'s device below to deliver the key; members without a registered device appear once they sign in.';
 
   @override
   String teamVaultAccessTitle(String name) {
@@ -19632,10 +19250,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get syncPolicyTitle => 'Record version history';
 
   @override
-  String get syncPolicyDescription =>
-      'When two devices edit the same record, the latest version wins and the earlier versions stay on the server. Choose how many versions the server keeps for each record; older ones are removed, oldest first.';
-
-  @override
   String get syncPolicyLimitLabel => 'Versions kept per record';
 
   @override
@@ -19831,10 +19445,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get logsRecordSubtitle =>
-      'Applies to sessions opened after you turn it on. Saves what the terminal displays, including text the server echoes, never your keystrokes or hidden password input.';
-
-  @override
   String logsRecordKeepCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -19995,10 +19605,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get rdpPermissionOpenSettings => 'Open app settings';
-
-  @override
-  String get usbSerialDialogDetail =>
-      'Uses a USB-to-serial adapter connected to this device through USB OTG, at 8N1 without flow control. Supported: CDC-ACM, FTDI, Silicon Labs CP210x, WCH CH340/CH341 and Prolific PL2303. Nothing runs on the server.';
 
   @override
   String get usbSerialAdaptersHeading => 'USB serial adapters';
@@ -20230,10 +19836,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appUpdateAutomatic => 'Download updates automatically';
-
-  @override
-  String get appUpdateAutomaticHelp =>
-      'New versions download in the background. A message appears when an update is ready to install.';
 
   @override
   String get appUpdateStatusCurrent => 'Atermius is up to date.';
@@ -20474,10 +20076,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabDuplicateSwitchToCopy => 'Switch to a duplicated tab';
 
   @override
-  String get tabDuplicateSwitchToCopyOff =>
-      'When off, Duplicate tab only adds the copy to the tab bar.';
-
-  @override
   String get settingsTerminalDescription =>
       'Set the terminal font size, colors, scrollback and keyword highlighting.';
 
@@ -20690,8 +20288,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get deviceCodeSignInTitle => 'Device code sign-in';
 
   @override
-  String get deviceCodeSignInHelp =>
-      'Enter the code from a terminal where you started Atermius sign-in. Approve requests only for terminals you control.';
+  String get deviceCodeSignInHelp => 'Only approve terminals you control.';
 
   @override
   String get deviceCodeFieldLabel => 'Device code';
@@ -20742,20 +20339,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get instanceSecurityPolicyTitle => 'Instance security policy';
 
   @override
-  String get instanceSecurityDeviceCodeHelp =>
-      'Turning this off invalidates pending codes. Approved terminal sessions can still sign out.';
-
-  @override
   String get instanceSecurityDeviceCodeLifetime =>
       'Device code lifetime (seconds)';
 
   @override
   String get instanceSecurityNetworkProtection => 'Automatic network bans';
-
-  @override
-  String instanceSecurityNetworkHelp(int seconds) {
-    return 'Counts authentication failures over $seconds seconds per IPv4 /24 or IPv6 /48 network.';
-  }
 
   @override
   String get instanceSecurityFailureThreshold => 'Failed attempts before a ban';
@@ -22462,6 +22050,48 @@ class AppLocalizationsEn extends AppLocalizations {
       'This account is the only Owner of an organization with other members. Make another member an Owner, then try again.';
 
   @override
+  String get auditInstanceRoleSet => 'Instance role set';
+
+  @override
+  String get auditInstanceRoleRemoved => 'Instance role removed';
+
+  @override
+  String get auditOrganizationOwnerSet => 'Organization owner set';
+
+  @override
+  String get auditOrganizationMemberRemoved => 'Organization member removed';
+
+  @override
+  String get auditEscrowKeyCreated => 'Escrow key created';
+
+  @override
+  String get auditEscrowKeyReset => 'Escrow key reset';
+
+  @override
+  String get auditEscrowKeyWrapStored =>
+      'Escrow key opened for an administrator';
+
+  @override
+  String get auditEscrowListed => 'Escrowed Vaults listed';
+
+  @override
+  String get auditEscrowViewed => 'User credentials viewed';
+
+  @override
+  String get auditCredentialPolicyChanged =>
+      'Default credential visibility changed';
+
+  @override
+  String get auditCredentialVisibilityChanged =>
+      'Account credential visibility changed';
+
+  @override
+  String get auditSecurityPolicyUpdated => 'Security policy changed';
+
+  @override
+  String get auditSecurityNetworkUnblocked => 'Network unblocked';
+
+  @override
   String get adminRoleSection => 'Roles';
 
   @override
@@ -22974,4 +22604,374 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get adminRoleNoTwoStepServer =>
       'This server has no two-step sign-in, so administrators and auditors cannot use their role.';
+
+  @override
+  String get hostSearchHintShort => 'Search hosts';
+
+  @override
+  String hostsDeleteConfirmBody(String name) {
+    return '“$name” will be deleted on all your devices.';
+  }
+
+  @override
+  String get adminStatusInactive => 'Inactive';
+
+  @override
+  String adminAccountCounts(
+    String total,
+    String active,
+    String disabled,
+    String deleting,
+  ) {
+    return '$total total · $active active · $disabled disabled · $deleting deleting';
+  }
+
+  @override
+  String adminVaultCountLine(String active, String deleting) {
+    return '$active active · $deleting deleting';
+  }
+
+  @override
+  String adminStorageLine(String used, String reserved, String quota) {
+    return '$used used · $reserved reserved · $quota quota';
+  }
+
+  @override
+  String get adminConfigured => 'Configured';
+
+  @override
+  String adminLocalTime(String time) {
+    return '$time (local time)';
+  }
+
+  @override
+  String get adminIsolatedCopy => 'Isolated copy';
+
+  @override
+  String get adminSubmitting => 'Submitting…';
+
+  @override
+  String get adminArchiveManual => 'Manual';
+
+  @override
+  String get adminArchiveScheduled => 'Scheduled';
+
+  @override
+  String get adminReenableTitle => 'Re-enable account?';
+
+  @override
+  String adminReenableBody(String username) {
+    return 'Re-enable $username so they can sign in again?';
+  }
+
+  @override
+  String get adminReenableAction => 'Re-enable account';
+
+  @override
+  String get adminColumnOwner => 'Owner';
+
+  @override
+  String get adminColumnTime => 'Time';
+
+  @override
+  String get adminColumnAction => 'Action';
+
+  @override
+  String get adminColumnType => 'Type';
+
+  @override
+  String get adminVaultDetails => 'Vault details';
+
+  @override
+  String get adminEventDetails => 'Event details';
+
+  @override
+  String get adminJobDetails => 'Job details';
+
+  @override
+  String get adminInvitationDetails => 'Invitation details';
+
+  @override
+  String get vaultMemberInvited => 'INVITED';
+
+  @override
+  String get vaultMemberExpired => 'EXPIRED';
+
+  @override
+  String get vaultStatusUnavailable => 'UNAVAILABLE';
+
+  @override
+  String get vaultDeletionScheduling => 'Scheduling…';
+
+  @override
+  String get vaultDeletionCanceling => 'Canceling…';
+
+  @override
+  String vaultDevicesOnline(int count, String time) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count devices online',
+      one: '1 device online',
+    );
+    return '$_temp0 · last seen $time';
+  }
+
+  @override
+  String get orgManageNoTeams => 'No teams yet.';
+
+  @override
+  String get orgManageNoInvitations => 'No invitations yet.';
+
+  @override
+  String get cloudAccessSessionOver => 'Ended';
+
+  @override
+  String get cloudAccessEndedByOwner => 'Ended by the owner';
+
+  @override
+  String get cloudAccessEndedByGuest => 'Guest signed out';
+
+  @override
+  String get cloudAccessEndedReplaced => 'Replaced by a newer session';
+
+  @override
+  String get cloudAccessEndedNewSecret => 'A new link was issued';
+
+  @override
+  String get cloudAccessEventLinkCreated => 'Link created';
+
+  @override
+  String get cloudAccessEventLinkUpdated => 'Link changed';
+
+  @override
+  String get cloudAccessEventLinkRevoked => 'Link revoked';
+
+  @override
+  String get cloudAccessEventLinkRotated => 'New link issued';
+
+  @override
+  String get cloudAccessEventRedeemed => 'Link opened';
+
+  @override
+  String get cloudAccessEventRedeemDenied => 'Opening refused';
+
+  @override
+  String get cloudAccessEventGuestTerminated => 'Guest session ended';
+
+  @override
+  String get cloudAccessEventConnected => 'Connection started';
+
+  @override
+  String get cloudAccessEventDisconnected => 'Connection ended';
+
+  @override
+  String get cloudAccessEventHostKeyRejected => 'Host key rejected';
+
+  @override
+  String get cloudAccessEventLoginSealed => 'Login stored for the link';
+
+  @override
+  String get cloudAccessEventLoginRemoved => 'Login removed';
+
+  @override
+  String get cloudAccessEventLoginMismatch => 'Host no longer matches the link';
+
+  @override
+  String get cloudAccessEventFailed => 'failed';
+
+  @override
+  String hostsRecycleDeletedLine(String type, String time) {
+    return '$type · Deleted $time';
+  }
+
+  @override
+  String get hostsRecycleUnknownRecord => 'Unavailable historical record';
+
+  @override
+  String get hostsRecycleNoRevision =>
+      'No live revision is available before this tombstone.';
+
+  @override
+  String get hostsRecycleRevisionGone =>
+      'The previous encrypted revision is no longer available.';
+
+  @override
+  String get hostsRecycleRestorePending => 'Restore is waiting to sync.';
+
+  @override
+  String get hostsRecycleSyncFirst =>
+      'Synchronize this Vault before restoring.';
+
+  @override
+  String get hostsRecyclePendingChange =>
+      'This record has a pending local operation.';
+
+  @override
+  String get hostsRecycleReadOnly => 'This Vault is currently read-only.';
+
+  @override
+  String get mfaStatusLoading => 'Loading…';
+
+  @override
+  String get mfaEnabledNotice => 'Two-factor sign-in is enabled.';
+
+  @override
+  String get mfaEnabledCodesUnsaved =>
+      'Two-factor sign-in is enabled, but the recovery codes were not confirmed as saved. Rotate the codes to display a replacement set.';
+
+  @override
+  String get mfaDisabledNotice => 'Two-factor sign-in was disabled.';
+
+  @override
+  String adminDaysCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days',
+      one: '1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get hostsTransferFailed => 'Failed';
+
+  @override
+  String get hostsTransferDone => 'Done';
+
+  @override
+  String get hostsTransferReady => 'Ready to save';
+
+  @override
+  String get hostsTransferWaiting => 'Waiting';
+
+  @override
+  String get hostsTransferRunning => 'In progress';
+
+  @override
+  String get hostsColorBlue => 'Blue';
+
+  @override
+  String get hostsColorTeal => 'Teal';
+
+  @override
+  String get hostsColorGreen => 'Green';
+
+  @override
+  String get hostsColorYellow => 'Yellow';
+
+  @override
+  String get hostsColorOrange => 'Orange';
+
+  @override
+  String get hostsColorPurple => 'Purple';
+
+  @override
+  String get desktopSoundMute => 'Mute sound';
+
+  @override
+  String get desktopSoundUnmute => 'Unmute sound';
+
+  @override
+  String get desktopSoundOn => 'Sound on';
+
+  @override
+  String get desktopSoundMuted => 'Sound muted';
+
+  @override
+  String get desktopSoundVolume => 'Volume';
+
+  @override
+  String get desktopSoundOffForHost => 'Sound is off for this host';
+
+  @override
+  String get desktopSoundNoDevice => 'No sound output on this device';
+
+  @override
+  String get desktopSoundUnsupported => 'This connection has no sound';
+
+  @override
+  String get desktopDevicesDisks => 'Disks';
+
+  @override
+  String get desktopDevicesUsb => 'USB devices';
+
+  @override
+  String get desktopDevicesNoUsb => 'No USB devices';
+
+  @override
+  String get desktopDevicesAfterReconnect => 'Applies after reconnecting';
+
+  @override
+  String get desktopDevicesReconnect => 'Reconnect';
+
+  @override
+  String get desktopDevicesSaveFailed => 'Couldn\'t save to the host';
+
+  @override
+  String get desktopDevicesReadOnly => 'Can\'t be changed in this session';
+
+  @override
+  String desktopDevicesChangeFailed(String name) {
+    return 'Couldn\'t change $name';
+  }
+
+  @override
+  String get desktopUsbSystemDriver => 'Used by this system';
+
+  @override
+  String get desktopUsbInput => 'Keyboard or mouse in use';
+
+  @override
+  String get desktopUsbHub => 'USB hub';
+
+  @override
+  String get desktopUsbStorage => 'Shared as a disk';
+
+  @override
+  String get desktopUsbPermission => 'Permission refused';
+
+  @override
+  String get desktopUsbFailed => 'Couldn\'t open it';
+
+  @override
+  String get desktopUsbAbsent => 'Not plugged in';
+
+  @override
+  String get iosQuickConnect => 'Quick Connect';
+
+  @override
+  String get iosAllHosts => 'All Hosts';
+
+  @override
+  String get iosUngrouped => 'Ungrouped';
+
+  @override
+  String get iosGroupBySection => 'Show by Group';
+
+  @override
+  String get iosSubgroups => 'Subgroups';
+
+  @override
+  String get iosDiscardChanges => 'Discard Changes';
+
+  @override
+  String get iosCopyAddress => 'Copy Address';
+
+  @override
+  String iosCopiedValue(String value) {
+    return 'Copied $value';
+  }
+
+  @override
+  String get iosHostAddressCopied => 'Copied host address';
+
+  @override
+  String iosSwitchSession(int count) {
+    return 'Switch Session ($count)';
+  }
+
+  @override
+  String get iosProbeLink => 'Check Connection Now';
 }

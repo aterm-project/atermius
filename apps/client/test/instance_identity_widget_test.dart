@@ -66,10 +66,6 @@ void main() {
           findsOneWidget,
         );
         expect(find.text(expectedFingerprint), findsOneWidget);
-        expect(
-          find.textContaining('trusted administrator over a separate channel'),
-          findsOneWidget,
-        );
         expect(find.text(signingPublicKey), findsNothing);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());

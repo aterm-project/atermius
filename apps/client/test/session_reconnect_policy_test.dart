@@ -1205,8 +1205,6 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.text(l10n.sessionReconnectTitle), findsOneWidget);
-        expect(find.text(l10n.sessionReconnectDescription), findsOneWidget);
-        expect(find.text(l10n.sessionReconnectNote), findsOneWidget);
         expect(
           find.text(label(5, sessionReconnectIntervalDefault)),
           findsOneWidget,

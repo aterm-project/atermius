@@ -201,6 +201,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
     final red = TextStyle(color: context.palette.red);
     return AlertDialog(
       key: const ValueKey('admin_password_dialog'),
+      scrollable: true,
       title: Text(l10n.adminRolePasswordTitle),
       content: Column(
         mainAxisSize: MainAxisSize.min,

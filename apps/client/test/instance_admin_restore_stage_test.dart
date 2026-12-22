@@ -785,7 +785,8 @@ void main() {
       );
       expect(harness.api.pollRequests, hasLength(1));
       expect(harness.app.adminRestorePolling, isTrue);
-      await harness.app.logout();
+      // Signing out waits on storage and on bounded real-time deadlines.
+      await tester.runAsync(harness.app.logout);
       expect(harness.app.adminRestoreJob, isNull);
       expect(harness.app.adminRestorePolling, isFalse);
       await tester.pump(const Duration(seconds: 3));

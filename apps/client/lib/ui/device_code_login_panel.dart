@@ -274,7 +274,6 @@ class _DeviceCodeLoginPanelState extends State<DeviceCodeLoginPanel> {
                   textInputAction: TextInputAction.go,
                   decoration: InputDecoration(
                     labelText: l10n.deviceCodeFieldLabel,
-                    hintText: 'XXXXXXXX',
                     counterText: '',
                   ),
                   onSubmitted: (_) => _inspect(),

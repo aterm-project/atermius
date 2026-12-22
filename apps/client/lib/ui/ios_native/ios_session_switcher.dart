@@ -87,10 +87,9 @@ class _IosSessionSwitcherSheetState extends State<IosSessionSwitcherSheet> {
   Widget build(BuildContext context) {
     final c = IosColors.of(context);
     final l10n = context.l10n;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
-    final title = isZh ? '活跃会话' : 'Active Sessions';
-    final doneLabel = isZh ? '完成' : 'Done';
-    final newConnectionLabel = isZh ? '新建连接' : 'New Connection';
+    final title = l10n.activeSessions;
+    final doneLabel = l10n.done2;
+    final newConnectionLabel = l10n.hostNewConnection;
 
     return DefaultTextStyle.merge(
       style: IosType.body.copyWith(color: c.label),

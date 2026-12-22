@@ -48,6 +48,7 @@ bash "$ENGINE_DIR/build_engine.sh" --deps "$ATERMIUS_ENGINE_DEPS" --work "$ATERM
   --out "$ENGINE_OUT" --abi arm64-v8a --abi x86_64 --jobs "$JOBS"
 for abi in arm64-v8a x86_64; do
   [[ -f "$ENGINE_OUT/jniLibs/$abi/libatermius_rdp.so" ]] || die "engine missing for $abi"
+  [[ -f "$ENGINE_OUT/jniLibs/$abi/libusb1.0.so" ]] || die "engine libusb missing for $abi"
 done
 cp "$ENGINE_OUT/engine-manifest.json" "$META/engine-manifest.json"
 echo "::endgroup::"

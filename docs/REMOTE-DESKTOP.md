@@ -36,7 +36,7 @@ Windows 在取得被拒证书时显示目标和证书 DER 的 SHA-256。先与�
 
 主机编辑器提供 RDP/VNC 显示选项，包括自动、预设或自定义尺寸。RDP 实时调整依赖目标的显示控制能力；VNC 仅在协商 ExtendedDesktopSize 后尝试改变远端尺寸，否则提供本地适应/实际大小缩放。多显示器、独立窗口和分屏依赖当前平台与引擎能力，不等于每台设备都具备这些能力。
 
-Windows 原生引擎提供文本/文件剪贴板与可用资源重定向的设置，能力不可用时应保持禁用或显示原因。摄像头、麦克风、智能卡、打印机、USB 和物理多显示器仍需要真实硬件验收。应用不安装或替换 USB 驱动；设备须具备兼容现有系统绑定。临时访客网关不开放文件、驱动器、打印或录制通道。
+Windows 原生引擎提供文本/文件剪贴板与可用资源重定向的设置，能力不可用时应保持禁用或显示原因。摄像头、麦克风、智能卡、打印机、USB 和物理多显示器仍需要真实硬件验收。应用不安装或替换 USB 驱动，可转交的设备见[本地 USB 与存储热插拔](#usb-devices)。临时访客网关不开放文件、驱动器、打印或录制通道。
 
 远程桌面获得焦点后，按键发往远端；Windows 的 **Ctrl+Alt+Home** 打开本机会话菜单，其他绑定按应用设置处理。
 
@@ -46,11 +46,37 @@ Windows 原生引擎提供文本/文件剪贴板与可用资源重定向的设�
 
 Android 上 RDP/VNC 使用应用内引擎，可直连或通过所选 SSH 跳板连接，在会话标签和分屏内显示：VNC 由应用内 RFB 实现连接目标地址；RDP 由 APK 内引擎连接。连接使用系统路由和当前 VPN，不绑定特定网络，也不读取进程环境中的 HTTP(S) 代理；VPN 阻断目标时连接照常失败。任何模式（含已登录账户）都不会回退到本机 `127.0.0.1:4822` 或服务端桌面网关。未打包引擎的 APK 中，RDP 明确报告“无法启动 RDP 引擎”。
 
-证书流程与 Windows 相同：首次或变化的证书显示 SHA-256，用户确认保存后按该指纹重连。Android 引擎不读取系统 CA 库，CA 签发证书同样需要确认指纹。引擎包含 RDPDR 磁盘重定向：默认映射本机已挂载的内部存储和 SD 卡/USB 存储卷，可按主机关闭，也可另加文件夹；需要“所有文件访问权限”，未授权时跳过这些存储卷并提示，连接照常进行，详见[存储映射](#storage-mappings-and-direct-touch)。引擎还提供远程音频本机播放、麦克风重定向（OpenSL ES）和摄像头重定向（NDK Camera2 采集，由设备自带的 MediaCodec H.264 编码器编码；无该编码器的设备摄像头不出画面）；音频以 PCM 传输，不启用实验性的 MediaCodec AAC。麦克风需要系统录音权限，摄像头需要相机权限；设备打不开（例如未授权）时引擎记录错误，该方向无声或无画面，会话照常继续。不提供打印机、智能卡、USB 重定向，相关选项按引擎能力禁用；文本剪贴板与显示调整保留。引擎的 FreeRDP 配置目录位于应用私有目录。WinPR 需要 JavaVM，`MainActivity` 启动时以 `System.loadLibrary` 加载引擎以运行其 `JNI_OnLoad`；未注册 JavaVM 时引擎拒绝创建连接，RDP 报告不可用而不会使应用退出。
+证书流程与 Windows 相同：首次或变化的证书显示 SHA-256，用户确认保存后按该指纹重连。Android 引擎不读取系统 CA 库，CA 签发证书同样需要确认指纹。引擎包含 RDPDR 磁盘重定向：默认映射本机已挂载的内部存储和 SD 卡/USB 存储卷，可按主机关闭，也可另加文件夹；需要“所有文件访问权限”，未授权时跳过这些存储卷并提示，连接照常进行，详见[存储映射](#storage-mappings-and-direct-touch)。引擎还提供远程音频本机播放、麦克风重定向（OpenSL ES）和摄像头重定向（NDK Camera2 采集，由设备自带的 MediaCodec H.264 编码器编码；无该编码器的设备摄像头不出画面）；音频以 PCM 传输，不启用实验性的 MediaCodec AAC。麦克风需要系统录音权限，摄像头需要相机权限；设备打不开（例如未授权）时引擎记录错误，该方向无声或无画面，会话照常继续。不提供打印机、智能卡重定向，相关选项按引擎能力禁用；USB 设备见[本地 USB 与存储热插拔](#usb-devices)；文本剪贴板与显示调整保留。引擎的 FreeRDP 配置目录位于应用私有目录。WinPR 需要 JavaVM，`MainActivity` 启动时以 `System.loadLibrary` 加载引擎以运行其 `JNI_OnLoad`；未注册 JavaVM 时引擎拒绝创建连接，RDP 报告不可用而不会使应用退出。
 
 Android 运行时权限只在用户发起 RDP 连接（打开连接、重试或“恢复连接”）时、握手之前询问；外部 AI（MCP）发起的连接不会弹出任何权限请求，缺少的权限只会让该次连接跳过相应重定向。映射本机磁盘（或主机含本机文件夹）而尚未授予“所有文件访问权限”时，先在会话标签内显示说明：“允许访问”随后打开系统的所有文件访问设置页（Android 10 及以下为系统权限对话框），“暂不”本次不映射，“此主机不映射磁盘”只关闭本设备上的开关。主机开启麦克风或摄像头且引擎支持该重定向时，以系统对话框请求麦克风（RECORD_AUDIO）或摄像头（CAMERA）权限。同一主机的每项权限在应用进程内只询问一次，重连不会反复打扰；标签不可见时不询问。被拒绝时本次连接去掉该重定向，同步的主机设置保持不变，会话内提示跳过了什么以及在哪里开启。在主机 RDP 选项中打开麦克风或摄像头开关会立即请求对应权限，并在开关下显示“已在本设备上允许”，或提供“允许”/“打开应用设置”（系统不再弹出对话框时）。
 
 引擎构建：`apps/client/native/desktop/android/build_engine.sh` 用 NDK r28+ 及 `deps.lock` 中固定摘要的官方 OpenSSL 3.5.9 与 FreeRDP 3.33.0 源码包，生成每个 ABI 一个自包含 `.so`（依赖静态链接，16 KB 页对齐），并由 `verify_engine.py` 检查导出、依赖（系统库及其每个导入符号在 API 24 即存在，更新版 API 只能经运行时检查的弱引用使用）和对齐。脚本不联网，源码包需预先放入 `--deps` 目录。随后以 `-Patermius.rdpEngineDir=<输出目录>`（可加 `-Patermius.requireRdpEngine=true`）构建 APK，许可证随包放在 `assets/licenses/atermius_rdp/`；用 `integration/native/android_apk_abi_check.py --require-lib libatermius_rdp.so` 核对 APK。
+
+## 会话里的静音与设备
+
+RDP 会话有声音控制时，窗格顶部白色手柄的操作行、移动端的边缘停靠条、独立窗口的标题栏里都有同一个静音按钮：单击静音或恢复，长按或右键调音量；会话菜单（Ctrl+Alt+Home）里也有，静音的标签页带划掉的扬声器标记。菜单里的「设备」列出本次会话共享的磁盘、USB、麦克风、摄像头、智能卡和打印机：运行中能改的立即生效，其余保存到主机，重新连接后生效。
+
+While an RDP session has sound controls, the same mute button is in the pane's handle row, in the edge dock on phones and tablets and in the caption of a detached window: a click mutes, a long press or right click sets the volume; the session menu (Ctrl+Alt+Home) has both, and the tab of a muted session shows a crossed speaker. "Devices" in that menu lists what the session shares: what can change while connected changes at once, the rest is saved to the Host and applies after a reconnect.
+
+## 内置引擎的声音
+
+Windows、Android、macOS、iOS 上直接连接的 RDP 会话由内置引擎播放声音（PCM；Windows 用 waveOut，Android 用 OpenSL ES，macOS 用 AVAudioEngine，iOS 用 RemoteIO）。主机音频设置为「本机播放」时生效。静音和音量是引擎对样本的软件增益，再乘以远程电脑下发的音量，立即生效（已排队的少量声音会先播完），重连后保留，不改动系统音量和音量合成器。音量为 0 时完全无声，声音通道不关闭。
+
+没有声音时界面能区分原因：主机设为远端播放或关闭、这台设备没有输出设备（Windows；插入设备后无需重连即开始播放），或引擎不支持（VNC 直连、旧引擎）。服务器没有打开声音通道（远程电脑的音频服务未启动或组策略禁止音频重定向，Windows Server 默认不启动该服务）时，客户端无法区分，也无法代为开启。
+
+iOS 使用播放类别并允许与其他应用混音：静音开关打开时仍有声音，最后一个会话结束后释放音频会话。macOS/iOS 引擎不提供麦克风重定向。
+
+Direct RDP sessions on Windows, Android, macOS and iOS play sound in the built-in engine (PCM through waveOut, OpenSL ES, AVAudioEngine or RemoteIO) when the Host's audio setting is "play on this device". Mute and volume are a software gain in the engine, multiplied by the volume the remote computer asks for; they act at once (the little already queued still plays), survive a reconnect and leave the system mixer alone. Volume 0 is silent without closing the sound channel. The app can tell that the Host keeps sound remote or off, that a Windows client has no output device (sound starts when one appears, without a reconnect) and that the engine cannot play (direct VNC, an older engine). It cannot tell, or fix, a remote computer that never opens the sound channel: its audio service is not running (the default on Windows Server) or policy forbids audio redirection. iOS uses the playback category and mixes with other apps, so it plays with the silent switch on and releases the audio session when the last session ends. The Apple engines have no microphone redirection.
+
+## 经网关的声音
+
+经 guacd 的 RDP 会话（浏览器、连接来源「服务器」、浏览器经另一台设备、没有内置引擎的 Linux 使用本机 guacd）也有声音。按主机的音频设置：「本机播放」在打开会话的这台设备上出声；「远端播放」让声音留在远程电脑上（guacd `console-audio`）；「关闭」不传。静音和音量只作用于本机播放，立即生效。VNC 会话、临时访客链接和在其他设备上查看的会话没有声音。
+
+guacd 发送 16 位 PCM（通常 44.1 kHz 立体声，经协议编码后约 1.9 Mbit/s），不压缩。经服务器的会话中，服务器用 WebSocket ping 测量排队时间，线路跟不上时只丢弃声音数据，画面和输入优先，之后自动恢复；本机 guacd 走回环，不需要丢弃。客户端最多缓冲约 0.35 秒，落后时丢掉旧声音。浏览器要在页面上点击或按键之后才允许出声，之前的声音直接丢弃。需要服务端公布 `desktop_audio_v1` 能力；旧服务端下没有声音，其他功能不变。
+
+本机输出：浏览器用 Web Audio，Windows 用 waveOut，Android 用 AudioTrack，macOS/iOS 用 AVAudioEngine，Linux 用 `libpulse-simple.so.0`（PulseAudio 或 PipeWire；没有该库时提示无输出设备）。
+
+Sound of RDP sessions that run through guacd (the browser app, the "Server" connection source, a browser through another device, Linux with a local guacd) follows the Host's audio setting: play on this device, leave on the remote computer, or off. VNC sessions, temporary guest links and sessions viewed from another device are silent. It is uncompressed 16-bit PCM, about 1.9 Mbit/s on the wire; on a line that cannot keep up the server drops sound only, so picture and input are not held back. A browser plays nothing until the page has been clicked or a key pressed. It needs a server that advertises `desktop_audio_v1`.
 
 ## 网关部署
 
@@ -138,12 +164,12 @@ Three- and four-finger gestures normally stay with this computer: Windows perfor
 
 ## Storage mappings and direct touch
 
-On Windows and Android, RDP maps this device's local disks by default. Each Host has a switch to turn this off. The switch is stored only on this device and is not synchronized with the Host, so a choice made on one device never exposes another device's disks. The file is kept out of Android Auto Backup and device transfer, and on Windows it lives under Local AppData rather than the roaming profile. The switch fails closed: a choice that could not be saved stays in force in that window and is written again later, and the editor says so. If the stored choices exist but cannot be read, no local disks are mapped until they can be, with a notice. At connect time the app lists the volumes present at that moment and sends each one as an explicit mapping. The engine never enables FreeRDP's all-drives or home-drive redirection, and it does not add drives inserted during the session.
+On Windows and Android, RDP maps this device's local disks by default. Each Host has a switch to turn this off. The switch is stored only on this device and is not synchronized with the Host, so a choice made on one device never exposes another device's disks. The file is kept out of Android Auto Backup and device transfer, and on Windows it lives under Local AppData rather than the roaming profile. The switch fails closed: a choice that could not be saved stays in force in that window and is written again later, and the editor says so. If the stored choices exist but cannot be read, no local disks are mapped until they can be, with a notice. At connect time the app lists the volumes present at that moment and sends each one as an explicit mapping. The engine never enables FreeRDP's all-drives or home-drive redirection. A disk inserted while connected is added to the running session, and removed again when it is pulled.
 
 - Windows: fixed, removable, optical and RAM disks that are ready. Network drives are excluded. Each drive is named by its letter and appears on the server as `\\tsclient\C`.
 - Android: mounted internal storage and SD card/USB volumes. They require the system All files access permission. When the user starts a connection (open, Retry or Restore connection) without it, the session tab first explains why: Allow access then opens the system All files access page (the runtime permission dialog on Android 10 and earlier), Not now connects without local storage, and Don't map disks for this host turns this device's switch off. This is asked at most once per Host while the app runs, never for a hidden tab and never for a connection an external AI (MCP) starts, also when you trust its certificate. Without access the volumes are skipped with a notice and the connection proceeds.
 
-A volume that is missing at connect time, such as a removed USB drive or a card reader without media, is skipped with a notice and does not stop the connection. Add disk and Add folder in RDP options still add explicit mappings to a Host. On Android, adding one first opens the system All files access setting, because the native RDP drive channel needs live filesystem access rather than a copied document URI. Explicitly added folders that are missing or synchronized from another operating system are reported before connecting. On Android, a Host folder is skipped with a notice while All files access is off, and the connection proceeds without it. A Host stores at most 8 folders, which keeps it readable by earlier versions that share the synchronized settings; a connection carries at most 32 mappings, Host folders and local disks together. A new mapping's path is limited to 259 UTF-8 bytes because FreeRDP's drive channel truncates longer paths; a longer path saved by an earlier version keeps the Host's settings readable and is skipped with a notice when connecting. On Windows the app turns off the system "There is no disk in the drive" dialog for its process, so a card reader or optical drive whose media is removed during a session only fails the remote file operation. Restore connection reconnects with the latest saved Host settings, so changes to mappings or to the switch apply on the next reconnect.
+A volume that is missing at connect time, such as a removed USB drive or a card reader without media, is skipped with a notice and does not stop the connection. Add disk and Add folder in RDP options still add explicit mappings to a Host. On Android, adding one first opens the system All files access setting, because the native RDP drive channel needs live filesystem access rather than a copied document URI. Explicitly added folders that are missing or synchronized from another operating system are reported before connecting. On Android, a Host folder is skipped with a notice while All files access is off, and the connection proceeds without it. A Host stores at most 8 folders, which keeps it readable by earlier versions that share the synchronized settings; a connection carries at most 32 mappings, Host folders and local disks together. A new mapping's path is limited to 259 UTF-8 bytes because FreeRDP's drive channel truncates longer paths; a longer path saved by an earlier version keeps the Host's settings readable and is skipped with a notice when connecting. On Windows the app turns off the system "There is no disk in the drive" dialog for its process, so a card reader or optical drive whose media is removed during a session only fails the remote file operation. Restore connection reconnects with the latest saved Host settings. With the built-in engine on Windows and Android, the local-disk switch and single disks or folders can also be changed from **Devices** in the running session; changes to the folders saved on the Host apply on the next reconnect. A disk with open files that is pulled only makes the remote file operation fail; the session continues. Windows compares the drive list every few seconds while disks are mapped, Android follows the system's mount and unmount broadcasts.
 
 On iPhone and iPad, use **Add disk** to map the Atermius folder or **Add folder** to select a subfolder in **Files → On My iPhone/iPad → Atermius**. Remote clipboard files can be saved in the same location. iCloud Drive and third-party Files locations require coordinated access through iOS APIs. [Apple directory access](https://developer.apple.com/documentation/uikit/providing-access-to-directories)
 
@@ -162,3 +188,29 @@ Connection attempts open their tab before asynchronous credential lookup and net
 Windows precision-touchpad reports are assembled by scan time, including one- and two-contact hybrid reports. Report IDs, physical axis dimensions and contact confidence are checked; palm input, unplugging a device, changing panes and losing focus cancel the gesture and release its remote modifiers. Missing final reports have a timeout. Unsupported touchpads retain their ordinary mouse, wheel and pinch behavior. Three- and four-finger forwarding still requires the corresponding Windows setting to be **Nothing**.
 
 SSH connections resend the terminal's measured columns and rows whenever a new SSH transport attaches, in both local and account workspaces. This includes manual restore and automatic reconnect when the window did not resize; the remote PTY follows the same grid as a fresh connection.
+
+## <a id="usb-devices"></a>Local USB devices and storage hot-plug
+
+USB sticks and SD cards are shared as disks (above): they appear under `\\tsclient` shortly after being plugged in and disappear after being pulled, without reconnecting. They are not offered as USB devices.
+
+Other USB devices are redirected by the built-in engine on Windows and Android (MS-RDPEUSB, libusb). Choose them in the Host's RDP options or under **Devices** in the running session; a chosen device is handed over after connecting and whenever it is plugged in again. The server must allow RemoteFX USB / Plug and Play device redirection by policy.
+
+- Windows: devices already bound to the WinUSB driver, or any device when the UsbDk driver has been installed by the user. Atermius installs and replaces no driver, so a device that uses a system driver (most printers, webcams, sound cards, dongles) is listed with that reason.
+- Android: any device Android lets the app open; Android asks for permission for each one.
+- Not redirected on either: hubs, and keyboards or mice (they stay with this computer). Devices with isochronous transfers (webcams, sound cards) are unreliable over USB redirection; use the camera and audio switches instead.
+- macOS, Linux, iOS, browser and gateway sessions have no USB redirection.
+
+Real devices have not been accepted yet: treat each kind of device as unverified until tried with your server.
+
+## 本地 USB 与存储热插拔
+
+U 盘和 SD 卡按磁盘共享（见上文）：插入后很快出现在 `\\tsclient` 下，拔出后消失，无需重新连接；它们不作为 USB 设备提供。
+
+其他 USB 设备由 Windows 和 Android 上的内置引擎重定向（MS-RDPEUSB、libusb）。在主机的 RDP 选项里，或在运行中会话的「设备」里选择；选中的设备在连接后交给远程电脑，以后每次插上都会自动交过去。服务端策略需允许 RemoteFX USB／即插即用设备重定向。
+
+- Windows：已绑定 WinUSB 驱动的设备；用户自行装过 UsbDk 驱动时为任意设备。应用不安装、不替换驱动，因此正被系统驱动使用的设备（多数打印机、摄像头、声卡、加密狗）会列出并注明原因。
+- Android：系统允许应用打开的设备；每个设备由 Android 询问权限。
+- 两端都不重定向集线器，以及键盘、鼠标（留给本机）。摄像头、声卡这类等时传输设备经 USB 重定向不稳定，请改用摄像头和音频开关。
+- macOS、Linux、iOS、浏览器和网关会话没有 USB 重定向。
+
+尚未用实体设备验收：每类设备在你的服务器上实际试过之前都应视为未验证。

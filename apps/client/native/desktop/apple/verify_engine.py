@@ -50,7 +50,8 @@ def verify_macho(binary: Path) -> dict:
         if not sym.startswith("_aterm_rdp_"):
             raise SystemExit(f"verify_engine: unexpected exported symbol in {binary}: {sym}")
         exports.append(sym)
-    for required in ("_aterm_rdp_create_ex", "_aterm_rdp_features", "_aterm_rdp_set_home", "_aterm_rdp_free"):
+    for required in ("_aterm_rdp_create_ex", "_aterm_rdp_features", "_aterm_rdp_set_home", "_aterm_rdp_free",
+                     "_aterm_rdp_set_audio_gain", "_aterm_rdp_audio_state"):
         if required not in exports:
             raise SystemExit(f"verify_engine: missing required symbol {required} in {binary}")
     return {

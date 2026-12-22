@@ -3,11 +3,13 @@
 #
 # One self-contained shared library per ABI: the Atermius engine
 # (../atermius_rdp.c) with FreeRDP 3.33.0 and OpenSSL 3.5 LTS linked
-# statically; only Android system libraries stay dynamic (verify_engine.py
-# lists them and checks every import against the API_LEVEL stubs). The app
+# statically; only Android system libraries and libusb (LGPL-2.1, shipped as
+# its own libusb1.0.so) stay dynamic (verify_engine.py lists them and checks
+# every import against the API_LEVEL stubs). The app
 # loads it through dart:ffi from the APK (no local daemon, no viewer app).
 # Redirection: folders, audio playback and microphone (OpenSL ES), camera
-# (NDK Camera2 + the device's MediaCodec H.264 encoder).
+# (NDK Camera2 + the device's MediaCodec H.264 encoder), USB devices (opened
+# through UsbManager, handed to libusb).
 #
 # Never downloads. Official tarballs listed in deps.lock must already be in
 # --deps; each is verified against its pinned SHA-256 before extraction.
@@ -20,8 +22,8 @@
 #   CMAKE (>= 3.28, default: cmake on PATH)
 #
 # Output (consumed by android/app/build.gradle.kts via atermius.rdpEngineDir):
-#   OUT/jniLibs/<abi>/libatermius_rdp.so
-#   OUT/assets/licenses/atermius_rdp/{FreeRDP,OpenSSL}-LICENSE*
+#   OUT/jniLibs/<abi>/{libatermius_rdp,libusb1.0}.so
+#   OUT/assets/licenses/atermius_rdp/{FreeRDP,OpenSSL,libusb}-LICENSE*
 #   OUT/engine-manifest.json
 set -euo pipefail
 
@@ -80,7 +82,8 @@ while read -r sha file url license; do
   SHA[$file]="$sha"; URL[$file]="$url"
 done < "$LOCK_FILE"
 OPENSSL_TAR=openssl-3.5.9.tar.gz FREERDP_TAR=freerdp-3.33.0.tar.gz
-for file in "$OPENSSL_TAR" "$FREERDP_TAR"; do
+LIBUSB_TAR=libusb-1.0.30.tar.bz2
+for file in "$OPENSSL_TAR" "$FREERDP_TAR" "$LIBUSB_TAR"; do
   [[ -f "$DEPS/$file" ]] || die "missing $DEPS/$file (official source: ${URL[$file]})"
   actual="$(sha256sum "$DEPS/$file" | cut -d' ' -f1)"
   [[ "$actual" == "${SHA[$file]}" ]] || die "$file SHA-256 $actual != pinned ${SHA[$file]}"
@@ -91,7 +94,7 @@ extract() { # tarball destination-parent expected-top-dir
   if [[ -f "$marker" && "$(cat "$marker")" == "${SHA[$1]}" ]]; then return; fi
   rm -rf "${2:?}/$3"
   mkdir -p "$2"
-  tar -xzf "$DEPS/$1" -C "$2" --no-same-owner
+  tar -xf "$DEPS/$1" -C "$2" --no-same-owner
   [[ -d "$2/$3" ]] || die "$1 did not contain $3/"
   echo "${SHA[$1]}" > "$marker"
 }
@@ -121,6 +124,24 @@ for abi in "${ABIS[@]}"; do
     )
   fi
 
+  # --- libusb (shared, LGPL-2.1) ----------------------------------------------
+  usb_prefix="$WORK/$abi/libusb"
+  if [[ ! -f "$usb_prefix/lib/libusb1.0.so" ]]; then
+    extract "$LIBUSB_TAR" "$WORK/$abi/src" libusb-1.0.30
+    usb_src="$WORK/$abi/src/libusb-1.0.30"
+    mkdir -p "$usb_prefix/lib" "$usb_prefix/include/libusb-1.0"
+    cp "$usb_src/libusb/libusb.h" "$usb_prefix/include/libusb-1.0/"
+    declare -A USB_TARGET=([arm64-v8a]=aarch64-linux-android [x86_64]=x86_64-linux-android)
+    # The file list of upstream's android/jni/libusb.mk.
+    locked "$TOOLCHAIN/bin/clang" --target="${USB_TARGET[$abi]}$API_LEVEL" -shared -fPIC -O2 \
+      -fvisibility=hidden -pthread $PREFIX_MAP \
+      -I "$usb_src/android" -I "$usb_src/libusb" -I "$usb_src/libusb/os" \
+      "$usb_src"/libusb/{core,descriptor,hotplug,io,strerror,sync}.c \
+      "$usb_src"/libusb/os/{linux_usbfs,events_posix,threads_posix,linux_netlink}.c \
+      -llog -Wl,-soname,libusb1.0.so -Wl,--no-undefined -Wl,-z,max-page-size=16384 \
+      -o "$usb_prefix/lib/libusb1.0.so"
+  fi
+
   # --- FreeRDP + engine --------------------------------------------------------
   build="$WORK/$abi/engine"
   # Configure probes the compilers, so it runs under the lock as well.
@@ -140,13 +161,15 @@ for abi in "${ABIS[@]}"; do
     -DOPENSSL_SSL_LIBRARY="$ossl_prefix/lib/libssl.a" \
     -DCMAKE_FIND_ROOT_PATH="$ossl_prefix" \
     -DATERMIUS_RDP_DEVICES=ON -DATERMIUS_RDP_PRINTER=OFF -DATERMIUS_RDP_SMARTCARD=OFF \
-    -DATERMIUS_RDP_AUDIO=ON -DATERMIUS_RDP_CAMERA=ON -DATERMIUS_RDP_USB=OFF \
+    -DATERMIUS_RDP_AUDIO=ON -DATERMIUS_RDP_CAMERA=ON -DATERMIUS_RDP_USB=ON \
+    -DATERMIUS_LIBUSB_ROOT="$usb_prefix" \
     -DWITH_INTERNAL_MD4=ON -DWITH_INTERNAL_RC4=ON
   locked "$CMAKE" --build "$build" --target atermius_rdp -j "$JOBS"
 
   dest="$OUT/jniLibs/$abi"
   mkdir -p "$dest"
   "$TOOLCHAIN/bin/llvm-strip" --strip-unneeded -o "$dest/libatermius_rdp.so" "$build/libatermius_rdp.so"
+  "$TOOLCHAIN/bin/llvm-strip" --strip-unneeded -o "$dest/libusb1.0.so" "$usb_prefix/lib/libusb1.0.so"
 
   # On-device negative-path probe (adb only; not packaged in the APK).
   probe="$OUT/probe/$abi"
@@ -163,6 +186,7 @@ mkdir -p "$notices"
 first_ossl="$WORK/${ABIS[0]}/src/openssl-3.5.9"
 cp "$FREERDP_SRC/LICENSE" "$notices/FreeRDP-LICENSE"
 cp "$first_ossl/LICENSE.txt" "$notices/OpenSSL-LICENSE.txt"
+cp "$WORK/${ABIS[0]}/src/libusb-1.0.30/COPYING" "$notices/libusb-LICENSE-LGPL-2.1.txt"
 for pair in "FreeRDP:$FREERDP_SRC" "OpenSSL:$first_ossl"; do
   for notice in "${pair#*:}"/NOTICE*; do
     if [[ -f "$notice" ]]; then cp "$notice" "$notices/${pair%%:*}-$(basename "$notice")"; fi
@@ -172,4 +196,5 @@ done
 python3 -I "$HERE/verify_engine.py" --readelf "$TOOLCHAIN/bin/llvm-readelf" \
   --out "$OUT" --ndk-revision "$NDK_REVISION" --api "$API_LEVEL" --sysroot "$TOOLCHAIN/sysroot" \
   --source "$OPENSSL_TAR=${SHA[$OPENSSL_TAR]}" --source "$FREERDP_TAR=${SHA[$FREERDP_TAR]}" \
+  --source "$LIBUSB_TAR=${SHA[$LIBUSB_TAR]}" \
   "${ABIS[@]/#/--abi=}"

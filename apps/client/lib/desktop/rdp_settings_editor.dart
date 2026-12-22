@@ -9,6 +9,8 @@ import 'rdp_local_drives.dart';
 import 'rdp_permissions.dart';
 import 'rdp_settings.dart';
 import 'rdp_storage.dart';
+import 'rdp_usb.dart';
+import 'rdp_usb_device_list.dart';
 import '../l10n/l10n.dart';
 import '../ui/dialog_frames.dart';
 
@@ -31,7 +33,11 @@ class RdpSettingsEditor extends StatefulWidget {
     this.mapLocalDisks = true,
     this.onMapLocalDisksChanged,
     this.permissions,
+    this.usbSource,
   });
+
+  /// This device's USB devices; the platform's unless given.
+  final RdpUsbSource? usbSource;
   final RdpSettings initial;
   final ValueChanged<RdpSettings> onChanged;
   final RdpFeatures features;
@@ -69,9 +75,8 @@ enum _RdpEditorError { settings, invalidFolder, folderPathTooLong }
 class _RdpSettingsEditorState extends State<RdpSettingsEditor>
     with WidgetsBindingObserver {
   late RdpSettings _value = widget.initial;
-  late final _usb = TextEditingController(
-    text: widget.initial.usbDevices.join(', '),
-  );
+  late final _usbSource = widget.usbSource ?? platformRdpUsbSource();
+  late final _usbChanges = platformRdpDeviceChanges();
   _RdpEditorError? _error;
   String? _pickerError;
   bool _picking = false;
@@ -100,7 +105,6 @@ class _RdpSettingsEditorState extends State<RdpSettingsEditor>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _usb.dispose();
     super.dispose();
   }
 
@@ -393,7 +397,6 @@ class _RdpSettingsEditorState extends State<RdpSettingsEditor>
       // Top inset keeps the first field's floating label clear of the header.
       childrenPadding: const EdgeInsets.only(top: 10, bottom: 8),
       title: Text(context.l10n.rdpOptions),
-      subtitle: Text(context.l10n.displayClipboardAndLocalResources),
       children: [
         if (widget.unreadable)
           Text(
@@ -411,7 +414,7 @@ class _RdpSettingsEditorState extends State<RdpSettingsEditor>
           ),
           helper: v.multiMonitor
               ? context.l10n.desktopRdpMultimonResolutionHelp
-              : context.l10n.desktopRdpAutomaticResolutionHelp,
+              : null,
           onChanged: (r) => _set(
             r.kind == DesktopResolutionKind.fixed
                 ? v.copyWith(
@@ -444,14 +447,12 @@ class _RdpSettingsEditorState extends State<RdpSettingsEditor>
           v.multiMonitor,
           (on) => _set(v.copyWith(multiMonitor: on)),
           feature: RdpFeatures.multimon,
-          subtitle: context.l10n.eachMonitorCanBeOpenedIn,
         ),
         _switch(
           'clipboard_text',
           context.l10n.desktopClipboardText,
           v.clipboardText,
           (on) => _set(v.copyWith(clipboardText: on)),
-          subtitle: context.l10n.desktopClipboardTextSyncHelp,
         ),
         _switch(
           'clipboard_files',
@@ -509,7 +510,7 @@ class _RdpSettingsEditorState extends State<RdpSettingsEditor>
             helperText:
                 _unavailable(RdpFeatures.printer) ??
                 context.l10n.requiresAMatchingPrinterDriverOn,
-            helperMaxLines: 2,
+            helperMaxLines: 4,
           ),
           items: [
             DropdownMenuItem(
@@ -585,11 +586,6 @@ class _RdpSettingsEditorState extends State<RdpSettingsEditor>
         ),
         if (_pickerError != null)
           Text(_pickerError!, style: TextStyle(color: theme.colorScheme.error)),
-        if (widget.features.has(RdpFeatures.drive))
-          Text(
-            context.l10n.rdpDriveMappingHelp,
-            style: theme.textTheme.bodySmall,
-          ),
         if (!widget.features.has(RdpFeatures.drive))
           Text(
             _unavailable(RdpFeatures.drive)!,
@@ -627,25 +623,18 @@ class _RdpSettingsEditorState extends State<RdpSettingsEditor>
               ],
             ),
           ),
-        TextField(
-          key: _k('usb'),
-          controller: _usb,
-          enabled: widget.features.has(RdpFeatures.usb),
-          decoration: InputDecoration(
-            labelText: context.l10n.usbDevicesVendorProduct,
-            helperText:
-                _unavailable(RdpFeatures.usb) ??
-                context.l10n.onlyDevicesAlreadyUsingTheWinusb,
-            helperMaxLines: 2,
-          ),
-          onChanged: (t) => _set(
-            v.copyWith(
-              usbDevices: [
-                for (final id in t.split(RegExp(r'[,\s]+')))
-                  if (id.isNotEmpty) id.toLowerCase(),
-              ],
-            ),
-          ),
+        const SizedBox(height: 8),
+        RdpUsbDeviceList(
+          keyPrefix: widget.keyPrefix,
+          source: _usbSource,
+          changes: _usbChanges,
+          unavailable:
+              _unavailable(RdpFeatures.usb) ??
+              (_usbSource == null
+                  ? context.l10n.desktopRdpEngineFeatureUnavailable
+                  : null),
+          selected: v.usbDevices,
+          onChanged: (ids) => _set(v.copyWith(usbDevices: ids)),
         ),
         if (error != null) ...[
           const SizedBox(height: 8),
@@ -892,7 +881,6 @@ class _VncSettingsEditorState extends State<VncSettingsEditor> {
       // Top inset keeps the first field's floating label clear of the header.
       childrenPadding: const EdgeInsets.only(top: 10, bottom: 8),
       title: Text(context.l10n.vncDisplay),
-      subtitle: Text(context.l10n.vncDisplayAndClipboard),
       children: [
         DesktopResolutionPicker(
           keyPrefix: '${widget.keyPrefix}_vnc',
@@ -927,7 +915,6 @@ class _VncSettingsEditorState extends State<VncSettingsEditor> {
           key: ValueKey('${widget.keyPrefix}_vnc_clipboard_text'),
           contentPadding: EdgeInsets.zero,
           title: Text(context.l10n.desktopClipboardText),
-          subtitle: Text(context.l10n.desktopClipboardTextSyncHelp),
           value: v.clipboardText,
           onChanged: (on) => _set(v.copyWith(clipboardText: on)),
         ),

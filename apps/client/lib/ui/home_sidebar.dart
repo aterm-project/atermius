@@ -267,6 +267,9 @@ class HomeSidebarToggle extends StatelessWidget {
           excludeFromSemantics: true,
           child: InkWell(
             key: const ValueKey('home_nav_toggle'),
+            // The node above names the control and carries the tap; a second
+            // one here would be an unnamed button to screen readers.
+            excludeFromSemantics: true,
             onTap: onPressed,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
@@ -509,10 +512,11 @@ class _HomeSidebarItem extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 13,
+                height: 1.15,
                 color: selected ? palette.text : palette.muted,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               ),
@@ -675,10 +679,11 @@ class _HomeSidebarFooterMenu extends StatelessWidget {
                                 Expanded(
                                   child: Text(
                                     label,
-                                    maxLines: 1,
+                                    maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 13,
+                                      height: 1.15,
                                       color: context.palette.muted,
                                     ),
                                   ),

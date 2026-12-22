@@ -12,6 +12,7 @@ import 'host_sort_menu.dart';
 import 'terminal_font_zoom.dart';
 import 'terminal_size_frame.dart';
 import '../terminal/terminal_size_follow.dart';
+import 'cloud_access/cloud_access_common.dart';
 import 'cloud_access/credential_replacement_panel.dart';
 import 'cloud_access/vault_managers_dialog.dart';
 import 'cloud_access/organizations_page.dart' show CloudAccessAccountCard;
@@ -188,6 +189,7 @@ import 'admin_organizations.dart';
 import 'admin_panel.dart';
 import 'admin_reauth.dart';
 import 'admin_roles.dart';
+import 'admin_table.dart';
 import 'admin_workspace_agents.dart';
 // credential-visibility
 import 'credential_visibility/credential_visibility_admin_ui.dart';
@@ -2799,13 +2801,35 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
     if (message != null && message.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        AppNotices.maybeOf(context)
-          ?..clear()
-          ..show(message);
+        if (!_saidByActivePane(message)) {
+          AppNotices.maybeOf(context)
+            ?..clear()
+            ..show(message);
+        }
         if (app.errorMessage != null) app.errorMessage = null;
         if (app.noticeMessage != null) app.noticeMessage = null;
       });
     }
+  }
+
+  /// Whether the pane in front already says [message]: its own failure, or
+  /// that it is connected. A notice would only repeat it over the terminal.
+  bool _saidByActivePane(String message) {
+    final tab = app.page == WorkspacePage.terminal && _selectedFileId == null
+        ? app.activeTerminalTab
+        : null;
+    if (tab == null) return false;
+    return switch (tab.state) {
+      'failed' =>
+        message == tab.errorMessage &&
+            tab.connectProgress.isVisible &&
+            !tab.connectProgress.isLoading,
+      'connected' =>
+        tab.host != null &&
+            message ==
+                currentL10n.sshConnectedToEndpoint(tab.host!.endpoint),
+      _ => false,
+    };
   }
 
   @override
@@ -3197,6 +3221,7 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
                         isCloud: tab.cloudVaultId != null,
                         remoteDevice: _remoteTabDevice(tab),
                         remoteActions: _remoteTabActions(tab),
+                        audio: tab.desktop?.audio,
                         canOpenFiles: tab.moved != null
                             ? tab.moved!.canOpenFiles
                             : tab.cloudVaultId == null && tab.host?.protocol == HostProtocol.ssh &&
@@ -3603,7 +3628,7 @@ class _WebAppUpdateSettingsCard extends StatelessWidget {
           children: [
             Text(
               context.l10n.webApplicationUpdates,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 7),
             Text(
@@ -3676,7 +3701,11 @@ Widget _sshHostKeyReview(
   bool offlineTransportUnavailable = false,
 }) => AlertDialog(
       scrollable: true,
-      icon: Icon(Icons.gpp_maybe_outlined, color: context.palette.orange),
+      // On a narrow phone the icon would push the end of the fingerprint
+      // below the fold, under buttons that stay on screen.
+      icon: MediaQuery.sizeOf(context).width < 360
+          ? null
+          : Icon(Icons.gpp_maybe_outlined, color: context.palette.orange),
       title: Text(context.l10n.verifySshHostKey),
       content: SizedBox(
         width: appDialogWidth(context, 440),
@@ -3706,20 +3735,20 @@ Widget _sshHostKeyReview(
                 ),
               ),
             ),
-            const SizedBox(height: 12),
             if (legacyAlgorithms.isNotEmpty) ...[
+              const SizedBox(height: 12),
               Text(context.l10n.sshLegacyAlgorithmsNegotiated(
                 legacyAlgorithms.join(', '),
               ),
           ),
-              const SizedBox(height: 8),
             ],
-            Text(
-              previouslyRevoked
-                  ? context.l10n.thisExactFingerprintWasRevokedBefore
-                  : context.l10n.afterConfirmationThisFingerprintIsSaved,
-              style: TextStyle(fontSize: 12, color: context.palette.muted),
-            ),
+            if (previouslyRevoked) ...[
+              const SizedBox(height: 12),
+              Text(
+                context.l10n.thisExactFingerprintWasRevokedBefore,
+                style: TextStyle(fontSize: 12, color: context.palette.red),
+              ),
+            ],
           ],
         ),
       ),
@@ -3897,14 +3926,18 @@ class _SideNavigation extends StatelessWidget {
           if (wide)
             Padding(
               padding: const EdgeInsets.fromLTRB(15, 0, 12, 9),
-              child: Row(
-                children: [
-                  // Both labels shrink with ellipsis so large text scales and
-                  // long translations never overflow the compact column.
-                  Flexible(
-                    child: Text(
+              // A long translation puts the count on a line of its own
+              // instead of cutting the heading.
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 2,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
                       context.l10n.workspace2,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 10,
@@ -3913,21 +3946,17 @@ class _SideNavigation extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
+                    Text(
                       context.l10n.countHosts(app.hosts.length),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.end,
                       style: TextStyle(
                         fontSize: 10,
                         color: context.palette.muted,
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           Expanded(
@@ -4019,10 +4048,13 @@ class _SideNavigation extends StatelessWidget {
                               Expanded(
                                 child: Text(
                                   item.label(context.l10n),
-                                  maxLines: 1,
+                                  // Long translations take a second line
+                                  // instead of being cut.
+                                  maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 13,
+                                    height: 1.15,
                                     color: selected
                                         ? context.palette.text
                                         : context.palette.muted,
@@ -4110,10 +4142,11 @@ class _SideNavigation extends StatelessWidget {
                             Expanded(
                               child: Text(
                                 context.l10n.r7NavImportExport,
-                                maxLines: 1,
+                                maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 13,
+                                  height: 1.15,
                                   color: context.palette.muted,
                                 ),
                               ),
@@ -4309,9 +4342,13 @@ class _AdminConsoleNavRow extends StatelessWidget {
                     Expanded(
                       child: Text(
                         context.l10n.adminSiteTitle,
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, color: palette.muted),
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.15,
+                          color: palette.muted,
+                        ),
                       ),
                     ),
                     Icon(
@@ -5126,7 +5163,12 @@ class _HostsPageState extends State<_HostsPage>
                     controller: _homeSearch,
                     captureTyping: true,
                     quickConnect: !files,
-                    hintText: files ? context.l10n.filesSearchHint : null,
+                    // The full hint is cut to "search hosts, or…" on a phone.
+                    hintText: constraints.maxWidth < 480
+                        ? context.l10n.hostSearchHintShort
+                        : files
+                        ? context.l10n.filesSearchHint
+                        : null,
                     onChanged: (_) => setState(() {}),
                     onConnect: widget.onQuickConnect,
                     onSearchSubmitted: visible.isEmpty
@@ -5327,9 +5369,6 @@ class _HostsPageState extends State<_HostsPage>
               title: app.hosts.isEmpty
                   ? context.l10n.noHostsSavedYet
                   : context.l10n.noMatchingHosts2,
-              body: app.hosts.isEmpty
-                  ? context.l10n.createYourFirstHostAndAttach
-                  : context.l10n.adjustTheSearchOrGroupFilter,
               action: app.hosts.isEmpty
                   ? FilledButton.icon(
                       onPressed: canWrite ? () => _editHost(context) : null,
@@ -5350,6 +5389,9 @@ class _HostsPageState extends State<_HostsPage>
         );
         final compact = width < 360;
         final metrics = HostCardMetrics.of(context);
+        final foldFavorite = metrics.foldsFavorite(
+          compact ? width : metrics.tileWidth(width),
+        );
         // A GridView pads itself with the safe-area insets along its scroll
         // axis; the grid keeps them now that it is a sliver of the page.
         final safeArea = MediaQuery.paddingOf(context);
@@ -5376,6 +5418,7 @@ class _HostsPageState extends State<_HostsPage>
                 protocolBadges: !files,
                 sourceDevice: sourceDevice(host),
                 compact: compact,
+                foldFavorite: foldFavorite,
                 canWrite: canWrite,
                 groupName: groupNames[host.groupId],
                 groupReferenceIssue: hostGroupReferenceIssues[host.id],
@@ -5686,7 +5729,12 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
     _records = app.loadRecycleBin();
     if (app.activeVault?.role == 'owner' && app.activeVault != null) {
       app.addListener(_onAppChanged);
-      unawaited(app.refreshVaultDeviceRows(background: true));
+      // It announces "loading" at once, which must not happen mid-build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(app.refreshVaultDeviceRows(background: true));
+        }
+      });
     }
   }
 
@@ -5801,10 +5849,6 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
           return Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                context.l10n.recordsAreDecryptedOnlyOnThis,
-                style: TextStyle(color: context.palette.muted, height: 1.4),
-              ),
               if (_restoreError != null) ...[
                 const SizedBox(height: 10),
                 Align(
@@ -5869,8 +5913,9 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
                 ),
               ],
               const SizedBox(height: 12),
-              SizedBox(
-                height: (entries.length * 174.0).clamp(150.0, 500.0).toDouble(),
+              // Takes what the dialog has left; a fixed height overflowed it
+              // in a short window.
+              Flexible(
                 child: ListView.separated(
                   shrinkWrap: true,
                   itemCount: entries.length,
@@ -6027,7 +6072,7 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
             title: Text(context.l10n.permanentlyPurgeThisRecord),
             content: SizedBox(
               width: appDialogWidth(context, 460),
-              child: Column(
+              child: SingleChildScrollView(child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -6037,7 +6082,7 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    context.l10n.restoreDeadlineFormatTheServerChecks(DateFormat.yMMMd().add_jm().format(restoreUntil.toLocal(),
+                    context.l10n.restoreDeadlineFormatTheServerChecks(DateFormat.yMMMd(context.l10n.localeName).add_jm().format(restoreUntil.toLocal(),
                       ),
                     ),
                     style: TextStyle(color: context.palette.muted),
@@ -6061,8 +6106,8 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
                   ),
                 ],
               ),
-            ),
-            actions: [
+            )),
+    actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialogContext, false),
                 child: Text(context.l10n.cancel2),
@@ -6118,7 +6163,7 @@ class _RecycleBinDialogState extends State<_RecycleBinDialog> {
             : null;
         final deadlineText = deadline == null
             ? ''
-            : context.l10n.restoreDeadlineFormat2(DateFormat.yMMMd().add_jm().format(deadline.toLocal()),
+            : context.l10n.restoreDeadlineFormat2(DateFormat.yMMMd(context.l10n.localeName).add_jm().format(deadline.toLocal()),
               );
         return context.l10n.theServerRestorePeriodHasNot2(deadlineText);
       }
@@ -6163,7 +6208,7 @@ class _AutomaticPurgeConsentDialogState
     title: Text(context.l10n.allowFutureAutomaticPurge),
     content: SizedBox(
       width: appDialogWidth(context, 460),
-      child: Column(
+      child: SingleChildScrollView(child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -6198,7 +6243,7 @@ class _AutomaticPurgeConsentDialogState
           ),
         ],
       ),
-    ),
+    )),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context, false),
@@ -6251,11 +6296,9 @@ class _RecycleBinRow extends StatelessWidget {
         : context.l10n.restoreDeadlineStatusFuture(
             entry.restoreUntil!.toLocal(),
           );
-    final automaticPurgeConsentLine = isOwner
-        ? context.l10n.recycleBinPurgeConsentLineOwner(
-            automaticPurgeConsentText,
-          )
-        : context.l10n.recycleBinPurgeConsentLine(automaticPurgeConsentText);
+    final automaticPurgeConsentLine = context.l10n.recycleBinPurgeConsentLine(
+      automaticPurgeConsentText,
+    );
     return Semantics(
       key: ValueKey('recycle_bin_semantics-${entry.recordId}'),
       container: true,
@@ -6267,13 +6310,12 @@ class _RecycleBinRow extends StatelessWidget {
         key: ValueKey('recycle_bin_record-${entry.recordId}'),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(_iconFor(entry.recordType), color: context.palette.orange),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // On a phone the buttons go under the text instead of
+              // squeezing it into a few words a line.
+              final narrow = constraints.maxWidth < 420;
+              final details = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
@@ -6282,7 +6324,10 @@ class _RecycleBinRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      context.l10n.labelforIdSubstringDeletedFormat(_labelFor(entry.recordType), entry.recordId.substring(0, 8), DateFormat.yMMMd().add_jm().format(entry.deletedAt.toLocal(),
+                      context.l10n.hostsRecycleDeletedLine(
+                        _labelFor(entry.recordType),
+                        DateFormat.yMMMd(context.l10n.localeName).add_jm().format(
+                          entry.deletedAt.toLocal(),
                         ),
                       ),
                       style: TextStyle(
@@ -6303,7 +6348,7 @@ class _RecycleBinRow extends StatelessWidget {
                       Text(
                         expiredByClientClock
                             ? context.l10n.restoreDeadlinePassedAccordingToThis
-                            : context.l10n.restoreDeadlineFormat3(DateFormat.yMMMd().add_jm().format(entry.restoreUntil!.toLocal(),
+                            : context.l10n.restoreDeadlineFormat3(DateFormat.yMMMd(context.l10n.localeName).add_jm().format(entry.restoreUntil!.toLocal(),
                                 ),
                               ),
                         style: TextStyle(
@@ -6342,12 +6387,8 @@ class _RecycleBinRow extends StatelessWidget {
                       ),
                     ],
                   ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
+                );
+              final actions = <Widget>[
                   if (canManageAutomaticPurge)
                     TextButton.icon(
                       key: ValueKey('recycle_bin_auto_purge-${entry.recordId}'),
@@ -6384,9 +6425,37 @@ class _RecycleBinRow extends StatelessWidget {
                       icon: const Icon(Icons.delete_forever_outlined, size: 17),
                       label: Text(context.l10n.permanentlyPurge),
                     ),
+              ];
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    _iconFor(entry.recordType),
+                    color: context.palette.orange,
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: narrow
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              details,
+                              const SizedBox(height: 4),
+                              Wrap(spacing: 4, children: actions),
+                            ],
+                          )
+                        : details,
+                  ),
+                  if (!narrow) ...[
+                    const SizedBox(width: 8),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: actions,
+                    ),
+                  ],
                 ],
-              ),
-            ],
+              );
+            },
           ),
         ),
       ),
@@ -6512,7 +6581,6 @@ class _GroupsPageState extends State<_GroupsPage> {
         children: [
           _PageHeading(
             title: context.l10n.hostGroups,
-            subtitle: context.l10n.organizeYourHostsIntoGroups,
             trailing: FilledButton.icon(
               key: const ValueKey('server_group_create'),
               onPressed: canWrite ? () => _editGroup() : null,
@@ -6571,7 +6639,6 @@ class _GroupsPageState extends State<_GroupsPage> {
               child: _EmptyState(
                 icon: Icons.folder_copy_outlined,
                 title: context.l10n.noHostGroupsYet,
-                body: context.l10n.createAGroupToOrganizeRelated,
                 action: canWrite
                     ? FilledButton.icon(
                         key: const ValueKey('server_group_create_empty'),
@@ -7285,6 +7352,17 @@ class _ServerGroupEditorDialogState extends State<_ServerGroupEditorDialog> {
     0xBA68C8,
   ];
 
+  String _colorName(BuildContext context, int color) => switch (color) {
+    0x4FC3F7 => context.l10n.hostsColorBlue,
+    0x4DB6AC => context.l10n.hostsColorTeal,
+    0x81C784 => context.l10n.hostsColorGreen,
+    0xFFD54F => context.l10n.hostsColorYellow,
+    0xFF8A65 => context.l10n.hostsColorOrange,
+    0xBA68C8 => context.l10n.hostsColorPurple,
+    // A colour another client chose has no name here.
+    _ => '#${color.toRadixString(16).toUpperCase()}',
+  };
+
   late final String _groupId = widget.existing?.id ?? _uuid.v4();
   late final TextEditingController _name = TextEditingController(
     text: widget.existing?.name ?? '',
@@ -7435,7 +7513,7 @@ class _ServerGroupEditorDialogState extends State<_ServerGroupEditorDialog> {
                           Text(
                             color == 0
                                 ? context.l10n.defaultLabel2
-                                : '#${color.toRadixString(16).toUpperCase()}',
+                                : _colorName(context, color),
                           ),
                         ],
                       ),
@@ -7457,7 +7535,7 @@ class _ServerGroupEditorDialogState extends State<_ServerGroupEditorDialog> {
                   labelText: context.l10n.defaultSshCredential,
                   helperText: currentCredentialMissing
                       ? context.l10n.thisGroupDefaultIsUnavailableChoose
-                      : context.l10n.hostsWithoutAnOverrideInheritThe,
+                      : null,
                 ),
                 items: [
                   DropdownMenuItem<String?>(
@@ -7540,6 +7618,7 @@ class _HostCard extends StatelessWidget {
     this.sourceDevice,
     this.liveDevice,
     this.compact = false,
+    this.foldFavorite = false,
     required this.canWrite,
     required this.groupName,
     required this.groupReferenceIssue,
@@ -7590,6 +7669,9 @@ class _HostCard extends StatelessWidget {
   /// Another device with a tab of this Host it shares (tint, device badge).
   final String? liveDevice;
   final bool compact;
+
+  /// A narrow touch card: the favorite is a menu entry and a mark by the name.
+  final bool foldFavorite;
   final bool canWrite;
   final String? groupName;
   final String? groupReferenceIssue;
@@ -7690,6 +7772,13 @@ class _HostCard extends StatelessWidget {
       onEdit,
       enabled: canWrite,
     ),
+    if (foldFavorite && canWrite)
+      WorkspaceAction(
+        'host-favorite-${host.id}',
+        host.isFavorite ? context.l10n.removeFavorite : context.l10n.favorite,
+        host.isFavorite ? Icons.star_rounded : Icons.star_border_rounded,
+        onFavorite,
+      ),
     WorkspaceAction(
       'host-attachments-${host.id}',
       context.l10n.attachments,
@@ -7818,24 +7907,42 @@ class _HostCard extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              host.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              strutStyle: metrics.titleTextStrut,
-                              style: TextStyle(
-                                fontSize: metrics.titleTextSize,
-                                fontWeight: FontWeight.w600,
-                              ),
+                            Row(
+                              children: [
+                                // Without the button the card still says so.
+                                if ((foldFavorite || !canWrite) &&
+                                    host.isFavorite) ...[
+                                  Icon(
+                                    Icons.star_rounded,
+                                    size: metrics.titleTextSize,
+                                    semanticLabel: context.l10n.favorite,
+                                  ),
+                                  const SizedBox(width: 3),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    host.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    strutStyle: metrics.titleTextStrut,
+                                    style: TextStyle(
+                                      fontSize: metrics.titleTextSize,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: HostCardMetrics.titleGap),
                             Row(
                               children: [
                                 Flexible(
                                   child: Text(
-                                    host.protocol == HostProtocol.ssh
-                                        ? '${host.username}@${host.endpoint}'
-                                        : '${host.protocol.label} · ${host.endpoint}',
+                                    host.protocol != HostProtocol.ssh
+                                        ? '${host.protocol.label} · ${host.endpoint}'
+                                        : host.username.isEmpty
+                                        ? host.endpoint
+                                        : '${host.username}@${host.endpoint}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     strutStyle: metrics.subtitleTextStrut,
@@ -7862,7 +7969,7 @@ class _HostCard extends StatelessWidget {
                         ),
                       ),
                       ?activity,
-                      if (canWrite)
+                      if (canWrite && !foldFavorite)
                         IconButton(
                           tooltip: host.isFavorite
                               ? context.l10n.removeFavorite
@@ -8109,7 +8216,6 @@ class _CredentialsPageState extends State<_CredentialsPage> {
         children: [
           _PageHeading(
             title: context.l10n.r7NavKeychain,
-            subtitle: context.l10n.r7NavKeychainSubtitle,
             trailing: FilledButton.icon(
               onPressed: canWrite ? () => _editCredential(context, app) : null,
               icon: const Icon(Icons.add),
@@ -8122,7 +8228,6 @@ class _CredentialsPageState extends State<_CredentialsPage> {
               child: _EmptyState(
                 icon: Icons.key_outlined,
                 title: context.l10n.noCredentialsSaved,
-                body: context.l10n.addAPasswordOrPrivateKey,
                 action: FilledButton.icon(
                   onPressed: canWrite
                       ? () => _editCredential(context, app)
@@ -8885,6 +8990,21 @@ class _CredentialEditorDialogState extends State<_CredentialEditorDialog> {
   }
 
   CredentialRecord? _buildCredential() {
+    // Saving would refuse these only after the dialog is gone, together with
+    // everything typed into it.
+    final missing = _name.text.trim().isEmpty
+        ? context.l10n.theCredentialNameCantBeEmpty
+        : _username.text.trim().isEmpty
+        ? context.l10n.theCredentialUserNameCantBe
+        : _kind == AuthKind.password && _secret.text.isEmpty
+        ? context.l10n.thePasswordCantBeEmpty
+        : _kind == AuthKind.privateKey && _privateKey.text.isEmpty
+        ? context.l10n.thePrivateKeyCantBeEmpty
+        : null;
+    if (missing != null) {
+      setState(() => _error = missing);
+      return null;
+    }
     KeychainKeyCheck? check;
     if (_kind == AuthKind.privateKey) {
       check = checkKeychainKey(
@@ -8940,16 +9060,23 @@ class _CredentialEditorDialogState extends State<_CredentialEditorDialog> {
             ),
             const SizedBox(height: 11),
             SegmentedButton<AuthKind>(
+              // On a narrow phone the icons and the tick leave no room for
+              // the labels, which then break inside a word.
+              showSelectedIcon: MediaQuery.sizeOf(context).width >= 360,
               segments: [
                 ButtonSegment(
                   value: AuthKind.password,
                   label: Text(context.l10n.password),
-                  icon: const Icon(Icons.password_outlined),
+                  icon: MediaQuery.sizeOf(context).width < 360
+                      ? null
+                      : const Icon(Icons.password_outlined),
                 ),
                 ButtonSegment(
                   value: AuthKind.privateKey,
                   label: Text(context.l10n.privateKey),
-                  icon: const Icon(Icons.key_outlined),
+                  icon: MediaQuery.sizeOf(context).width < 360
+                      ? null
+                      : const Icon(Icons.key_outlined),
                 ),
               ],
               selected: {_kind},
@@ -9037,13 +9164,13 @@ class _CredentialEditorDialogState extends State<_CredentialEditorDialog> {
                   style: TextStyle(color: context.palette.red),
                 ),
               ),
-            const SizedBox(height: 9),
-            Text(
-              widget.readOnly
-                  ? context.l10n.youHaveReadOnlyAccessTo
-                  : context.l10n.thisFormNeverSubmitsCredentialText,
-              style: TextStyle(color: context.palette.teal, fontSize: 11),
-            ),
+            if (widget.readOnly) ...[
+              const SizedBox(height: 9),
+              Text(
+                context.l10n.youHaveReadOnlyAccessTo,
+                style: TextStyle(color: context.palette.muted, fontSize: 12),
+              ),
+            ],
           ],
         ),
       ),
@@ -9087,7 +9214,6 @@ class _SnippetsPage extends StatelessWidget {
         children: [
           PageHeader(
             title: context.l10n.commandSnippets,
-            subtitle: context.l10n.keepRepeatableCommandsInTheSame,
             actions: [
               FilledButton.icon(
                 onPressed: canWrite ? () => _editSnippet(context, app) : null,
@@ -9109,7 +9235,6 @@ class _SnippetsPage extends StatelessWidget {
             _LibraryEmptyState(
               icon: Icons.code_rounded,
               title: context.l10n.noSnippetsYet2,
-              body: context.l10n.previewStructuredCommandsOrReviewAnd,
               action: FilledButton.icon(
                 onPressed: canWrite ? () => _editSnippet(context, app) : null,
                 icon: const Icon(Icons.add),
@@ -9654,13 +9779,13 @@ class _LibraryEmptyState extends StatelessWidget {
   const _LibraryEmptyState({
     required this.icon,
     required this.title,
-    required this.body,
+    this.body,
     this.action,
   });
 
   final IconData icon;
   final String title;
-  final String body;
+  final String? body;
   final Widget? action;
 
   @override
@@ -9690,19 +9815,21 @@ class _LibraryEmptyState extends StatelessWidget {
               color: palette.text,
             ),
           ),
-          const SizedBox(height: 6),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Text(
-              body,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12.5,
-                height: 1.55,
-                color: palette.muted,
+          if (body != null) ...[
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Text(
+                body!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.55,
+                  color: palette.muted,
+                ),
               ),
             ),
-          ),
+          ],
           if (action != null) ...[const SizedBox(height: 18), action!],
         ],
       ),
@@ -9733,7 +9860,6 @@ class _SavedWorkspacesPage extends StatelessWidget {
         children: [
           PageHeader(
             title: context.l10n.savedWorkspaces,
-            subtitle: context.l10n.namedTerminalLayoutsSyncEncryptedIncluding,
             actions: [
               OutlinedButton.icon(
                 key: const ValueKey('workspace-save-current'),
@@ -9799,43 +9925,6 @@ class _SavedWorkspacesPage extends StatelessWidget {
                 compact: compact,
               ),
             ),
-          // What a workspace record holds is fine print under the list, so
-          // the saved layouts come first.
-          const SizedBox(height: 16),
-          _WorkspacesPrivacyNote(message: context.l10n.onlyTheHostIdTabOrder),
-        ],
-      ),
-    );
-  }
-}
-
-class _WorkspacesPrivacyNote extends StatelessWidget {
-  const _WorkspacesPrivacyNote({required this.message});
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Icon(
-              Icons.lock_outline_rounded,
-              size: 15,
-              color: palette.teal,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(fontSize: 12, height: 1.5, color: palette.muted),
-            ),
-          ),
         ],
       ),
     );
@@ -10302,11 +10391,6 @@ class _WorkspacePaneSummary extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
             ),
-            separator,
-            TextSpan(
-              text: _shortAuditId(pane.hostId),
-              style: TextStyle(color: palette.orange),
-            ),
           ] else ...[
             TextSpan(
               text: host.name,
@@ -10744,6 +10828,8 @@ class _CreateSplitWorkspaceDialogState
     final splits = _workspaceDraftSplits(_layoutTree);
     final canAddPane = leaves.length < maxWorkspacePanes;
     final previewNode = _layoutTree;
+    // A phone stacks each pane's and divider's controls.
+    final narrow = MediaQuery.sizeOf(context).width < 520;
     return AlertDialog(
       title: Text(context.l10n.createSplitWorkspace),
       content: SizedBox(
@@ -10755,6 +10841,8 @@ class _CreateSplitWorkspaceDialogState
               maxHeight: MediaQuery.sizeOf(context).height * 0.72,
             ),
             child: SingleChildScrollView(
+              // Room for the first field's floating label.
+              padding: const EdgeInsets.only(top: 8),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -10802,11 +10890,9 @@ class _CreateSplitWorkspaceDialogState
                           AppDensity.of(context).radiusMd,
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 94,
-                            child: Column(
+                      child: Builder(
+                        builder: (context) {
+                          final target = Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 TextButton.icon(
@@ -10839,11 +10925,8 @@ class _CreateSplitWorkspaceDialogState
                                     ),
                                   ),
                               ],
-                            ),
-                          ),
-                          const SizedBox(width: 7),
-                          Expanded(
-                            child: KeyedSubtree(
+                            );
+                          final picker = KeyedSubtree(
                               key: ValueKey(
                                 'workspace-split-host-${pane.paneId}',
                               ),
@@ -10881,10 +10964,8 @@ class _CreateSplitWorkspaceDialogState
                                       )
                                     : null,
                               ),
-                            ),
-                          ),
-                          const SizedBox(width: 5),
-                          IconButton(
+                            );
+                          final remove = IconButton(
                             key: ValueKey('workspace-tree-remove-pane-$index'),
                             tooltip: leaves.length <= 2
                                 ? context.l10n.aSplitWorkspaceNeedsAtLeast
@@ -10893,8 +10974,33 @@ class _CreateSplitWorkspaceDialogState
                                 ? null
                                 : () => _removePane(pane.paneId),
                             icon: const Icon(Icons.close_rounded, size: 18),
-                          ),
-                        ],
+                          );
+                          if (narrow) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(child: target),
+                                    remove,
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
+                                picker,
+                                const SizedBox(height: 5),
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              SizedBox(width: 94, child: target),
+                              const SizedBox(width: 7),
+                              Expanded(child: picker),
+                              const SizedBox(width: 5),
+                              remove,
+                            ],
+                          );
+                        },
                       ),
                     ),
                   ],
@@ -10931,27 +11037,7 @@ class _CreateSplitWorkspaceDialogState
                       ),
                     ],
                   ),
-                  const SizedBox(height: 21),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.call_split_rounded,
-                        size: 16,
-                        color: context.palette.muted,
-                      ),
-                      const SizedBox(width: 7),
-                      Expanded(
-                        child: Text(
-                          context.l10n.splitControlsCountDividersEachRatio(splits.length,
-                          ),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: context.palette.muted,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  const SizedBox(height: 11),
                   for (final (index, split) in splits.indexed)
                     Container(
                       key: ValueKey('workspace-split-editor-${split.id}'),
@@ -10963,17 +11049,13 @@ class _CreateSplitWorkspaceDialogState
                           AppDensity.of(context).radiusMd,
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          SizedBox(
-                            width: 72,
-                            child: Text(
+                      child: Builder(
+                        builder: (context) {
+                          final title = Text(
                               context.l10n.splitValuevalue(index + 1),
                               style: const TextStyle(fontSize: 11),
-                            ),
-                          ),
-                          Expanded(
-                            child: KeyedSubtree(
+                            );
+                          final axis = KeyedSubtree(
                               key: ValueKey(
                                 'workspace-split-axis-editor-${split.id}',
                               ),
@@ -11006,12 +11088,8 @@ class _CreateSplitWorkspaceDialogState
                                     onChanged: (axis) =>
                                         _changeSplitAxis(split.id, axis),
                                   ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          SizedBox(
-                            width: 145,
-                            child: KeyedSubtree(
+                            );
+                          final ratio = KeyedSubtree(
                               key: ValueKey(
                                 'workspace-split-ratio-editor-${split.id}',
                               ),
@@ -11048,9 +11126,28 @@ class _CreateSplitWorkspaceDialogState
                                   return null;
                                 },
                               ),
-                            ),
-                          ),
-                        ],
+                            );
+                          if (narrow) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                title,
+                                const SizedBox(height: 10),
+                                axis,
+                                const SizedBox(height: 10),
+                                ratio,
+                              ],
+                            );
+                          }
+                          return Row(
+                            children: [
+                              SizedBox(width: 72, child: title),
+                              Expanded(child: axis),
+                              const SizedBox(width: 8),
+                              SizedBox(width: 145, child: ratio),
+                            ],
+                          );
+                        },
                       ),
                     ),
                   const SizedBox(height: 8),
@@ -11063,6 +11160,7 @@ class _CreateSplitWorkspaceDialogState
                         child: DropdownButton<WorkspaceSplitAxis>(
                           key: const ValueKey('workspace-split-new-axis'),
                           isDense: true,
+                          isExpanded: narrow,
                           value: _newSplitAxis,
                           onChanged: (axis) {
                             if (axis != null)
@@ -11130,9 +11228,13 @@ class _CreateSplitWorkspaceDialogState
                         color: context.palette.muted,
                       ),
                       const SizedBox(width: 7),
-                      Text(
-                        context.l10n.disconnectedRecursivePreview,
-                        style: TextStyle(fontSize: 11, color: context.palette.muted,
+                      Expanded(
+                        child: Text(
+                          context.l10n.disconnectedRecursivePreview,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: context.palette.muted,
+                          ),
                         ),
                       ),
                     ],
@@ -11144,12 +11246,6 @@ class _CreateSplitWorkspaceDialogState
                       key: const ValueKey('workspace-split-draft-preview'),
                       node: previewNode,
                       hosts: widget.hosts,
-                    ),
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    context.l10n.savingAndPreviewingDoNotConnect,
-                    style: TextStyle(fontSize: 11, color: context.palette.muted,
                     ),
                   ),
                 ],
@@ -12504,6 +12600,7 @@ Future<void> _editSnippet(
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<SnippetExecutionMode>(
+                    isExpanded: true,
                     initialValue: mode,
                     decoration: InputDecoration(
                       labelText: context.l10n.executionMode,
@@ -12532,6 +12629,7 @@ Future<void> _editSnippet(
                   const SizedBox(height: 10),
                   if (mode == SnippetExecutionMode.script) ...[
                     DropdownButtonFormField<String>(
+                      isExpanded: true,
                       initialValue: shell,
                       decoration: InputDecoration(
                         labelText: context.l10n.shellLabel2,
@@ -12565,16 +12663,9 @@ Future<void> _editSnippet(
                       decoration: InputDecoration(
                         labelText: context.l10n.scriptBody2,
                         alignLabelWithHint: true,
-                        helperText: context.l10n.theFullScriptIsReviewedBefore,
                       ),
                     ),
                   ] else ...[
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        context.l10n.bashOnlyEachArgvItemIs),
-                    ),
-                    const SizedBox(height: 10),
                     TextField(
                       key: const ValueKey('snippet-program'),
                       controller: program,
@@ -12592,7 +12683,7 @@ Future<void> _editSnippet(
                       style: const TextStyle(fontFamily: 'monospace'),
                       decoration: InputDecoration(
                         labelText: context.l10n.parameterDefinitionsJsonArray2,
-                        helperText: '[{"name":"pattern","type":"text"}] or [{"name":"token","type":"credentialSecret","credential_id":"…"}]. Secret values stay in the referenced password Credential.',
+                        helperText: '[{"name":"pattern","type":"text"}]',
                         alignLabelWithHint: true,
                       ),
                     ),
@@ -12623,7 +12714,10 @@ Future<void> _editSnippet(
                                   setDialogState(() => validationError = null);
                                 } catch (error) {
                                   setDialogState(
-                                    () => validationError = error.toString(),
+                                    () => validationError = _snippetEditError(
+                                      app,
+                                      error,
+                                    ),
                                   );
                                 }
                               }
@@ -12734,7 +12828,9 @@ Future<void> _editSnippet(
                   }
                   Navigator.pop(dialogContext, candidate);
                 } catch (error) {
-                  setDialogState(() => validationError = error.toString());
+                  setDialogState(
+                    () => validationError = _snippetEditError(app, error),
+                  );
                 }
               },
               child: Text(context.l10n.saveSnippet),
@@ -12759,6 +12855,10 @@ Future<void> _editSnippet(
   }
 }
 
+/// The reason a snippet was not accepted, without the exception's class name.
+String _snippetEditError(AppController app, Object error) =>
+    error is FormatException ? error.message : app.friendlyError(error);
+
 Future<SnippetParameter?> _promptCredentialSnippetParameter(
   BuildContext context,
   AppController app,
@@ -12780,6 +12880,7 @@ Future<SnippetParameter?> _promptCredentialSnippetParameter(
           .then<void>((_) {});
       return StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
+          scrollable: true,
           title: Text(context.l10n.addCredentialSecretParameter),
           content: SizedBox(
             width: appDialogWidth(context, 440),
@@ -12796,6 +12897,7 @@ Future<SnippetParameter?> _promptCredentialSnippetParameter(
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   key: const ValueKey('snippet-secret-credential-choice'),
+                  isExpanded: true,
                   initialValue: selectedCredentialId,
                   decoration: InputDecoration(
                     labelText: context.l10n.passwordCredential,
@@ -12804,7 +12906,11 @@ Future<SnippetParameter?> _promptCredentialSnippetParameter(
                     for (final credential in candidates)
                       DropdownMenuItem(
                         value: credential.id,
-                        child: Text(credential.name),
+                        child: Text(
+                          credential.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                   ],
                   onChanged: (value) {
@@ -12813,9 +12919,6 @@ Future<SnippetParameter?> _promptCredentialSnippetParameter(
                     }
                   },
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  context.l10n.theSecretIsReadFromThe),
               ],
             ),
           ),
@@ -12968,6 +13071,7 @@ class _TerminalPageState extends State<_TerminalPage> {
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
         title: Text(
           resume ? context.l10n.resumeTmuxSession : context.l10n.startResumableTmuxSession,
         ),
@@ -13015,6 +13119,7 @@ class _TerminalPageState extends State<_TerminalPage> {
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
         title: Text(context.l10n.removeTmuxSessionReference),
         content: Text(
           context.l10n.thisRemovesTheEncryptedWorkspaceReference),
@@ -13173,14 +13278,16 @@ class _TerminalPageState extends State<_TerminalPage> {
                         : context.palette.orange,
                   ),
                   const SizedBox(width: 7),
-                  Text(
-                    shareStatus.errorMessage ??
-                        context.l10n.terminalSharePhase(shareStatus.phase),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: context.palette.muted,
-                      fontSize: 10,
+                  Flexible(
+                    child: Text(
+                      shareStatus.errorMessage ??
+                          context.l10n.terminalSharePhase(shareStatus.phase),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: context.palette.muted,
+                        fontSize: 10,
+                      ),
                     ),
                   ),
                   if (shareStatus.inputControlEnabled) ...[
@@ -13217,13 +13324,16 @@ class _TerminalPageState extends State<_TerminalPage> {
                       ),
                     ),
                     const SizedBox(width: 5),
-                    SelectableText(
-                      shareStatus.sessionId,
-                      key: const ValueKey('terminal-share-code'),
-                      style: TextStyle(
-                        color: context.palette.muted,
-                        fontSize: 10,
-                        fontFamily: 'monospace',
+                    Flexible(
+                      child: SelectableText(
+                        shareStatus.sessionId,
+                        key: const ValueKey('terminal-share-code'),
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: context.palette.muted,
+                          fontSize: 10,
+                          fontFamily: 'monospace',
+                        ),
                       ),
                     ),
                     IconButton(
@@ -14457,6 +14567,7 @@ return DesktopView(
             queryText,
           );
           return AlertDialog(
+            scrollable: true,
             key: const ValueKey('terminal-command-suggestions-dialog'),
             title: Text(context.l10n.commandSuggestions),
             content: SizedBox(
@@ -14491,9 +14602,10 @@ return DesktopView(
                     ),
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxHeight: 180),
-                      child: ListView(
-                        shrinkWrap: true,
-                        children: [
+                      // The dialog scrolls and asks for intrinsic sizes, which
+                      // a lazy list has not.
+                      child: SingleChildScrollView(
+                        child: Column(children: [
                           for (
                             var index = 0;
                             index < suggestions.length;
@@ -14515,7 +14627,7 @@ return DesktopView(
                                 suggestions[index],
                               ),
                             ),
-                        ],
+                        ]),
                       ),
                     ),
                   ],
@@ -15001,7 +15113,7 @@ throw StateError(context.l10n.snippetChanged);
               onConfigureHistory: () => _showShellIntegration(tab),
               onClearHistory: () => app.clearTerminalShellHistoryFor(tab.id),
               historyNotice: () => app.shellIntegrationActiveFor(tab.id)
-                  ? context.l10n.bashRecordingIsOnUpTo
+                  ? null
                   : context.l10n.completedCommandsAreRecordedAfterEnabling2,
             ),
             )
@@ -15268,11 +15380,17 @@ class _StagedWorkspaceLayout extends StatelessWidget {
                     )
               : '$livePanes/$paneCount live · $directionLabel · $firstPercent/$secondPercent · Connect each pane explicitly'
         : context.l10n.disconnectedConnectTabsExplicitly;
+    final platform = Theme.of(context).platform;
+    final touch =
+        platform == TargetPlatform.android || platform == TargetPlatform.iOS;
     return SizedBox(
-      height: 220,
+      // An arrangement needs a fixed height; a list of tabs is as tall as
+      // its rows.
+      height: workspace.isSplit ? 220 : null,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -15298,9 +15416,9 @@ class _StagedWorkspaceLayout extends StatelessWidget {
                   key: const ValueKey('workspace-clear-staged'),
                   tooltip: context.l10n.closeSavedLayoutPreview,
                   visualDensity: VisualDensity.compact,
-                  constraints: const BoxConstraints.tightFor(
-                    width: 27,
-                    height: 27,
+                  constraints: BoxConstraints.tightFor(
+                    width: touch ? 44 : 27,
+                    height: touch ? 44 : 27,
                   ),
                   padding: EdgeInsets.zero,
                   onPressed: app.clearStagedWorkspace,
@@ -15310,15 +15428,19 @@ class _StagedWorkspaceLayout extends StatelessWidget {
             ),
             Text(
               statusLine,
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 9, color: context.palette.muted),
+              style: TextStyle(fontSize: 11, color: context.palette.muted),
             ),
-            const SizedBox(height: 4),
-            Expanded(
+            const SizedBox(height: 6),
+            Flexible(
+              fit: workspace.isSplit ? FlexFit.tight : FlexFit.loose,
               child: workspace.isSplit
                   ? _savedWorkspaceSplitPreview(app, workspace)
-                  : ListView.builder(
+                  : ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 240),
+                      child: ListView.builder(
+                      shrinkWrap: true,
                       itemCount: workspace.panes.length,
                       itemBuilder: (context, index) {
                         final pane = workspace.panes[index];
@@ -15326,17 +15448,19 @@ class _StagedWorkspaceLayout extends StatelessWidget {
                             .where((item) => item.id == pane.hostId)
                             .firstOrNull;
                         return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 1),
+                          padding: const EdgeInsets.symmetric(vertical: 2),
                           child: OutlinedButton.icon(
                             key: ValueKey(
                               'workspace-connect-${workspace.id}-${pane.paneId}',
                             ),
                             style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 31),
+                              minimumSize: Size(0, touch ? 44 : 31),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 7,
                               ),
-                              visualDensity: VisualDensity.compact,
+                              visualDensity: touch
+                                  ? VisualDensity.standard
+                                  : VisualDensity.compact,
                             ),
                             onPressed: host == null
                                 ? null
@@ -15379,7 +15503,7 @@ class _StagedWorkspaceLayout extends StatelessWidget {
                           ),
                         );
                       },
-                    ),
+                    )),
             ),
           ],
         ),
@@ -15753,6 +15877,7 @@ class _TerminalShareDevicePickerState
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text(context.l10n.shareThisTerminal),
     content: SizedBox(
       width: appDialogWidth(context, 460),
@@ -15765,11 +15890,8 @@ class _TerminalShareDevicePickerState
           const SizedBox(height: 12),
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 285),
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: widget.choices.length,
-              itemBuilder: (context, index) {
-                final choice = widget.choices[index];
+            child: SingleChildScrollView(
+              child: Column(children: widget.choices.map((choice) {
                 final selected = _selectedDeviceIds.contains(
                   choice.recipient.deviceId,
                 );
@@ -15797,7 +15919,7 @@ class _TerminalShareDevicePickerState
                           }
                         }),
                 );
-              },
+              }).toList()),
             ),
           ),
           const SizedBox(height: 8),
@@ -15865,6 +15987,7 @@ class _TerminalShareControllerPickerState
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text(context.l10n.grantInputControl),
     content: SizedBox(
       width: appDialogWidth(context, 440),
@@ -15979,6 +16102,7 @@ class _TerminalShareJoinDialogState extends State<_TerminalShareJoinDialog> {
       return _TerminalObserverDialog(app: widget.app, observer: observer);
     }
     return AlertDialog(
+      scrollable: true,
       title: Text(context.l10n.joinASharedTerminal),
       content: SizedBox(
         width: appDialogWidth(context, 440),
@@ -16139,6 +16263,7 @@ class _TerminalObserverDialogState extends State<_TerminalObserverDialog> {
             ? context.l10n.sharedTerminalHostApprovedControl
             : context.l10n.sharedTerminalReadOnly;
         return Dialog(
+          insetPadding: size.width < 600 ? const EdgeInsets.all(12) : null,
           child: SizedBox(
             width: (size.width - 48).clamp(320.0, 1000.0).toDouble(),
             height: (size.height - 48).clamp(280.0, 760.0).toDouble(),
@@ -16157,6 +16282,8 @@ class _TerminalObserverDialogState extends State<_TerminalObserverDialog> {
                           label: title,
                           child: Text(
                             title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                         ),
@@ -16437,6 +16564,9 @@ class _SyncSettingsSection extends StatelessWidget {
         app.unresolvedConflictCount == 0) {
       return context.l10n.syncIncrementalComplete;
     }
+    if (status == 'idle' && app.pendingCount == 0) {
+      return context.l10n.syncConflictsPending;
+    }
     return _statusLabel(status);
   }
 
@@ -16606,7 +16736,7 @@ class _SyncSettingsSection extends StatelessWidget {
                     : _syncRelativeTime(context, lastSync, now),
                 tooltip: lastSync == null
                     ? null
-                    : DateFormat.yMMMd().add_jm().format(lastSync),
+                    : DateFormat.yMMMd(currentL10n.localeName).add_jm().format(lastSync),
               ),
             ],
             actions: _actions(context),
@@ -16660,7 +16790,7 @@ String _syncRelativeTime(BuildContext context, DateTime at, DateTime now) {
   if (age.isNegative || age.inSeconds < 60) return context.l10n.syncJustNow;
   if (age.inMinutes < 60) return context.l10n.syncMinutesAgo(age.inMinutes);
   if (age.inHours < 24) return context.l10n.syncHoursAgo(age.inHours);
-  return DateFormat.yMMMd().add_jm().format(at);
+  return DateFormat.yMMMd(currentL10n.localeName).add_jm().format(at);
 }
 
 class _ConflictFeedCard extends StatefulWidget {
@@ -16876,7 +17006,7 @@ class _ConflictFeedCardState extends State<_ConflictFeedCard> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        context.l10n.branchSequenceSeqValuevalue(item.seq, timestamp == null ? item.createdAt : DateFormat.yMMMd().add_Hm().format(timestamp),
+                        context.l10n.branchSequenceSeqValuevalue(item.seq, timestamp == null ? item.createdAt : DateFormat.yMMMd(currentL10n.localeName).add_Hm().format(timestamp),
                         ),
                         style: TextStyle(
                           fontSize: 11,
@@ -17165,21 +17295,12 @@ class _HostSecurityConflictMergeDialogState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  context.l10n.connectionSettingsAreKeptAsOne),
-                const SizedBox(height: 8),
-                Text(
                   context.l10n.baseRevisionShortauditidCurrentHeadShortauditid2(_shortAuditId(_preview.baseRevisionId), _shortAuditId(_preview.currentHeadRevisionId),
                   ),
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 14),
                 _buildReviewTable(theme),
-                const SizedBox(height: 10),
-                Text(
-                  context.l10n.credentialSelectionProxySettingsForwardingDetails,
-                  key: const ValueKey('host-security-merge-masked-note'),
-                  style: TextStyle(fontSize: 12, color: context.palette.muted),
-                ),
                 const SizedBox(height: 14),
                 RadioListTile<HostSecurityMergeBranch>(
                   key: const ValueKey('host-security-merge-choice-conflict'),
@@ -17245,7 +17366,9 @@ class _HostSecurityConflictMergeDialogState
             key: const ValueKey('host-security-merge-review-current'),
             onPressed: _loadingCurrent ? null : _reviewCurrent,
             child: Text(
-              _loadingCurrent ? 'Loading…' : context.l10n.reviewCurrentVersion,
+              _loadingCurrent
+                  ? context.l10n.mergeLoading
+                  : context.l10n.reviewCurrentVersion,
             ),
           ),
         FilledButton(
@@ -17258,26 +17381,47 @@ class _HostSecurityConflictMergeDialogState
     );
   }
 
-  Widget _buildReviewTable(ThemeData theme) => Column(
-    children: [
-      for (final field in _preview.fields)
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 115,
-                child: Text(field.label, style: theme.textTheme.labelLarge),
-              ),
-              Expanded(child: _reviewValue('Base', field.base)),
-              const SizedBox(width: 8),
-              Expanded(child: _reviewValue('Conflict', field.conflict)),
-              const SizedBox(width: 8),
-              Expanded(child: _reviewValue('Current', field.current)),
-            ],
+  Widget _buildReviewTable(ThemeData theme) {
+    // Three values beside a label need room; a phone puts the label on top.
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final field in _preview.fields)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Flex(
+              direction: narrow ? Axis.vertical : Axis.horizontal,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: narrow ? null : 115,
+                  child: Text(field.label, style: theme.textTheme.labelLarge),
+                ),
+                if (narrow) _reviewValues(field) else
+                  Expanded(child: _reviewValues(field)),
+              ],
+            ),
           ),
-        ),
+      ],
+    );
+  }
+
+  Widget _reviewValues(HostSecurityFieldPreview field) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Expanded(
+        child: _reviewValue(context.l10n.mergeColumnBase, field.base),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: _reviewValue(context.l10n.mergeColumnConflict, field.conflict),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        child: _reviewValue(context.l10n.mergeColumnCurrent, field.current),
+      ),
     ],
   );
 
@@ -17414,9 +17558,6 @@ class _CredentialConflictMergeDialogState
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  context.l10n.chooseASourceForEachChanged),
-                const SizedBox(height: 8),
-                Text(
                   context.l10n.currentHeadShortauditid(_shortAuditId(_preview.currentHeadRevisionId),
                   ),
                   style: theme.textTheme.bodySmall,
@@ -17484,7 +17625,9 @@ class _CredentialConflictMergeDialogState
             key: const ValueKey('credential-merge-review-current'),
             onPressed: _loadingCurrent ? null : _reloadCurrentVersion,
             child: Text(
-              _loadingCurrent ? 'Reviewing…' : context.l10n.reviewCurrentVersion,
+              _loadingCurrent
+                  ? context.l10n.mergeReviewing
+                  : context.l10n.reviewCurrentVersion,
             ),
           ),
         FilledButton(
@@ -17742,6 +17885,14 @@ String? _safeConflictCounter(String? value) =>
     ? value
     : null;
 
+String _conflictKindLabel(BuildContext context, String kind) => switch (kind) {
+  'concurrent_edit' => context.l10n.conflictKindConcurrentEdit,
+  'delete_edit' => context.l10n.conflictKindDeleteEdit,
+  'id_reuse' => context.l10n.conflictKindIdReuse,
+  'archive_from_other_device' => context.l10n.conflictKindOtherDevice,
+  _ => context.l10n.conflictKindOther,
+};
+
 class _ConflictCard extends StatelessWidget {
   const _ConflictCard({required this.app, required this.conflict});
   final AppController app;
@@ -17771,12 +17922,20 @@ class _ConflictCard extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      app.labelForRecord(id),
-                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          app.labelForRecord(id),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        _Tag(label: context.l10n.redactedDraft),
+                      ],
                     ),
                   ),
-                  _Tag(label: context.l10n.redactedDraft),
                 ],
               ),
               const SizedBox(height: 10),
@@ -17861,12 +18020,20 @@ class _ConflictCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(
-                    app.labelForRecord(id),
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  child: Wrap(
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        app.labelForRecord(id),
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      _Tag(label: _conflictKindLabel(context, kind)),
+                    ],
                   ),
                 ),
-                _Tag(label: kind.replaceAll('_', ' ')),
               ],
             ),
             const SizedBox(height: 10),
@@ -17923,21 +18090,23 @@ class _ConflictCard extends StatelessWidget {
                 ),
               ),
             ],
-            const SizedBox(height: 12),
-            Text(
-              isWorkspaceConflict
-                  ? context.l10n.concurrentLayoutEditsAreKeptAs
-                  : importedFromOtherDevice
-                  ? context.l10n.thisSignedOutboxBranchCameFrom
-                  : remoteHeader == null
-                  ? context.l10n.theLocalBranchAndItsOriginal
-                  : context.l10n.bothRevisionsStayEncryptedInLocal,
-              style: TextStyle(
-                color: context.palette.muted,
-                fontSize: 12,
-                height: 1.45,
+            if (isWorkspaceConflict ||
+                importedFromOtherDevice ||
+                remoteHeader == null) ...[
+              const SizedBox(height: 12),
+              Text(
+                isWorkspaceConflict
+                    ? context.l10n.concurrentLayoutEditsAreKeptAs
+                    : importedFromOtherDevice
+                    ? context.l10n.thisSignedOutboxBranchCameFrom
+                    : context.l10n.theLocalBranchAndItsOriginal,
+                style: TextStyle(
+                  color: context.palette.muted,
+                  fontSize: 12,
+                  height: 1.45,
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -18271,7 +18440,7 @@ class _AuditPage extends StatelessWidget {
             ? context.l10n.accountEventsAreStillVisibleOnly
             : app.auditHasMore
             ? context.l10n.theServerPageContainsSeveralVisible
-            : context.l10n.committedAdminActionsAppearHereNew,
+            : null,
       );
     } else {
       content = _AuditTimeline(
@@ -18286,7 +18455,6 @@ class _AuditPage extends StatelessWidget {
         children: [
           PageHeader(
             title: context.l10n.auditRecords,
-            subtitle: context.l10n.readOnlyViewOfCommittedAccount,
             actions: [
               _scopeSwitcher(context),
               OutlinedButton.icon(
@@ -18923,6 +19091,24 @@ String _instanceAdminAuditActionLabel(String action) => switch (action) {
   'admin.vault_quota_set' => currentL10n.anAdministratorChangedTheVaultQuota,
   'instance.account_invitation_issued' => currentL10n.instanceAdminInvitationIssued,
   'instance.account_invitation_revoked' => currentL10n.instanceAdminInvitationRevoked,
+  'instance.role_set' => currentL10n.auditInstanceRoleSet,
+  'instance.role_removed' => currentL10n.auditInstanceRoleRemoved,
+  'instance.organization_owner_set' => currentL10n.auditOrganizationOwnerSet,
+  'instance.organization_member_removed' =>
+    currentL10n.auditOrganizationMemberRemoved,
+  'instance.credential_escrow_key_created' => currentL10n.auditEscrowKeyCreated,
+  'instance.credential_escrow_key_reset' => currentL10n.auditEscrowKeyReset,
+  'instance.credential_escrow_key_wrap_stored' =>
+    currentL10n.auditEscrowKeyWrapStored,
+  'instance.credential_escrow_listed' => currentL10n.auditEscrowListed,
+  'instance.credential_escrow_viewed' => currentL10n.auditEscrowViewed,
+  'instance.credential_policy_changed' =>
+    currentL10n.auditCredentialPolicyChanged,
+  'instance.credential_visibility_changed' =>
+    currentL10n.auditCredentialVisibilityChanged,
+  'admin.security_policy_updated' => currentL10n.auditSecurityPolicyUpdated,
+  'admin.security_network_unblocked' =>
+    currentL10n.auditSecurityNetworkUnblocked,
   // Keep older rows written before action names were namespaced readable.
   'maintenance.backup.completed' => currentL10n.backupCompleted,
   _ => action.replaceAll('.', ' · '),
@@ -19277,7 +19463,6 @@ class _DevicesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
     final approve = app.activeVault == null
         ? FilledButton.icon(
             onPressed: () => _approveDevice(context, app),
@@ -19298,14 +19483,7 @@ class _DevicesPage extends StatelessWidget {
         children: [
           PageHeader(
             title: context.l10n.trustedDevices,
-            subtitle: context.l10n.onlyASignedEnrollmentFromAn,
             actions: [approve],
-          ),
-          const SizedBox(height: 16),
-          PageNotice(
-            icon: Icons.admin_panel_settings_outlined,
-            tone: palette.teal,
-            message: context.l10n.eachDeviceKeepsItsPrivateSigning,
           ),
           const SizedBox(height: 22),
           LayoutBuilder(
@@ -19794,6 +19972,7 @@ Future<void> _signOutDevice(
   final confirmed = await showAppDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
+      scrollable: true,
       title: Text(context.l10n.signOutDeviceTitle),
       content: Text(context.l10n.signOutDeviceDescription(name)),
       actions: [
@@ -19821,6 +20000,7 @@ Future<bool?> _confirmRevokeDevice(
   String name) => showAppDialog<bool>(
   context: context,
   builder: (context) => AlertDialog(
+    scrollable: true,
     title: Text(context.l10n.revokeDevice2),
     content: Text(
       context.l10n.nameWillLoseAccountAccessAnd(name)),
@@ -19845,10 +20025,11 @@ Future<void> _approveDevice(BuildContext context, AppController app) async {
     context: context,
     builder: (context) => StatefulBuilder(
       builder: (context, setDialogState) => AlertDialog(
+        scrollable: true,
         title: Text(
           target == null
               ? context.l10n.reviewDeviceEnrollment
-              : context.l10n.approveValuevalue('${target!['name'] ?? 'new device'}',
+              : context.l10n.approveValuevalue('${target!['name'] ?? context.l10n.unnamedDevice}',
                 ),
         ),
         content: SizedBox(
@@ -19885,7 +20066,9 @@ Future<void> _approveDevice(BuildContext context, AppController app) async {
                     ),
                     _DetailLine(
                       label: context.l10n.newDevice,
-                      value: target!['name'] as String? ?? 'Unnamed',
+                      value:
+                          target!['name'] as String? ??
+                          context.l10n.unnamedDevice,
                     ),
                     _DetailLine(
                       label: context.l10n.deviceId,
@@ -20023,6 +20206,13 @@ throw FormatException(
   export.dispose();
 }
 
+String _vaultRoleLabel(BuildContext context, String role) => switch (role) {
+  'owner' => context.l10n.cloudAccessOrgRoleOwner,
+  'editor' => context.l10n.cloudAccessRoleEditor,
+  'viewer' => context.l10n.cloudAccessRoleViewer,
+  _ => role,
+};
+
 class VaultLifecycleTile extends StatelessWidget {
   const VaultLifecycleTile({
     required this.vault,
@@ -20047,9 +20237,9 @@ class VaultLifecycleTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final deleting = vault.status == 'deleting';
     final statusLabel = switch (vault.status) {
-      'active' => vault.canWrite ? 'ACTIVE' : context.l10n.readOnly2,
+      'active' => vault.canWrite ? context.l10n.active : context.l10n.readOnly2,
       'deleting' => context.l10n.deletionScheduled,
-      _ => 'UNAVAILABLE',
+      _ => context.l10n.vaultStatusUnavailable,
     };
     final statusColor = switch (vault.status) {
       'active' when vault.canWrite => context.palette.teal,
@@ -20066,22 +20256,51 @@ class VaultLifecycleTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(Icons.folder_outlined, color: context.palette.lime),
-            title: Text(displayName),
-            subtitle: Text(
-              context.l10n.roleKeyEpochActivekeyepochMembershipMembershipversion(vault.role, vault.activeKeyEpoch, vault.membershipVersion,
-                  ),
-              style: TextStyle(color: context.palette.muted, fontSize: 11),
-            ),
-            trailing: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 4,
+          // Status and actions go below the name: beside it a phone leaves it
+          // a few letters per line.
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (vault.adminVisible) // credential-visibility
-                  const CredentialVisibilityVaultBadge(),
-                _StatusDot(label: statusLabel, color: statusColor),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2, right: 10),
+                  child: Icon(
+                    Icons.folder_outlined,
+                    color: context.palette.lime,
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(displayName),
+                      const SizedBox(height: 2),
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 10,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            _vaultRoleLabel(context, vault.role),
+                            style: TextStyle(
+                              color: context.palette.muted,
+                              fontSize: 11,
+                            ),
+                          ),
+                          _StatusDot(label: statusLabel, color: statusColor),
+                          if (isCurrent && onOpen == null && !deleting)
+                            _StatusDot(
+                              label: context.l10n.currentVault,
+                              color: context.palette.lime,
+                            ),
+                          if (vault.adminVisible) // credential-visibility
+                            const CredentialVisibilityVaultBadge(),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
                 if (onOpen != null)
                   IconButton(
                     tooltip: context.l10n.openVault,
@@ -20101,10 +20320,12 @@ class VaultLifecycleTile extends StatelessWidget {
             _DetailLine(
               label: context.l10n.deletionRequested,
               value: _vaultLifecycleDate(vault.requestedAt),
+              mono: false,
             ),
             _DetailLine(
               label: context.l10n.permanentPurgeAfter,
               value: _vaultLifecycleDate(vault.purgeAfter),
+              mono: false,
             ),
             const SizedBox(height: 7),
             Text(
@@ -20129,15 +20350,6 @@ class VaultLifecycleTile extends StatelessWidget {
               ),
             ],
           ] else if (vault.status == 'active' && vault.role == 'owner') ...[
-            const SizedBox(height: 14),
-            Text(
-              context.l10n.deletingThisVaultStartsTheServer,
-              style: TextStyle(
-                color: context.palette.muted,
-                fontSize: 11,
-                height: 1.5,
-              ),
-            ),
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerLeft,
@@ -20160,12 +20372,6 @@ class VaultLifecycleTile extends StatelessWidget {
               ),
             ),
           ],
-          if (isCurrent && onOpen == null && !deleting)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: _StatusDot(label: context.l10n.currentVault, color: context.palette.lime,
-              ),
-            ),
         ],
       ),
     );
@@ -20206,7 +20412,7 @@ String _vaultLifecycleDate(String? value) {
   if (value == null) return '—';
   final parsed = DateTime.tryParse(value);
   if (parsed == null) return value;
-  return '${DateFormat.yMMMd().add_jm().format(parsed.toLocal())} (local time)';
+  return DateFormat.yMMMd(currentL10n.localeName).add_jm().format(parsed.toLocal());
 }
 
 class _MobilePushSettingsCard extends StatelessWidget {
@@ -20219,7 +20425,7 @@ class _MobilePushSettingsCard extends StatelessWidget {
     final configured = app.mobilePushConfigured;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 9),
+        padding: EdgeInsets.all(AppDensity.of(context).space6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -20245,25 +20451,22 @@ class _MobilePushSettingsCard extends StatelessWidget {
                         }
                       }
                     },
-              secondary: const Icon(Icons.notifications_active_outlined),
               title: Text(context.l10n.backgroundSyncNotifications),
               subtitle: app.mobilePushBusy
                   ? Text(context.l10n.updatingThisDevice)
                   : null,
             ),
-            Padding(
-              padding: const EdgeInsets.only(left: 48, bottom: 8),
-              child: Text(
-                configured
-                    ? context.l10n.theOperatingSystemWillAskFor
-                    : context.l10n.thisMobileAppBuildHasNo,
-                style: TextStyle(
-                  color: context.palette.muted,
-                  fontSize: 12,
-                  height: 1.45,
+            if (!configured)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  context.l10n.thisMobileAppBuildHasNo,
+                  style: TextStyle(
+                    color: context.palette.orange,
+                    fontSize: 12,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),
@@ -20300,10 +20503,13 @@ class _SettingsPage extends StatelessWidget {
           id: 'workspace',
           title: context.l10n.workspace,
           icon: Icons.dashboard_outlined,
-          builder: (_) => SettingsCards(
+          builder: (sectionContext) => SettingsCards(
             children: [
               const SettingsCard(child: AppLanguageSettings()),
-              const ScopedWorkspaceModeSettings(),
+              // Hidden where there is only one mode, gap and all.
+              if (!serverHostedClient &&
+                  WorkspaceModeScope.of(sectionContext) != null)
+                const ScopedWorkspaceModeSettings(),
               const SettingsCard(child: TabDuplicateSetting()),
               if (RdpAcceleration.supported)
                 const SettingsCard(child: RdpAccelerationSetting()),
@@ -20319,7 +20525,6 @@ class _SettingsPage extends StatelessWidget {
               Card(
                 child: ListTile(
                   title: Text(context.l10n.legacySharedCredentials),
-                  subtitle: Text(context.l10n.passwordsAndKeysForNewHosts2),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => app.showWorkspacePage(WorkspacePage.credentials),
                 ),
@@ -20344,7 +20549,6 @@ class _SettingsPage extends StatelessWidget {
             id: 'sync',
             title: context.l10n.syncSettingsTitle,
             icon: Icons.sync_rounded,
-            wide: true,
             builder: (_) =>
                 _SyncSettingsSection(app: app, localImport: localImport),
           ),
@@ -20453,9 +20657,13 @@ class _SettingsPage extends StatelessWidget {
           id: deviceLoginSettingsSectionId,
           title: context.l10n.deviceCodeSignInTitle,
           icon: Icons.phonelink_lock_outlined,
-          builder: (_) => DeviceCodeLoginPanel(
-            key: ValueKey((app.api?.baseUrl, app.session?.accountId)),
-            app: app,
+          builder: (_) => SettingsCards(
+            children: [
+              DeviceCodeLoginPanel(
+                key: ValueKey((app.api?.baseUrl, app.session?.accountId)),
+                app: app,
+              ),
+            ],
           ),
         ),
         SettingsSection(
@@ -20464,7 +20672,7 @@ class _SettingsPage extends StatelessWidget {
           icon: Icons.folder_shared_outlined,
           builder: (_) => _WithOrganizations(
             service: cloudAccess,
-            child: Card(
+            child: SettingsCards(children: [Card(
               child: Padding(
               padding: const EdgeInsets.all(17),
               child: Column(
@@ -20472,7 +20680,7 @@ class _SettingsPage extends StatelessWidget {
                 children: [
                   Text(
                     context.l10n.vaults,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                   if (app.activeVault == null) ...[
                     const SizedBox(height: 6),
@@ -20508,57 +20716,60 @@ class _SettingsPage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: app.vaultLifecycleBusy
-                        ? null
-                        : () => _refreshVaultStates(context, app),
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: Text(context.l10n.refreshVaultStates),
-                  ),
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => _createVault(context, app),
-                    icon: const Icon(Icons.create_new_folder_outlined),
-                    label: Text(
-                      app.activeVault == null
-                          ? context.l10n.createEncryptedVault
-                          : context.l10n.createAnotherVault,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  if (app.activeVault?.role == 'owner' ||
-                      app.isActingVaultManager(app.activeVault))
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
                     OutlinedButton.icon(
-                      onPressed: app.activeVault?.canWrite == true
-                          ? () => _inviteVaultMember(context, app)
-                          : null,
-                      icon: const Icon(Icons.group_add_outlined),
-                      label: Text(context.l10n.inviteMember),
-                    ),
-                  if (app.activeVault != null) ...[
-                    const SizedBox(height: 8),
-                    OutlinedButton.icon(
-                      onPressed: app.vaultMembershipBusy
+                      onPressed: app.vaultLifecycleBusy
                           ? null
-                          : () => _manageVaultMembers(context, app),
-                      icon: const Icon(Icons.manage_accounts_outlined),
+                          : () => _refreshVaultStates(context, app),
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: Text(context.l10n.refreshVaultStates),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _createVault(context, app),
+                      icon: const Icon(Icons.create_new_folder_outlined),
                       label: Text(
-                        app.canManageVaultMembers(app.activeVault)
-                            ? context.l10n.manageVaultMembers
-                            : context.l10n.viewVaultMembers,
+                        app.activeVault == null
+                            ? context.l10n.createEncryptedVault
+                            : context.l10n.createAnotherVault,
                       ),
                     ),
-                  ],
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => _acceptVaultInvitation(context, app),
-                    icon: const Icon(Icons.mark_email_read_outlined),
-                    label: Text(context.l10n.acceptInvitation),
+                    if (app.activeVault?.role == 'owner' ||
+                        app.isActingVaultManager(app.activeVault))
+                      OutlinedButton.icon(
+                        onPressed: app.activeVault?.canWrite == true
+                            ? () => _inviteVaultMember(context, app)
+                            : null,
+                        icon: const Icon(Icons.group_add_outlined),
+                        label: Text(context.l10n.inviteMember),
+                      ),
+                    if (app.activeVault != null) ...[
+                        OutlinedButton.icon(
+                        onPressed: app.vaultMembershipBusy
+                            ? null
+                            : () => _manageVaultMembers(context, app),
+                        icon: const Icon(Icons.manage_accounts_outlined),
+                        label: Text(
+                          app.canManageVaultMembers(app.activeVault)
+                              ? context.l10n.manageVaultMembers
+                              : context.l10n.viewVaultMembers,
+                        ),
+                      ),
+                    ],
+                    OutlinedButton.icon(
+                      onPressed: () => _acceptVaultInvitation(context, app),
+                      icon: const Icon(Icons.mark_email_read_outlined),
+                      label: Text(context.l10n.acceptInvitation),
+                    ),
+                    ],
                   ),
                 ],
               ),
             ),
           ),
+          ]),
           ),
         ),
         if (app.activeVault != null)
@@ -20592,7 +20803,8 @@ class _SettingsPage extends StatelessWidget {
             id: 'trust',
             title: context.l10n.sshHostTrust,
             icon: Icons.verified_user_outlined,
-            builder: (_) => _KnownHostTrustPanel(app: app),
+            builder: (_) =>
+                SettingsCards(children: [_KnownHostTrustPanel(app: app)]),
           ),
         if (webAppUpdateMonitor != null || AppUpdateController.instance != null)
           SettingsSection(
@@ -20633,7 +20845,7 @@ class _SettingsPage extends StatelessWidget {
                     children: [
                       Text(
                         context.l10n.accountDevice,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 9),
                       _DetailLine(
@@ -20663,60 +20875,16 @@ class _SettingsPage extends StatelessWidget {
                         encodedKey: app.instance?.signingPublicKey,
                         color: context.palette.lime,
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        context.l10n.compareThisPublicFingerprintWithAnother,
-                        style: TextStyle(color: context.palette.muted, fontSize: 11,
-                        ),
-                      ),
                       const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: () => _exportVaultShareRequest(context, app),
-                        icon: const Icon(Icons.ios_share_outlined),
-                        label: Text(context.l10n.copySignedShareRequest),
-                      ),
                       _DetailLine(
                         label: context.l10n.protocol,
                         value: 'v${app.instance?.protocolVersion ?? 1}',
                       ),
-                      _DetailLine(
-                        label: context.l10n.capabilities,
-                        value: app.instance?.capabilities.join(', ') ?? '—',
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(17),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        context.l10n.securityPolicy,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 10),
-                      _PolicyRow(
-                        icon: Icons.check_circle_outline,
-                        text: context.l10n.masterPasswordIsUsedOnlyFor,
-                      ),
-                      _PolicyRow(
-                        icon: Icons.check_circle_outline,
-                        text: context.l10n.vaultNameHostsCredentialsAndSnippets,
-                      ),
-                      _PolicyRow(
-                        icon: Icons.check_circle_outline,
-                        text: context.l10n.sshHostKeyChangesAreRejected,
-                      ),
-                      _PolicyRow(
-                        icon: Icons.check_circle_outline,
-                        text: context.l10n.privateSigningAndEncryptionKeysStay,
-                      ),
-                      _PolicyRow(
-                        icon: Icons.info_outline,
-                        text: context.l10n.instanceWideBootstrapAndNetworkPolicy,
+                      const SizedBox(height: 7),
+                      OutlinedButton.icon(
+                        onPressed: () => _exportVaultShareRequest(context, app),
+                        icon: const Icon(Icons.ios_share_outlined),
+                        label: Text(context.l10n.copySignedShareRequest),
                       ),
                     ],
                   ),
@@ -20760,6 +20928,15 @@ List<AdminPanelSection> _adminPanelSections(
           !app.instanceAdminOverviewLoading) {
         unawaited(app.loadInstanceAdminOverview());
       }
+      if (!app.isInstanceAdmin) return;
+      if (app.instanceAdminPushHealth == null &&
+          !app.instanceAdminPushHealthLoading) {
+        unawaited(app.loadInstanceAdminPushHealth());
+      }
+      if (app.instanceAdminMetricsCredentialStatus == null &&
+          !app.instanceAdminMetricsCredentialLoading) {
+        unawaited(app.loadInstanceAdminMetricsCredential());
+      }
     },
     builder: (_, app) => SettingsCards(
       children: [
@@ -20780,6 +20957,10 @@ List<AdminPanelSection> _adminPanelSections(
     onFirstShown: (app) {
       if (app.adminAccountsPage == null && !app.adminAccountsLoading) {
         unawaited(app.loadAdminAccounts());
+      }
+      if (app.adminAccountInvitationsPage == null &&
+          !app.adminAccountInvitationsLoading) {
+        unawaited(app.loadAdminAccountInvitations(offset: 0));
       }
     },
     builder: (_, app) => SettingsCards(
@@ -20861,7 +21042,18 @@ List<AdminPanelSection> _adminPanelSections(
     id: 'instance-vaults',
     icon: Icons.folder_shared_outlined,
     title: (l10n) => l10n.adminPanelVaultsTitle,
+    wide: true,
     available: (app) => app.canInstance(InstanceCapability.vaultsRead),
+    onFirstShown: (app) {
+      if (app.adminVaultsPage == null && !app.adminVaultsLoading) {
+        unawaited(app.loadAdminVaults());
+      }
+      if (app.isInstanceAdmin &&
+          app.instanceAdminSyncPolicy == null &&
+          !app.instanceAdminSyncPolicyLoading) {
+        unawaited(app.loadInstanceAdminSyncPolicy());
+      }
+    },
     builder: (_, app) => SettingsCards(
       children: [
         _AdminVaultsCard(app: app),
@@ -20874,6 +21066,7 @@ List<AdminPanelSection> _adminPanelSections(
     icon: Icons.backup_outlined,
     title: (l10n) => l10n.backupRestoreAndMaintenance,
     available: (app) => app.isInstanceAdmin,
+    onFirstShown: (app) => unawaited(_loadInstanceBackupSection(app)),
     builder: (_, app) {
       final supportedActions =
           app.adminMaintenanceJobsPage?.supportedActions ?? const <String>[];
@@ -20895,11 +21088,44 @@ List<AdminPanelSection> _adminPanelSections(
     id: 'audit',
     icon: Icons.fact_check_outlined,
     title: (l10n) => l10n.auditLog,
+    wide: true,
     available: (app) => app.canInstance(InstanceCapability.auditRead),
+    onFirstShown: (app) {
+      if (app.adminAuditPage == null && !app.adminAuditLoading) {
+        unawaited(app.refreshInstanceAdminAudit());
+      }
+    },
     builder: (_, app) =>
         SettingsCards(children: [_InstanceAdminAuditCard(app: app)]),
   ),
 ];
+
+/// The jobs list says which backup functions the server has; their statuses
+/// are read once that is known.
+Future<void> _loadInstanceBackupSection(AppController app) async {
+  if (app.adminMaintenanceJobsPage == null &&
+      !app.adminMaintenanceJobsLoading) {
+    await app.loadAdminMaintenanceJobs(offset: 0);
+  }
+  if (!app.isInstanceAdmin) return;
+  final actions =
+      app.adminMaintenanceJobsPage?.supportedActions ?? const <String>[];
+  if (actions.contains('backup_status') &&
+      app.instanceAdminBackupStatus == null &&
+      !app.instanceAdminBackupStatusLoading) {
+    unawaited(app.loadInstanceAdminBackupStatus());
+  }
+  if (actions.contains('backup_replication') &&
+      app.instanceAdminBackupReplicationStatus == null &&
+      !app.instanceAdminBackupReplicationLoading) {
+    unawaited(app.loadInstanceAdminBackupReplicationStatus());
+  }
+  if (actions.contains('backup_schedule') &&
+      app.instanceAdminBackupSchedule == null &&
+      !app.instanceAdminBackupScheduleLoading) {
+    unawaited(app.loadInstanceAdminBackupSchedule());
+  }
+}
 
 class _InstanceAdminPushHealthCard extends StatelessWidget {
   const _InstanceAdminPushHealthCard({required this.app});
@@ -20918,19 +21144,6 @@ class _InstanceAdminPushHealthCard extends StatelessWidget {
             Text(
               context.l10n.pushProviderHealth,
               style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 5),
-            Text(
-              context.l10n.readOnlyProviderConfigurationAggregateQueue,
-              style: TextStyle(color: context.palette.muted, fontSize: 12),
-            ),
-            const SizedBox(height: 8),
-            Semantics(
-              label: context.l10n.pushIsABestEffortWake,
-              child: Text(
-                context.l10n.configuredMeansThisServerProcessLoaded,
-                style: const TextStyle(fontSize: 12, height: 1.45),
-              ),
             ),
             if (app.instanceAdminPushHealthLoading) ...[
               const SizedBox(height: 12),
@@ -20963,7 +21176,7 @@ class _InstanceAdminPushHealthCard extends StatelessWidget {
                   _DetailLine(
                     label: context.l10n.providerAdapter,
                     value: provider.configured
-                        ? 'Configured'
+                        ? context.l10n.adminConfigured
                         : context.l10n.notConfigured,
                   ),
                   _DetailLine(
@@ -21012,9 +21225,7 @@ class _InstanceAdminPushHealthCard extends StatelessWidget {
                 ),
               _DetailLine(
                 label: context.l10n.snapshotGenerated,
-                value: DateFormat.yMMMd().add_jm().format(
-                  value.generatedAt.toLocal(),
-                ),
+                value: adminDate(context, value.generatedAt, time: true),
               ),
             ],
             const SizedBox(height: 10),
@@ -21059,11 +21270,6 @@ class _InstanceAdminOverviewCard extends StatelessWidget {
               context.l10n.instanceAdminOverview,
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            const SizedBox(height: 5),
-            Text(
-              context.l10n.readOnlyInstanceIdentityUsageAnd,
-              style: TextStyle(color: context.palette.muted, fontSize: 12),
-            ),
             if (app.instanceAdminOverviewLoading) ...[
               const SizedBox(height: 12),
               const LinearProgressIndicator(),
@@ -21103,8 +21309,12 @@ class _InstanceAdminOverviewCard extends StatelessWidget {
               const SizedBox(height: 20),
               _DetailLine(
                 label: context.l10n.accounts,
-                value:
-                    '${_adminCount(value.accountsTotal)} total · ${_adminCount(value.accountsActive)} active · ${_adminCount(value.accountsDisabled)} disabled · ${_adminCount(value.accountsDeleting)} deleting',
+                value: context.l10n.adminAccountCounts(
+                  _adminCount(value.accountsTotal),
+                  _adminCount(value.accountsActive),
+                  _adminCount(value.accountsDisabled),
+                  _adminCount(value.accountsDeleting),
+                ),
               ),
               _DetailLine(
                 label: context.l10n.devicesActive,
@@ -21112,19 +21322,26 @@ class _InstanceAdminOverviewCard extends StatelessWidget {
               ),
               _DetailLine(
                 label: context.l10n.vaults,
-                value:
-                    '${_adminCount(value.vaultsActive)} active · ${_adminCount(value.vaultsDeleting)} deleting',
+                value: context.l10n.adminVaultCountLine(
+                  _adminCount(value.vaultsActive),
+                  _adminCount(value.vaultsDeleting),
+                ),
               ),
               _DetailLine(
                 label: context.l10n.storedData,
-                value:
-                    '${_formatAdminBytes(value.storedBytes)} used · ${_formatAdminBytes(value.reservedUploadBytes)} reserved · ${_formatAdminBytes(value.vaultQuotaBytes)} quota',
+                value: context.l10n.adminStorageLine(
+                  adminBytes(value.storedBytes),
+                  adminBytes(value.reservedUploadBytes),
+                  adminBytes(value.vaultQuotaBytes),
+                ),
               ),
               const SizedBox(height: 20),
               if (value.relayEnabled case final enabled?)
                 _DetailLine(
                   label: context.l10n.sshRelay,
-                  value: enabled ? 'Enabled' : 'Disabled',
+                  value: enabled
+                      ? context.l10n.enabled
+                      : context.l10n.disabled,
                 ),
               if (value.relayMaxConnectionsPerUser case final limit?)
                 _DetailLine(
@@ -21133,9 +21350,7 @@ class _InstanceAdminOverviewCard extends StatelessWidget {
                 ),
               _DetailLine(
                 label: context.l10n.generatedAt,
-                value: DateFormat.yMMMd().add_jm().format(
-                  value.generatedAt.toLocal(),
-                ),
+                value: adminDate(context, value.generatedAt, time: true),
               ),
             ],
             const SizedBox(height: 10),
@@ -21328,11 +21543,6 @@ class _InstanceAdminMetricsCredentialCard extends StatelessWidget {
               context.l10n.prometheusScrapeCredential,
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            const SizedBox(height: 5),
-            Text(
-              context.l10n.createADedicatedReadOnlyBearer,
-              style: TextStyle(color: context.palette.muted, fontSize: 12),
-            ),
             if (app.instanceAdminMetricsCredentialLoading ||
                 app.instanceAdminMetricsCredentialSaving) ...[
               const SizedBox(height: 12),
@@ -21342,14 +21552,14 @@ class _InstanceAdminMetricsCredentialCard extends StatelessWidget {
               const SizedBox(height: 10),
               _DetailLine(
                 label: context.l10n.credentialStatus,
-                value: value.active ? 'Active' : context.l10n.noActiveCredential,
+                value: value.active
+                    ? context.l10n.adminPanelAccountStatusActive
+                    : context.l10n.noActiveCredential,
               ),
               if (value.updatedAt case final updatedAt?)
                 _DetailLine(
                   label: context.l10n.lastChanged,
-                  value: DateFormat.yMMMd().add_jm().format(
-                    updatedAt.toLocal(),
-                  ),
+                  value: adminDate(context, updatedAt, time: true),
                 ),
             ],
             if (app.instanceAdminMetricsCredentialError case final error?) ...[
@@ -21438,11 +21648,6 @@ class _InstanceAdminBackupStatusCard extends StatelessWidget {
               context.l10n.instanceBackupStatus,
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            const SizedBox(height: 5),
-            Text(
-              context.l10n.showsTheLatestCompletedBackupAttempt,
-              style: TextStyle(color: context.palette.muted, fontSize: 12),
-            ),
             if (app.instanceAdminBackupStatusLoading) ...[
               const SizedBox(height: 12),
               const LinearProgressIndicator(),
@@ -21467,13 +21672,13 @@ class _InstanceAdminBackupStatusCard extends StatelessWidget {
               const SizedBox(height: 12),
               _DetailLine(
                 label: context.l10n.result,
-                value: value.result == 'succeeded' ? 'Succeeded' : 'Failed',
+                value: value.result == 'succeeded'
+                    ? context.l10n.succeeded2
+                    : context.l10n.failed2,
               ),
               _DetailLine(
                 label: context.l10n.attemptedAt,
-                value: DateFormat.yMMMd().add_jm().format(
-                  value.attemptedAt.toLocal(),
-                ),
+                value: adminDate(context, value.attemptedAt, time: true),
               ),
               if (value.result == 'succeeded') ...[
                 _DetailLine(
@@ -21531,11 +21736,6 @@ class _InstanceAdminBackupReplicationCard extends StatelessWidget {
               context.l10n.offSiteEncryptedBackupCopies,
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            const SizedBox(height: 5),
-            Text(
-              context.l10n.theServerCanCopyEncryptedInstance,
-              style: TextStyle(color: context.palette.muted, fontSize: 12),
-            ),
             if (statusLoading) ...[
               const SizedBox(height: 12),
               const LinearProgressIndicator(),
@@ -21587,7 +21787,9 @@ class _InstanceAdminBackupReplicationCard extends StatelessWidget {
               const SizedBox(height: 10),
               _DetailLine(
                 label: context.l10n.remoteReplication,
-                value: status.configured ? 'Configured' : context.l10n.notConfigured,
+                value: status.configured
+                    ? context.l10n.adminConfigured
+                    : context.l10n.notConfigured,
               ),
               if (status.configured)
                 _DetailLine(
@@ -21606,9 +21808,7 @@ class _InstanceAdminBackupReplicationCard extends StatelessWidget {
                 ),
                 _DetailLine(
                   label: context.l10n.attemptedAt,
-                  value: DateFormat.yMMMd().add_jm().format(
-                    value.attemptedAt.toLocal(),
-                  ),
+                  value: adminDate(context, value.attemptedAt, time: true),
                 ),
                 if (value.archiveBytes case final bytes?)
                   _DetailLine(
@@ -21771,11 +21971,6 @@ class _InstanceAdminBackupScheduleCardState
               context.l10n.scheduledEncryptedBackups,
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            const SizedBox(height: 5),
-            Text(
-              context.l10n.chooseHowOftenThisServerCreates,
-              style: TextStyle(color: context.palette.muted, fontSize: 12),
-            ),
             if (app.instanceAdminBackupScheduleLoading) ...[
               const SizedBox(height: 12),
               const LinearProgressIndicator(),
@@ -21811,10 +22006,12 @@ class _InstanceAdminBackupScheduleCardState
                           : context.palette.orange,
                     ),
                     const SizedBox(width: 7),
-                    Text(
-                      value.backupConfigured
-                          ? context.l10n.serverBackupConfigurationReady
-                          : context.l10n.serverBackupConfigurationNotReady,
+                    Expanded(
+                      child: Text(
+                        value.backupConfigured
+                            ? context.l10n.serverBackupConfigurationReady
+                            : context.l10n.serverBackupConfigurationNotReady,
+                      ),
                     ),
                   ],
                 ),
@@ -21831,9 +22028,7 @@ class _InstanceAdminBackupScheduleCardState
                 key: const ValueKey('admin-backup-schedule-enabled'),
                 contentPadding: EdgeInsets.zero,
                 title: Text(context.l10n.enableScheduledBackups),
-                subtitle: Text(
-                  context.l10n.setTheIntervalBelowThenSave),
-                value: _enabled,
+                  value: _enabled,
                 onChanged: busy || (!value.backupConfigured && !_enabled)
                     ? null
                     : (enabled) => setState(() {
@@ -21843,7 +22038,7 @@ class _InstanceAdminBackupScheduleCardState
               ),
               if (_enabled)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.only(top: 10, bottom: 8),
                   child: TextField(
                     key: const ValueKey('admin-backup-schedule-interval'),
                     controller: _intervalController,
@@ -21860,10 +22055,12 @@ class _InstanceAdminBackupScheduleCardState
               _DetailLine(
                 label: context.l10n.nextRun,
                 value: !value.enabled
-                    ? 'Disabled'
+                    ? context.l10n.disabled
                     : value.nextRunAt == null
                     ? context.l10n.notScheduledYet
-                    : '${DateFormat.yMMMd().add_jm().format(value.nextRunAt!.toLocal())} (local time)',
+                    : context.l10n.adminLocalTime(
+                        adminDate(context, value.nextRunAt!, time: true),
+                      ),
               ),
               if (value.lastRun case final run?) ...[
                 _DetailLine(
@@ -21872,22 +22069,16 @@ class _InstanceAdminBackupScheduleCardState
                 ),
                 _DetailLine(
                   label: context.l10n.scheduledFor,
-                  value: DateFormat.yMMMd().add_jm().format(
-                    run.scheduledFor.toLocal(),
-                  ),
+                  value: adminDate(context, run.scheduledFor, time: true),
                 ),
                 _DetailLine(
                   label: context.l10n.startedAt,
-                  value: DateFormat.yMMMd().add_jm().format(
-                    run.startedAt.toLocal(),
-                  ),
+                  value: adminDate(context, run.startedAt, time: true),
                 ),
                 if (run.finishedAt case final finishedAt?)
                   _DetailLine(
                     label: context.l10n.finishedAt,
-                    value: DateFormat.yMMMd().add_jm().format(
-                      finishedAt.toLocal(),
-                    ),
+                    value: adminDate(context, finishedAt, time: true),
                   ),
                 if (run.archiveBytes case final bytes?)
                   _DetailLine(
@@ -22084,17 +22275,6 @@ class _InstanceAdminRestoreStageCardState
                 style: TextStyle(color: context.palette.muted),
               ),
             ],
-            const SizedBox(height: 5),
-            Text(
-              restoreReplicaSupported
-                  ? context.l10n.chooseALocalEncryptedArchiveOr
-                  : context.l10n.chooseALocalEncryptedArchiveTo,
-              style: TextStyle(
-                color: context.palette.muted,
-                fontSize: 12,
-                height: 1.45,
-              ),
-            ),
             if (app.adminRestoreSourcesLoading) ...[
               const SizedBox(height: 12),
               const LinearProgressIndicator(),
@@ -22149,14 +22329,12 @@ class _InstanceAdminRestoreStageCardState
                               source.archiveId == selectedArchiveId &&
                               source.source == selectedArchiveSource;
                           final origin = source.origin == 'scheduled'
-                              ? 'Scheduled'
-                              : 'Manual';
+                              ? context.l10n.adminArchiveScheduled
+                              : context.l10n.adminArchiveManual;
                           final sourceLabel = source.source == 'replica'
                               ? context.l10n.remoteReplica
                               : context.l10n.localArchive;
-                          final createdAt = DateFormat.yMMMd().add_jm().format(
-                            source.createdAt.toLocal(),
-                          );
+                          final createdAt = adminDate(context, source.createdAt, time: true);
                           return RadioListTile<String>(
                             key: ValueKey(
                               'admin-restore-source-option-${source.source}-${source.archiveId}',
@@ -22187,7 +22365,10 @@ class _InstanceAdminRestoreStageCardState
               ],
               if (sourcePage.total > sourcePage.limit) ...[
                 const SizedBox(height: 4),
-                Row(
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       restoreReplicaSupported
@@ -22201,7 +22382,6 @@ class _InstanceAdminRestoreStageCardState
                         color: context.palette.muted,
                       ),
                     ),
-                    const Spacer(),
                     OutlinedButton(
                       key: const ValueKey('admin-restore-source-previous'),
                       onPressed: busy || !sourcePage.hasPrevious
@@ -22215,7 +22395,6 @@ class _InstanceAdminRestoreStageCardState
                             ),
                       child: Text(context.l10n.previous),
                     ),
-                    const SizedBox(width: 7),
                     OutlinedButton(
                       key: const ValueKey('admin-restore-source-next'),
                       onPressed: busy || !sourcePage.hasNext
@@ -22308,9 +22487,7 @@ class _InstanceAdminRestoreStageCardState
               _DetailLine(label: context.l10n.stageId, value: stageJob.jobId),
               _DetailLine(
                 label: context.l10n.requestedAt,
-                value: DateFormat.yMMMd().add_jm().format(
-                  stageJob.requestedAt.toLocal(),
-                ),
+                value: adminDate(context, stageJob.requestedAt, time: true),
               ),
               if (restoreSupported || stageJob.isActive)
                 OutlinedButton.icon(
@@ -22346,7 +22523,7 @@ class _InstanceAdminRestoreStageCardState
                       : const Icon(Icons.restore_rounded),
                   label: Text(
                     app.adminRestoreSubmitting
-                        ? 'Submitting…'
+                        ? context.l10n.adminSubmitting
                         : context.l10n.prepareIsolatedCopy,
                   ),
                 ),
@@ -22411,179 +22588,188 @@ class _AdminVaultsCard extends StatelessWidget {
 
   final AppController app;
 
+  Future<void> _open(BuildContext context, AdminVaultMetadata opened) =>
+      showAdminDetails(
+        context: context,
+        app: app,
+        title: context.l10n.adminVaultDetails,
+        allowed: () =>
+            app.page == WorkspacePage.admin &&
+            app.canInstance(InstanceCapability.vaultsRead),
+        builder: (context) => _AdminVaultDetails(
+          app: app,
+          vault:
+              app.adminVaultsPage?.vaults
+                  .where((vault) => vault.vaultId == opened.vaultId)
+                  .firstOrNull ??
+              opened,
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final page = app.adminVaultsPage;
     final start = page == null || page.vaults.isEmpty ? 0 : page.offset + 1;
     final end = page == null ? 0 : page.offset + page.vaults.length;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(17),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              context.l10n.instanceVaultQuotas,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+    final busy = app.adminVaultsLoading || app.adminVaultQuotaSaving;
+    return AdminCard(
+      title: l10n.instanceVaultQuotas,
+      actions: [
+        AdminRefreshButton(
+          tooltip: page == null ? l10n.loadVaults : l10n.refreshVaultList,
+          busy: app.adminVaultsLoading,
+          onPressed: app.adminVaultQuotaSaving
+              ? null
+              : () =>
+                    unawaited(app.loadAdminVaults(offset: page?.offset ?? 0)),
+        ),
+      ],
+      children: [
+        if (app.adminVaultsLoading && page == null) ...[
+          const SizedBox(height: 12),
+          const LinearProgressIndicator(),
+          const SizedBox(height: 7),
+          Text(l10n.readingVaultList),
+        ],
+        if (app.adminVaultsError case final error?) ...[
+          const SizedBox(height: 12),
+          Semantics(
+            label: l10n.couldntLoadTheAdminVaultList,
+            child: Text(
+              l10n.couldntLoadTheVaultListError(error),
+              style: TextStyle(color: context.palette.red),
             ),
-            const SizedBox(height: 5),
-            Text(
-              context.l10n.vaultMetadataAndStorageLimitsEncrypted,
-              style: TextStyle(color: context.palette.muted, fontSize: 12),
-            ),
-            if (app.adminVaultsLoading) ...[
-              const SizedBox(height: 12),
-              const LinearProgressIndicator(),
-              const SizedBox(height: 7),
-              Text(context.l10n.readingVaultList),
-            ],
-            if (app.adminVaultsError case final error?) ...[
-              const SizedBox(height: 12),
-              Semantics(
-                label: context.l10n.couldntLoadTheAdminVaultList,
-                child: Text(
-                  context.l10n.couldntLoadTheVaultListError(error),
-                  style: TextStyle(color: context.palette.red),
-                ),
-              ),
-            ],
-            if (app.adminVaultMutationError case final error?) ...[
-              const SizedBox(height: 12),
-              Semantics(
-                label: context.l10n.couldntUpdateTheVaultQuota,
-                child: Text(
-                  context.l10n.couldntUpdateTheVaultQuotaError(error),
-                  style: TextStyle(color: context.palette.red),
-                ),
-              ),
-            ],
-            if (app.adminVaultMutationNotice case final notice?) ...[
-              const SizedBox(height: 12),
-              Text(notice, style: TextStyle(color: context.palette.lime)),
-            ],
-            if (page case final value?) ...[
-              const SizedBox(height: 12),
-              Text(
-                value.total == 0
-                    ? context.l10n.noVaultsFound
-                    : context.l10n.showingStartEndOfAdmincountVaults(start, end, _adminCount(value.total),
-                      ),
-                style: TextStyle(color: context.palette.muted, fontSize: 12),
-              ),
-              if (value.vaults.isEmpty && value.total > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 9),
-                  child: Text(context.l10n.noVaultsOnThisPage),
-                ),
-              ...value.vaults.map(
-                (vault) => _AdminVaultMetadataTile(app: app, vault: vault),
-              ),
-              if (value.hasPrevious || value.hasNext) ...[
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed:
-                          !value.hasPrevious ||
-                              app.adminVaultsLoading ||
-                              app.adminVaultQuotaSaving
-                          ? null
-                          : () => unawaited(app.previousAdminVaultsPage()),
-                      icon: const Icon(Icons.chevron_left_rounded),
-                      label: Text(context.l10n.previous),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed:
-                          !value.hasNext ||
-                              app.adminVaultsLoading ||
-                              app.adminVaultQuotaSaving
-                          ? null
-                          : () => unawaited(app.nextAdminVaultsPage()),
-                      icon: const Icon(Icons.chevron_right_rounded),
-                      label: Text(context.l10n.next),
-                    ),
-                  ],
-                ),
+          ),
+        ],
+        if (page case final value?) ...[
+          const SizedBox(height: 8),
+          Text(
+            value.total == 0
+                ? l10n.noVaultsFound
+                : value.vaults.isEmpty
+                ? l10n.noVaultsOnThisPage
+                : l10n.showingStartEndOfAdmincountVaults(
+                    start,
+                    end,
+                    _adminCount(value.total),
+                  ),
+            style: TextStyle(color: context.palette.muted, fontSize: 12),
+          ),
+          if (value.vaults.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            AdminTable(
+              columns: [
+                AdminColumn(l10n.adminColumnOwner, flex: 3),
+                AdminColumn(l10n.adminUsersColumnStatus, width: 110),
+                AdminColumn(l10n.stored, width: 100),
+                AdminColumn(l10n.quota, width: 100),
+                AdminColumn(l10n.adminUsersColumnCreated, width: 132),
               ],
-            ],
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: app.adminVaultsLoading || app.adminVaultQuotaSaving
-                  ? null
-                  : () => unawaited(
-                      app.loadAdminVaults(offset: page?.offset ?? 0),
-                    ),
-              icon: const Icon(Icons.refresh_rounded),
-              label: Text(page == null ? context.l10n.loadVaults : context.l10n.refreshVaultList,
-              ),
+              rows: [
+                for (final vault in value.vaults)
+                  AdminRow(
+                    key: ValueKey('admin_vault_${vault.vaultId}'),
+                    onTap: () => unawaited(_open(context, vault)),
+                    cells: [
+                      adminCellTitle(vault.ownerUsername),
+                      _AdminAccountStatusPill(status: vault.state),
+                      adminCell(context, adminBytes(vault.storedBytes)),
+                      adminCell(context, adminBytes(vault.quotaBytes)),
+                      adminCell(
+                        context,
+                        adminDate(context, vault.createdAt),
+                        muted: true,
+                      ),
+                    ],
+                    compact: [
+                      adminCellTitle(vault.ownerUsername),
+                      const SizedBox(height: 5),
+                      _AdminAccountStatusPill(status: vault.state),
+                      const SizedBox(height: 5),
+                      adminCell(
+                        context,
+                        '${adminBytes(vault.storedBytes)} / '
+                        '${adminBytes(vault.quotaBytes)}',
+                        muted: true,
+                      ),
+                    ],
+                  ),
+              ],
             ),
           ],
-        ),
-      ),
+          AdminPager(
+            hasPrevious: value.hasPrevious,
+            hasNext: value.hasNext,
+            onPrevious: busy
+                ? null
+                : () => unawaited(app.previousAdminVaultsPage()),
+            onNext: busy ? null : () => unawaited(app.nextAdminVaultsPage()),
+          ),
+        ],
+      ],
     );
   }
 }
 
-class _AdminVaultMetadataTile extends StatelessWidget {
-  const _AdminVaultMetadataTile({required this.app, required this.vault});
+class _AdminVaultDetails extends StatelessWidget {
+  const _AdminVaultDetails({required this.app, required this.vault});
 
   final AppController app;
   final AdminVaultMetadata vault;
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.only(top: 10),
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  vault.ownerUsername,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-              Chip(label: Text(vault.state)),
-            ],
-          ),
-          _DetailLine(label: context.l10n.vaultId, value: vault.vaultId),
-          _DetailLine(label: context.l10n.ownerUserId, value: vault.ownerUserId,
-          ),
-          _DetailLine(
-            label: context.l10n.stored,
-            value: _formatAdminBytes(vault.storedBytes),
-          ),
-          _DetailLine(
-            label: context.l10n.reservedUploads,
-            value: _formatAdminBytes(vault.reservedUploadBytes),
-          ),
-          _DetailLine(
-            label: context.l10n.quota,
-            value: _formatAdminBytes(vault.quotaBytes),
-          ),
-          _DetailLine(
-            label: context.l10n.createdAt,
-            value: DateFormat.yMMMd().add_jm().format(
-              vault.createdAt.toLocal(),
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          vault.ownerUsername,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 6),
+        _AdminAccountStatusPill(status: vault.state),
+        const SizedBox(height: 8),
+        AdminField(l10n.vaultId, vault.vaultId, id: true),
+        AdminField(l10n.ownerUserId, vault.ownerUserId, id: true),
+        AdminField(l10n.stored, adminBytes(vault.storedBytes)),
+        AdminField(
+          l10n.reservedUploads,
+          adminBytes(vault.reservedUploadBytes),
+        ),
+        AdminField(l10n.quota, adminBytes(vault.quotaBytes)),
+        AdminField(
+          l10n.createdAt,
+          adminDate(context, vault.createdAt, time: true),
+        ),
+        if (app.adminVaultMutationError case final error?) ...[
+          const SizedBox(height: 8),
+          Semantics(
+            label: l10n.couldntUpdateTheVaultQuota,
+            child: Text(
+              l10n.couldntUpdateTheVaultQuotaError(error),
+              style: TextStyle(color: context.palette.red),
             ),
           ),
-          const SizedBox(height: 5),
-          if (app.canInstance(InstanceCapability.vaultsQuota))
-            OutlinedButton.icon(
+        ],
+        if (app.adminVaultMutationNotice case final notice?) ...[
+          const SizedBox(height: 8),
+          Text(notice, style: TextStyle(color: context.palette.lime)),
+        ],
+        if (app.canInstance(InstanceCapability.vaultsQuota)) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
             onPressed: app.adminVaultQuotaSaving
                 ? null
                 : () => unawaited(_editAdminVaultQuota(context, app, vault)),
             icon: const Icon(Icons.storage_rounded),
-            label: Text(context.l10n.editQuota),
+            label: Text(l10n.editQuota),
           ),
         ],
-      ),
-    ),
-  );
+      ],
+    );
+  }
 }
 
 Future<void> _editAdminVaultQuota(
@@ -22668,180 +22854,171 @@ class _InstanceAdminAuditCard extends StatelessWidget {
 
   final AppController app;
 
+  Future<void> _open(BuildContext context, InstanceAdminAuditEvent event) =>
+      showAdminDetails(
+        context: context,
+        app: app,
+        title: context.l10n.adminEventDetails,
+        allowed: () =>
+            app.page == WorkspacePage.admin &&
+            app.canInstance(InstanceCapability.auditRead),
+        builder: (context) => _InstanceAdminAuditEventDetails(event: event),
+      );
+
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final page = app.adminAuditPage;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(17),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+    Widget result(InstanceAdminAuditEvent event) => StatusChip(
+      label: _instanceAdminAuditResultLabel(event.result),
+      tone: event.result == 'success'
+          ? context.palette.lime
+          : context.palette.red,
+    );
+    return AdminCard(
+      title: l10n.instanceAdminAudit,
+      actions: [
+        AdminRefreshButton(
+          tooltip: page == null ? l10n.loadAdminAudit : l10n.refreshAdminAudit,
+          busy: app.adminAuditLoading,
+          onPressed: () => unawaited(app.refreshInstanceAdminAudit()),
+        ),
+      ],
+      children: [
+        if (app.adminAuditError case final error?) ...[
+          const SizedBox(height: 12),
+          Semantics(
+            label: l10n.couldntLoadInstanceAdminAuditRecords,
+            child: Text(
+              l10n.couldntLoadInstanceAdminAuditRecords2(error),
+              style: TextStyle(color: context.palette.red),
+            ),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: app.adminAuditLoading
+                ? null
+                : () => unawaited(app.refreshInstanceAdminAudit()),
+            icon: const Icon(Icons.restart_alt_rounded),
+            label: Text(l10n.reloadFirstPage),
+          ),
+        ] else if (app.adminAuditLoading && page == null) ...[
+          const SizedBox(height: 14),
+          const LinearProgressIndicator(),
+          const SizedBox(height: 8),
+          Text(l10n.readingInstanceAdminAuditRecords),
+        ] else if (page case final value?) ...[
+          if (value.events.isEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              l10n.noInstanceAdminAuditEvents,
+              style: TextStyle(color: context.palette.muted, fontSize: 12),
+            ),
+          ] else ...[
+            const SizedBox(height: 12),
+            AdminTable(
+              columns: [
+                AdminColumn(l10n.adminColumnAction),
+                AdminColumn(l10n.result, width: 110),
+                AdminColumn(l10n.adminColumnTime, width: 160),
+              ],
+              rows: [
+                for (final event in value.events)
+                  AdminRow(
+                    key: ValueKey('admin_audit_${event.eventId}'),
+                    onTap: () => unawaited(_open(context, event)),
+                    cells: [
+                      adminCellTitle(
+                        _instanceAdminAuditActionLabel(event.action),
+                      ),
+                      result(event),
+                      adminCell(
+                        context,
+                        adminDate(context, event.occurredAt, time: true),
+                        muted: true,
+                      ),
+                    ],
+                    compact: [
                       Text(
-                        context.l10n.instanceAdminAudit,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        _instanceAdminAuditActionLabel(event.action),
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                       const SizedBox(height: 5),
-                      Text(
-                        context.l10n.installationWideEventsSeparateFromAccount,
-                        style: TextStyle(color: context.palette.muted, fontSize: 12,
-                        ),
+                      result(event),
+                      const SizedBox(height: 5),
+                      adminCell(
+                        context,
+                        adminDate(context, event.occurredAt, time: true),
+                        muted: true,
                       ),
                     ],
                   ),
-                ),
-                IconButton(
-                  tooltip: page == null
-                      ? context.l10n.loadAdminAudit
-                      : context.l10n.refreshAdminAudit,
-                  onPressed: app.adminAuditLoading
-                      ? null
-                      : () => unawaited(app.refreshInstanceAdminAudit()),
-                  icon: app.adminAuditLoading
-                      ? const SizedBox(
-                          width: 17,
-                          height: 17,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.refresh_rounded),
-                ),
               ],
             ),
-            if (app.adminAuditError case final error?) ...[
-              const SizedBox(height: 12),
-              Semantics(
-                label: context.l10n.couldntLoadInstanceAdminAuditRecords,
-                child: Text(
-                  context.l10n.couldntLoadInstanceAdminAuditRecords2(error),
-                  style: TextStyle(color: context.palette.red),
-                ),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: app.adminAuditLoading
-                    ? null
-                    : () => unawaited(app.refreshInstanceAdminAudit()),
-                icon: const Icon(Icons.restart_alt_rounded),
-                label: Text(context.l10n.reloadFirstPage),
-              ),
-            ] else if (app.adminAuditLoading && page == null) ...[
-              const SizedBox(height: 14),
-              const LinearProgressIndicator(),
-              const SizedBox(height: 8),
-              Text(context.l10n.readingInstanceAdminAuditRecords),
-            ] else if (page case final value?) ...[
-              if (value.events.isEmpty) ...[
-                const SizedBox(height: 14),
-                Text(context.l10n.noInstanceAdminAuditEvents),
-              ] else ...[
-                const SizedBox(height: 12),
-                ...value.events.map(
-                  (event) => _InstanceAdminAuditEventTile(event: event),
-                ),
-              ],
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Text(
-                    context.l10n.pageValuevalue(app.adminAuditPageIndex + 1),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: context.palette.muted,
-                    ),
-                  ),
-                  const Spacer(),
-                  OutlinedButton.icon(
-                    onPressed:
-                        app.adminAuditLoading || app.adminAuditPageIndex == 0
-                        ? null
-                        : () => unawaited(app.previousInstanceAdminAuditPage()),
-                    icon: const Icon(Icons.chevron_left_rounded),
-                    label: Text(context.l10n.previous),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: app.adminAuditLoading || !value.hasMore
-                        ? null
-                        : () => unawaited(app.nextInstanceAdminAuditPage()),
-                    icon: const Icon(Icons.chevron_right_rounded),
-                    label: Text(context.l10n.next),
-                  ),
-                ],
-              ),
-            ],
           ],
-        ),
-      ),
+          AdminPager(
+            label: l10n.pageValuevalue(app.adminAuditPageIndex + 1),
+            hasPrevious: app.adminAuditPageIndex > 0,
+            hasNext: value.hasMore,
+            onPrevious: app.adminAuditLoading
+                ? null
+                : () => unawaited(app.previousInstanceAdminAuditPage()),
+            onNext: app.adminAuditLoading
+                ? null
+                : () => unawaited(app.nextInstanceAdminAuditPage()),
+          ),
+        ],
+      ],
     );
   }
 }
 
-class _InstanceAdminAuditEventTile extends StatelessWidget {
-  const _InstanceAdminAuditEventTile({required this.event});
+class _InstanceAdminAuditEventDetails extends StatelessWidget {
+  const _InstanceAdminAuditEventDetails({required this.event});
 
   final InstanceAdminAuditEvent event;
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.only(top: 9),
-    child: Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _instanceAdminAuditActionLabel(event.action),
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-              Text(
-                _instanceAdminAuditResultLabel(event.result),
-                style: TextStyle(
-                  color: event.result == 'success'
-                      ? context.palette.lime
-                      : context.palette.red,
-                  fontSize: 11,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 5),
-          _DetailLine(label: context.l10n.eventId, value: event.eventId),
-          _DetailLine(label: context.l10n.resourceType, value: event.resourceType,
-          ),
-          _DetailLine(
-            label: context.l10n.resourceIdHmacSha256,
-            value: event.resourceIdHmac ?? '—',
-          ),
-          _DetailLine(label: context.l10n.actorUserId, value: event.actorUserId ?? '—',
-          ),
-          _DetailLine(
-            label: context.l10n.actorDeviceId,
-            value: event.actorDeviceId ?? '—',
-          ),
-          _DetailLine(
-            label: context.l10n.occurredAt,
-            value: DateFormat.yMMMd().add_jm().format(
-              event.occurredAt.toLocal(),
-            ),
-          ),
-          _DetailLine(
-            label: context.l10n.source,
-            value: event.source == 'maintenance' ? 'Maintenance' : 'API',
-          ),
-        ],
-      ),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _instanceAdminAuditActionLabel(event.action),
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 6),
+        StatusChip(
+          label: _instanceAdminAuditResultLabel(event.result),
+          tone: event.result == 'success'
+              ? context.palette.lime
+              : context.palette.red,
+        ),
+        const SizedBox(height: 8),
+        AdminField(
+          l10n.occurredAt,
+          adminDate(context, event.occurredAt, time: true),
+        ),
+        AdminField(
+          l10n.source,
+          event.source == 'maintenance' ? l10n.maintenance : 'API',
+        ),
+        AdminField(l10n.eventId, event.eventId, id: true),
+        AdminField(l10n.resourceType, event.resourceType, id: true),
+        AdminField(
+          l10n.resourceIdHmacSha256,
+          event.resourceIdHmac ?? '—',
+          id: true,
+        ),
+        AdminField(l10n.actorUserId, event.actorUserId ?? '—', id: true),
+        AdminField(l10n.actorDeviceId, event.actorDeviceId ?? '—', id: true),
+      ],
+    );
+  }
 }
 
 class _AdminMaintenanceJobsCard extends StatelessWidget {
@@ -22855,71 +23032,18 @@ class _AdminMaintenanceJobsCard extends StatelessWidget {
     final active = page?.jobs.any((job) => job.isActive) ?? false;
     final supportedActions = page?.supportedActions ?? const <String>[];
     final backupSupported = supportedActions.contains('backup');
-    final restoreSupported = supportedActions.contains('restore');
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(17),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        context.l10n.instanceJobs,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        context.l10n.maintenanceRunsTheConfiguredRetentionAnd,
-                        style: TextStyle(color: context.palette.muted, fontSize: 12,
-                        ),
-                      ),
-                      if (backupSupported) ...[
-                        const SizedBox(height: 7),
-                        Text(
-                          context.l10n.encryptedBackupsAreCreatedOnThe,
-                          style: TextStyle(
-                            color: context.palette.muted,
-                            fontSize: 12,
-                            height: 1.45,
-                          ),
-                        ),
-                      ],
-                      if (restoreSupported) ...[
-                        const SizedBox(height: 7),
-                        Text(
-                          context.l10n.restorePreparesAnIsolatedCopyWhile,
-                          style: TextStyle(
-                            color: context.palette.muted,
-                            fontSize: 12,
-                            height: 1.45,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: page == null
-                      ? context.l10n.loadInstanceJobs
-                      : context.l10n.refreshInstanceJobs,
-                  onPressed: app.adminMaintenanceJobsLoading
-                      ? null
-                      : () => unawaited(app.refreshAdminMaintenanceJobs()),
-                  icon: app.adminMaintenanceJobsLoading
-                      ? const SizedBox(
-                          width: 17,
-                          height: 17,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.refresh_rounded),
-                ),
-              ],
-            ),
+    return AdminCard(
+      title: context.l10n.instanceJobs,
+      actions: [
+        AdminRefreshButton(
+          tooltip: page == null
+              ? context.l10n.loadInstanceJobs
+              : context.l10n.refreshInstanceJobs,
+          busy: app.adminMaintenanceJobsLoading,
+          onPressed: () => unawaited(app.refreshAdminMaintenanceJobs()),
+        ),
+      ],
+      children: [
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -22941,7 +23065,7 @@ class _AdminMaintenanceJobsCard extends StatelessWidget {
                       : const Icon(Icons.cleaning_services_rounded),
                   label: Text(
                     app.adminMaintenanceJobSubmitting
-                        ? 'Submitting…'
+                        ? context.l10n.adminSubmitting
                         : context.l10n.runMaintenanceNow,
                   ),
                 ),
@@ -22965,13 +23089,6 @@ class _AdminMaintenanceJobsCard extends StatelessWidget {
                           ? context.l10n.submittingBackup
                           : context.l10n.runEncryptedBackup,
                     ),
-                  ),
-                if (page == null && !app.adminMaintenanceJobsLoading)
-                  OutlinedButton.icon(
-                    onPressed: () =>
-                        unawaited(app.loadAdminMaintenanceJobs(offset: 0)),
-                    icon: const Icon(Icons.list_alt_rounded),
-                    label: Text(context.l10n.loadInstanceJobs),
                   ),
               ],
             ),
@@ -23081,183 +23198,265 @@ class _AdminMaintenanceJobsCard extends StatelessWidget {
             ] else if (page case final value?) ...[
               if (value.jobs.isEmpty) ...[
                 const SizedBox(height: 14),
-                Text(context.l10n.noInstanceJobs),
+                Text(
+                  context.l10n.noInstanceJobs,
+                  style: TextStyle(color: context.palette.muted, fontSize: 12),
+                ),
               ] else ...[
-                const SizedBox(height: 8),
-                ...value.jobs.map(
-                  (job) => _AdminMaintenanceJobTile(job, app: app),
+                const SizedBox(height: 12),
+                Text(
+                  context.l10n.showingValuevalueValuevalue2OfTotal(
+                    value.offset + 1,
+                    value.offset + value.jobs.length,
+                    value.total,
+                  ),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: context.palette.muted,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                AdminTable(
+                  columns: [
+                    AdminColumn(context.l10n.adminColumnType, flex: 2),
+                    AdminColumn(
+                      context.l10n.adminUsersColumnStatus,
+                      width: 110,
+                    ),
+                    AdminColumn(context.l10n.result, flex: 3),
+                    AdminColumn(context.l10n.requestedAt, width: 150),
+                  ],
+                  rows: [
+                    for (final job in value.jobs)
+                      _adminMaintenanceJobRow(context, app, job),
+                  ],
                 ),
               ],
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Text(
-                    value.total == 0
-                        ? context.l10n.noJobs
-                        : context.l10n.showingValuevalueValuevalue2OfTotal(value.offset + 1, value.offset + value.jobs.length, value.total,
-                          ),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: context.palette.muted,
-                    ),
-                  ),
-                  const Spacer(),
-                  OutlinedButton.icon(
-                    onPressed:
-                        app.adminMaintenanceJobsLoading || !value.hasPrevious
-                        ? null
-                        : () =>
-                              unawaited(app.previousAdminMaintenanceJobsPage()),
-                    icon: const Icon(Icons.chevron_left_rounded),
-                    label: Text(context.l10n.previous),
-                  ),
-                  const SizedBox(width: 8),
-                  OutlinedButton.icon(
-                    onPressed: app.adminMaintenanceJobsLoading || !value.hasNext
-                        ? null
-                        : () => unawaited(app.nextAdminMaintenanceJobsPage()),
-                    icon: const Icon(Icons.chevron_right_rounded),
-                    label: Text(context.l10n.next),
-                  ),
-                ],
+              AdminPager(
+                hasPrevious: value.hasPrevious,
+                hasNext: value.hasNext,
+                onPrevious: app.adminMaintenanceJobsLoading
+                    ? null
+                    : () => unawaited(app.previousAdminMaintenanceJobsPage()),
+                onNext: app.adminMaintenanceJobsLoading
+                    ? null
+                    : () => unawaited(app.nextAdminMaintenanceJobsPage()),
               ),
             ],
-          ],
-        ),
-      ),
+      ],
     );
   }
 }
 
-class _AdminMaintenanceJobTile extends StatelessWidget {
-  const _AdminMaintenanceJobTile(this.job, {required this.app});
+String _adminMaintenanceJobTitle(
+  AppLocalizations l10n,
+  AdminMaintenanceJob job,
+) => job.isRestore
+    ? l10n.restoreStaging
+    : job.isBackup
+    ? l10n.encryptedBackup
+    : l10n.maintenance;
 
-  final AdminMaintenanceJob job;
-  final AppController app;
+String? _adminMaintenanceJobResult(
+  AppLocalizations l10n,
+  AdminMaintenanceJob job,
+) => switch ((job.action, job.resultCode)) {
+  ('backup', 'completed') => l10n.adminJobBackupCompleted,
+  ('backup', 'backup_failed') => l10n.adminJobBackupFailed,
+  ('backup', 'interrupted') => l10n.adminJobBackupInterrupted,
+  ('restore', 'completed') => l10n.adminJobRestorePrepared,
+  ('restore', 'restore_failed') => l10n.adminJobRestoreFailed,
+  ('restore', 'interrupted') =>
+    job.restoreStageStatus == 'ready'
+        ? l10n.adminJobRestorePreparedStatusInterrupted
+        : l10n.adminJobRestoreInterrupted,
+  ('maintenance', 'maintenance_failed') => l10n.adminJobMaintenanceFailed,
+  ('maintenance', 'interrupted') => l10n.adminJobMaintenanceInterrupted,
+  (_, final code?) => l10n.adminJobResultCode(code),
+  _ => null,
+};
 
-  Future<void> _confirmAndDiscard(BuildContext context) async {
-    final confirmed = await showAppDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(context.l10n.discardIsolatedRestoreCopy),
-        content: Text(
-          context.l10n.theServerFirstValidatesThatThis),
-        actions: [
-          TextButton(
-            key: const ValueKey('admin-restore-stage-discard-cancel'),
-            onPressed: () => Navigator.of(context).pop(false),
-            child: Text(context.l10n.cancel2),
-          ),
-          FilledButton(
-            key: const ValueKey('admin-restore-stage-discard-confirm'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text(context.l10n.discardIsolatedCopy),
-          ),
-        ],
+Widget _adminMaintenanceJobStatus(
+  BuildContext context,
+  AdminMaintenanceJob job,
+) => StatusChip(
+  label: switch (job.status) {
+    'queued' => context.l10n.queued,
+    'running' => context.l10n.running,
+    'succeeded' => context.l10n.succeeded2,
+    'failed' => context.l10n.failed2,
+    'interrupted' => context.l10n.interrupted,
+    _ => job.status,
+  },
+  tone: switch (job.status) {
+    'succeeded' => context.palette.lime,
+    'failed' => context.palette.red,
+    'interrupted' => context.palette.orange,
+    _ => context.palette.muted,
+  },
+);
+
+AdminRow _adminMaintenanceJobRow(
+  BuildContext context,
+  AppController app,
+  AdminMaintenanceJob job,
+) {
+  final l10n = context.l10n;
+  final title = _adminMaintenanceJobTitle(l10n, job);
+  final result = _adminMaintenanceJobResult(l10n, job) ?? '—';
+  final requested = adminDate(context, job.requestedAt, time: true);
+  final stageActionLabel = switch (job.restoreStageStatus) {
+    'ready' => l10n.discardIsolatedCopy,
+    'discarding' => l10n.retryDiscard,
+    'unverified' => l10n.verifyAndDiscard,
+    _ => null,
+  };
+  final discardable =
+      job.isRestore &&
+      app.adminMaintenanceJobsPage?.supportedActions.contains(
+            'restore_stage_discard',
+          ) ==
+          true &&
+      (job.status == 'succeeded' ||
+          (job.status == 'interrupted' &&
+              const {
+                'ready',
+                'discarding',
+              }.contains(job.restoreStageStatus))) &&
+      stageActionLabel != null;
+  return AdminRow(
+    key: ValueKey('admin_job_${job.jobId}'),
+    onTap: () => unawaited(
+      showAdminDetails(
+        context: context,
+        app: app,
+        title: l10n.adminJobDetails,
+        allowed: () =>
+            app.page == WorkspacePage.admin && app.isInstanceAdmin,
+        builder: (context) => _AdminMaintenanceJobDetails(
+          app: app,
+          job:
+              app.adminMaintenanceJobsPage?.jobs
+                  .where((item) => item.jobId == job.jobId)
+                  .firstOrNull ??
+              job,
+        ),
       ),
-    );
-    if (context.mounted && confirmed == true) {
-      await app.discardAdminRestoreStage(job.jobId);
-    }
+    ),
+    action: !discardable
+        ? null
+        : app.adminRestoreStageDiscardingJobId == job.jobId
+        ? const Center(
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          )
+        : IconButton(
+            key: ValueKey('admin-restore-stage-discard-${job.jobId}'),
+            tooltip: stageActionLabel,
+            onPressed: app.adminRestoreStageDiscardingJobId != null
+                ? null
+                : () => unawaited(
+                    _confirmDiscardRestoreStage(context, app, job.jobId),
+                  ),
+            icon: const Icon(Icons.delete_outline_rounded),
+          ),
+    cells: [
+      adminCellTitle(title),
+      _adminMaintenanceJobStatus(context, job),
+      adminCell(context, result),
+      adminCell(context, requested, muted: true),
+    ],
+    compact: [
+      adminCellTitle(title),
+      const SizedBox(height: 5),
+      _adminMaintenanceJobStatus(context, job),
+      const SizedBox(height: 5),
+      adminCell(context, result),
+      adminCell(context, requested, muted: true),
+    ],
+  );
+}
+
+Future<void> _confirmDiscardRestoreStage(
+  BuildContext context,
+  AppController app,
+  String jobId,
+) async {
+  final confirmed = await showAppDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(context.l10n.discardIsolatedRestoreCopy),
+      content: Text(context.l10n.theServerFirstValidatesThatThis),
+      actions: [
+        TextButton(
+          key: const ValueKey('admin-restore-stage-discard-cancel'),
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(context.l10n.cancel2),
+        ),
+        FilledButton(
+          key: const ValueKey('admin-restore-stage-discard-confirm'),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(context.l10n.discardIsolatedCopy),
+        ),
+      ],
+    ),
+  );
+  if (context.mounted && confirmed == true) {
+    await app.discardAdminRestoreStage(jobId);
   }
+}
+
+class _AdminMaintenanceJobDetails extends StatelessWidget {
+  const _AdminMaintenanceJobDetails({required this.app, required this.job});
+
+  final AppController app;
+  final AdminMaintenanceJob job;
 
   @override
   Widget build(BuildContext context) {
-    final restoreReplicaSupported =
+    final l10n = context.l10n;
+    final replica =
         app.adminMaintenanceJobsPage?.supportedActions.contains(
           'restore_replica',
         ) ==
         true;
-    final title = job.isRestore
-        ? context.l10n.restoreStaging
-        : job.isBackup
-        ? context.l10n.encryptedBackup
-        : context.l10n.maintenance;
-    final result = switch ((job.action, job.resultCode)) {
-      ('backup', 'completed') => context.l10n.adminJobBackupCompleted,
-      ('backup', 'backup_failed') => context.l10n.adminJobBackupFailed,
-      ('backup', 'interrupted') => context.l10n.adminJobBackupInterrupted,
-      ('restore', 'completed') => context.l10n.adminJobRestorePrepared,
-      ('restore', 'restore_failed') => context.l10n.adminJobRestoreFailed,
-      ('restore', 'interrupted') =>
-        job.restoreStageStatus == 'ready'
-            ? context.l10n.adminJobRestorePreparedStatusInterrupted
-            : context.l10n.adminJobRestoreInterrupted,
-      ('maintenance', 'maintenance_failed') =>
-        context.l10n.adminJobMaintenanceFailed,
-      ('maintenance', 'interrupted') =>
-        context.l10n.adminJobMaintenanceInterrupted,
-      (_, final code?) => context.l10n.adminJobResultCode(code),
+    final copy = switch (job.restoreStageStatus) {
+      'ready' => l10n.prepared,
+      'discarded' => l10n.discarded,
+      'discarding' => l10n.cleanupPending,
+      'unverified' => l10n.unverified,
       _ => null,
     };
-    final stageActionLabel = switch (job.restoreStageStatus) {
-      'ready' => context.l10n.discardIsolatedCopy,
-      'discarding' => context.l10n.retryDiscard,
-      'unverified' => context.l10n.verifyAndDiscard,
-      _ => null,
-    };
-    final restoreStageDiscardSupported =
-        app.adminMaintenanceJobsPage?.supportedActions.contains(
-          'restore_stage_discard',
-        ) ==
-        true;
-    return Card(
-      margin: const EdgeInsets.only(top: 7),
-      child: ListTile(
-        leading: Icon(
-          job.isActive
-              ? Icons.hourglass_top_rounded
-              : job.status == 'succeeded'
-              ? Icons.check_circle_outline_rounded
-              : Icons.info_outline_rounded,
-          color: job.status == 'failed' ? context.palette.red : context.palette.lime,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          _adminMaintenanceJobTitle(l10n, job),
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
-        title: Text('$title · ${job.status}'),
-        subtitle: Text(
-          [
-            'Requested ${DateFormat.yMMMd().add_jm().format(job.requestedAt.toLocal())}',
-            if (job.isRestore &&
-                (job.archiveSource != 'replica' || restoreReplicaSupported))
-              'Source: ${job.archiveSource == 'replica' ? 'Remote replica' : 'Local archive'}',
-            if (job.isRestore && job.restoreStageStatus == 'ready')
-              'Isolated copy: ready',
-            if (job.isRestore && job.restoreStageStatus == 'discarded')
-              'Isolated copy: discarded',
-            if (job.isRestore && job.restoreStageStatus == 'discarding')
-              'Isolated copy: cleanup pending',
-            if (job.isRestore && job.restoreStageStatus == 'unverified')
-              'Isolated copy: unverified',
-            if (result != null) result,
-            'Job ${job.jobId}',
-          ].join(' · '),
+        const SizedBox(height: 6),
+        _adminMaintenanceJobStatus(context, job),
+        const SizedBox(height: 8),
+        if (_adminMaintenanceJobResult(l10n, job) case final result?)
+          AdminField(l10n.result, result),
+        AdminField(
+          l10n.requestedAt,
+          adminDate(context, job.requestedAt, time: true),
         ),
-        trailing:
-            job.isRestore &&
-                restoreStageDiscardSupported &&
-                (job.status == 'succeeded' ||
-                    (job.status == 'interrupted' &&
-                        const {
-                          'ready',
-                          'discarding',
-                        }.contains(job.restoreStageStatus))) &&
-                stageActionLabel != null
-            ? app.adminRestoreStageDiscardingJobId == job.jobId
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : IconButton(
-                      key: ValueKey('admin-restore-stage-discard-${job.jobId}'),
-                      tooltip: stageActionLabel,
-                      onPressed: app.adminRestoreStageDiscardingJobId != null
-                          ? null
-                          : () => unawaited(_confirmAndDiscard(context)),
-                      icon: const Icon(Icons.delete_outline_rounded),
-                    )
-            : null,
-        isThreeLine: false,
-      ),
+        if (job.isRestore && (job.archiveSource != 'replica' || replica))
+          AdminField(
+            l10n.source,
+            job.archiveSource == 'replica'
+                ? l10n.remoteReplica
+                : l10n.localArchive,
+          ),
+        if (job.isRestore && copy != null)
+          AdminField(l10n.adminIsolatedCopy, copy),
+        AdminField('ID', job.jobId, id: true),
+      ],
     );
   }
 }
@@ -23339,15 +23538,21 @@ class _AdminAccountsCardState extends State<_AdminAccountsCard> {
                         context.l10n.instanceAccountsAndSessions,
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      const SizedBox(height: 5),
-                      Text(
-                        context.l10n.disableOrReEnableAccountsAnd,
-                        style: TextStyle(color: context.palette.muted, fontSize: 12,
-                        ),
-                      ),
                     ],
                   ),
                 ),
+                // The invitations themselves are below the whole table.
+                if (app.canInstance(InstanceCapability.accountsWrite))
+                  IconButton(
+                    key: const ValueKey('admin_accounts_invite'),
+                    tooltip: context.l10n.issueAccountInvitation,
+                    onPressed:
+                        app.adminAccountInvitationSubmitting ||
+                            app.adminAccountInvitationBusyId != null
+                        ? null
+                        : () => unawaited(_issueAdminInvitation(context, app)),
+                    icon: const Icon(Icons.person_add_alt_1_rounded),
+                  ),
                 IconButton(
                   tooltip: page == null
                       ? context.l10n.loadAdminAccounts
@@ -23450,40 +23655,21 @@ class _AdminAccountsCardState extends State<_AdminAccountsCard> {
                   openUserId: _openUserId,
                   onOpen: (account) => unawaited(_openAccount(account)),
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  context.l10n.adminUsersSelectHint,
-                  style: TextStyle(color: context.palette.muted, fontSize: 11),
-                ),
               ],
-              if (value.hasPrevious || value.hasNext) ...[
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed:
-                          !value.hasPrevious ||
-                              app.adminAccountsLoading ||
-                              app.adminAccountActionBusyId != null
-                          ? null
-                          : () => unawaited(app.previousAdminAccountsPage()),
-                      icon: const Icon(Icons.chevron_left_rounded),
-                      label: Text(context.l10n.previous),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed:
-                          !value.hasNext ||
-                              app.adminAccountsLoading ||
-                              app.adminAccountActionBusyId != null
-                          ? null
-                          : () => unawaited(app.nextAdminAccountsPage()),
-                      icon: const Icon(Icons.chevron_right_rounded),
-                      label: Text(context.l10n.next),
-                    ),
-                  ],
-                ),
-              ],
+              AdminPager(
+                hasPrevious: value.hasPrevious,
+                hasNext: value.hasNext,
+                onPrevious:
+                    app.adminAccountsLoading ||
+                        app.adminAccountActionBusyId != null
+                    ? null
+                    : () => unawaited(app.previousAdminAccountsPage()),
+                onNext:
+                    app.adminAccountsLoading ||
+                        app.adminAccountActionBusyId != null
+                    ? null
+                    : () => unawaited(app.nextAdminAccountsPage()),
+              ),
             ],
           ],
         ),
@@ -23578,7 +23764,7 @@ class _AdminAccountInvitationIssueDialogState
                 for (var day = 1; day <= 30; day++)
                   DropdownMenuItem(
                     value: day,
-                    child: Text('$day ${day == 1 ? 'day' : 'days'}'),
+                    child: Text(context.l10n.adminDaysCount(day)),
                   ),
               ],
               onChanged: _submitting
@@ -23691,9 +23877,7 @@ class _AdminAccountInvitationTokenDialogState
               label: context.l10n.expires,
               value: widget.expiresAt == null
                   ? '—'
-                  : DateFormat.yMMMd().add_jm().format(
-                      widget.expiresAt!.toLocal(),
-                    ),
+                  : adminDate(context, widget.expiresAt!, time: true),
             ),
             const SizedBox(height: 8),
             Text(
@@ -23773,6 +23957,38 @@ class _TransientInvitationToken {
   void clear() => value = null;
 }
 
+/// Issues an account invitation and shows its one-time token.
+Future<void> _issueAdminInvitation(
+  BuildContext context,
+  AppController app,
+) async {
+  final created = await showAppDialog<bool>(
+    context: context,
+    builder: (_) => _AdminAccountInvitationIssueDialog(app: app),
+  );
+  if (created != true || !context.mounted) return;
+  var token = app.adminAccountInvitationToken;
+  if (token == null || token.isEmpty) return;
+  final tokenBuffer = _TransientInvitationToken(token);
+  token = null;
+  final issuedUsername = app.adminAccountInvitationTokenUsername ?? '';
+  final expiresAt = app.adminAccountInvitationTokenExpiresAt;
+  try {
+    await showAppDialog<void>(
+      context: context,
+      builder: (_) => _AdminAccountInvitationTokenDialog(
+        app: app,
+        tokenBuffer: tokenBuffer,
+        username: issuedUsername,
+        expiresAt: expiresAt,
+      ),
+    );
+  } finally {
+    tokenBuffer.clear();
+    app.clearAdminAccountInvitationToken();
+  }
+}
+
 class _AdminAccountInvitationsCard extends StatefulWidget {
   const _AdminAccountInvitationsCard({required this.app});
 
@@ -23792,34 +24008,6 @@ class _AdminAccountInvitationsCardState
       app.loadAdminAccountInvitations(offset: 0),
       app.loadAdminAccounts(offset: app.adminAccountsPage?.offset ?? 0),
     ]);
-  }
-
-  Future<void> _issueInvitation() async {
-    final created = await showAppDialog<bool>(
-      context: context,
-      builder: (_) => _AdminAccountInvitationIssueDialog(app: app),
-    );
-    if (created != true || !mounted) return;
-    var token = app.adminAccountInvitationToken;
-    if (token == null || token.isEmpty) return;
-    final tokenBuffer = _TransientInvitationToken(token);
-    token = null;
-    final issuedUsername = app.adminAccountInvitationTokenUsername ?? '';
-    final expiresAt = app.adminAccountInvitationTokenExpiresAt;
-    try {
-      await showAppDialog<void>(
-        context: context,
-        builder: (_) => _AdminAccountInvitationTokenDialog(
-          app: app,
-          tokenBuffer: tokenBuffer,
-          username: issuedUsername,
-          expiresAt: expiresAt,
-        ),
-      );
-    } finally {
-      tokenBuffer.clear();
-      app.clearAdminAccountInvitationToken();
-    }
   }
 
   Future<void> _confirmRevoke(AdminAccountInvitationMetadata invitation) async {
@@ -23848,255 +24036,239 @@ class _AdminAccountInvitationsCardState
     );
   }
 
+  Future<void> _open(AdminAccountInvitationMetadata opened) => showAdminDetails(
+    context: context,
+    app: app,
+    title: context.l10n.adminInvitationDetails,
+    allowed: () =>
+        app.page == WorkspacePage.admin &&
+        app.canInstance(InstanceCapability.accountsRead),
+    builder: (context) {
+      final invitation =
+          app.adminAccountInvitationsPage?.invitations
+              .where((item) => item.invitationId == opened.invitationId)
+              .firstOrNull ??
+          opened;
+      final busy =
+          app.adminAccountInvitationBusyId == invitation.invitationId;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            invitation.username,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 6),
+          _adminInvitationStatus(context, invitation.status),
+          const SizedBox(height: 8),
+          AdminField(
+            context.l10n.created,
+            adminDate(context, invitation.createdAt, time: true),
+          ),
+          AdminField(
+            context.l10n.expires,
+            adminDate(context, invitation.expiresAt, time: true),
+          ),
+          // credential-visibility: the invitation's explicit mode.
+          if (CredentialVisibilityMode.tryParse(
+                invitation.credentialVisibility,
+              )
+              case final mode?)
+            AdminField(
+              context.l10n.cvSectionTitle,
+              credentialVisibilityModeLabel(context.l10n, mode),
+            ),
+          if (app.adminAccountInvitationActionError case final error?)
+            Text(
+              context.l10n.invitationActionFailedError(error),
+              style: TextStyle(color: context.palette.red),
+            ),
+          if (invitation.status == 'pending' &&
+              app.canInstance(InstanceCapability.accountsWrite)) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: busy
+                  ? null
+                  : () => unawaited(_confirmRevoke(invitation)),
+              icon: busy
+                  ? const SizedBox(
+                      width: 15,
+                      height: 15,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.link_off_rounded),
+              label: Text(context.l10n.revokeInvitation),
+            ),
+          ],
+        ],
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final page = app.adminAccountInvitationsPage;
     final first = page == null || page.invitations.isEmpty
         ? 0
         : page.offset + 1;
     final last = page == null ? 0 : page.offset + page.invitations.length;
-    return Card(
+    return AdminCard(
       key: const ValueKey('admin_account_invitations_card'),
-      child: Padding(
-        padding: const EdgeInsets.all(17),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              context.l10n.accountInvitations,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+      title: l10n.accountInvitations,
+      primary: !app.canInstance(InstanceCapability.accountsWrite)
+          ? null
+          : TextButton.icon(
+              key: const ValueKey('admin_account_invitation_issue'),
+              onPressed:
+                  app.adminAccountInvitationSubmitting ||
+                      app.adminAccountInvitationBusyId != null
+                  ? null
+                  : () => unawaited(_issueAdminInvitation(context, app)),
+              icon: const Icon(Icons.person_add_alt_1_rounded),
+              label: Text(l10n.issueAccountInvitation),
             ),
-            const SizedBox(height: 5),
-            Text(
-              context.l10n.createUsernameBoundInvitationsAndReview,
-              style: TextStyle(color: context.palette.muted, fontSize: 12),
+      actions: [
+        AdminRefreshButton(
+          key: const ValueKey('admin_account_invitations_load'),
+          tooltip: page == null
+              ? l10n.loadAccountInvitations
+              : l10n.refreshAccountInvitations,
+          busy: app.adminAccountInvitationsLoading,
+          onPressed: () => unawaited(_loadInvitations()),
+        ),
+      ],
+      children: [
+        if (app.adminAccountInvitationsError case final error?) ...[
+          const SizedBox(height: 12),
+          Semantics(
+            label: l10n.couldntLoadTheAccountInvitationList,
+            child: Text(
+              l10n.couldntLoadTheInvitationListError(error),
+              style: TextStyle(color: context.palette.red),
             ),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: app.adminAccountInvitationsLoading
+                ? null
+                : () => unawaited(_loadInvitations()),
+            icon: const Icon(Icons.restart_alt_rounded),
+            label: Text(l10n.retryAccountInvitations),
+          ),
+        ],
+        if (app.adminAccountInvitationActionError case final error?) ...[
+          const SizedBox(height: 12),
+          Semantics(
+            label: l10n.adminAccountInvitationActionFailed,
+            child: Text(
+              l10n.invitationActionFailedError(error),
+              style: TextStyle(color: context.palette.red),
+            ),
+          ),
+        ],
+        if (app.adminAccountInvitationNotice case final notice?) ...[
+          const SizedBox(height: 12),
+          Text(notice, style: TextStyle(color: context.palette.lime)),
+        ],
+        if (app.adminAccountInvitationsLoading && page == null) ...[
+          const SizedBox(height: 14),
+          const LinearProgressIndicator(),
+          const SizedBox(height: 8),
+          Text(l10n.loadingAccountInvitations),
+        ] else if (page case final value?) ...[
+          const SizedBox(height: 8),
+          Text(
+            value.total == 0
+                ? l10n.noAccountInvitationsFound
+                : value.invitations.isEmpty
+                ? l10n.noInvitationsOnThisPage
+                : l10n.showingFirstLastOfAdmincountInvitations(
+                    first,
+                    last,
+                    _adminCount(value.total),
+                  ),
+            style: TextStyle(color: context.palette.muted, fontSize: 12),
+          ),
+          if (value.invitations.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (app.canInstance(InstanceCapability.accountsWrite))
-                  OutlinedButton.icon(
-                  key: const ValueKey('admin_account_invitation_issue'),
-                  onPressed:
-                      app.adminAccountInvitationSubmitting ||
-                          app.adminAccountInvitationBusyId != null
-                      ? null
-                      : () => unawaited(_issueInvitation()),
-                  icon: const Icon(Icons.person_add_alt_1_rounded),
-                  label: Text(context.l10n.issueAccountInvitation),
-                ),
-                OutlinedButton.icon(
-                  key: const ValueKey('admin_account_invitations_load'),
-                  onPressed: app.adminAccountInvitationsLoading
-                      ? null
-                      : () => unawaited(_loadInvitations()),
-                  icon: app.adminAccountInvitationsLoading
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.refresh_rounded),
-                  label: Text(
-                    page == null
-                        ? context.l10n.loadAccountInvitations
-                        : context.l10n.refreshAccountInvitations,
-                  ),
-                ),
+            AdminTable(
+              columns: [
+                AdminColumn(l10n.adminUsersColumnUser),
+                AdminColumn(l10n.adminUsersColumnStatus, width: 110),
+                AdminColumn(l10n.expires, width: 132),
+                AdminColumn(l10n.adminUsersColumnCreated, width: 132),
               ],
-            ),
-            if (app.adminAccountInvitationsError case final error?) ...[
-              const SizedBox(height: 12),
-              Semantics(
-                label: context.l10n.couldntLoadTheAccountInvitationList,
-                child: Text(
-                  context.l10n.couldntLoadTheInvitationListError(error),
-                  style: TextStyle(color: context.palette.red),
-                ),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: app.adminAccountInvitationsLoading
-                    ? null
-                    : () => unawaited(_loadInvitations()),
-                icon: const Icon(Icons.restart_alt_rounded),
-                label: Text(context.l10n.retryAccountInvitations),
-              ),
-            ],
-            if (app.adminAccountInvitationActionError case final error?) ...[
-              const SizedBox(height: 12),
-              Semantics(
-                label: context.l10n.adminAccountInvitationActionFailed,
-                child: Text(
-                  context.l10n.invitationActionFailedError(error),
-                  style: TextStyle(color: context.palette.red),
-                ),
-              ),
-            ],
-            if (app.adminAccountInvitationNotice case final notice?) ...[
-              const SizedBox(height: 12),
-              Text(notice, style: TextStyle(color: context.palette.lime)),
-            ],
-            if (app.adminAccountInvitationsLoading && page == null) ...[
-              const SizedBox(height: 14),
-              const LinearProgressIndicator(),
-              const SizedBox(height: 8),
-              Text(context.l10n.loadingAccountInvitations),
-            ] else if (page case final value?) ...[
-              const SizedBox(height: 12),
-              Text(
-                value.total == 0
-                    ? context.l10n.noAccountInvitationsFound
-                    : context.l10n.showingFirstLastOfAdmincountInvitations(first, last, _adminCount(value.total),
+              rows: [
+                for (final invitation in value.invitations)
+                  AdminRow(
+                    key: ValueKey(
+                      'admin_account_invitation_${invitation.invitationId}',
+                    ),
+                    onTap: () => unawaited(_open(invitation)),
+                    cells: [
+                      adminCellTitle(invitation.username),
+                      _adminInvitationStatus(context, invitation.status),
+                      adminCell(
+                        context,
+                        adminDate(context, invitation.expiresAt),
+                        muted: true,
                       ),
-                style: TextStyle(color: context.palette.muted, fontSize: 12),
-              ),
-              if (value.invitations.isEmpty && value.total > 0)
-                Padding(
-                  padding: const EdgeInsets.only(top: 9),
-                  child: Text(context.l10n.noInvitationsOnThisPage),
-                ),
-              ...value.invitations.map(
-                (invitation) => _AdminAccountInvitationTile(
-                  invitation: invitation,
-                  busy:
-                      app.adminAccountInvitationBusyId ==
-                      invitation.invitationId,
-                  onRevoke:
-                      invitation.status == 'pending' &&
-                          app.canInstance(InstanceCapability.accountsWrite)
-                      ? () => unawaited(_confirmRevoke(invitation))
-                      : null,
-                ),
-              ),
-              if (value.hasPrevious || value.hasNext) ...[
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed:
-                          !value.hasPrevious ||
-                              app.adminAccountInvitationsLoading
-                          ? null
-                          : () => unawaited(
-                              app.previousAdminAccountInvitationsPage(),
-                            ),
-                      icon: const Icon(Icons.chevron_left_rounded),
-                      label: Text(context.l10n.previousInvitations),
-                    ),
-                    const SizedBox(width: 8),
-                    OutlinedButton.icon(
-                      onPressed:
-                          !value.hasNext || app.adminAccountInvitationsLoading
-                          ? null
-                          : () => unawaited(
-                              app.nextAdminAccountInvitationsPage(),
-                            ),
-                      icon: const Icon(Icons.chevron_right_rounded),
-                      label: Text(context.l10n.nextInvitations),
-                    ),
-                  ],
-                ),
-              ],
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _AdminAccountInvitationTile extends StatelessWidget {
-  const _AdminAccountInvitationTile({
-    required this.invitation,
-    required this.busy,
-    required this.onRevoke,
-  });
-
-  final AdminAccountInvitationMetadata invitation;
-  final bool busy;
-  final VoidCallback? onRevoke;
-
-  @override
-  Widget build(BuildContext context) {
-    final statusLabel = switch (invitation.status) {
-      'pending' => context.l10n.pending,
-      'expired' => context.l10n.expired,
-      'consumed' => context.l10n.consumed,
-      'revoked' => context.l10n.revoked3,
-      _ => invitation.status,
-    };
-    final statusColor = switch (invitation.status) {
-      'pending' => context.palette.teal,
-      'expired' || 'revoked' => context.palette.orange,
-      _ => context.palette.muted,
-    };
-    return Card(
-      key: ValueKey('admin_account_invitation_${invitation.invitationId}'),
-      margin: const EdgeInsets.only(top: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    invitation.username,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                      adminCell(
+                        context,
+                        adminDate(context, invitation.createdAt),
+                        muted: true,
+                      ),
+                    ],
+                    compact: [
+                      adminCellTitle(invitation.username),
+                      const SizedBox(height: 5),
+                      _adminInvitationStatus(context, invitation.status),
+                      const SizedBox(height: 5),
+                      adminCell(
+                        context,
+                        '${l10n.expires} '
+                        '${adminDate(context, invitation.expiresAt)}',
+                        muted: true,
+                      ),
+                    ],
                   ),
-                ),
-                Chip(
-                  label: Text(statusLabel),
-                  labelStyle: TextStyle(color: statusColor),
-                ),
               ],
             ),
-            _DetailLine(
-              label: context.l10n.created,
-              value: DateFormat.yMMMd().add_jm().format(
-                invitation.createdAt.toLocal(),
-              ),
-            ),
-            _DetailLine(
-              label: context.l10n.expires,
-              value: DateFormat.yMMMd().add_jm().format(
-                invitation.expiresAt.toLocal(),
-              ),
-            ),
-            // credential-visibility: the invitation's explicit mode.
-            if (CredentialVisibilityMode.tryParse(
-                  invitation.credentialVisibility,
-                )
-                case final mode?)
-              _DetailLine(
-                label: context.l10n.cvSectionTitle,
-                value: credentialVisibilityModeLabel(context.l10n, mode),
-              ),
-            if (onRevoke != null)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: busy ? null : onRevoke,
-                  icon: busy
-                      ? const SizedBox(
-                          width: 15,
-                          height: 15,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.link_off_rounded),
-                  label: Text(context.l10n.revokeInvitation),
-                ),
-              ),
           ],
-        ),
-      ),
+          AdminPager(
+            previousLabel: l10n.previousInvitations,
+            nextLabel: l10n.nextInvitations,
+            hasPrevious: value.hasPrevious,
+            hasNext: value.hasNext,
+            onPrevious: app.adminAccountInvitationsLoading
+                ? null
+                : () => unawaited(app.previousAdminAccountInvitationsPage()),
+            onNext: app.adminAccountInvitationsLoading
+                ? null
+                : () => unawaited(app.nextAdminAccountInvitationsPage()),
+          ),
+        ],
+      ],
     );
   }
 }
+
+Widget _adminInvitationStatus(BuildContext context, String status) =>
+    StatusChip(
+      label: switch (status) {
+        'pending' => context.l10n.pending,
+        'expired' => context.l10n.expired,
+        'consumed' => context.l10n.consumed,
+        'revoked' => context.l10n.revoked3,
+        _ => status,
+      },
+      tone: switch (status) {
+        'pending' => context.palette.teal,
+        'expired' || 'revoked' => context.palette.orange,
+        _ => context.palette.muted,
+      },
+    );
 
 /// What the last action on an account did: its error, or its notice.
 class _AdminAccountActionOutcome extends StatelessWidget {
@@ -24364,7 +24536,7 @@ class _AdminAccountRow extends StatelessWidget {
                   SizedBox(
                     width: _AdminAccountsTable._createdWidth,
                     child: Text(
-                      DateFormat.yMMMd().format(account.createdAt.toLocal()),
+                      adminDate(context, account.createdAt),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: muted,
@@ -24382,7 +24554,7 @@ class _AdminAccountRow extends StatelessWidget {
   }
 }
 
-/// An account's status as a small coloured label.
+/// An account's or a Vault's status as a small coloured label.
 class _AdminAccountStatusPill extends StatelessWidget {
   const _AdminAccountStatusPill({required this.status, super.key});
 
@@ -24716,9 +24888,7 @@ class _AdminAccountDetails extends StatelessWidget {
         ),
         _DetailLine(
           label: context.l10n.createdAt,
-          value: DateFormat.yMMMd().add_jm().format(
-            account.createdAt.toLocal(),
-          ),
+          value: adminDate(context, account.createdAt, time: true),
         ),
         ?roleArea,
         // credential-visibility: mode, escrow status, view credentials.
@@ -24995,9 +25165,13 @@ class _AdminAccountSessionTile extends StatelessWidget {
         app.adminAccountSessionActionBusyId == null &&
         app.adminAccountActionBusyId == null;
     String format(DateTime value) =>
-        DateFormat.yMMMd().add_jm().format(value.toLocal());
-    return Card(
+        adminDate(context, value, time: true);
+    return Container(
       margin: const EdgeInsets.only(top: 8),
+      decoration: BoxDecoration(
+        color: context.palette.blockFill(SurfaceScope.depthOf(context) + 1),
+        borderRadius: BorderRadius.circular(AppDensity.of(context).radiusMd),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(10),
         child: Column(
@@ -25011,14 +25185,15 @@ class _AdminAccountSessionTile extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
-                Chip(
-                  label: Text(
-                    session.active
-                        ? 'active'
-                        : session.revokedAt == null
-                        ? 'inactive'
-                        : 'revoked',
-                  ),
+                StatusChip(
+                  label: session.active
+                      ? context.l10n.adminPanelAccountStatusActive
+                      : session.revokedAt == null
+                      ? context.l10n.adminStatusInactive
+                      : context.l10n.revoked3,
+                  tone: session.active
+                      ? context.palette.lime
+                      : context.palette.muted,
                 ),
               ],
             ),
@@ -25085,12 +25260,15 @@ Future<void> _confirmAdminAccountStatus(
   final confirmed = await showAppDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
-      title: Text(isDisabling ? context.l10n.disableAccount2 : 'Re-enable account?',
+      title: Text(
+        isDisabling
+            ? context.l10n.disableAccount2
+            : context.l10n.adminReenableTitle,
       ),
       content: Text(
         isDisabling
             ? context.l10n.disableUsernameServerSessionsWillBe(account.username)
-            : 'Re-enable ${account.username} so they can sign in again?',
+            : context.l10n.adminReenableBody(account.username),
       ),
       actions: [
         TextButton(
@@ -25099,7 +25277,10 @@ Future<void> _confirmAdminAccountStatus(
         ),
         FilledButton(
           onPressed: () => Navigator.pop(dialogContext, true),
-          child: Text(isDisabling ? context.l10n.disableAccount : 'Re-enable account',
+          child: Text(
+            isDisabling
+                ? context.l10n.disableAccount
+                : context.l10n.adminReenableAction,
           ),
         ),
       ],
@@ -25500,10 +25681,10 @@ class _VaultSyncedPreferencesPanelState
           children: [
             Text(
               context.l10n.vaultSyncedPreferences,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 12),
-            _DetailLine(label: context.l10n.currentVault2, value: app.currentVaultName,
+            _DetailLine(label: context.l10n.currentVault2, value: app.currentVaultName, mono: false,
             ),
             const SizedBox(height: 8),
             if (app.hasDefaultSectionPreferenceConflict) ...[
@@ -25568,7 +25749,7 @@ class _VaultSyncedPreferencesPanelState
                                         candidate.value,
                                       );
                                   final revisionLabel =
-                                      candidate.revisionId ?? 'unverified';
+                                      candidate.revisionId ?? context.l10n.unverified;
                                   return RadioListTile<String>(
                                     key: ValueKey(
                                       'preference-repair-${candidate.id}',
@@ -25973,7 +26154,7 @@ class _TerminalFontSizePreferenceSectionState
       children: [
         Text(
           context.l10n.terminalFontSize3,
-          style: const TextStyle(fontWeight: FontWeight.w600),
+          style: Theme.of(context).textTheme.titleMedium,
         ),
         if (app.hasTerminalFontSizePreferenceConflict) ...[
           const SizedBox(height: 10),
@@ -26033,7 +26214,7 @@ class _TerminalFontSizePreferenceSectionState
                             builder: (context) {
                               final fontSize = int.tryParse(candidate.value);
                               final revisionLabel =
-                                  candidate.revisionId ?? 'unverified';
+                                  candidate.revisionId ?? context.l10n.unverified;
                               return RadioListTile<String>(
                                 key: ValueKey(
                                   'terminal-font-size-conflict-${candidate.id}',
@@ -26432,7 +26613,7 @@ class _TerminalThemePreferenceSectionState
       children: [
         Text(
           context.l10n.terminalColorTheme,
-          style: const TextStyle(fontWeight: FontWeight.w600),
+          style: Theme.of(context).textTheme.titleMedium,
         ),
         if (app.hasTerminalThemePreferenceConflict) ...[
           const SizedBox(height: 10),
@@ -26502,14 +26683,14 @@ class _TerminalThemePreferenceSectionState
                                     retainedRecordId == candidate.id),
                             title: Semantics(
                               label:
-                                  context.l10n.terminalThemeThemelabelRecordIdId(_themeLabel(candidate.value), candidate.id, candidate.revisionId ?? 'unverified',
+                                  context.l10n.terminalThemeThemelabelRecordIdId(_themeLabel(candidate.value), candidate.id, candidate.revisionId ?? context.l10n.unverified,
                                   ),
                               excludeSemantics: true,
                               child: Text(_themeLabel(candidate.value)),
                             ),
                             subtitle: ExcludeSemantics(
                               child: Text(
-                                context.l10n.recordIdIdRevisionValuevalue(candidate.id, candidate.revisionId ?? 'unverified',
+                                context.l10n.recordIdIdRevisionValuevalue(candidate.id, candidate.revisionId ?? context.l10n.unverified,
                                 ),
                                 style: const TextStyle(
                                   fontFamily: 'monospace',
@@ -26555,11 +26736,6 @@ class _TerminalThemePreferenceSectionState
           ),
         ],
         const SizedBox(height: 10),
-        Text(
-          context.l10n.terminalColorTheme,
-          style: TextStyle(color: context.palette.muted, fontSize: 12),
-        ),
-        const SizedBox(height: 6),
         TerminalSyncedThemeSelector(
           key: const ValueKey('vault_terminal_theme'),
           selected: _selectedTheme,
@@ -26822,7 +26998,7 @@ class _TerminalShortcutsPreferenceSectionState
       setState(() {
         _lastObservedBindings = bindings;
         _observedDraftEditGeneration = _draftEditGeneration;
-        _message = 'Saved. These encrypted semantic bindings will sync to devices with access to this Vault.';
+        _message = context.l10n.terminalShortcutsSaved;
         _saveSucceeded = true;
       });
     } catch (_) {
@@ -26847,7 +27023,7 @@ class _TerminalShortcutsPreferenceSectionState
           _observedDraftEditGeneration = _draftEditGeneration;
         }
         _message = committed
-            ? 'Saved. These encrypted semantic bindings will sync to devices with access to this Vault.'
+            ? context.l10n.terminalShortcutsSaved
             : context.l10n.couldNotSaveTerminalShortcutsCheck;
         _saveSucceeded = committed;
       });
@@ -26920,13 +27096,7 @@ class _TerminalShortcutsPreferenceSectionState
       children: [
         Text(
           context.l10n.terminalKeyboardShortcuts,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          context.l10n.bindingsSyncAsSemanticActionsMod,
-          style: TextStyle(color: context.palette.muted, fontSize: 12, height: 1.4,
-          ),
+          style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
         TerminalShortcutEditor(
@@ -27016,7 +27186,7 @@ class _TerminalShortcutsPreferenceSectionState
                                     retainedRecordId == candidate.id),
                             title: Text(_formatCandidate(candidate)),
                             subtitle: Text(
-                              context.l10n.recordIdIdRevisionValuevalue(candidate.id, candidate.revisionId ?? 'unverified',
+                              context.l10n.recordIdIdRevisionValuevalue(candidate.id, candidate.revisionId ?? context.l10n.unverified,
                               ),
                               style: const TextStyle(
                                 fontFamily: 'monospace',
@@ -27180,6 +27350,7 @@ class _AccountRecoveryPanelState extends State<_AccountRecoveryPanel> {
       return await showAppDialog<String>(
         context: context,
         builder: (dialogContext) => AlertDialog(
+          scrollable: true,
           title: Text(
             disabling ? context.l10n.disableAccountRecovery2 : context.l10n.setUpAccountRecovery,
           ),
@@ -27220,6 +27391,7 @@ class _AccountRecoveryPanelState extends State<_AccountRecoveryPanel> {
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
+          scrollable: true,
           title: Text(context.l10n.storeYourRecoveryCode),
           content: SizedBox(
             width: appDialogWidth(context, 480),
@@ -27356,6 +27528,7 @@ class _AccountRecoveryPanelState extends State<_AccountRecoveryPanel> {
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
         title: Text(context.l10n.disableAccountRecovery),
         content: Text(
           context.l10n.theServerWillDeleteTheEncrypted),
@@ -27410,7 +27583,7 @@ class _AccountRecoveryPanelState extends State<_AccountRecoveryPanel> {
                 Icon(Icons.key_rounded, color: context.palette.lime),
                 Text(
                   context.l10n.accountRecovery,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
                 Chip(
                   label: Text(
@@ -27420,15 +27593,6 @@ class _AccountRecoveryPanelState extends State<_AccountRecoveryPanel> {
                   ),
                 ),
               ],
-            ),
-            const SizedBox(height: 7),
-            Text(
-              context.l10n.aRandomRecoveryCodeEncryptsA,
-              style: TextStyle(
-                color: context.palette.muted,
-                height: 1.45,
-                fontSize: 12,
-              ),
             ),
             if (app.accountRecoveryStatus != 'disabled') ...[
               const SizedBox(height: 8),
@@ -27634,12 +27798,7 @@ class _AccountPasswordPanelState extends State<_AccountPasswordPanel> {
           children: [
             Text(
               context.l10n.accountPassword,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              context.l10n.theServerReceivesPasswordDerivedVerifiers,
-              style: TextStyle(color: context.palette.muted, height: 1.45),
+              style: Theme.of(context).textTheme.titleMedium,
             ),
             if (pending) ...[
               const SizedBox(height: 11),
@@ -27756,12 +27915,7 @@ class _AccountDeletionPanel extends StatelessWidget {
         children: [
           Text(
             context.l10n.accountDeletion,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            context.l10n.accountDeletionImmediatelyRevokesAllSessions,
-            style: TextStyle(color: context.palette.muted, height: 1.5),
+            style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
@@ -27814,16 +27968,7 @@ class _KnownHostTrustPanel extends StatelessWidget {
           children: [
             Text(
               context.l10n.sshHostKeyTrust,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              context.l10n.fingerprintsApprovedDuringSshConnectionAre,
-              style: TextStyle(
-                color: context.palette.muted,
-                fontSize: 12,
-                height: 1.5,
-              ),
+              style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 12),
             if (conflictEndpoints.isNotEmpty) ...[
@@ -27863,12 +28008,12 @@ class _KnownHostTrustPanel extends StatelessWidget {
                     !pending &&
                     (trustedCountByEndpoint[record.endpoint] ?? 0) > 1;
                 final trustStatus = revoked
-                    ? 'REVOKED'
+                    ? context.l10n.knownHostRevoked
                     : pending
                     ? context.l10n.queuedNotTrusted
                     : conflicted
                     ? context.l10n.conflictConnectionsBlocked
-                    : 'TRUSTED';
+                    : context.l10n.knownHostTrusted;
                 final revokedAt = record.revokedAt?.toLocal();
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8),
@@ -27940,7 +28085,7 @@ class _KnownHostTrustPanel extends StatelessWidget {
                               ),
                               if (revoked && revokedAt != null)
                                 Text(
-                                  context.l10n.revokedFormat(DateFormat.yMMMd().add_Hm().format(revokedAt,
+                                  context.l10n.revokedFormat(DateFormat.yMMMd(currentL10n.localeName).add_Hm().format(revokedAt,
                                     ),
                                   ),
                                   style: TextStyle(
@@ -27995,6 +28140,7 @@ Future<void> _revokeKnownHostTrust(
           child: Text(context.l10n.cancel2),
         ),
         FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: context.palette.red),
           onPressed: () {
             if (revocationStarted) return;
             revocationStarted = true;
@@ -28049,6 +28195,10 @@ class _ArchivePasswordDialogState extends State<_ArchivePasswordDialog> {
   final _password = TextEditingController();
   final _repeated = TextEditingController();
 
+  /// Set by the first attempt to continue: from then on the fields say what
+  /// is still wrong.
+  bool _submitted = false;
+
   @override
   void dispose() {
     _password.dispose();
@@ -28056,10 +28206,27 @@ class _ArchivePasswordDialogState extends State<_ArchivePasswordDialog> {
     super.dispose();
   }
 
+  bool get _tooShort => _password.text.length < 12;
+  bool get _mismatch =>
+      widget.confirmation && _password.text != _repeated.text;
+
+  void _submit() {
+    if (_tooShort || _mismatch) {
+      setState(() => _submitted = true);
+      return;
+    }
+    Navigator.pop(context, _password.text);
+  }
+
+  void _changed(String _) {
+    if (_submitted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     final confirmation = widget.confirmation;
     return AlertDialog(
+      scrollable: true,
       title: Text(confirmation ? context.l10n.encryptVaultArchive : context.l10n.unlockArchive,
       ),
       content: SizedBox(
@@ -28071,13 +28238,20 @@ class _ArchivePasswordDialogState extends State<_ArchivePasswordDialog> {
               fieldKey: const ValueKey('vault_archive_password'),
               controller: _password,
               autofocus: true,
+              onChanged: _changed,
+              onSubmitted: confirmation ? null : (_) => _submit(),
               decoration: InputDecoration(
                 labelText: confirmation
                     ? context.l10n.newArchivePassword
                     : context.l10n.archivePassword,
                 helperText: confirmation
                     ? context.l10n.atLeast12CharactersIndependentFrom
-                    : context.l10n.thisPasswordIsUsedOnlyTo,
+                    : null,
+                helperMaxLines: 3,
+                errorText: _submitted && _tooShort
+                    ? context.l10n.atLeast12CharactersIndependentFrom
+                    : null,
+                errorMaxLines: 3,
               ),
             ),
             if (confirmation) ...[
@@ -28085,8 +28259,14 @@ class _ArchivePasswordDialogState extends State<_ArchivePasswordDialog> {
               PasswordField(
                 fieldKey: const ValueKey('vault_archive_password_confirm'),
                 controller: _repeated,
+                onChanged: _changed,
+                onSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
                   labelText: context.l10n.confirmArchivePassword,
+                  errorText: _submitted && !_tooShort && _mismatch
+                      ? context.l10n.archivePasswordsDontMatch
+                      : null,
+                  errorMaxLines: 3,
                 ),
               ),
             ],
@@ -28270,17 +28450,7 @@ _snack(context, context.l10n.vaultArchiveImportedAndLocalState);
         children: [
           Text(
             context.l10n.portableEncryptedVaultArchive,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            context.l10n.exportTheFixedServerHistoryCurrent,
-            style: const TextStyle(height: 1.45),
-          ),
-          const SizedBox(height: 7),
-          Text(
-            context.l10n.restoreIsRestrictedToTheSame,
-            style: TextStyle(color: context.palette.muted, height: 1.45),
+            style: Theme.of(context).textTheme.titleMedium,
           ),
           if (_busy || app.archiveBusy) ...[
             const SizedBox(height: 12),
@@ -28337,10 +28507,19 @@ Future<void> _refreshVaultStates(
   }
 }
 
+/// The server's purge deadline in the reader's own words.
+String _purgeTimeText(BuildContext context, String value) {
+  final time = DateTime.tryParse(value)?.toLocal();
+  return time == null
+      ? value
+      : DateFormat.yMMMd(context.l10n.localeName).add_jm().format(time);
+}
+
 Future<void> _deleteAccount(BuildContext context, AppController app) async {
   final review = await showAppDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
+      scrollable: true,
       title: Text(context.l10n.scheduleAccountDeletion2),
       content: SizedBox(
         width: appDialogWidth(context, 520),
@@ -28385,7 +28564,8 @@ Future<void> _deleteAccount(BuildContext context, AppController app) async {
       context,
       app.accountDeletionPurgeAfter == null
           ? context.l10n.accountDeletionScheduledByTheServer
-          : context.l10n.accountDeletionScheduledServerPurgeAfter('${app.accountDeletionPurgeAfter}',
+          : context.l10n.accountDeletionScheduledServerPurgeAfter(
+              _purgeTimeText(context, app.accountDeletionPurgeAfter!),
             ),
     );
   }
@@ -28444,6 +28624,7 @@ class _AccountDeletionConfirmationDialogState
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text(context.l10n.confirmAndReAuthenticate),
     content: SizedBox(
       width: appDialogWidth(context, 480),
@@ -28454,7 +28635,7 @@ class _AccountDeletionConfirmationDialogState
           Text(context.l10n.currentAccountValuevalue(widget.app.authenticatedUsername ?? '—',
             ),
           ),
-          const SizedBox(height: 11),
+          const SizedBox(height: 18),
           TextField(
             controller: _confirmation,
             autofocus: true,
@@ -28463,7 +28644,7 @@ class _AccountDeletionConfirmationDialogState
               labelText: context.l10n.typeDeleteToConfirm,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 18),
           PasswordField(
             fieldKey: const ValueKey('account_deletion_password'),
             controller: _password,
@@ -28503,7 +28684,7 @@ class _AccountDeletionConfirmationDialogState
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
             : const Icon(Icons.delete_forever_outlined),
-        label: Text(_submitting ? 'Scheduling…' : context.l10n.scheduleDeletion,
+        label: Text(_submitting ? context.l10n.vaultDeletionScheduling : context.l10n.scheduleDeletion,
         ),
       ),
     ],
@@ -28519,6 +28700,7 @@ Future<void> _deleteVault(
   final confirmImpact = await showAppDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
+      scrollable: true,
       title: Text(context.l10n.scheduleVaultDeletion2),
       content: SizedBox(
         width: appDialogWidth(context, 520),
@@ -28572,6 +28754,7 @@ Future<void> _deleteVault(
     barrierDismissible: false,
     builder: (dialogContext) => StatefulBuilder(
       builder: (dialogContext, setDialogState) => AlertDialog(
+        scrollable: true,
         title: Text(context.l10n.confirmAndReAuthenticate),
         content: SizedBox(
           width: appDialogWidth(context, 480),
@@ -28582,7 +28765,7 @@ Future<void> _deleteVault(
               Text(context.l10n.currentAccountValuevalue(app.authenticatedUsername ?? '—',
                 ),
               ),
-              const SizedBox(height: 11),
+              const SizedBox(height: 18),
               TextField(
                 controller: nameConfirmation,
                 autofocus: true,
@@ -28591,7 +28774,7 @@ Future<void> _deleteVault(
                   labelText: context.l10n.typeVaultnameToConfirm(vaultName),
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 18),
               PasswordField(
                 fieldKey: const ValueKey('vault_deletion_password'),
                 controller: password,
@@ -28654,7 +28837,7 @@ Future<void> _deleteVault(
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.delete_forever_outlined),
-            label: Text(submitting ? 'Scheduling…' : context.l10n.scheduleDeletion,
+            label: Text(submitting ? context.l10n.vaultDeletionScheduling : context.l10n.scheduleDeletion,
             ),
           ),
         ],
@@ -28685,6 +28868,7 @@ Future<void> _cancelVaultDeletion(
   final continueCancel = await showAppDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
+      scrollable: true,
       title: Text(context.l10n.cancelScheduledDeletion),
       content: Text(
         context.l10n.cancelThePendingDeletionForVaultname(vaultName, _vaultLifecycleDate(vault.purgeAfter),
@@ -28712,6 +28896,7 @@ Future<void> _cancelVaultDeletion(
     barrierDismissible: false,
     builder: (dialogContext) => StatefulBuilder(
       builder: (dialogContext, setDialogState) => AlertDialog(
+        scrollable: true,
         title: Text(context.l10n.reAuthenticateToCancel),
         content: SizedBox(
           width: appDialogWidth(context, 450),
@@ -28722,7 +28907,7 @@ Future<void> _cancelVaultDeletion(
               Text(context.l10n.currentAccountValuevalue(app.authenticatedUsername ?? '—',
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 18),
               PasswordField(
                 fieldKey: const ValueKey('account_deletion_cancel_password'),
                 controller: password,
@@ -28781,7 +28966,7 @@ Future<void> _cancelVaultDeletion(
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.undo_rounded),
-            label: Text(submitting ? 'Canceling…' : context.l10n.cancelDeletion,
+            label: Text(submitting ? context.l10n.vaultDeletionCanceling : context.l10n.cancelDeletion,
             ),
           ),
         ],
@@ -28800,12 +28985,14 @@ Future<void> _createVault(BuildContext context, AppController app) async {
   final value = await showAppDialog<String>(
     context: context,
     builder: (context) => AlertDialog(
+      scrollable: true,
       title: Text(context.l10n.createVault),
       content: SizedBox(
         width: appDialogWidth(context, 420),
         child: TextField(
           autofocus: true,
           onChanged: (value) => name = value,
+          onSubmitted: (value) => Navigator.pop(context, value),
           decoration: InputDecoration(labelText: context.l10n.vaultName),
         ),
       ),
@@ -28897,19 +29084,15 @@ Future<void> _inviteVaultMember(BuildContext context, AppController app) async {
     context: context,
     builder: (dialogContext) => StatefulBuilder(
       builder: (dialogContext, setDialogState) => AlertDialog(
+        scrollable: true,
         title: Text(context.l10n.inviteToCurrentvaultname(app.currentVaultName),
         ),
         content: SizedBox(
           width: appDialogWidth(context, 580),
-          child: SingleChildScrollView(
-            child: Column(
+          child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  context.l10n.pasteTheRecipientsSignedPublicDevice,
-                  style: TextStyle(color: context.palette.muted, height: 1.45),
-                ),
                 // credential-visibility: shared-Vault admin notice.
                 CredentialVisibilitySharedVaultNotice(
                   app: app,
@@ -28928,6 +29111,7 @@ Future<void> _inviteVaultMember(BuildContext context, AppController app) async {
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: role,
                   decoration: InputDecoration(labelText: context.l10n.vaultRole,
                   ),
@@ -28940,6 +29124,11 @@ Future<void> _inviteVaultMember(BuildContext context, AppController app) async {
                       value: 'viewer',
                       child: Text(context.l10n.viewerReadOnlyVaultAccess),
                     ),
+                  ],
+                  // The closed field has room for the role alone.
+                  selectedItemBuilder: (context) => [
+                    for (final value in const ['editor', 'viewer'])
+                      Text(_vaultRoleLabel(context, value)),
                   ],
                   onChanged: (value) {
                     if (value != null) setDialogState(() => role = value);
@@ -28991,7 +29180,9 @@ Future<void> _inviteVaultMember(BuildContext context, AppController app) async {
                   const SizedBox(height: 13),
                   _MessageBoxLikeWarning(
                     text:
-                        context.l10n.thisGrantsRoleAccessToAll(role),
+                        context.l10n.thisGrantsRoleAccessToAll(
+                          _vaultRoleLabel(context, role),
+                        ),
                   ),
                   // credential-visibility: recipient admin-visible warning.
                   CredentialVisibilityShareRecipientGate(
@@ -29005,7 +29196,6 @@ Future<void> _inviteVaultMember(BuildContext context, AppController app) async {
                 ],
               ],
             ),
-          ),
         ),
         actions: [
           TextButton(
@@ -29070,12 +29260,13 @@ Future<void> _inviteVaultMember(BuildContext context, AppController app) async {
   cardJson.dispose();
   final token = result?['token'] as String?;
   if (token == null || !context.mounted) return;
-  final expiration = result?['expires_at'] as String? ?? '—';
+  final expiration = result?['expires_at'] as String?;
   final vaultId = result?['vault_id'] as String? ?? app.currentVaultId;
   final invitation = TextEditingController(text: token);
   await showAppDialog<void>(
     context: context,
     builder: (dialogContext) => AlertDialog(
+      scrollable: true,
       title: Text(context.l10n.invitationCreated),
       content: SizedBox(
         width: appDialogWidth(context, 520),
@@ -29087,8 +29278,14 @@ Future<void> _inviteVaultMember(BuildContext context, AppController app) async {
               text: context.l10n.thisIsABearerTokenShare),
             const SizedBox(height: 10),
             _DetailLine(label: context.l10n.vaultId, value: vaultId),
-            _DetailLine(label: context.l10n.role, value: role),
-            _DetailLine(label: context.l10n.expires, value: expiration),
+            _DetailLine(
+              label: context.l10n.role,
+              value: _vaultRoleLabel(context, role),
+            ),
+            _DetailLine(
+              label: context.l10n.expires,
+              value: cloudAccessShortTime(context, expiration),
+            ),
             const SizedBox(height: 9),
             TextField(
               controller: invitation,
@@ -29245,10 +29442,10 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
     final latestSeen = devices
         .map((item) => item.lastSeenAt)
         .reduce((left, right) => left.isAfter(right) ? left : right);
-    final countLabel = devices.length == 1
-        ? '1 device online'
-        : '${devices.length} devices online';
-    return '$countLabel · last seen ${DateFormat.Hm().format(latestSeen.toLocal())}';
+    return context.l10n.vaultDevicesOnline(
+      devices.length,
+      DateFormat.Hm(currentL10n.localeName).format(latestSeen.toLocal()),
+    );
   }
 
   Future<void> _refreshMembers() async {
@@ -29266,13 +29463,9 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
       case 'pending':
         final invitation = member['invitation'];
         final rawExpiry = invitation is Map ? invitation['expires_at'] : null;
-        final expiry = rawExpiry is String
-            ? DateTime.tryParse(rawExpiry)
-            : null;
-        final formattedExpiry = expiry == null
-            ? 'unavailable'
-            : DateFormat.yMMMd().add_jm().format(expiry.toLocal());
-        return context.l10n.invitationExpiresFormattedexpiry(formattedExpiry);
+        return context.l10n.invitationExpiresFormattedexpiry(
+          cloudAccessShortTime(context, rawExpiry is String ? rawExpiry : null),
+        );
       case 'expired':
         return context.l10n.sendANewInvitationFromSettings;
       case 'stale':
@@ -29290,12 +29483,16 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
         icon: Icon(Icons.key_outlined, color: context.palette.lime),
         title: Text(context.l10n.rotateKeyAndChangeRole),
         content: SizedBox(
           width: appDialogWidth(context, 480),
           child: Text(
-            context.l10n.changeUsernameFromItemToRole(username, '${member['role']}', role,
+            context.l10n.changeUsernameFromItemToRole(
+              username,
+              _vaultRoleLabel(context, '${member['role']}'),
+              _vaultRoleLabel(context, role),
             ),
             style: const TextStyle(height: 1.5),
           ),
@@ -29308,7 +29505,9 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
           FilledButton.icon(
             onPressed: () => Navigator.pop(dialogContext, true),
             icon: const Icon(Icons.sync_lock_rounded),
-            label: Text(context.l10n.changeToRole(role)),
+            label: Text(
+              context.l10n.changeToRole(_vaultRoleLabel(context, role)),
+            ),
           ),
         ],
       ),
@@ -29333,6 +29532,7 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
         icon: Icon(
           Icons.person_remove_alt_1_outlined,
           color: context.palette.orange,
@@ -29379,6 +29579,7 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
+        scrollable: true,
         icon: Icon(
           Icons.admin_panel_settings_outlined,
           color: context.palette.orange,
@@ -29494,10 +29695,25 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
             .toLowerCase()
             .compareTo(_label(right).toLowerCase());
       });
+    final notices = [
+      if (vault?.status == 'deleting' || vault?.canWrite != true)
+        context.l10n.thisVaultIsReadOnlyMember,
+      ?_error,
+      if (app.vaultPresenceError != null)
+        context.l10n.onlineDeviceStatusCouldNotBe('${app.vaultPresenceError}'),
+      if (members.isEmpty) '',
+    ];
     return AlertDialog(
       title: Row(
         children: [
-          Expanded(child: Text(context.l10n.membersCurrentvaultname(app.currentVaultName),
+          Expanded(
+            child: Text(
+              context.l10n.membersCurrentvaultname(app.currentVaultName),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
           IconButton(
@@ -29513,42 +29729,27 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
         width: appDialogWidth(context, 580),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 520),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                context.l10n.everyRoleChangeAndRevocationCommits,
-                style: TextStyle(color: context.palette.muted, height: 1.45),
-              ),
-              if (vault?.status == 'deleting' || vault?.canWrite != true) ...[
-                const SizedBox(height: 10),
-                _MessageBoxLikeWarning(
-                  text: context.l10n.thisVaultIsReadOnlyMember,
-                ),
-              ],
-              if (_error != null) ...[
-                const SizedBox(height: 10),
-                _MessageBoxLikeWarning(text: _error!),
-              ],
-              if (app.vaultPresenceError != null) ...[
-                const SizedBox(height: 10),
-                _MessageBoxLikeWarning(
-                  text:
-                      context.l10n.onlineDeviceStatusCouldNotBe('${app.vaultPresenceError}',
-                  ),
-                ),
-              ],
-              const SizedBox(height: 12),
-              Flexible(
-                child: members.isEmpty
-                    ? Center(child: Text(context.l10n.noMembersWereReturned))
-                    : ListView.separated(
+          child: ListView.separated(
                         shrinkWrap: true,
-                        itemCount: members.length,
-                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemCount: notices.length + members.length,
+                        separatorBuilder: (_, index) => index < notices.length
+                            ? const SizedBox(height: 10)
+                            : const Divider(height: 1),
                         itemBuilder: (context, index) {
-                          final member = members[index];
+                          if (index < notices.length) {
+                            return notices[index].isEmpty
+                                ? Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 24,
+                                    ),
+                                    child: Text(
+                                      context.l10n.noMembersWereReturned,
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  )
+                                : _MessageBoxLikeWarning(text: notices[index]);
+                          }
+                          final member = members[index - notices.length];
                           final userId = member['user_id']! as String;
                           final role = member['role']! as String;
                           final state = member['state']! as String;
@@ -29573,25 +29774,42 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
                                 ListTile(
                                   contentPadding: EdgeInsets.zero,
                                   title: Text(_label(member)),
-                                  subtitle: Text(
-                                    [
-                                      '${role.toUpperCase()} · ${_memberStateLabel(member)}',
-                                      if (isManager)
-                                        context.l10n.vaultManagerBadge,
-                                      if (invitationDetail != null)
-                                        invitationDetail,
-                                      if (isActive) _presenceLine(userId),
-                                    ].join('\n'),
-                                    style: TextStyle(
-                                      color: context.palette.muted,
-                                      height: 1.4,
-                                    ),
+                                  subtitle: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        [
+                                          '${_vaultRoleLabel(context, role)} · ${_memberStateLabel(member)}',
+                                          if (isManager)
+                                            context.l10n.vaultManagerBadge,
+                                          if (invitationDetail != null)
+                                            invitationDetail,
+                                          if (isActive) _presenceLine(userId),
+                                        ].join('\n'),
+                                        style: TextStyle(
+                                          color: context.palette.muted,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                      // A phone has no room beside the name.
+                                      if (MediaQuery.sizeOf(context).width <
+                                          400)
+                                        _memberStatus(
+                                          role,
+                                          state,
+                                          _invitationStatus(member),
+                                        ),
+                                    ],
                                   ),
-                                  trailing: _memberStatus(
-                                    role,
-                                    state,
-                                    _invitationStatus(member),
-                                  ),
+                                  trailing:
+                                      MediaQuery.sizeOf(context).width < 400
+                                      ? null
+                                      : _memberStatus(
+                                          role,
+                                          state,
+                                          _invitationStatus(member),
+                                        ),
                                 ),
                                 if (canManageMembers &&
                                     actionable &&
@@ -29723,9 +29941,6 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
                           );
                         },
                       ),
-              ),
-            ],
-          ),
         ),
       ),
       actions: [
@@ -29749,9 +29964,9 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
       switch (state) {
         'invited' => _StatusDot(
           label: switch (invitationStatus) {
-            'expired' => 'EXPIRED',
+            'expired' => context.l10n.vaultMemberExpired,
             'stale' || 'reissue_required' => context.l10n.reissueRequired,
-            _ => 'INVITED',
+            _ => context.l10n.vaultMemberInvited,
           },
           color: context.palette.orange,
         ),
@@ -29774,6 +29989,7 @@ Future<void> _acceptVaultInvitation(
   final suppliedToken = await showAppDialog<String>(
     context: context,
     builder: (dialogContext) => AlertDialog(
+      scrollable: true,
       title: Text(context.l10n.acceptVaultInvitation),
       content: SizedBox(
         width: appDialogWidth(context, 480),
@@ -29782,17 +29998,9 @@ Future<void> _acceptVaultInvitation(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              context.l10n.useTheAccountAndApprovedDevice,
-              style: TextStyle(color: context.palette.muted, height: 1.45),
-            ),
-            const SizedBox(height: 8),
-            _DetailLine(
-              label: context.l10n.currentAccount,
-              value: app.account?.accountId ?? '—',
-            ),
-            _DetailLine(
-              label: context.l10n.currentDevice,
-              value: app.identity?.deviceId ?? '—',
+              context.l10n.currentAccountValuevalue(
+                app.authenticatedUsername ?? '—',
+              ),
             ),
             const SizedBox(height: 12),
             PasswordField(
@@ -29825,19 +30033,12 @@ Future<void> _acceptVaultInvitation(
 }
 
 class _PageHeading extends StatelessWidget {
-  const _PageHeading({
-    required this.title,
-    required this.subtitle,
-    this.trailing,
-  });
+  const _PageHeading({required this.title, this.trailing});
   final String title;
-  final String subtitle;
   final Widget? trailing;
   @override
-  Widget build(BuildContext context) => PageHeader(
-    title: title,
-    subtitle: subtitle,
-    actions: [?trailing]);
+  Widget build(BuildContext context) =>
+      PageHeader(title: title, actions: [?trailing]);
 }
 
 class _EmptyState extends StatelessWidget {
@@ -29845,12 +30046,12 @@ class _EmptyState extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.body,
+    this.body,
     this.action,
   });
   final IconData icon;
   final String title;
-  final String body;
+  final String? body;
   final Widget? action;
   @override
   Widget build(BuildContext context) => Center(
@@ -29880,19 +30081,23 @@ class _EmptyState extends StatelessWidget {
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w600),
           ),
-          const SizedBox(height: 7),
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: appDialogWidth(context, 470)),
-            child: Text(
-              body,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: context.palette.muted,
-                fontSize: 12,
-                height: 1.55,
+          if (body != null) ...[
+            const SizedBox(height: 7),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: appDialogWidth(context, 470),
+              ),
+              child: Text(
+                body!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: context.palette.muted,
+                  fontSize: 12,
+                  height: 1.55,
+                ),
               ),
             ),
-          ),
+          ],
           if (action != null) ...[const SizedBox(height: 16), action!],
         ],
       ),
@@ -29953,13 +30158,15 @@ class _StatusDot extends StatelessWidget {
         decoration: BoxDecoration(color: color, shape: BoxShape.circle),
       ),
       const SizedBox(width: 6),
-      Text(
-        label,
-        style: TextStyle(
-          fontSize: 9,
-          letterSpacing: .6,
-          color: color,
-          fontWeight: FontWeight.w700,
+      Flexible(
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 9,
+            letterSpacing: .6,
+            color: color,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     ],
@@ -29967,9 +30174,15 @@ class _StatusDot extends StatelessWidget {
 }
 
 class _DetailLine extends StatelessWidget {
-  const _DetailLine({required this.label, required this.value});
+  const _DetailLine({
+    required this.label,
+    required this.value,
+    this.mono = true,
+  });
   final String label;
   final String value;
+  /// Identifiers are monospaced; names and dates are not.
+  final bool mono;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 6),
@@ -29977,7 +30190,7 @@ class _DetailLine extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: 150,
+          width: MediaQuery.sizeOf(context).width < 480 ? 96 : 150,
           child: Text(
             label,
             style: TextStyle(fontSize: 11, color: context.palette.muted),
@@ -29988,36 +30201,11 @@ class _DetailLine extends StatelessWidget {
             label: value,
             child: SelectableText(
               value,
-              style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+              style: TextStyle(
+                fontSize: 11,
+                fontFamily: mono ? 'monospace' : null,
+              ),
             ),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _PolicyRow extends StatelessWidget {
-  const _PolicyRow({required this.icon, required this.text});
-  final IconData icon;
-  final String text;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    child: Row(
-      children: [
-        Icon(
-          icon,
-          size: 16,
-          color: icon == Icons.check_circle_outline
-              ? context.palette.teal
-              : context.palette.orange,
-        ),
-        const SizedBox(width: 9),
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(fontSize: 12, color: context.palette.muted),
           ),
         ),
       ],
@@ -30071,8 +30259,7 @@ Future<bool?> _confirmDelete(
   builder: (context) => AlertDialog(
     title: Text(context.l10n.deleteThisItem),
     content: Text(
-      description ??
-          '$name will be removed locally and a signed encrypted tombstone will sync to your other devices.',
+      description ?? context.l10n.hostsDeleteConfirmBody(name),
     ),
     actions: [
       TextButton(

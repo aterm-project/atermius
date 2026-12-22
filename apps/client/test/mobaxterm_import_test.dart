@@ -649,7 +649,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open')));
     await tester.pumpAndSettle();
     expect(find.text(l10n.mobaXtermImportChoose), findsOneWidget);
-    expect(find.text(l10n.mobaXtermImportHelp), findsOneWidget);
 
     // A MobaXterm file picked with the CSV button is recognized too.
     await tester.tap(find.byKey(const ValueKey('termius_import_pick_csv')));

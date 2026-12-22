@@ -22683,7 +22683,13 @@ class AppController extends ChangeNotifier {
             // authenticated workspace after a successful server deletion.
             await _forceClearLocalAuthenticatedState();
           }
-          final deadline = lifecycle?.purgeAfter;
+          final purge = lifecycle?.purgeAfter;
+          final purgeTime = purge == null ? null : DateTime.tryParse(purge);
+          final deadline = purgeTime == null
+              ? purge
+              : DateFormat.yMMMd(
+                  currentL10n.localeName,
+                ).add_jm().format(purgeTime.toLocal());
           noticeMessage = deadline == null
               ? currentL10n.theServerAcceptedTheDeletionRequest
               : currentL10n.theAccountEnteredItsDeletionGrace(
@@ -23573,6 +23579,8 @@ class AppController extends ChangeNotifier {
         session?.accountId == reviewedAccount &&
         identity?.deviceId == reviewedDevice;
     final desktop = DesktopSession(
+      serverSound: () =>
+          instance?.capabilities.contains('desktop_audio_v1') ?? false,
       directConnectionForTesting: desktopConnectionForTesting,
       onUserReconnect: () => noteHostRequested(host),
       openSshTunnel: (target, cancellation) async {
@@ -23709,6 +23717,18 @@ class AppController extends ChangeNotifier {
         return saved;
       },
     );
+    desktop.saveDeviceSettings = (updated) async {
+      final saved = await DesktopDisplayPersistence.saveCloud(
+        controller: this,
+        updated: updated,
+        isCurrent: current,
+        devices: true,
+      );
+      if (!current()) throw StateError(currentL10n.theWorkspaceChanged);
+      tab.host = saved;
+      _notifyListenersIfAlive();
+      return saved;
+    };
     final progressAttempt = tab.connectProgress.begin(ConnectStage.connecting);
     tab.host = host;
     tab.state = 'connecting';
@@ -28978,7 +28998,7 @@ class AppController extends ChangeNotifier {
           final dateText = deadline == null
               ? ''
               : currentL10n.restoreDeadlineFormat(
-                  DateFormat.yMMMd().add_jm().format(deadline.toLocal()),
+                  DateFormat.yMMMd(currentL10n.localeName).add_jm().format(deadline.toLocal()),
                 );
           return currentL10n.thisDeletedRecordIsPastThe(dateText);
         case 'RECORD_TOMBSTONED':
@@ -29834,7 +29854,7 @@ class _AppSessionReporterHost implements RemoteSessionReporterHost {
         label = host?.name ?? '';
       } else {
         final user = host.username.isEmpty ? '' : '${host.username}@';
-        label = '$user${host.address}:${host.port}';
+        label = '$user${host.endpoint}';
       }
       final desktop = tab.desktop;
       yield RemoteReportedTab(

@@ -125,7 +125,7 @@ class VaultSuccessionNotices {
                       : l10n.vaultManagerSuccessionDated(
                           successor,
                           former,
-                          DateFormat.yMMMd().format(date.toLocal()),
+                          DateFormat.yMMMd(currentL10n.localeName).format(date.toLocal()),
                         ),
                 ),
               ],

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,7 +8,6 @@ import 'ios_icons.dart';
 import 'ios_large_title_page.dart';
 import 'ios_list.dart';
 import 'ios_swipe_actions.dart';
-import 'ios_toast.dart';
 import 'ios_tokens.dart';
 import 'ios_workspace_scope.dart';
 
@@ -43,19 +40,6 @@ class _IosSnippetsTabState extends State<IosSnippetsTab> {
     return item.title.toLowerCase().contains(q) ||
         item.preview.toLowerCase().contains(q) ||
         item.tags.any((tag) => tag.toLowerCase().contains(q));
-  }
-
-  void _copyPreview(BuildContext context, IosSnippetItem item) {
-    if (item.preview.trim().isEmpty) return;
-    unawaited(Clipboard.setData(ClipboardData(text: item.preview)));
-    final isZh = Localizations.localeOf(
-      context,
-    ).languageCode.toLowerCase().startsWith('zh');
-    IosToast.show(
-      context,
-      isZh ? '已复制命令预览' : 'Copied snippet preview',
-      kind: IosToastKind.success,
-    );
   }
 
   @override
@@ -160,11 +144,7 @@ class _IosSnippetsTabState extends State<IosSnippetsTab> {
             separatorIndent: IosListSection.indentForIcon(),
             children: [
               for (final item in filtered)
-                _IosSnippetRow(
-                  item: item,
-                  scope: scope,
-                  onCopyPreview: () => _copyPreview(context, item),
-                ),
+                _IosSnippetRow(item: item, scope: scope),
             ],
           ),
         ),
@@ -186,12 +166,10 @@ class _IosSnippetRow extends StatelessWidget {
   const _IosSnippetRow({
     required this.item,
     required this.scope,
-    required this.onCopyPreview,
   });
 
   final IosSnippetItem item;
   final IosWorkspaceData scope;
-  final VoidCallback onCopyPreview;
 
   @override
   Widget build(BuildContext context) {
@@ -271,17 +249,6 @@ class _IosSnippetRow extends StatelessWidget {
             child: Text(l10n.editSnippet),
           ),
         ),
-      if (cleanPreview.isNotEmpty)
-        Builder(
-          builder: (menuCtx) => CupertinoContextMenuAction(
-            trailingIcon: IosIcons.copy,
-            onPressed: () {
-              Navigator.of(menuCtx).pop();
-              onCopyPreview();
-            },
-            child: Text(l10n.copy),
-          ),
-        ),
       if (scope.deleteSnippet != null)
         Builder(
           builder: (menuCtx) => CupertinoContextMenuAction(
@@ -306,7 +273,9 @@ class _IosSnippetRow extends StatelessWidget {
               }
               final maxW =
                   (MediaQuery.sizeOf(ctx).width - 40).clamp(240.0, 360.0);
+              // A Center that fills the height would leave the menu none.
               return Center(
+                heightFactor: 1,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: maxW),
                   child: ClipRSuperellipse(

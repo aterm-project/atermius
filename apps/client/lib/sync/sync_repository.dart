@@ -19,10 +19,10 @@ import '../domain/models.dart';
 import '../domain/record_redaction.dart';
 import '../domain/vault_preference.dart';
 import '../domain/workspace_layout.dart';
+import '../l10n/l10n.dart';
 import '../storage/client_database.dart';
 import 'known_host_decision_lock.dart';
 import 'sync_repository_e2e_hook.dart';
-import '../l10n/l10n.dart';
 
 const _uuid = Uuid();
 final _canonicalUuid = RegExp(
@@ -1491,10 +1491,10 @@ class SyncRepository {
     for (final head in snapshot.tombstones.values) {
       final metadata = matched[head.recordId]!;
       final baseRevisionId = metadata.baseRevisionId;
-      String displayName = 'Unavailable historical record';
+      String displayName = currentL10n.hostsRecycleUnknownRecord;
       String recordType = 'unknown';
       var unavailableReason = baseRevisionId == null
-          ? 'No live revision is available before this tombstone.'
+          ? currentL10n.hostsRecycleNoRevision
           : null;
       if (baseRevisionId != null) {
         try {
@@ -1522,7 +1522,7 @@ class SyncRepository {
           }
           if (error.statusCode != 404 && error.statusCode != 410) rethrow;
           unavailableReason =
-              'The previous encrypted revision is no longer available.';
+              currentL10n.hostsRecycleRevisionGone;
         }
       }
 
@@ -1580,13 +1580,13 @@ class SyncRepository {
           unavailableReason:
               unavailableReason ??
               (restorePending
-                  ? 'Restore is waiting to sync.'
+                  ? currentL10n.hostsRecycleRestorePending
                   : !locallyCurrent
-                  ? 'Synchronize this Vault before restoring.'
+                  ? currentL10n.hostsRecycleSyncFirst
                   : recordPending.isNotEmpty
-                  ? 'This record has a pending local operation.'
+                  ? currentL10n.hostsRecyclePendingChange
                   : !canWrite || deletionPending
-                  ? 'This Vault is currently read-only.'
+                  ? currentL10n.hostsRecycleReadOnly
                   : null),
         ),
       );

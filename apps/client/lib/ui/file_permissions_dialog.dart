@@ -54,9 +54,20 @@ class _FilePermissionsDialogState extends State<FilePermissionsDialog> {
                   TableRow(
                     children: [
                       const SizedBox(),
-                      Text(l10n.filePermissionRead),
-                      Text(l10n.filePermissionWrite),
-                      Text(l10n.filePermissionExecute),
+                      // Centred over the boxes; shrunk rather than broken
+                      // inside a word on a narrow phone.
+                      for (final title in [
+                        l10n.filePermissionRead,
+                        l10n.filePermissionWrite,
+                        l10n.filePermissionExecute,
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(title),
+                          ),
+                        ),
                     ],
                   ),
                   for (final (label, shift) in [
@@ -66,10 +77,19 @@ class _FilePermissionsDialogState extends State<FilePermissionsDialog> {
                   ])
                     TableRow(
                       children: [
-                        Text(label),
-                        for (final bit in [4, 2, 1])
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(label),
+                        ),
+                        for (final (bit, title) in [
+                          (4, l10n.filePermissionRead),
+                          (2, l10n.filePermissionWrite),
+                          (1, l10n.filePermissionExecute),
+                        ])
                           Checkbox(
                             key: ValueKey('file-permission-${bit << shift}'),
+                            semanticLabel: '$label · $title',
                             value: _mode & (bit << shift) != 0,
                             onChanged: (checked) =>
                                 _toggle(bit << shift, checked == true),

@@ -234,14 +234,16 @@ class _SwipeButton extends StatelessWidget {
                 if (action.icon != null)
                   Icon(action.icon, size: 22, color: Colors.white),
                 if (action.icon != null) const SizedBox(height: 3),
-                Text(
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
                   action.label,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: IosType.footnote.copyWith(
                     color: Colors.white,
                     fontWeight: FontWeight.w500,
                   ),
+                ),
                 ),
               ],
             ),

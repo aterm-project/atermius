@@ -123,7 +123,6 @@ class TabDuplicateSetting extends StatelessWidget {
               key: const ValueKey('tab_duplicate_switch_to_copy'),
               contentPadding: EdgeInsets.zero,
               title: Text(l10n.tabDuplicateSwitchToCopy),
-              subtitle: Text(l10n.tabDuplicateSwitchToCopyOff),
               value: duplicate.switchToCopy,
               onChanged: (value) => unawaited(duplicate.setSwitchToCopy(value)),
             ),

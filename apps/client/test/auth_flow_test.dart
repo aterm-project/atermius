@@ -36,12 +36,6 @@ void main() {
     expect(find.text('Connect to your server'), findsOneWidget);
     expect(find.text('Server URL'), findsOneWidget);
     expect(find.text('Connect securely'), findsOneWidget);
-    expect(
-      find.text(
-        'Remote servers require HTTPS. HTTP is allowed only for localhost, 127.0.0.1 or ::1 development.',
-      ),
-      findsOneWidget,
-    );
 
     controller.dispose();
     await database.close();

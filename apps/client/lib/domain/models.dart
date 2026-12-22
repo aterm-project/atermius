@@ -927,7 +927,11 @@ class HostRecord {
         },
       );
 
-  String get endpoint => '$address:$port';
+  /// For people: an IPv6 address is bracketed, as everywhere else.
+  String get endpoint =>
+      address.contains(':') && !address.startsWith('[')
+      ? '[$address]:$port'
+      : '$address:$port';
 
   String? validate() {
     final issue = _validateActive();

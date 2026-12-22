@@ -144,12 +144,17 @@ class _TerminalSizeFrameState extends State<TerminalSizeFrame> {
             ),
             if (differs)
               Positioned(
+                left: 8,
                 right: 8,
                 bottom: 8 + safe.bottom,
-                child: _SizeBadge(
-                  follow: follow,
-                  scaled: scale < 1,
-                  onTake: follow.canTake ? widget.onTakeSize : null,
+                child: Align(
+                  alignment: Alignment.bottomRight,
+                  heightFactor: 1,
+                  child: _SizeBadge(
+                    follow: follow,
+                    scaled: scale < 1,
+                    onTake: follow.canTake ? widget.onTakeSize : null,
+                  ),
                 ),
               ),
           ],
@@ -189,11 +194,15 @@ class _SizeBadge extends StatelessWidget {
           Text(size, style: theme.textTheme.labelSmall),
           if (onTake != null) ...[
             const SizedBox(width: 8),
-            Text(
-              l10n.terminalFitToThisWindow,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.w600,
+            Flexible(
+              child: Text(
+                l10n.terminalFitToThisWindow,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ],
@@ -219,7 +228,16 @@ class _SizeBadge extends StatelessWidget {
                 child: Semantics(
                   button: true,
                   label: l10n.terminalFitToThisWindow,
-                  child: ExcludeSemantics(child: label),
+                  // A finger needs a taller target than the text.
+                  child: ExcludeSemantics(
+                    child: switch (theme.platform) {
+                      TargetPlatform.android || TargetPlatform.iOS => SizedBox(
+                        height: 48,
+                        child: label,
+                      ),
+                      _ => label,
+                    },
+                  ),
                 ),
               ),
       ),

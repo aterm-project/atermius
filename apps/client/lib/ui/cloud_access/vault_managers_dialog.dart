@@ -10,6 +10,7 @@ import '../../l10n/l10n.dart';
 import '../app_density.dart';
 import '../app_motion.dart';
 import '../app_theme.dart';
+import 'cloud_access_common.dart';
 
 Widget _cell(Widget child) =>
     Padding(padding: const EdgeInsets.fromLTRB(0, 5, 10, 5), child: child);
@@ -103,6 +104,7 @@ class _TakeOverDialogState extends State<_TakeOverDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return AlertDialog(
+      scrollable: true,
       icon: Icon(
         Icons.admin_panel_settings_outlined,
         color: context.palette.orange,
@@ -110,16 +112,22 @@ class _TakeOverDialogState extends State<_TakeOverDialog> {
       title: Text(l10n.vaultManagerTakeOverTitle(widget.vaultName)),
       content: SizedBox(
         width: appDialogWidth(context, 420),
-        child: TextField(
-          key: const ValueKey('vault-takeover-name'),
-          autofocus: true,
-          onChanged: (value) => setState(() => _typed = value),
-          onSubmitted: (_) {
-            if (_matches) Navigator.pop(context, true);
-          },
-          decoration: InputDecoration(
-            labelText: l10n.vaultManagerTakeOverType(widget.vaultName),
-          ),
+        // Above the field: a label would cut a long name.
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l10n.vaultManagerTakeOverType(widget.vaultName)),
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('vault-takeover-name'),
+              autofocus: true,
+              onChanged: (value) => setState(() => _typed = value),
+              onSubmitted: (_) {
+                if (_matches) Navigator.pop(context, true);
+              },
+            ),
+          ],
         ),
       ),
       actions: [
@@ -235,17 +243,8 @@ class _ManagersDialogState extends State<_ManagersDialog> {
                     ),
                   if (editors.isEmpty && !_busy)
                     Text(l10n.vaultManagerNoEditors),
-                  Table(
-                    columnWidths: const {
-                      0: FlexColumnWidth(),
-                      1: IntrinsicColumnWidth(),
-                    },
-                    defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                    children: [
-                      for (final member in editors)
-                        _row(context, '${member['user_id']}', member),
-                    ],
-                  ),
+                  for (final member in editors)
+                    _row(context, '${member['user_id']}', member),
                 ],
               ),
             );
@@ -261,28 +260,17 @@ class _ManagersDialogState extends State<_ManagersDialog> {
     );
   }
 
-  TableRow _row(
+  Widget _row(
     BuildContext context,
     String userId,
     Map<String, dynamic> member,
   ) {
     final l10n = context.l10n;
     final manager = app.isVaultManager(widget.vaultId, userId);
-    return TableRow(
-      children: [
-        _cell(
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('${member['username'] ?? userId}'),
-              if (manager)
-                Text(
-                  l10n.vaultManagerBadge,
-                  style: TextStyle(fontSize: 12, color: context.palette.muted),
-                ),
-            ],
-          ),
-        ),
+    return CloudRow(
+      title: Text('${member['username'] ?? userId}'),
+      subtitle: manager ? Text(l10n.vaultManagerBadge) : null,
+      actions: [
         TextButton(
           key: ValueKey('vault-manager-toggle-$userId'),
           onPressed: _busy ? null : () => unawaited(_change(userId, !manager)),

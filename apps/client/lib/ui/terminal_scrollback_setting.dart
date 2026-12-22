@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -12,19 +11,11 @@ import 'app_theme.dart';
 /// from now on keeps. Self-contained so both settings pages (cloud workspace
 /// and local profile) embed it with a single line.
 class TerminalScrollbackSetting extends StatelessWidget {
-  const TerminalScrollbackSetting({
-    this.controller,
-    this.diskTier = !kIsWeb,
-    super.key,
-  });
+  const TerminalScrollbackSetting({this.controller, super.key});
 
   /// Defaults to the process-wide [TerminalScrollbackController.instance].
   final TerminalScrollbackController? controller;
 
-  /// Whether history beyond the in-memory part is kept in an encrypted
-  /// temporary file on this device (every build except the browser one, which
-  /// keeps scrollback in memory only). Selects the matching description.
-  final bool diskTier;
 
   @override
   Widget build(BuildContext context) {
@@ -34,11 +25,6 @@ class TerminalScrollbackSetting extends StatelessWidget {
       builder: (context, _) {
         final l10n = context.l10n;
         final numbers = NumberFormat.decimalPattern(l10n.localeName);
-        final secondary = TextStyle(
-          color: context.palette.muted,
-          fontSize: 12,
-          height: 1.35,
-        );
         String label(int lines) {
           final count = numbers.format(lines);
           return lines == terminalScrollbackDefault
@@ -54,14 +40,6 @@ class TerminalScrollbackSetting extends StatelessWidget {
             Text(
               l10n.terminalScrollbackTitle,
               style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              diskTier
-                  ? l10n.terminalScrollbackDescription
-                  : l10n.terminalScrollbackDescriptionMemoryOnly,
-              key: const ValueKey('terminal_scrollback_description'),
-              style: secondary,
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<int>(
@@ -87,12 +65,6 @@ class TerminalScrollbackSetting extends StatelessWidget {
                 if (lines == null) return;
                 unawaited(scrollback.select(lines));
               },
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.terminalScrollbackAppliesToNew,
-              key: const ValueKey('terminal_scrollback_applies_note'),
-              style: secondary,
             ),
             if (scrollback.writeFailed)
               Padding(

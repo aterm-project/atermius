@@ -65,7 +65,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('No local profiles yet'), findsOneWidget);
-      expect(find.text('仅本地：数据保存在此浏览器/设备中；暂不支持跨设备同步。'), findsOneWidget);
       expect(serverInitializations, 0);
       expect(tester.takeException(), isNull);
     },

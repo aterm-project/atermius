@@ -12,6 +12,7 @@ class TerminalGestureDetector extends StatefulWidget {
     this.onTapDown,
     this.onSecondaryTapDown,
     this.onSecondaryTapUp,
+    this.acceptsSecondaryTap,
     this.onTertiaryTapDown,
     this.onTertiaryTapUp,
     this.onLongPressStart,
@@ -37,6 +38,11 @@ class TerminalGestureDetector extends StatefulWidget {
   final GestureTapDownCallback? onSecondaryTapDown;
 
   final GestureTapUpCallback? onSecondaryTapUp;
+
+  /// Asked on every press of the secondary button. When it answers false the
+  /// press is left to the widgets around the terminal: this detector is the
+  /// innermost one, so it would otherwise win every quick click from them.
+  final bool Function()? acceptsSecondaryTap;
 
   final GestureTapDownCallback? onDoubleTapDown;
 
@@ -164,7 +170,12 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
 
     gestures[TapGestureRecognizer] =
         GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
-      () => TapGestureRecognizer(debugOwner: this),
+      () => TapGestureRecognizer(
+        debugOwner: this,
+        allowedButtonsFilter: (buttons) =>
+            buttons != kSecondaryButton ||
+            (widget.acceptsSecondaryTap?.call() ?? true),
+      ),
       (TapGestureRecognizer instance) {
         instance
           ..onTapDown = _handleRecognizerTapDown

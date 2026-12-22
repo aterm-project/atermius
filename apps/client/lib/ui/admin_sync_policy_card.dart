@@ -100,11 +100,6 @@ class _InstanceAdminSyncPolicyCardState
               context.l10n.syncPolicyTitle,
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
-            const SizedBox(height: 5),
-            Text(
-              context.l10n.syncPolicyDescription,
-              style: TextStyle(color: context.palette.muted, fontSize: 12),
-            ),
             if (app.instanceAdminSyncPolicyLoading) ...[
               const SizedBox(height: 12),
               const LinearProgressIndicator(),

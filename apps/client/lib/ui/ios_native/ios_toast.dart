@@ -186,7 +186,7 @@ class _IosToastViewState extends State<_IosToastView>
                         child: Text(
                           widget.message,
                           key: const ValueKey('ios_toast_message'),
-                          maxLines: 2,
+                          maxLines: 4,
                           overflow: TextOverflow.ellipsis,
                           style: IosType.subheadline.copyWith(
                             color: c.label,

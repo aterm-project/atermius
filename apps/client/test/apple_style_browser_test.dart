@@ -96,6 +96,10 @@ PaintPattern _paintsTrack({required double height, required Color color}) =>
           paint.color.toARGB32() == color.toARGB32();
     });
 
+/// The track of a switch that is off.
+Color _offTrack(AppPalette palette) =>
+    palette.text.withValues(alpha: palette.isDark ? .18 : .2);
+
 void main() {
   tearDown(() => debugVisualPlatformWeb = null);
 
@@ -707,7 +711,7 @@ void main() {
         );
         expect(
           switchOf('off'),
-          _paintsTrack(height: height, color: palette.surfaceSoft),
+          _paintsTrack(height: height, color: _offTrack(palette)),
         );
 
         // The reference build paints the Material shape in the same colors.
@@ -720,7 +724,7 @@ void main() {
         expect(switchOf('on'), _paintsTrack(height: 32, color: palette.accent));
         expect(
           switchOf('off'),
-          _paintsTrack(height: 32, color: palette.surfaceSoft),
+          _paintsTrack(height: 32, color: _offTrack(palette)),
         );
       });
 

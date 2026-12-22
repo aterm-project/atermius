@@ -219,7 +219,13 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
       }
     } on Object catch (e) {
       if (mounted && identical(_activeCancel, cancel)) {
-        setState(() => _error = '$e');
+        // Only what happened, not the name of the Dart error around it.
+        setState(
+          () => _error = switch (e) {
+            StateError(:final message) => message,
+            _ => '$e'.replaceFirst(RegExp(r'^(\w*(Exception|Error)): '), ''),
+          },
+        );
       }
     } finally {
       if (mounted && identical(_activeCancel, cancel)) {
@@ -306,54 +312,81 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
             12,
             8,
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _t(
-                        zh: '在线 SSH 诊断小工具',
-                        en: 'Live SSH Diagnostics',
-                        ja: 'ライブ SSH 診断',
-                        ru: 'Живая диагностика SSH',
-                      ),
-                      style: TextStyle(
-                        color: p.text,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${widget.host.name} · ${widget.host.endpoint} · read-only',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: p.muted, fontSize: 12),
-                    ),
-                  ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final title = Text(
+                _t(
+                  zh: '在线 SSH 诊断小工具',
+                  en: 'Live SSH Diagnostics',
+                  ja: 'ライブ SSH 診断',
+                  ru: 'Живая диагностика SSH',
                 ),
-              ),
-              IconButton(
-                tooltip: _t(zh: '复制 JSON', en: 'Copy JSON', ja: 'JSON をコピー', ru: 'Копировать JSON'),
-                onPressed: _currentPayload == null ? null : _copyPayload,
-                icon: Icon(
-                  _copied ? IosIcons.check : IosIcons.copy,
-                  size: 18,
-                  color: _copied ? p.accent : p.text,
+                style: TextStyle(
+                  color: p.text,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w600,
                 ),
-              ),
-              IconButton(
-                tooltip: _t(zh: '刷新', en: 'Refresh', ja: '更新', ru: 'Обновить'),
-                onPressed: _loading ? null : _runCurrentTab,
-                icon: Icon(Icons.refresh_rounded, size: 18, color: p.text),
-              ),
-              IconButton(
+              );
+              final host = Text(
+                '${widget.host.name} · ${widget.host.endpoint}',
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: p.muted, fontSize: 12),
+              );
+              final actions = <Widget>[
+                IconButton(
+                  tooltip: _t(zh: '复制 JSON', en: 'Copy JSON', ja: 'JSON をコピー', ru: 'Копировать JSON'),
+                  onPressed: _currentPayload == null ? null : _copyPayload,
+                  icon: Icon(
+                    _copied ? IosIcons.check : IosIcons.copy,
+                    size: 18,
+                    color: _copied ? p.accent : p.text,
+                  ),
+                ),
+                IconButton(
+                  tooltip: _t(zh: '刷新', en: 'Refresh', ja: '更新', ru: 'Обновить'),
+                  onPressed: _loading ? null : _runCurrentTab,
+                  icon: Icon(Icons.refresh_rounded, size: 18, color: p.text),
+                ),
+              ];
+              final close = IconButton(
                 tooltip: _t(zh: '关闭', en: 'Close', ja: '閉じる', ru: 'Закрыть'),
                 onPressed: () => Navigator.of(context).pop(),
                 icon: Icon(IosIcons.clear, size: 20, color: p.muted),
-              ),
-            ],
+              );
+              // Three buttons beside the title leave it a word per line on a
+              // narrow phone: copy and refresh then share the host's row.
+              if (constraints.maxWidth < 360) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: title),
+                        close,
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Expanded(child: host),
+                        ...actions,
+                      ],
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [title, const SizedBox(height: 2), host],
+                    ),
+                  ),
+                  ...actions,
+                  close,
+                ],
+              );
+            },
           ),
         ),
         Padding(
@@ -363,21 +396,45 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
             child: CupertinoSlidingSegmentedControl<_LiveToolTab>(
               groupValue: _tab,
               children: {
-                _LiveToolTab.overview: Text(
-                  _t(zh: '概览', en: 'System', ja: '概要', ru: 'Система'),
-                  style: const TextStyle(fontSize: 12.5),
+                _LiveToolTab.overview: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _t(zh: '概览', en: 'System', ja: '概要', ru: 'Система'),
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  ),
                 ),
-                _LiveToolTab.network: Text(
-                  _t(zh: '网络', en: 'Network', ja: '通信', ru: 'Сеть'),
-                  style: const TextStyle(fontSize: 12.5),
+                _LiveToolTab.network: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _t(zh: '网络', en: 'Network', ja: '通信', ru: 'Сеть'),
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  ),
                 ),
-                _LiveToolTab.processes: Text(
-                  _t(zh: '进程', en: 'Processes', ja: 'プロセス', ru: 'Процессы'),
-                  style: const TextStyle(fontSize: 12.5),
+                _LiveToolTab.processes: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _t(zh: '进程', en: 'Processes', ja: 'プロセス', ru: 'Процессы'),
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  ),
                 ),
-                _LiveToolTab.logs: Text(
-                  _t(zh: '日志', en: 'Logs', ja: 'ログ', ru: 'Логи'),
-                  style: const TextStyle(fontSize: 12.5),
+                _LiveToolTab.logs: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _t(zh: '日志', en: 'Logs', ja: 'ログ', ru: 'Логи'),
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                  ),
                 ),
               },
               onValueChanged: (next) {

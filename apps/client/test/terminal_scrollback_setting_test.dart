@@ -481,18 +481,8 @@ void main() {
   });
 
   group('scrollback setting widget', () {
-    for (final (locale, diskTier) in const [
-      ('en', true),
-      ('zh', true),
-      ('ja', true),
-      ('ru', true),
-      ('en', false),
-      ('zh', false),
-      ('ja', false),
-      ('ru', false),
-    ]) {
-      final variant = diskTier ? 'with a disk tier' : 'memory only';
-      testWidgets('fits 390 px and selects every choice in $locale, $variant', (
+    for (final locale in const ['en', 'zh', 'ja', 'ru']) {
+      testWidgets('fits 390 px and selects every choice in $locale', (
         tester,
       ) async {
         tester.view.physicalSize = const Size(390, 900);
@@ -506,35 +496,13 @@ void main() {
 
         await tester.pumpWidget(
           _app(
-            TerminalScrollbackSetting(
-              controller: controller,
-              diskTier: diskTier,
-            ),
+            TerminalScrollbackSetting(controller: controller),
             locale: Locale(locale),
           ),
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         expect(find.text(l10n.terminalScrollbackTitle), findsOneWidget);
-        expect(
-          tester
-              .widget<Text>(
-                find.byKey(const ValueKey('terminal_scrollback_description')),
-              )
-              .data,
-          diskTier
-              ? l10n.terminalScrollbackDescription
-              : l10n.terminalScrollbackDescriptionMemoryOnly,
-        );
-        expect(
-          find.text(l10n.terminalScrollbackDescription),
-          diskTier ? findsOneWidget : findsNothing,
-        );
-        expect(find.text(l10n.terminalScrollbackAppliesToNew), findsOneWidget);
-        expect(
-          find.byKey(const ValueKey('terminal_scrollback_applies_note')),
-          findsOneWidget,
-        );
         expect(
           find.text(_label(locale, terminalScrollbackDefault)),
           findsOneWidget,
@@ -600,74 +568,6 @@ void main() {
       // Russian groups digits with a no-break space.
       expect(_label('ru', 1000000), '1\u00a0000\u00a0000 строк');
       expect(_label('ru', 100000), '100\u00a0000 строк (по умолчанию)');
-    });
-
-    testWidgets('explains where history is kept and when it applies', (
-      tester,
-    ) async {
-      // Native builds: compressed in memory, then an encrypted temporary file.
-      await tester.pumpWidget(
-        _app(
-          TerminalScrollbackSetting(
-            controller: TerminalScrollbackController(),
-            diskTier: true,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Scrollback'), findsOneWidget);
-      const memory = 'History is compressed in memory';
-      const disk = 'encrypted temporary file deleted when the tab closes';
-      const applies = 'Applies to new terminals only';
-      expect(find.textContaining(memory), findsOneWidget);
-      expect(find.textContaining(disk), findsOneWidget);
-      expect(find.textContaining('Nothing is synced'), findsOneWidget);
-      expect(find.textContaining(applies), findsOneWidget);
-
-      // Browser build: no temporary file, so that sentence is left out.
-      await tester.pumpWidget(
-        _app(
-          TerminalScrollbackSetting(
-            controller: TerminalScrollbackController(),
-            diskTier: false,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.textContaining(memory), findsOneWidget);
-      expect(find.textContaining('temporary file'), findsNothing);
-      expect(find.textContaining('Nothing is synced'), findsOneWidget);
-      expect(find.textContaining(applies), findsOneWidget);
-    });
-
-    test('every language states the same facts in both variants', () {
-      for (final locale in const ['en', 'zh', 'ja', 'ru']) {
-        final l10n = appLocalizationsFor(Locale(locale));
-        final disk = l10n.terminalScrollbackDescription;
-        final memoryOnly = l10n.terminalScrollbackDescriptionMemoryOnly;
-        expect(disk.length, greaterThan(memoryOnly.length), reason: locale);
-        // The memory-only text is the disk text minus the temporary-file
-        // sentence: same opening (memory) and same ending (nothing synced).
-        var prefix = 0;
-        while (prefix < memoryOnly.length &&
-            memoryOnly[prefix] == disk[prefix]) {
-          prefix++;
-        }
-        expect(
-          disk.endsWith(memoryOnly.substring(prefix)),
-          isTrue,
-          reason: locale,
-        );
-        expect(l10n.terminalScrollbackAppliesToNew, isNotEmpty);
-        if (locale != 'en') {
-          final english = appLocalizationsFor(const Locale('en'));
-          expect(disk, isNot(english.terminalScrollbackDescription));
-          expect(
-            l10n.terminalScrollbackAppliesToNew,
-            isNot(english.terminalScrollbackAppliesToNew),
-          );
-        }
-      }
     });
 
     testWidgets('follows the controller and reports a failed save', (
@@ -802,15 +702,6 @@ void main() {
           await tester.ensureVisible(dropdown);
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull, reason: 'width $width');
-          expect(
-            find.descendant(
-              of: setting,
-              matching: find.byKey(
-                const ValueKey('terminal_scrollback_applies_note'),
-              ),
-            ),
-            findsOneWidget,
-          );
         }
 
         await tester.tap(dropdown);

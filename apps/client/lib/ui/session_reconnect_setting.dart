@@ -33,11 +33,6 @@ class SessionReconnectSetting extends StatelessWidget {
       builder: (context, _) {
         final l10n = context.l10n;
         final policy = reconnect.policy;
-        final secondary = TextStyle(
-          color: context.palette.muted,
-          fontSize: 12,
-          height: 1.35,
-        );
         String label(int seconds, int standard) {
           final text = sessionReconnectDurationLabel(l10n, seconds);
           return seconds == standard
@@ -70,12 +65,6 @@ class SessionReconnectSetting extends StatelessWidget {
             Text(
               l10n.sessionReconnectTitle,
               style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              l10n.sessionReconnectDescription,
-              key: const ValueKey('session_reconnect_description'),
-              style: secondary,
             ),
             SwitchListTile(
               key: const ValueKey('session_reconnect_switch'),
@@ -123,12 +112,6 @@ class SessionReconnectSetting extends StatelessWidget {
                       unawaited(reconnect.setLimitSeconds(seconds));
                     }
                   : null,
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.sessionReconnectNote,
-              key: const ValueKey('session_reconnect_note'),
-              style: secondary,
             ),
             if (reconnect.writeFailed)
               Padding(

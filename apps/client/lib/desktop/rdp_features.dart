@@ -17,6 +17,9 @@ class RdpFeatures {
   static const nativeTouch = 1 << 10;
   static const sshTunnel = 1 << 11;
 
+  /// Disks can be added and removed while connected.
+  static const driveHotplug = 1 << 12;
+
   final int bits;
   bool has(int flag) => bits & configV1 != 0 && bits & flag == flag;
 

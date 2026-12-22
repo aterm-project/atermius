@@ -14,11 +14,15 @@ import 'package:dartssh2/dartssh2.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
 import 'package:http/testing.dart';
 import 'package:sodium/sodium_sumo.dart';
 
 const _accountId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const _purgeAfter = '2026-10-04T00:00:00Z';
+final _purgeDay = DateFormat.yMMMd('en').format(
+  DateTime.parse(_purgeAfter).toLocal(),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -39,6 +43,7 @@ void main() {
           ..stage = ClientStage.login;
     try {
       await tester.pumpWidget(AtermiusApp(controller: controller));
+      await _restored(tester);
       expect(find.text('Cancel scheduled account deletion'), findsOneWidget);
       await tester.enterText(find.byType(TextField).at(0), 'user@example.test');
       await tester.enterText(
@@ -56,7 +61,10 @@ void main() {
       expect(controller.session, isNull);
       expect(controller.stage, ClientStage.login);
       expect(api.accessToken, isNull);
-      expect(find.textContaining('重新输入密码登录'), findsOneWidget);
+      expect(
+        find.textContaining('enter your password to sign in again'),
+        findsOneWidget,
+      );
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       api.close();
@@ -92,10 +100,6 @@ void main() {
 
       expect(find.text('Account deletion'), findsOneWidget);
       expect(find.text('Schedule account deletion'), findsOneWidget);
-      expect(
-        find.textContaining('Other members’ shared Vault data is not deleted.'),
-        findsOneWidget,
-      );
     } finally {
       controller.dispose();
       await database.close();
@@ -150,6 +154,9 @@ void main() {
 
     try {
       await tester.pumpWidget(AtermiusApp(controller: controller));
+      await _restored(tester);
+      await openSettingsCategory(tester, 'security', ifAvailable: true);
+      await tester.pumpAndSettle();
       final deleteButton = find.text('Schedule account deletion');
       await tester.ensureVisible(deleteButton);
       await tester.pumpAndSettle();
@@ -200,7 +207,8 @@ void main() {
       expect(controller.openConflicts, isEmpty);
       expect(controller.devices, isEmpty);
       expect(controller.sftpEntries, isEmpty);
-      expect(find.textContaining(_purgeAfter), findsNWidgets(2));
+      expect(find.textContaining(_purgeAfter), findsNothing);
+      expect(find.textContaining(_purgeDay), findsWidgets);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       api.close();
@@ -243,6 +251,9 @@ void main() {
 
       try {
         await tester.pumpWidget(AtermiusApp(controller: controller));
+      await _restored(tester);
+        await openSettingsCategory(tester, 'security', ifAvailable: true);
+        await tester.pumpAndSettle();
         final deleteButton = find.text('Schedule account deletion');
         await tester.ensureVisible(deleteButton);
         await tester.pumpAndSettle();
@@ -301,6 +312,16 @@ void main() {
       }
     },
   );
+}
+
+/// The app reads the remembered server before it builds its first page.
+Future<void> _restored(WidgetTester tester) async {
+  for (var i = 0; i < 20; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump(const Duration(milliseconds: 50));
+  }
 }
 
 class _MemorySecureStore extends ClientSecureStore {

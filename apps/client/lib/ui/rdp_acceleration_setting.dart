@@ -19,13 +19,11 @@ class RdpAccelerationSetting extends StatelessWidget {
           key: const ValueKey('rdp_hardware_acceleration'),
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.rdpHardwareAcceleration),
-          subtitle: Text(
-            setting.failed
-                ? l10n.rdpAccelerationSaveError
-                : setting.selected != setting.active
-                ? l10n.rdpAccelerationPending
-                : l10n.rdpAccelerationHint,
-          ),
+          subtitle: setting.failed
+              ? Text(l10n.rdpAccelerationSaveError)
+              : setting.selected != setting.active
+              ? Text(l10n.rdpAccelerationPending)
+              : null,
           value: setting.selected,
           onChanged: setting.saving ? null : setting.save,
         );

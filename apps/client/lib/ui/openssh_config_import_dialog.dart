@@ -345,7 +345,7 @@ class _OpenSshConfigImportDialogState extends State<OpenSshConfigImportDialog> {
       if (mounted) {
         setState(() {
           _error =
-              '$savedCount Host(s) were saved before an error. Review the Hosts page before retrying; saved records are never overwritten by this importer.';
+              context.l10n.importSavedBeforeError(savedCount);
         });
       }
     } finally {
@@ -369,8 +369,6 @@ class _OpenSshConfigImportDialogState extends State<OpenSshConfigImportDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(context.l10n.reviewLiteralHostAliasesHostnameUser),
-            const SizedBox(height: 14),
             Wrap(
               spacing: 8,
               runSpacing: 8,

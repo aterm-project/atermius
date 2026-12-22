@@ -78,7 +78,10 @@ CupertinoSearchTextField buildIosSearchTextField(
     keyboardType: keyboardType,
     autocorrect: false,
     style: IosType.body.copyWith(color: c.label),
-    placeholderStyle: IosType.body.copyWith(color: c.secondaryLabel),
+    placeholderStyle: IosType.body.copyWith(
+      color: c.secondaryLabel,
+      overflow: TextOverflow.ellipsis,
+    ),
     backgroundColor: c.fill,
     borderRadius: BorderRadius.circular(IosMetrics.searchHeight / 2),
     itemColor: c.secondaryLabel,
@@ -292,6 +295,15 @@ class IosLargeTitlePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => _ScrolledUnder(builder: _buildPage);
 
+  /// "Cancel" beside the search field ends the search: the list must not stay
+  /// filtered by a query that is no longer being edited.
+  void _onSearchToggled(bool active) {
+    final field = searchField;
+    if (active || field is! CupertinoSearchTextField) return;
+    field.controller?.clear();
+    field.onChanged?.call('');
+  }
+
   Widget _buildPage(BuildContext context, bool scrolledUnder) {
     final c = IosColors.of(context);
     final media = MediaQuery.of(context);
@@ -405,6 +417,7 @@ class IosLargeTitlePage extends StatelessWidget {
               automaticallyImplyLeading: false,
               automaticallyImplyTitle: false,
               searchField: searchField!,
+              onSearchableBottomTap: _onSearchToggled,
               largeTitle: titleText,
               alwaysShowMiddle: false,
               leading: effectiveLeading,
@@ -420,6 +433,7 @@ class IosLargeTitlePage extends StatelessWidget {
               automaticallyImplyLeading: false,
               automaticallyImplyTitle: false,
               searchField: searchField!,
+              onSearchableBottomTap: _onSearchToggled,
               largeTitle: titleText,
               alwaysShowMiddle: false,
               leading: effectiveLeading,

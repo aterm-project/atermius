@@ -169,7 +169,7 @@ build_engine_slice() {
     -DATERMIUS_RDP_DEVICES=ON \
     -DATERMIUS_RDP_PRINTER=OFF \
     -DATERMIUS_RDP_SMARTCARD=OFF \
-    -DATERMIUS_RDP_AUDIO=OFF \
+    -DATERMIUS_RDP_AUDIO=ON \
     -DATERMIUS_RDP_CAMERA=OFF \
     -DATERMIUS_RDP_USB=OFF \
     ${extra_cmake[@]+"${extra_cmake[@]}"}

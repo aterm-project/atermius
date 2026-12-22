@@ -629,9 +629,14 @@ ThemeData buildAppTheme({
       selectedColor: p.accentContainer,
       // A chip label style replaces the text theme's, so it carries the
       // language's font fallbacks itself (Han glyph forms, Cyrillic).
-      labelStyle: TextStyle(color: p.text, fontFamilyFallback: fallback),
+      labelStyle: TextStyle(
+        color: p.text,
+        fontFamily: textTheme.bodyMedium?.fontFamily,
+        fontFamilyFallback: fallback,
+      ),
       secondaryLabelStyle: TextStyle(
         color: p.onAccentContainer,
+        fontFamily: textTheme.bodyMedium?.fontFamily,
         fontFamilyFallback: fallback,
       ),
       checkmarkColor: p.onAccentContainer,
@@ -702,7 +707,8 @@ ThemeData buildAppTheme({
       trackOutlineWidth: const WidgetStatePropertyAll(0),
       trackColor: _AppleSwitchTrackColor(
         accent: p.accent,
-        surfaceSoft: p.surfaceSoft,
+        // Reads on the canvas, on blocks and on dialogs of both themes.
+        off: p.text.withValues(alpha: dark ? .18 : .2),
       ),
       thumbColor: _AppleSwitchThumbColor(dark: dark),
       overlayColor: apple
@@ -730,6 +736,8 @@ ThemeData buildAppTheme({
       shape: appleSquircleBorder(radiusLg, platform: effectivePlatform),
       menuPadding: EdgeInsets.symmetric(vertical: menuInset),
       labelTextStyle: _PopupMenuLabelTextStyle(
+        fontFamily: textTheme.bodyMedium?.fontFamily,
+        fontFamilyFallback: fallback,
         fontSize: density.textSize(density.isCompact ? 12 : 13),
         enabledColor: p.text,
         disabledColor: p.muted.withValues(alpha: .5),
@@ -758,7 +766,11 @@ ThemeData buildAppTheme({
           EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         ),
         textStyle: WidgetStatePropertyAll(
+          // A button style replaces the text theme's style, so it carries the
+          // font and the language's fallbacks itself (Han glyph forms).
           TextStyle(
+            fontFamily: textTheme.bodyMedium?.fontFamily,
+            fontFamilyFallback: fallback,
             fontSize: density.textSize(density.isCompact ? 12 : 13),
             height: 1.3,
           ),
@@ -863,6 +875,7 @@ ThemeData buildAppTheme({
         color: p.tooltipText,
         fontSize: density.isCompact ? 12 : 13,
         height: 1.3,
+        fontFamily: textTheme.bodyMedium?.fontFamily,
         fontFamilyFallback: fallback,
       ),
     ),
@@ -974,28 +987,28 @@ class _HoverScrollbarThumbColor implements WidgetStateProperty<Color?> {
 class _AppleSwitchTrackColor implements WidgetStateProperty<Color?> {
   const _AppleSwitchTrackColor({
     required this.accent,
-    required this.surfaceSoft,
+    required this.off,
   });
 
   final Color accent;
-  final Color surfaceSoft;
+  final Color off;
 
   @override
   Color resolve(Set<WidgetState> states) {
     if (states.contains(WidgetState.disabled)) {
-      return surfaceSoft.withValues(alpha: 0.5);
+      return off.withValues(alpha: off.a * .5);
     }
-    return states.contains(WidgetState.selected) ? accent : surfaceSoft;
+    return states.contains(WidgetState.selected) ? accent : off;
   }
 
   @override
   bool operator ==(Object other) =>
       other is _AppleSwitchTrackColor &&
       other.accent == accent &&
-      other.surfaceSoft == surfaceSoft;
+      other.off == off;
 
   @override
-  int get hashCode => Object.hash(runtimeType, accent, surfaceSoft);
+  int get hashCode => Object.hash(runtimeType, accent, off);
 }
 
 @immutable
@@ -1079,17 +1092,23 @@ SwitchListTile appSwitchListTile(
 @immutable
 class _PopupMenuLabelTextStyle implements WidgetStateProperty<TextStyle?> {
   const _PopupMenuLabelTextStyle({
+    required this.fontFamily,
+    required this.fontFamilyFallback,
     required this.fontSize,
     required this.enabledColor,
     required this.disabledColor,
   });
 
+  final String? fontFamily;
+  final List<String> fontFamilyFallback;
   final double fontSize;
   final Color enabledColor;
   final Color disabledColor;
 
   @override
   TextStyle resolve(Set<WidgetState> states) => TextStyle(
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
     fontSize: fontSize,
     height: 1.3,
     color: states.contains(WidgetState.disabled) ? disabledColor : enabledColor,
@@ -1098,11 +1117,18 @@ class _PopupMenuLabelTextStyle implements WidgetStateProperty<TextStyle?> {
   @override
   bool operator ==(Object other) =>
       other is _PopupMenuLabelTextStyle &&
+      other.fontFamily == fontFamily &&
+      other.fontFamilyFallback == fontFamilyFallback &&
       other.fontSize == fontSize &&
       other.enabledColor == enabledColor &&
       other.disabledColor == disabledColor;
 
   @override
-  int get hashCode =>
-      Object.hash(runtimeType, fontSize, enabledColor, disabledColor);
+  int get hashCode => Object.hash(
+    runtimeType,
+    fontFamily,
+    fontSize,
+    enabledColor,
+    disabledColor,
+  );
 }

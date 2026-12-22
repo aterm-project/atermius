@@ -332,14 +332,14 @@ class _SessionCard extends StatelessWidget {
                       children: [
                         Text(
                           title,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w600),
                         ),
                         if (subtitle != null && subtitle!.isNotEmpty)
                           Text(
                             subtitle!,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: muted,
                           ),

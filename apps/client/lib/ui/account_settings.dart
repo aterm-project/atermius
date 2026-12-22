@@ -920,6 +920,7 @@ Future<bool> _confirmAccountAction(
   final result = await showAppDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
+      scrollable: true,
       title: Text(title),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),

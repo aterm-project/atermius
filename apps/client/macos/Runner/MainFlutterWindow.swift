@@ -165,6 +165,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
   private var geometryChannel: FlutterMethodChannel?
   private var filePanelChannel: FlutterMethodChannel?
   private var fileDragOut: FileDragOutChannel?
+  private var pcmAudio: PcmAudio?
   private var loginItemChannel: LoginItemChannel?
   private var backupExclusionChannel: BackupExclusionChannel?
   private var icloudSyncChannel: ICloudSyncChannel?
@@ -291,6 +292,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     loginItemChannel = LoginItemChannel(messenger: messenger)
     backupExclusionChannel = BackupExclusionChannel(messenger: messenger)
     icloudSyncChannel = ICloudSyncChannel(messenger: messenger)
+    pcmAudio = PcmAudio(messenger: messenger)
     setupKeyboardCaptureChannel(messenger: messenger)
     registerWindowObservers()
     registerKeyboardCaptureObservers()

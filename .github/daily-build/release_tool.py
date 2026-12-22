@@ -74,8 +74,21 @@ def inspect_apk(apk: Path, abis: list[str], engine_out: Path | None, require_lib
                     engine[abi]["built_sha256"] = sha256_file(built)
                     if engine[abi]["built_sha256"] != packaged:
                         errors.append(f"{entry} is not the library built by this run")
+        required_licenses = ["FreeRDP-LICENSE", "OpenSSL-LICENSE.txt"]
+        # An engine built with USB redirection needs its own libusb beside it (LGPL, dynamic).
+        for abi in abis if engine_out is not None else []:
+            built = engine_out / "jniLibs" / abi / "libusb1.0.so"
+            if not built.is_file():
+                continue
+            entry = f"lib/{abi}/libusb1.0.so"
+            if entry not in names:
+                errors.append(f"{entry} missing")
+            elif hashlib.sha256(archive.read(entry)).hexdigest() != sha256_file(built):
+                errors.append(f"{entry} is not the library built by this run")
+            if "libusb-LICENSE-LGPL-2.1.txt" not in required_licenses:
+                required_licenses.append("libusb-LICENSE-LGPL-2.1.txt")
         licenses = sorted(n for n in names if n.startswith(f"assets/{license_dir}/") and not n.endswith("/"))
-        for required in ("FreeRDP-LICENSE", "OpenSSL-LICENSE.txt"):
+        for required in required_licenses:
             if f"assets/{license_dir}/{required}" not in names:
                 errors.append(f"license assets/{license_dir}/{required} missing")
         v1 = sorted(n for n in names if V1_SIGNATURE.match(n))

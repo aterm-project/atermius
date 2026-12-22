@@ -360,6 +360,10 @@ class RdpSettings {
     required int initialHeight,
     List<RdpMonitorLayout> monitorLayout = const [],
     String? defaultPrinterName,
+    // Disks / USB devices are changed while connected. USB devices are then
+    // handed over after connecting instead of being named here.
+    bool driveHotplug = false,
+    bool usbHotplug = false,
   }) {
     final issue = _validate(maxConnectionDrives);
     if (issue != null) throw FormatException(issue);
@@ -391,7 +395,9 @@ class RdpSettings {
         if (rdpPathFitsEngine(d.path)) d,
     ];
     if (folders.length != requestedFolders.length) unavailable.add('folders');
-    final usb = want(usbDevices.isNotEmpty, RdpFeatures.usb, 'USB devices')
+    final usb =
+        want(usbDevices.isNotEmpty, RdpFeatures.usb, 'USB devices') &&
+            !usbHotplug
         ? usbDevices
         : const <String>[];
     var printerMode = 0;
@@ -430,6 +436,8 @@ class RdpSettings {
       'cameras=${camera ? 1 : 0}',
       for (final d in folders) 'drive=${d.name}|${d.path}',
       for (final id in usb) 'usb=$id',
+      if (driveHotplug) 'drive_hotplug=1',
+      if (usbHotplug) 'usb_hotplug=1',
       for (final m in monitors)
         'monitor=${m.x}|${m.y}|${m.width}|${m.height}|${m.primary ? 1 : 0}',
     ];

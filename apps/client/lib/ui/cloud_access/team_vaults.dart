@@ -207,6 +207,7 @@ class _PutInVaultPanelState extends State<_PutInVaultPanel> {
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -278,19 +279,28 @@ class _PutInVaultPanelState extends State<_PutInVaultPanel> {
                     if (targets.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       SegmentedButton<bool>(
+                        direction: MediaQuery.sizeOf(context).width < 360
+                            ? Axis.vertical
+                            : Axis.horizontal,
+                        showSelectedIcon:
+                            MediaQuery.sizeOf(context).width >= 500,
                         segments: [
                           ButtonSegment(
                             value: true,
                             enabled: canMove,
-                            icon: const Icon(
-                              Icons.drive_file_move_outlined,
-                              size: 16,
-                            ),
+                            icon: MediaQuery.sizeOf(context).width < 500
+                                ? null
+                                : const Icon(
+                                    Icons.drive_file_move_outlined,
+                                    size: 16,
+                                  ),
                             label: Text(l10n.teamVaultModeMove),
                           ),
                           ButtonSegment(
                             value: false,
-                            icon: const Icon(Icons.copy_outlined, size: 16),
+                            icon: MediaQuery.sizeOf(context).width < 500
+                                ? null
+                                : const Icon(Icons.copy_outlined, size: 16),
                             label: Text(l10n.teamVaultModeCopy),
                           ),
                         ],
@@ -370,14 +380,16 @@ class _PutInVaultPanelState extends State<_PutInVaultPanel> {
               const SizedBox(height: 10),
               if (busy) const LinearProgressIndicator(),
               const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              OverflowBar(
+                alignment: MainAxisAlignment.end,
+                overflowAlignment: OverflowBarAlignment.end,
+                spacing: 8,
+                overflowSpacing: 6,
                 children: [
                   TextButton(
                     onPressed: busy ? null : () => Navigator.pop(context),
                     child: Text(l10n.cloudAccessCancel),
                   ),
-                  const SizedBox(width: 8),
                   FilledButton(
                     key: const ValueKey('team-vault-put-confirm'),
                     onPressed: busy || targetId == null || !plan.canProceed
@@ -531,13 +543,11 @@ class _CreateTeamVaultPanelState extends State<_CreateTeamVaultPanel> {
 
   Widget _principal(String key, IconData icon, String label) {
     final role = roles[key];
-    return ListTile(
+    return CloudRow(
       key: ValueKey('team-vault-grant-$key'),
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(icon, size: 18),
+      icon: Icon(icon, size: 18),
       title: Text(label),
-      trailing: DropdownButton<String>(
+      actions: [DropdownButton<String>(
         value: role ?? '',
         underline: const SizedBox.shrink(),
         items: [
@@ -563,7 +573,7 @@ class _CreateTeamVaultPanelState extends State<_CreateTeamVaultPanel> {
                   roles[key] = value;
                 }
               }),
-      ),
+      )],
     );
   }
 
@@ -599,6 +609,7 @@ class _CreateTeamVaultPanelState extends State<_CreateTeamVaultPanel> {
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                   ),
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -609,11 +620,6 @@ class _CreateTeamVaultPanelState extends State<_CreateTeamVaultPanel> {
                 ? ListView(
                     shrinkWrap: true,
                     children: [
-                      const SizedBox(height: 8),
-                      Text(
-                        l10n.teamVaultCreatedHelp,
-                        style: const TextStyle(fontSize: 12.5),
-                      ),
                       VaultGrantsPanel(service: service, vaultId: created),
                     ],
                   )
@@ -626,13 +632,6 @@ class _CreateTeamVaultPanelState extends State<_CreateTeamVaultPanel> {
                     shrinkWrap: true,
                     children: [
                       const SizedBox(height: 8),
-                      Text(
-                        l10n.teamVaultNewHelp,
-                        style: TextStyle(
-                          color: context.palette.muted,
-                          fontSize: 12.5,
-                        ),
-                      ),
                       if (orgs.isEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 10),
@@ -652,6 +651,7 @@ class _CreateTeamVaultPanelState extends State<_CreateTeamVaultPanel> {
                         const SizedBox(height: 10),
                         DropdownButtonFormField<String>(
                           key: const ValueKey('team-vault-org'),
+                          isExpanded: true,
                           initialValue: orgId,
                           decoration: InputDecoration(
                             labelText: l10n.teamVaultOrganization,
@@ -660,7 +660,11 @@ class _CreateTeamVaultPanelState extends State<_CreateTeamVaultPanel> {
                             for (final o in orgs)
                               DropdownMenuItem(
                                 value: o['org_id'] as String,
-                                child: Text('${o['name']}'),
+                                child: Text(
+                                  '${o['name']}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                           ],
                           onChanged: busy
@@ -676,10 +680,6 @@ class _CreateTeamVaultPanelState extends State<_CreateTeamVaultPanel> {
                         CloudAccessSection(
                           title: l10n.teamVaultAccessHeading,
                           children: [
-                            Text(
-                              l10n.teamVaultAccessHelp,
-                              style: const TextStyle(fontSize: 12.5),
-                            ),
                             if (org == null)
                               const LinearProgressIndicator()
                             else ...[
@@ -721,15 +721,17 @@ class _CreateTeamVaultPanelState extends State<_CreateTeamVaultPanel> {
           const SizedBox(height: 10),
           if (busy) const LinearProgressIndicator(),
           const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          OverflowBar(
+            alignment: MainAxisAlignment.end,
+            overflowAlignment: OverflowBarAlignment.end,
+            spacing: 8,
+            overflowSpacing: 6,
             children: [
               if (created == null) ...[
                 TextButton(
                   onPressed: busy ? null : () => Navigator.pop(context),
                   child: Text(l10n.cloudAccessCancel),
                 ),
-                const SizedBox(width: 8),
                 FilledButton(
                   key: const ValueKey('team-vault-create'),
                   onPressed:
@@ -786,6 +788,7 @@ Future<void> showVaultAccessDialog(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -869,40 +872,34 @@ class OrganizationTeamVaultsSection extends StatelessWidget {
                 style: TextStyle(color: context.palette.muted, fontSize: 12.5),
               ),
             for (final vault in vaults)
-              ListTile(
+              CloudRow(
                 key: ValueKey('org-team-vault-${vault.id}'),
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.groups_outlined, size: 18),
+                icon: const Icon(Icons.groups_outlined, size: 18),
                 title: Text(app.vaultNameFor(vault.id)),
                 subtitle: Text(
                   vault.id == app.currentVaultId
                       ? '${_vaultRole(context, vault.role)} · ${l10n.teamVaultCurrent}'
                       : _vaultRole(context, vault.role),
                 ),
-                trailing: Wrap(
-                  spacing: 4,
-                  children: [
-                    if (vault.role == 'owner' ||
-                        app.isActingVaultManager(vault))
-                      TextButton(
-                        onPressed: () => showVaultAccessDialog(
-                          context,
-                          service: service,
-                          vaultId: vault.id,
-                        ),
-                        child: Text(l10n.teamVaultAccess),
+                actions: [
+                  if (vault.role == 'owner' || app.isActingVaultManager(vault))
+                    TextButton(
+                      onPressed: () => showVaultAccessDialog(
+                        context,
+                        service: service,
+                        vaultId: vault.id,
                       ),
-                    if (vault.id != app.currentVaultId)
-                      TextButton(
-                        onPressed: () async {
-                          await app.selectVault(vault.id);
-                          onOpened?.call();
-                        },
-                        child: Text(l10n.teamVaultOpen),
-                      ),
-                  ],
-                ),
+                      child: Text(l10n.teamVaultAccess),
+                    ),
+                  if (vault.id != app.currentVaultId)
+                    TextButton(
+                      onPressed: () async {
+                        await app.selectVault(vault.id);
+                        onOpened?.call();
+                      },
+                      child: Text(l10n.teamVaultOpen),
+                    ),
+                ],
               ),
           ],
         );

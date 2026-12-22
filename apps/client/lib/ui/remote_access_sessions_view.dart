@@ -96,7 +96,8 @@ class _RemoteAccessSessionsViewState extends State<RemoteAccessSessionsView> {
             FilledButton(
               key: const ValueKey('remote_access_revoke_all_confirm'),
               style: FilledButton.styleFrom(
-                backgroundColor: dialogContext.palette.red,
+                backgroundColor: Theme.of(dialogContext).colorScheme.error,
+                foregroundColor: Theme.of(dialogContext).colorScheme.onError,
               ),
               onPressed: () => Navigator.of(dialogContext).pop(true),
               child: Text(dialogContext.l10n.remoteAccessSettingsRevoke),

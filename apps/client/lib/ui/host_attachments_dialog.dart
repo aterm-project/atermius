@@ -100,12 +100,7 @@ class _HostAttachmentsDialogState extends State<_HostAttachmentsDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                context.l10n.filesAreEncryptedOnThisDevice,
-                style: TextStyle(color: context.palette.muted, height: 1.45),
-              ),
               if (_error != null) ...[
-                const SizedBox(height: 10),
                 _AttachmentMessage(text: _error!, isError: true),
               ],
               const SizedBox(height: 12),
@@ -134,11 +129,13 @@ class _HostAttachmentsDialogState extends State<_HostAttachmentsDialog> {
                         ),
                         title: Text(
                           attachment.fileName,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
                         subtitle: Text(
-                          '${attachment.mediaType} · ${_formatSize(attachment.totalSize)}${canDownload ? '' : ' · download unavailable above ${_formatSize(saveLimit)}'}',
+                          canDownload
+                              ? _formatSize(attachment.totalSize)
+                              : '${_formatSize(attachment.totalSize)} · ${context.l10n.downloadUnavailableAboveFormatsize(_formatSize(saveLimit))}',
                           style: TextStyle(color: context.palette.muted),
                         ),
                         trailing: Wrap(
@@ -437,9 +434,16 @@ class _HostAttachmentsDialogState extends State<_HostAttachmentsDialog> {
         : (transfer.transferredBytes / transfer.totalBytes)
               .clamp(0.0, 1.0)
               .toDouble();
+    final state = switch (transfer.state) {
+      'failed' => context.l10n.hostsTransferFailed,
+      'committed' => context.l10n.hostsTransferDone,
+      'ready_to_save' => context.l10n.hostsTransferReady,
+      'upload_pending' => context.l10n.hostsTransferWaiting,
+      _ => context.l10n.hostsTransferRunning,
+    };
     final details = transfer.totalBytes == 0
-        ? '${transfer.state} · ${transfer.completedObjects}/${transfer.totalObjects} objects'
-        : '${transfer.state} · ${(progress! * 100).round()}% · ${_formatSize(transfer.transferredBytes)} / ${_formatSize(transfer.totalBytes)}';
+        ? '$state · ${transfer.completedObjects}/${transfer.totalObjects}'
+        : '$state · ${(progress! * 100).round()}% · ${_formatSize(transfer.transferredBytes)} / ${_formatSize(transfer.totalBytes)}';
     final attachment = attachments
         .where((item) => item.blobId == transfer.blobId)
         .firstOrNull;

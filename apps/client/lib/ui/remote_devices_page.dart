@@ -470,23 +470,11 @@ class _RemoteDevicesPageState extends State<RemoteDevicesPage>
               Icon(remoteDevicePlatformIcon(device.platform), size: 22),
               const SizedBox(width: 10),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      device.name,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall,
-                    ),
-                    if (device.keyFingerprint.isNotEmpty)
-                      Text(
-                        l10n.remoteDevicesKey(device.keyFingerprint),
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: palette.muted,
-                        ),
-                      ),
-                  ],
+                child: Text(
+                  device.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall,
                 ),
               ),
               if (dot != null) ...[
@@ -506,6 +494,18 @@ class _RemoteDevicesPageState extends State<RemoteDevicesPage>
               ),
             ],
           ),
+          // A line of its own, whole: it is compared by eye with the key
+          // the other device shows.
+          if (device.keyFingerprint.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: 32),
+              child: Text(
+                l10n.remoteDevicesKey(device.keyFingerprint),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: palette.muted,
+                ),
+              ),
+            ),
           if (console || serial) ...[
             const SizedBox(height: 8),
             Wrap(
@@ -619,8 +619,7 @@ class _RemoteDevicesPageState extends State<RemoteDevicesPage>
     final busy = _busy.contains('session:$id');
     final available =
         connectionSourceStatusOf(device) == ConnectionSourceStatus.online;
-    return Row(
-      key: ValueKey('remote_session_$id'),
+    final info = Row(
       children: [
         Icon(_sessionIcon(session.protocol), size: 18),
         const SizedBox(width: 10),
@@ -628,42 +627,70 @@ class _RemoteDevicesPageState extends State<RemoteDevicesPage>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, overflow: TextOverflow.ellipsis),
-              Text(details, overflow: TextOverflow.ellipsis, style: muted),
+              Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+              Text(
+                details,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: muted,
+              ),
             ],
           ),
         ),
-        if (canAttach) ...[
-          TextButton(
-            key: ValueKey('remote_session_view_$id'),
-            onPressed: busy ? null : () => _view(device, session),
-            child: Text(l10n.remoteDevicesView),
-          ),
-          McpUiProtected(
-            child: TextButton(
-              key: ValueKey('remote_session_control_$id'),
-              onPressed: busy
-                  ? null
-                  : () => unawaited(_control(device, session)),
-              child: Text(
-                session.remoteController
-                    ? l10n.remoteSessionTakeControl
-                    : l10n.remoteDevicesControl,
-              ),
+      ],
+    );
+    final actions = [
+      if (canAttach) ...[
+        TextButton(
+          key: ValueKey('remote_session_view_$id'),
+          onPressed: busy ? null : () => _view(device, session),
+          child: Text(l10n.remoteDevicesView),
+        ),
+        McpUiProtected(
+          child: TextButton(
+            key: ValueKey('remote_session_control_$id'),
+            onPressed: busy
+                ? null
+                : () => unawaited(_control(device, session)),
+            child: Text(
+              session.remoteController
+                  ? l10n.remoteSessionTakeControl
+                  : l10n.remoteDevicesControl,
             ),
           ),
-        ],
-        if (sshHost != null &&
-            available &&
-            device.features.contains(RemoteFeature.egress))
-          TextButton(
-            key: ValueKey('remote_session_files_$id'),
-            onPressed: _busy.contains('files:${device.deviceId}:${sshHost.id}')
-                ? null
-                : () => _files(device, sshHost),
-            child: Text(l10n.remoteDevicesFiles),
-          ),
+        ),
       ],
+      if (sshHost != null &&
+          available &&
+          device.features.contains(RemoteFeature.egress))
+        TextButton(
+          key: ValueKey('remote_session_files_$id'),
+          onPressed: _busy.contains('files:${device.deviceId}:${sshHost.id}')
+              ? null
+              : () => _files(device, sshHost),
+          child: Text(l10n.remoteDevicesFiles),
+        ),
+    ];
+    return LayoutBuilder(
+      key: ValueKey('remote_session_$id'),
+      builder: (context, constraints) {
+        // Three buttons beside the name leave a phone no room for it.
+        if (constraints.maxWidth >= 480 || actions.isEmpty) {
+          return Row(
+            children: [
+              Expanded(child: info),
+              ...actions,
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            info,
+            Wrap(alignment: WrapAlignment.end, children: actions),
+          ],
+        );
+      },
     );
   }
 
@@ -714,7 +741,6 @@ class _SelfRow extends StatelessWidget {
               if (fingerprint case final key? when key.isNotEmpty)
                 Text(
                   l10n.remoteDevicesKey(key),
-                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: palette.muted,
                   ),

@@ -7,7 +7,9 @@ import '../platform/fullscreen.dart';
 import '../platform/wheel_scroll_lines.dart';
 import '../platform/window_keyboard_insets.dart';
 import '../domain/models.dart';
+import 'desktop_devices_dialog.dart';
 import 'desktop_mobile_controls.dart';
+import 'desktop_sound_controls.dart';
 import 'desktop_pan_handle.dart';
 import 'desktop_keyboard_mode.dart';
 import 'keyboard_capture.dart';
@@ -26,6 +28,7 @@ import 'package:flutter/services.dart';
 
 import '../platform/local_clipboard.dart';
 import '../ui/clipboard_paste.dart';
+import 'desktop_audio.dart';
 import 'desktop_clipboard_sync.dart';
 import 'desktop_display.dart';
 import 'desktop_resolution.dart';
@@ -52,6 +55,7 @@ class DesktopView extends StatefulWidget {
     this.onOpenMonitorWindows,
     this.viewport,
     this.embeddedMenu = true,
+    this.floatingGap = 0,
   });
   final DesktopSession session;
 
@@ -69,6 +73,9 @@ class DesktopView extends StatefulWidget {
   /// handle on desktop platforms, so it never covers the remote screen; only
   /// a view without such a pane floats it over its top right corner.
   final bool embeddedMenu;
+
+  /// Room kept left of the floating menu for a control of the host page.
+  final double floatingGap;
   @override
   State<DesktopView> createState() => DesktopViewState();
 }
@@ -332,6 +339,7 @@ class DesktopViewState extends State<DesktopView>
       },
     );
     session.addListener(_captureSessionChanged);
+    session.audio.addListener(_syncSoundAction);
     _captureSessionChanged();
     // Windows: three- and four-finger touchpad gestures for the desktop
     // under the pointer (they never reach Flutter).
@@ -490,7 +498,7 @@ class DesktopViewState extends State<DesktopView>
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('${request.host.address}:${request.host.port}'),
+                      Text(request.host.endpoint),
                       const SizedBox(height: 12),
                       Text(
                         request.changed
@@ -610,6 +618,9 @@ class DesktopViewState extends State<DesktopView>
       _capture.retarget(_captureSend(session));
       oldWidget.session.removeListener(_captureSessionChanged);
       session.addListener(_captureSessionChanged);
+      oldWidget.session.audio.removeListener(_syncSoundAction);
+      session.audio.addListener(_syncSoundAction);
+      _syncSoundAction();
       _captureSessionChanged();
       oldWidget.session.removeListener(_certificateChanged);
       _removeCertificateDialog();
@@ -784,6 +795,7 @@ class DesktopViewState extends State<DesktopView>
   void dispose() {
     DesktopKeyboardController.instance.keyboardVisible(this, false);
     session.removeListener(_captureSessionChanged);
+    session.audio.removeListener(_syncSoundAction);
     TouchpadGestureController.instance.usedLocally.removeListener(
       _touchpadGestureUsedLocally,
     );
@@ -800,6 +812,7 @@ class DesktopViewState extends State<DesktopView>
     _directTouch.reset();
     _capture.unregister();
     _paneSlot?.detach(this);
+    _paneSlot?.detach(_soundAction);
     _paneSlot = null;
     _release();
     _resizeTimer?.cancel();
@@ -824,8 +837,31 @@ class DesktopViewState extends State<DesktopView>
         : null;
     if (identical(slot, _paneSlot)) return;
     _paneSlot?.detach(this);
+    _paneSlot?.detach(_soundAction);
     _paneSlot = slot;
     slot?.attach(this, (_) => menuButton(inPaneActions: true));
+    _syncSoundAction();
+  }
+
+  /// Owner of the mute button among the pane's handle actions.
+  final _soundAction = Object();
+
+  /// The pane makes room for the mute button only while the session has
+  /// sound controls.
+  void _syncSoundAction() {
+    final slot = _paneSlot;
+    if (slot == null) return;
+    if (!desktopSoundShown(session)) return slot.detach(_soundAction);
+    slot.attach(
+      _soundAction,
+      (context) => DesktopSoundButton(
+        session: session,
+        extent: AppDensity.of(context).isCompact ? 36 : 48,
+        iconSize: appMenuIconSize(context),
+        onMenuOpened: slot.hold,
+        onMenuClosed: slot.release,
+      ),
+    );
   }
 
   /// Opens the session menu from the keyboard. In a pane the handle actions
@@ -1052,6 +1088,10 @@ class DesktopViewState extends State<DesktopView>
           await _pickFilesToSend();
         } else if (value == 'save_files') {
           await _saveRemoteFiles();
+        } else if (value == 'mute') {
+          session.audio.setMuted(!session.audio.muted);
+        } else if (value == 'devices') {
+          if (mounted) await showDesktopDevicesDialog(context, session);
         } else if (value == 'display') {
           if (mounted) await showDesktopResolutionDialog(context, session);
         } else if (value == 'detach') {
@@ -1085,6 +1125,27 @@ class DesktopViewState extends State<DesktopView>
           child: Text(context.l10n.sendCtrlAltDelete),
         ),
         const PopupMenuDivider(height: 8),
+        if (desktopSoundShown(session)) ...[
+          appMenuItem(
+            context,
+            key: const ValueKey('desktop_sound_menu'),
+            value: 'mute',
+            enabled: session.audio.state == DesktopSoundState.playing,
+            child: AppMenuLabel(
+              session.audio.state == DesktopSoundState.playing &&
+                      !session.audio.muted
+                  ? Icons.volume_up_outlined
+                  : Icons.volume_off_outlined,
+              session.audio.muted
+                  ? context.l10n.desktopSoundUnmute
+                  : context.l10n.desktopSoundMute,
+              subtitle: desktopSoundReason(context.l10n, session.audio.state),
+            ),
+          ),
+          if (session.audio.state == DesktopSoundState.playing)
+            DesktopVolumeEntry(session.audio),
+          const PopupMenuDivider(height: 8),
+        ],
         appMenuItem(
           context,
           value: 'paste',
@@ -1104,6 +1165,13 @@ class DesktopViewState extends State<DesktopView>
             value: 'display',
             enabled: session.state == 'connected',
             child: Text(context.l10n.resolutionAndScaling2),
+          ),
+        if (desktopDevicesShown(session))
+          appMenuItem(
+            context,
+            key: const ValueKey('desktop_devices_menu'),
+            value: 'devices',
+            child: Text(context.l10n.devices),
           ),
         if (session.fileClipboardEnabled) ...[
           const PopupMenuDivider(height: 8),
@@ -1157,6 +1225,17 @@ class DesktopViewState extends State<DesktopView>
     );
   }
 
+  /// A translucent backing keeps a floating control visible over any remote
+  /// content (light or dark desktops).
+  Widget _floatingBacking(Widget child) => Material(
+    color: Theme.of(context).colorScheme.surfaceContainerHigh.withValues(
+      alpha: 0.78,
+    ),
+    shape: const CircleBorder(),
+    clipBehavior: Clip.antiAlias,
+    child: child,
+  );
+
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, pane) {
@@ -1164,6 +1243,8 @@ class DesktopViewState extends State<DesktopView>
         animation: Listenable.merge([
           session,
           session.display,
+          // The dock and the floating button follow the sound state.
+          session.audio,
           FullscreenController.instance,
           DesktopKeyboardController.instance,
         ]),
@@ -1449,8 +1530,23 @@ class DesktopViewState extends State<DesktopView>
                 Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: SingleChildScrollView(
-                      child: Column(
+                    // A card of its own: the text has to stay readable over
+                    // whatever the remote picture shows.
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerHigh,
+                        borderRadius: BorderRadius.circular(
+                          AppDensity.of(context).radiusLg,
+                        ),
+                        boxShadow: appFloatingShadow(context.palette),
+                      ),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(20),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 360),
+                          child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
@@ -1479,6 +1575,8 @@ class DesktopViewState extends State<DesktopView>
                             ),
                           ],
                         ],
+                      ),
+                        ),
                       ),
                     ),
                   ),
@@ -1564,6 +1662,9 @@ class DesktopViewState extends State<DesktopView>
                         ? _keyboardPanHandle(fourWay: true)
                         : null,
                     menu: widget.embeddedMenu ? menuButton() : null,
+                    sound: desktopSoundShown(session)
+                        ? DesktopSoundButton(session: session)
+                        : null,
                     onKeyboardChanged: (value) {
                       DesktopKeyboardController.instance.keyboardVisible(
                         this,
@@ -1624,14 +1725,16 @@ class DesktopViewState extends State<DesktopView>
                 Positioned(
                   top: 4,
                   right: 4,
-                  // A translucent backing keeps the control visible over any remote
-                  // content (light or dark desktops).
-                  child: Material(
-                    color: Theme.of(context).colorScheme.surfaceContainerHigh
-                        .withValues(alpha: 0.78),
-                    shape: const CircleBorder(),
-                    clipBehavior: Clip.antiAlias,
-                    child: menuButton(),
+                  child: _floatingBacking(menuButton()),
+                ),
+              if (widget.embeddedMenu && !_mobilePlatform && _paneSlot == null)
+                Positioned(
+                  top: 4,
+                  right: 52 + widget.floatingGap,
+                  child: DesktopSoundButton(
+                    session: session,
+                    extent: 40,
+                    decorate: _floatingBacking,
                   ),
                 ),
             ],

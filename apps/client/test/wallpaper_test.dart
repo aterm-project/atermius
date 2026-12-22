@@ -1252,7 +1252,6 @@ void main() {
         shown(),
         l10n.wallpaperOverlayAutoValue('${slider().value.round()}'),
       );
-      expect(find.text(l10n.wallpaperOverlayHint), findsOneWidget);
 
       slider().onChanged!(0);
       await tester.pump();

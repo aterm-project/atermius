@@ -177,11 +177,45 @@ class _PaneQuestionState extends State<_PaneQuestion> {
               const SingleActivator(LogicalKeyboardKey.escape): () =>
                   widget.answer(false),
             },
-            child: FocusScope(node: _focus, child: widget.child),
+            child: FocusScope(
+              node: _focus,
+              child: PaneWidthFloor(minWidth: 280, child: widget.child),
+            ),
           ),
         ],
       ),
     ),
+  );
+}
+
+/// Lays [child] out at least [minWidth] wide and scales it into a narrower
+/// pane: side by side panes on a phone otherwise broke a card into one letter
+/// per line.
+class PaneWidthFloor extends StatelessWidget {
+  const PaneWidthFloor({
+    super.key,
+    required this.minWidth,
+    required this.child,
+  });
+
+  final double minWidth;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      if (width >= minWidth || width <= 0 || !constraints.maxHeight.isFinite) {
+        return child;
+      }
+      return FittedBox(
+        child: SizedBox(
+          width: minWidth,
+          height: constraints.maxHeight * minWidth / width,
+          child: child,
+        ),
+      );
+    },
   );
 }
 
@@ -252,6 +286,12 @@ class ConnectProgressPane extends StatelessWidget {
           // controls become icon buttons (same keys, tooltips) instead of
           // overflowing.
           compact: constraints.maxWidth < 260 || constraints.maxHeight < 220,
+          // A small phone: only Retry keeps its label, so the reason of the
+          // failure above the buttons stays readable.
+          tight:
+              constraints.maxWidth < 360 &&
+              constraints.maxHeight <
+                  MediaQuery.textScalerOf(context).scale(440),
         ),
       ),
     );
@@ -266,6 +306,7 @@ class ConnectProgressPane extends StatelessWidget {
     required bool loading,
     required bool failed,
     required bool compact,
+    required bool tight,
   }) {
     final stop = loading ? onStop : null;
     final retry = !loading && canRetry ? onRetry : null;
@@ -273,7 +314,7 @@ class ConnectProgressPane extends StatelessWidget {
     // changing the saved Host.
     final jump = !loading && canRetry ? onTemporaryJump : null;
     final edit = onEdit;
-    final controls = compact
+    final controls = compact || tight
         ? <Widget>[
             // Tonal like the theme's outlined buttons: a fill, no ring.
             IconButton.outlined(
@@ -289,12 +330,20 @@ class ConnectProgressPane extends StatelessWidget {
               ),
               icon: const Icon(Icons.stop_rounded),
             ),
-            IconButton.filled(
-              key: const ValueKey('connect_progress_retry'),
-              tooltip: l10n.connectProgressRetry,
-              onPressed: retry,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
+            if (compact)
+              IconButton.filled(
+                key: const ValueKey('connect_progress_retry'),
+                tooltip: l10n.connectProgressRetry,
+                onPressed: retry,
+                icon: const Icon(Icons.refresh_rounded),
+              )
+            else
+              FilledButton.icon(
+                key: const ValueKey('connect_progress_retry'),
+                onPressed: retry,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: Text(l10n.connectProgressRetry),
+              ),
             IconButton(
               key: const ValueKey('connect_progress_close'),
               tooltip: l10n.connectProgressClose,

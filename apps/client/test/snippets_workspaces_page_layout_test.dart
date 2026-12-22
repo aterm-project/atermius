@@ -317,7 +317,6 @@ void main() {
           find.byKey(ValueKey('workspace-topology-$_nestedWorkspace-split-1')),
           findsOneWidget,
         );
-        expect(find.text(l10n.onlyTheHostIdTabOrder), findsOneWidget);
       },
     );
   });

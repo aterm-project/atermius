@@ -142,6 +142,10 @@ class TerminalToolsLayout extends StatefulWidget {
 
 class _TerminalToolsLayoutState extends State<TerminalToolsLayout> {
   final _sidebarKey = GlobalKey(debugLabel: 'terminal-tools-sidebar-slot');
+
+  // Unfolding a phone switches between the two layouts below; the terminals
+  // move along instead of being built again.
+  final _childKey = GlobalKey(debugLabel: 'terminal-tools-child-slot');
   ValueNotifier<double> get _preferred =>
       widget.width ?? TerminalToolsLayout.sharedWidth;
 
@@ -152,13 +156,14 @@ class _TerminalToolsLayoutState extends State<TerminalToolsLayout> {
       builder: (context, preferred, _) {
         final iosPhone = isIosPhone(context);
         final sidebar = widget.sidebar;
+        final child = KeyedSubtree(key: _childKey, child: widget.child);
         if (iosPhone) {
           final closeCallback = sidebar is TerminalToolsSidebar
               ? sidebar.onClose
               : null;
           return Stack(
             children: [
-              Positioned.fill(child: widget.child),
+              Positioned.fill(child: child),
               if (sidebar != null)
                 Positioned.fill(
                   child: _IosTerminalToolsSheet(
@@ -186,7 +191,7 @@ class _TerminalToolsLayoutState extends State<TerminalToolsLayout> {
             Positioned.fill(
               child: TerminalToolsInset(
                 right: sidebar != null && docked ? width : 0,
-                child: widget.child,
+                child: child,
               ),
             ),
             if (sidebar != null)
@@ -1435,12 +1440,7 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
         padding: const EdgeInsets.fromLTRB(20, 8, 12, 4),
         child: Row(
           children: [
-            Expanded(
-              child: Text(
-                context.l10n.saveEncryptedAsSnippets,
-                style: IosType.footnote.copyWith(color: c.secondaryLabel),
-              ),
-            ),
+            const Spacer(),
             IconButton(
               tooltip: context.l10n.refreshQuickCommands,
               onPressed: () => setState(() => _commands = null),
@@ -1491,7 +1491,7 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
           c,
           snapshot.data!,
           editable: true,
-          footer: context.l10n.clickToInsertPressEnterTo,
+          empty: context.l10n.terminalNoQuickCommands,
         );
       },
     ),
@@ -1526,9 +1526,8 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
       context,
       c,
       _filtered(widget.history()),
-      footer:
-          widget.historyNotice?.call() ??
-          context.l10n.showsCommandsCompletedOnTheCurrent,
+      footer: widget.historyNotice?.call(),
+      empty: _emptyHistory(context),
     ),
   ];
 
@@ -1538,6 +1537,7 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
     List<TerminalCommandItem> items, {
     bool editable = false,
     String? footer,
+    required String empty,
   }) {
     if (items.isEmpty) {
       return SliverFillRemaining(
@@ -1546,7 +1546,8 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
-              context.l10n.noMatchingEntries,
+              footer ?? empty,
+              textAlign: TextAlign.center,
               style: IosType.subheadline.copyWith(color: c.secondaryLabel),
             ),
           ),
@@ -1623,9 +1624,9 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
     padding: const EdgeInsets.symmetric(horizontal: _materialHeaderInset),
     child: Focus(
       onKeyEvent: _queryKey,
-      child: ValueListenableBuilder<TextEditingValue>(
-        valueListenable: widget.query,
-        builder: (context, value, _) => TextField(
+      child: ListenableBuilder(
+        listenable: Listenable.merge([widget.query, widget.queryFocus]),
+        builder: (context, _) => TextField(
           key: const ValueKey('terminal-sidebar-query'),
           controller: widget.query,
           focusNode: widget.queryFocus,
@@ -1637,7 +1638,10 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
               () {}, // Keep the input focused for repeated Enter.
           onSubmitted: (_) => _move(widget.next),
           textInputAction: TextInputAction.search,
-          textAlign: value.text.isEmpty ? TextAlign.center : TextAlign.start,
+          textAlign:
+              widget.query.text.isEmpty && !widget.queryFocus.hasFocus
+              ? TextAlign.center
+              : TextAlign.start,
           textAlignVertical: TextAlignVertical.center,
           style: TextStyle(fontSize: AppDensity.of(context).textSize(13)),
           decoration: InputDecoration(
@@ -1651,7 +1655,9 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
             prefixIconConstraints: _prefixConstraints,
             // Equal icon gutters center the empty prompt within the border,
             // not just within the space left over after the search icon.
-            suffixIcon: value.text.isEmpty ? const SizedBox(width: 40) : null,
+            suffixIcon: widget.query.text.isEmpty
+                ? const SizedBox(width: 40)
+                : null,
             suffixIconConstraints: _prefixConstraints,
             contentPadding: _fieldPadding,
             constraints: BoxConstraints(
@@ -1780,7 +1786,6 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
       key: ValueKey('terminal-${widget.section.name}-filter'),
       autofocus: true,
       onChanged: (value) => setState(() => _filter = value),
-      textAlign: _filter.isEmpty ? TextAlign.center : TextAlign.start,
       textAlignVertical: TextAlignVertical.center,
       style: TextStyle(fontSize: AppDensity.of(context).textSize(13)),
       decoration: InputDecoration(
@@ -1792,8 +1797,6 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
         hintMaxLines: 1,
         prefixIcon: const Icon(Icons.filter_list, size: 16),
         prefixIconConstraints: _prefixConstraints,
-        suffixIcon: _filter.isEmpty ? const SizedBox(width: 40) : null,
-        suffixIconConstraints: _prefixConstraints,
         contentPadding: _fieldPadding,
         constraints: BoxConstraints(minHeight: _touch(context) ? 48 : 40),
         isDense: true,
@@ -1814,16 +1817,7 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
     SliverToBoxAdapter(
       child: Row(
         children: [
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              context.l10n.saveEncryptedAsSnippets,
-              style: TextStyle(
-                fontSize: AppDensity.of(context).textSize(11),
-                color: context.palette.muted,
-              ),
-            ),
-          ),
+          const Spacer(),
           IconButton(
             tooltip: context.l10n.refreshQuickCommands,
             onPressed: () => setState(() => _commands = null),
@@ -1838,18 +1832,6 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
             icon: const Icon(Icons.add),
           ),
         ],
-      ),
-    ),
-    SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Text(
-          context.l10n.clickToInsertPressEnterTo,
-          style: TextStyle(
-            fontSize: AppDensity.of(context).textSize(11),
-            color: context.palette.muted,
-          ),
-        ),
       ),
     ),
     FutureBuilder<List<TerminalCommandItem>>(
@@ -1868,7 +1850,11 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
             hasScrollBody: false,
             child: Center(child: CircularProgressIndicator()),
           );
-        return _commandList(snapshot.data!, editable: true);
+        return _commandList(
+          snapshot.data!,
+          editable: true,
+          empty: context.l10n.terminalNoQuickCommands,
+        );
       },
     ),
   ];
@@ -1883,37 +1869,44 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
             icon: const Icon(Icons.tune, size: 16),
             label: Text(context.l10n.recordingSettings),
           ),
-          TextButton(
+          TextButton.icon(
             onPressed: _busy ? null : () => _action(widget.onClearHistory),
-            child: Text(context.l10n.clearLocalHistory),
+            icon: const Icon(Icons.delete_outline, size: 16),
+            label: Text(context.l10n.clearLocalHistory),
           ),
         ],
       ),
     ),
-    SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: Text(
-          widget.historyNotice?.call() ??
-              context.l10n.showsCommandsCompletedOnTheCurrent,
-          style: TextStyle(
-            fontSize: AppDensity.of(context).textSize(11),
-            color: context.palette.muted,
+    if (widget.historyNotice?.call() case final notice?)
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            notice,
+            style: TextStyle(
+              fontSize: AppDensity.of(context).textSize(11),
+              color: context.palette.muted,
+            ),
           ),
         ),
       ),
-    ),
-    _commandList(_filtered(widget.history())),
+    _commandList(_filtered(widget.history()), empty: _emptyHistory(context)),
   ];
+  /// Nothing recorded yet reads differently from a filter without a match.
+  String _emptyHistory(BuildContext context) => _filter.isEmpty
+      ? context.l10n.terminalNoHistory
+      : context.l10n.noMatchingEntries;
+
   Widget _commandList(
     List<TerminalCommandItem> items, {
     bool editable = false,
+    required String empty,
   }) => items.isEmpty
       ? SliverFillRemaining(
           hasScrollBody: false,
           child: Center(
             child: Text(
-              context.l10n.noMatchingEntries,
+              empty,
               style: TextStyle(color: context.palette.muted),
             ),
           ),
@@ -2049,13 +2042,14 @@ Future<SnippetRecord?> editTerminalQuickCommand(
           }
 
           return AlertDialog(
+            scrollable: true,
             title: Text(
               existing == null
                   ? context.l10n.addQuickCommand
                   : context.l10n.editQuickCommand,
             ),
             content: SizedBox(
-              width: 460,
+              width: appDialogWidth(context, 460),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -2064,18 +2058,25 @@ Future<SnippetRecord?> editTerminalQuickCommand(
                     controller: title,
                     autofocus: true,
                     maxLength: 128,
-                    decoration: InputDecoration(labelText: context.l10n.name),
+                    decoration: InputDecoration(
+                      labelText: context.l10n.name,
+                      counterText: '',
+                    ),
                   ),
+                  const SizedBox(height: 10),
                   TextField(
                     key: const ValueKey('quick-command-body'),
                     controller: command,
                     maxLength: 4096,
+                    style: const TextStyle(fontFamily: 'monospace'),
+                    onSubmitted: (_) => submitQuickCommand(),
                     decoration: InputDecoration(
                       labelText: context.l10n.singleLineCommand,
+                      counterText: '',
+                      errorText: error,
+                      errorMaxLines: 3,
                     ),
                   ),
-                  if (error != null)
-                    Text(error!, style: TextStyle(color: context.palette.red)),
                 ],
               ),
             ),

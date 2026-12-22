@@ -255,7 +255,7 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
             label: l10n.lastSuccessfulSync,
             value: summary.lastSuccessfulSyncAt == null
                 ? l10n.syncSettingsNever
-                : DateFormat.yMMMd().add_jm().format(
+                : DateFormat.yMMMd(currentL10n.localeName).add_jm().format(
                     summary.lastSuccessfulSyncAt!.toLocal(),
                   ),
           ),

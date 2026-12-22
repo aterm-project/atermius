@@ -143,6 +143,9 @@ class McpService extends ChangeNotifier {
   /// [start] still starts it.
   bool Function()? autoStartSuppressed;
   bool _autoStartFailed = false;
+
+  /// The closing of the listener stopped last; never fails.
+  Future<void>? _closing;
   Timer? _desktopPoll;
   int Function()? _desktopFocus;
   bool _readingDesktop = false;
@@ -1103,6 +1106,9 @@ class McpService extends ChangeNotifier {
     try {
       _syncScope();
       await _storeChain;
+      // Locked and unlocked again at once: the previous listener still holds
+      // the port until it has closed.
+      await _closing;
       if (generation != _generation) return;
       if (workspace.scope() != scope) {
         throw const McpToolException(
@@ -1258,7 +1264,11 @@ class McpService extends ChangeNotifier {
     _audit.clear();
     final listener = _listener;
     _listener = null;
-    if (listener != null) await listener.close();
+    if (listener != null) {
+      final closing = listener.close();
+      _closing = closing.then((_) {}, onError: (_) {});
+      await closing;
+    }
     if (!_disposed) notifyListeners();
   }
 }

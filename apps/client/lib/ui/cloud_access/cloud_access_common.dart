@@ -176,6 +176,52 @@ class CloudAccessSection extends StatelessWidget {
   );
 }
 
+/// A list row whose actions move below the text where there is no room for
+/// both side by side.
+class CloudRow extends StatelessWidget {
+  const CloudRow({
+    required this.title,
+    this.icon,
+    this.subtitle,
+    this.actions = const [],
+    super.key,
+  });
+  final Widget? icon;
+  final Widget title;
+  final Widget? subtitle;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final below = actions.isNotEmpty && constraints.maxWidth < 430;
+      final trailing = Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        alignment: WrapAlignment.end,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: actions,
+      );
+      final tile = ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        leading: icon,
+        title: title,
+        subtitle: subtitle,
+        trailing: below || actions.isEmpty ? null : trailing,
+      );
+      if (!below) return tile;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          tile,
+          Align(alignment: AlignmentDirectional.centerEnd, child: trailing),
+        ],
+      );
+    },
+  );
+}
+
 Future<bool> confirmCloudAction(
   BuildContext context, {
   required String title,
@@ -186,6 +232,7 @@ Future<bool> confirmCloudAction(
   final result = await showAppDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
+      scrollable: true,
       title: Text(title),
       content: Text(message),
       actions: [

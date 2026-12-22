@@ -1,7 +1,6 @@
 {
   "@@locale": "en",
   "rdpHardwareAcceleration": "RDP hardware acceleration",
-  "rdpAccelerationHint": "Prefer GPU decoding and display when available. Changes require an app restart.",
   "rdpAccelerationPending": "Saved. Quit Atermius completely, including the system tray, then reopen it to apply the change.",
   "rdpAccelerationSaveError": "Could not save hardware acceleration settings. Try again.",
   "languageSystemDefault": "System default",
@@ -16,7 +15,7 @@
   "@languageSettingDescription": {
     "description": "App-owned UI text."
   },
-  "languageSettingSystemResolved": "System default · currently {language}",
+  "languageSettingSystemResolved": "Currently {language}",
   "@languageSettingSystemResolved": {
     "description": "App-owned UI text.",
     "placeholders": {
@@ -64,7 +63,7 @@
   "@tabSemanticsInactive": {
     "description": "App-owned UI text."
   },
-  "mfaChallengeTotp": "Enter a six-digit code from your authenticator app to continue. This challenge expires {expiresAt}.",
+  "mfaChallengeTotp": "This sign-in expires {expiresAt}.",
   "@mfaChallengeTotp": {
     "description": "App-owned UI text.",
     "placeholders": {
@@ -74,7 +73,7 @@
       }
     }
   },
-  "mfaChallengeRecovery": "Enter a one-time recovery code to continue. This challenge expires {expiresAt}.",
+  "mfaChallengeRecovery": "This sign-in expires {expiresAt}.",
   "@mfaChallengeRecovery": {
     "description": "App-owned UI text.",
     "placeholders": {
@@ -136,10 +135,6 @@
   },
   "forwardRuntimeDisconnected": "Not connected. You can edit profiles now; connect this Host over SSH to start them.",
   "@forwardRuntimeDisconnected": {
-    "description": "App-owned UI text."
-  },
-  "forwardRuntimeRunningNote": "Running forwards stay on this device and stop automatically when this SSH connection ends.",
-  "@forwardRuntimeRunningNote": {
     "description": "App-owned UI text."
   },
   "forwardStatusRunning": "Running · {active} active · {total} total",
@@ -288,6 +283,13 @@
   "@passwordOptionalLabel": {
     "description": "App-owned UI text."
   },
+  "knownHostTrusted": "TRUSTED",
+  "knownHostRevoked": "REVOKED",
+  "archivePasswordsDontMatch": "The archive passwords don't match.",
+  "termiusImportLabeledOnly": "Import and update labeled hosts only",
+  "exportHostsUnavailable": "Couldn't load the hosts to export.",
+  "importSavedBeforeError": "{count, plural, =1{1 host was} other{{count} hosts were}} saved before an error. Check Hosts before retrying.",
+  "@importSavedBeforeError": {"placeholders": {"count": {"type": "int"}}},
   "quotedHostName": "Host “{name}”",
   "@quotedHostName": {
     "description": "App-owned UI text.",
@@ -503,15 +505,6 @@
   },
   "recycleBinPurgeConsentLine": "{consent}.",
   "@recycleBinPurgeConsentLine": {
-    "description": "App-owned UI text.",
-    "placeholders": {
-      "consent": {
-        "type": "Object"
-      }
-    }
-  },
-  "recycleBinPurgeConsentLineOwner": "{consent}. Consent applies to this exact tombstone. When enabled, bounded Maintenance may purge it after its restore deadline and other required checks. Enabling consent does not purge it immediately; offline device copies and exports are not removed.",
-  "@recycleBinPurgeConsentLineOwner": {
     "description": "App-owned UI text.",
     "placeholders": {
       "consent": {
@@ -2404,7 +2397,7 @@
   "@invalidAccountKeyLengthTheMaster": {},
   "theAccountAlreadyHasAPending": "The account already has a pending deletion; cancel it from the account recovery option on the sign-in page.",
   "@theAccountAlreadyHasAPending": {},
-  "theAccountEnteredItsDeletionGrace": "The account entered its deletion grace period. Server purge_after: {deadline}. The current session and this device's unlock key were cleared; during the grace period you can cancel on the sign-in page, then you must sign in again.{valueValue}{valueValue2}",
+  "theAccountEnteredItsDeletionGrace": "The account will be deleted on {deadline}. Until then you can cancel this on the sign-in page.{valueValue}{valueValue2}",
   "@theAccountEnteredItsDeletionGrace": {
     "placeholders": {
       "deadline": {
@@ -3271,9 +3264,9 @@
   "@apply": {},
   "theServerDoesntSupportResizingOnly": "The server doesn't support resizing; only local scaling is possible.",
   "@theServerDoesntSupportResizingOnly": {},
-  "theServerSupportsLiveResizingDisplay": "The server supports live resizing (display control channel).",
+  "theServerSupportsLiveResizingDisplay": "The server supports live resizing.",
   "@theServerSupportsLiveResizingDisplay": {},
-  "theServerSupportsResizingExtendeddesktopsize": "The server supports resizing (ExtendedDesktopSize).",
+  "theServerSupportsResizingExtendeddesktopsize": "The server supports resizing.",
   "@theServerSupportsResizingExtendeddesktopsize": {},
   "theServerDoesntOfferDisplayControl": "The server doesn't offer display control; a new resolution takes effect after reconnecting.",
   "@theServerDoesntOfferDisplayControl": {},
@@ -3591,18 +3584,12 @@
   "@allPrinters": {},
   "defaultPrinter": "Default printer",
   "@defaultPrinter": {},
-  "displayClipboardAndLocalResources": "Display, clipboard and local resources",
-  "@displayClipboardAndLocalResources": {},
   "doNotPlay": "Do not play",
   "@doNotPlay": {},
-  "eachMonitorCanBeOpenedIn": "Each monitor can be opened in its own window",
-  "@eachMonitorCanBeOpenedIn": {},
   "leaveOnRemoteComputer": "Leave on remote computer",
   "@leaveOnRemoteComputer": {},
   "off2": "Off",
   "@off2": {},
-  "onlyDevicesAlreadyUsingTheWinusb": "Only devices already using the WinUSB driver. No driver is installed.",
-  "@onlyDevicesAlreadyUsingTheWinusb": {},
   "playOnThisComputer": "Play on this computer",
   "@playOnThisComputer": {},
   "printers": "Printers",
@@ -3625,8 +3612,6 @@
   "@resolutionAndLocalScaling": {},
   "savedRdpOptionsWereWrittenBy": "Saved RDP options were written by a newer version and are ignored. Saving replaces them.",
   "@savedRdpOptionsWereWrittenBy": {},
-  "usbDevicesVendorProduct": "USB devices (vendor:product)",
-  "@usbDevicesVendorProduct": {},
   "vncDisplay": "VNC display",
   "@vncDisplay": {},
   "theRemoteDesktopInTheMain": "The remote desktop in the main window was closed or disconnected.",
@@ -3692,7 +3677,6 @@
   "rdpCertificateFingerprintMustContain64": "RDP certificate fingerprint must contain 64 hexadecimal SHA-256 digits",
   "@rdpCertificateFingerprintMustContain64": {},
   "remoteDesktopsUsePasswordLoginWithout": "Remote desktops use password login. Configure saved SSH forwarding rules on an SSH host.",
-  "desktopJumpTunnelHint": "Connecting opens a temporary local port through the selected SSH jump host. Closing the session releases it.",
   "desktopJumpNativeRequired": "Open this host in the native app to use its SSH jump host.",
   "desktopJumpUpdateEngine": "Update the native RDP engine to connect through an SSH jump host.",
   "desktopJumpFailed": "Could not open the temporary SSH forward to the remote desktop.",
@@ -4099,7 +4083,7 @@
       }
     }
   },
-  "addThisAccountInYourAuthenticator": "Add this account in your authenticator app, then enter the current six-digit code. The setup secret is temporary and is never saved by this client.",
+  "addThisAccountInYourAuthenticator": "Add this account in your authenticator app, then enter the 6-digit code.",
   "@addThisAccountInYourAuthenticator": {},
   "authenticatorCode": "Authenticator code",
   "@authenticatorCode": {},
@@ -4109,7 +4093,7 @@
   "@disableTwoFactorSignIn": {},
   "disabled": "Disabled",
   "@disabled": {},
-  "eachCodeCanBeUsedOnce": "Each code can be used once if you lose access to your authenticator. Save them in a password manager or another secure place. This is the only time the full codes are shown; this client does not save or copy them.",
+  "eachCodeCanBeUsedOnce": "Each code works once and is shown only now.",
   "@eachCodeCanBeUsedOnce": {},
   "enabled": "Enabled",
   "@enabled": {},
@@ -4178,8 +4162,6 @@
   "@theLastRecoveryCodesWereNot": {},
   "twoFactorSignIn": "Two-factor sign-in",
   "@twoFactorSignIn": {},
-  "useAnAuthenticatorAppOrA": "Use an authenticator app or a one-time recovery code as a second sign-in factor. The server stores the TOTP seed encrypted; the client keeps setup secrets and recovery codes only long enough to display them.",
-  "@useAnAuthenticatorAppOrA": {},
   "verifyAndEnable": "Verify and enable",
   "@verifyAndEnable": {},
   "youWillBeAbleToSign": "You will be able to sign in with your master password alone. Your authenticator and unused recovery codes will stop working.",
@@ -4316,8 +4298,6 @@
       }
     }
   },
-  "aRandomRecoveryCodeEncryptsA": "A random recovery code encrypts a separate Recovery identity. That identity stores sealed copies of Vault epoch keys; your account key is not a Vault key. Keep the code outside this device.",
-  "@aRandomRecoveryCodeEncryptsA": {},
   "aSplitWorkspaceNeedsAtLeast": "A split Workspace needs at least two panes",
   "@aSplitWorkspaceNeedsAtLeast": {},
   "active": "ACTIVE",
@@ -4342,11 +4322,9 @@
   "@accountId": {},
   "accountDeletion": "Account deletion",
   "@accountDeletion": {},
-  "accountDeletionImmediatelyRevokesAllSessions": "Account deletion immediately revokes all sessions and devices. At the server deadline, personal Vaults and account data are purged; your membership and key access to other people’s Vaults are removed. Other members’ shared Vault data is not deleted. An Owner of a shared Vault with other active or invited members must resolve that membership first.",
-  "@accountDeletionImmediatelyRevokesAllSessions": {},
   "accountDeletionScheduledByTheServer": "Account deletion scheduled by the server.",
   "@accountDeletionScheduledByTheServer": {},
-  "accountDeletionScheduledServerPurgeAfter": "Account deletion scheduled. Server purge_after: {accountDeletionPurgeAfter}.",
+  "accountDeletionScheduledServerPurgeAfter": "Deletion scheduled for {accountDeletionPurgeAfter}.",
   "@accountDeletionScheduledServerPurgeAfter": {
     "placeholders": {
       "accountDeletionPurgeAfter": {
@@ -4442,8 +4420,6 @@
   "@add": {},
   "addCredentialSecretParameter": "Add Credential secret parameter",
   "@addCredentialSecretParameter": {},
-  "addAPasswordOrPrivateKey": "Add a password or private-key identity, then link it to a host.",
-  "@addAPasswordOrPrivateKey": {},
   "addCredential2": "Add credential",
   "@addCredential2": {},
   "addForwardingProfile": "Add forwarding profile",
@@ -4456,10 +4432,6 @@
   "@addThisValueAsTheBearer": {},
   "addYourFirstHost": "Add your first host",
   "@addYourFirstHost": {},
-  "adjustTheSearchOrGroupFilter": "Adjust the search or group filter to see more hosts.",
-  "@adjustTheSearchOrGroupFilter": {},
-  "afterConfirmationThisFingerprintIsSaved": "After confirmation, this fingerprint is saved as an encrypted record in the current Vault and can be used immediately, including offline. It syncs to other devices when available. The client rejects later connections when the key changes.",
-  "@afterConfirmationThisFingerprintIsSaved": {},
   "algorithmAlgorithm": "Algorithm: {algorithm}",
   "@algorithmAlgorithm": {
     "placeholders": {
@@ -4569,8 +4541,6 @@
   "@bashNonInteractiveExecution": {},
   "bashNonInteractiveExecutionRequiresA": "Bash non-interactive execution · requires a POSIX-compatible login shell and Bash",
   "@bashNonInteractiveExecutionRequiresA": {},
-  "bashOnlyEachArgvItemIs": "Bash only. Each argv item is a literal or parameter reference and is quoted as one shell word.",
-  "@bashOnlyEachArgvItemIs": {},
   "batchCommandExecution": "Batch command execution",
   "@batchCommandExecution": {},
   "bindingsAreEncryptedInCurrentvaultnameAnd": "Bindings are encrypted in {currentVaultName} and sync to devices with access to this Vault.",
@@ -4581,10 +4551,6 @@
       }
     }
   },
-  "bindingsSyncAsSemanticActionsMod": "Shortcuts sync with the vault and work while terminal input is focused. Use mod for Command on Apple and Control elsewhere.",
-  "@bindingsSyncAsSemanticActionsMod": {},
-  "bothRevisionsStayEncryptedInLocal": "Both revisions stay encrypted in local storage. Choose the branch to become a new revision based on the current remote head.",
-  "@bothRevisionsStayEncryptedInLocal": {},
   "branchShortauditid": "Branch {shortAuditId}",
   "@branchShortauditid": {
     "placeholders": {
@@ -4684,20 +4650,12 @@
   },
   "chooseAHostFromTheActive": "Choose a Host from the active Vault. The replacement is saved as an encrypted layout update; it will not connect.",
   "@chooseAHostFromTheActive": {},
-  "chooseALocalEncryptedArchiveOr": "Choose a local encrypted archive or its remote replica to prepare a separate copy while the service stays online. Remote bytes are checked against their digest and archive authentication before the stage is published. This action does not activate the copy or replace live data; operators handle any later offline cutover.",
-  "@chooseALocalEncryptedArchiveOr": {},
-  "chooseALocalEncryptedArchiveTo": "Choose a local encrypted archive to prepare a separate copy while the service stays online. The archive is checked again before the stage is published. This action does not activate the copy or replace live data; operators handle any later offline cutover.",
-  "@chooseALocalEncryptedArchiveTo": {},
   "chooseANewMasterPasswordDifferent": "Choose a new master password different from the current one.",
   "@chooseANewMasterPasswordDifferent": {},
-  "chooseASourceForEachChanged": "Choose a source for each changed field. The conflict branch is the verified losing version; the current Vault version is the committed head.",
-  "@chooseASourceForEachChanged": {},
   "chooseActiveVaultDevicesThatMay": "Choose active Vault devices that may observe encrypted terminal output. Observers cannot type or resize the host terminal. This list is fixed for the session; a device only receives output sent after it joins, with no earlier scrollback replay.",
   "@chooseActiveVaultDevicesThatMay": {},
   "chooseConnectedHosts": "Choose connected Hosts",
   "@chooseConnectedHosts": {},
-  "chooseHowOftenThisServerCreates": "Choose how often this server creates an encrypted backup. The archive destination and encryption key stay private on the server.",
-  "@chooseHowOftenThisServerCreates": {},
   "chooseOneDeviceAlreadyApprovedFor": "Choose one device already approved for this share. It can type into this SSH session for up to five minutes; the SSH connection stays on this host device.",
   "@chooseOneDeviceAlreadyApprovedFor": {},
   "chooseTheDefaultPreferenceRecordTo": "Choose the default preference record to keep",
@@ -4736,8 +4694,6 @@
   "@commandsRunOneAtATime": {},
   "compareEachValueAndRecordId": "Compare each value and record ID. The chosen record ID stays active; the other records are removed with encrypted tombstones.",
   "@compareEachValueAndRecordId": {},
-  "compareThisPublicFingerprintWithAnother": "Compare this public fingerprint with another device or a trusted administrator over a separate channel to confirm the instance identity.",
-  "@compareThisPublicFingerprintWithAnother": {},
   "compatibilityReportNotReported": "Compatibility report · not reported",
   "@compatibilityReportNotReported": {},
   "compatibilityReportUnverifiedDetailsHidden": "Compatibility report · unverified; details hidden",
@@ -4786,8 +4742,6 @@
   "@connect": {},
   "connectAnSshHostToBrowse": "Connect an SSH host to browse remote files.",
   "@connectAnSshHostToBrowse": {},
-  "connectionSettingsAreKeptAsOne": "Connection settings are kept as one tuple. Review the original base and both verified branches, then select one complete tuple. This includes the address, port, SSH username, authentication method, selected Credential, route, proxy, forwarding rules, and host trust settings.",
-  "@connectionSettingsAreKeptAsOne": {},
   "connectionsToEndpointUsingAlgorithmWill": "Connections to {endpoint} using {algorithm} will be blocked on devices after this signed revocation syncs. The fingerprint remains in history.",
   "@connectionsToEndpointUsingAlgorithmWill": {
     "placeholders": {
@@ -4887,10 +4841,6 @@
   "@create2": {},
   "createVault": "Create Vault",
   "@createVault": {},
-  "createADedicatedReadOnlyBearer": "Create a dedicated read-only Bearer credential for GET /api/v1/admin/metrics. The secret is shown once and never saved by this app.",
-  "@createADedicatedReadOnlyBearer": {},
-  "createAGroupToOrganizeRelated": "Create a group to organize related servers.",
-  "@createAGroupToOrganizeRelated": {},
   "createAnotherVault": "Create another Vault",
   "@createAnotherVault": {},
   "createCredential": "Create credential",
@@ -4909,12 +4859,8 @@
   "@createSnippet": {},
   "createSplitWorkspace": "Create split Workspace",
   "@createSplitWorkspace": {},
-  "createUsernameBoundInvitationsAndReview": "Create username-bound invitations and review their status.",
-  "@createUsernameBoundInvitationsAndReview": {},
   "createYourFirstGroup": "Create your first group",
   "@createYourFirstGroup": {},
-  "createYourFirstHostAndAttach": "Create your first host and attach a client-side encrypted SSH credential. Nothing here is sample or demo data.",
-  "@createYourFirstHostAndAttach": {},
   "created": "Created",
   "@created": {},
   "createdAt": "Created at",
@@ -4959,8 +4905,6 @@
       }
     }
   },
-  "credentialSelectionProxySettingsForwardingDetails": "Credential selection, proxy settings, forwarding details, and host trust material are masked. They are preserved from the selected branch.",
-  "@credentialSelectionProxySettingsForwardingDetails": {},
   "credentialStatus": "Credential status",
   "@credentialStatus": {},
   "credentialValuesAreSentOnlyThrough": "Credential values are sent only through the encrypted SSH exec channel. The remote program receives them as arguments and may expose them to processes running as the same remote user.",
@@ -5049,8 +4993,6 @@
   "@deleteThisItem": {},
   "deletingAccountAdministrativeActionsUnavailable": "Deleting account · administrative actions unavailable",
   "@deletingAccountAdministrativeActionsUnavailable": {},
-  "deletingThisVaultStartsTheServer": "Deleting this Vault starts the server configured grace period. Members become read-only immediately; the exact purge deadline is returned by the server.",
-  "@deletingThisVaultStartsTheServer": {},
   "deletionCanceledPendingEncryptedSyncCan": "Deletion canceled; pending encrypted sync can resume.",
   "@deletionCanceledPendingEncryptedSyncCan": {},
   "deletionRequested": "Deletion requested",
@@ -5113,8 +5055,6 @@
   "@disableAccountRecovery": {},
   "disableAccount2": "Disable account?",
   "@disableAccount2": {},
-  "disableOrReEnableAccountsAnd": "Disable or re-enable accounts and revoke their active sessions.",
-  "@disableOrReEnableAccountsAnd": {},
   "disableRecovery": "Disable recovery",
   "@disableRecovery": {},
   "disableUsernameServerSessionsWillBe": "Disable {username}? Server sessions will be revoked and they will not be able to sign in again. Cached device data will not be erased, and existing direct SSH connections may continue until their SSH servers close them.",
@@ -5176,8 +5116,6 @@
   },
   "dynamicForwardingIsALoopbackOnly": "Dynamic forwarding is a loopback-only SOCKS5 CONNECT proxy without SOCKS authentication. Use it only on a trusted device.",
   "@dynamicForwardingIsALoopbackOnly": {},
-  "eachDeviceKeepsItsPrivateSigning": "Each device keeps its private signing and encryption keys locally. Approval sends only opaque sealed envelopes containing each Vault key epoch that this device can access. Never approve an enrollment you did not request.",
-  "@eachDeviceKeepsItsPrivateSigning": {},
   "eachSelectedHostReceivesReferencedCredential": "Each selected Host receives referenced Credential secrets through its encrypted SSH exec channel. The remote program receives them as arguments and may expose them to processes running as the same remote user.",
   "@eachSelectedHostReceivesReferencedCredential": {},
   "edit2": "Edit",
@@ -5226,8 +5164,6 @@
   "@encryptedArchiveBytes": {},
   "encryptedBackup": "Encrypted backup",
   "@encryptedBackup": {},
-  "encryptedBackupsAreCreatedOnThe": "Encrypted backups are created on the server after the operator configures owner-only ATERMIUS_BACKUP_ARCHIVE_DIR and ATERMIUS_BACKUP_KEY_FILE paths outside the instance data directory. No archive or key paths are sent by this client.",
-  "@encryptedBackupsAreCreatedOnThe": {},
   "encryptedObjectBlocksCount": "Encrypted object blocks: {count}",
   "@encryptedObjectBlocksCount": {
     "placeholders": {
@@ -5274,8 +5210,6 @@
   "@eventId": {},
   "everyActiveVaultDeviceMustSupport": "Every active Vault device must support redaction v1 before this record can be purged. Upgrade or retire unsupported devices, then retry.",
   "@everyActiveVaultDeviceMustSupport": {},
-  "everyRoleChangeAndRevocationCommits": "Every role change and revocation commits a signed membership update with a new key epoch. The Owner and all retained active member devices receive the new key.",
-  "@everyRoleChangeAndRevocationCommits": {},
   "executionMode": "Execution mode",
   "@executionMode": {},
   "executionPreview": "Execution preview",
@@ -5315,8 +5249,6 @@
   "@expires": {},
   "exportArchive": "Export archive",
   "@exportArchive": {},
-  "exportTheFixedServerHistoryCurrent": "Export the fixed server history, current tombstones, local outbox/conflict branches and encrypted object blocks. A separate archive password protects the file with Argon2id and XChaCha20-Poly1305.",
-  "@exportTheFixedServerHistoryCurrent": {},
   "failed2": "Failed",
   "@failed2": {},
   "failureCategory": "Failure category",
@@ -5327,8 +5259,6 @@
   "@file": {},
   "filterCommands": "Filter commands",
   "@filterCommands": {},
-  "fingerprintsApprovedDuringSshConnectionAre": "Fingerprints approved during SSH connection are encrypted in this Vault and sync to its devices. Revocation is also encrypted and leaves the approval history visible. Old device-only pins are not imported as Vault trust.",
-  "@fingerprintsApprovedDuringSshConnectionAre": {},
   "finish": "Finish",
   "@finish": {},
   "finishedAt": "Finished at",
@@ -5426,8 +5356,6 @@
       }
     }
   },
-  "hostsWithoutAnOverrideInheritThe": "Hosts without an override inherit the nearest Group default.",
-  "@hostsWithoutAnOverrideInheritThe": {},
   "iStoredThisCodeSecurely": "I stored this code securely",
   "@iStoredThisCodeSecurely": {},
   "iUnderstandBoundedMaintenanceMayPurge": "I understand bounded Maintenance may purge this tombstone after its restore deadline and required checks.",
@@ -5472,8 +5400,6 @@
   },
   "inputIsEncryptedToTheHost": "Input is encrypted to the host and expires with the host-approved lease. Resize remains disabled; only live output is available.",
   "@inputIsEncryptedToTheHost": {},
-  "installationWideEventsSeparateFromAccount": "Installation-wide events, separate from account and Vault audit pages.",
-  "@installationWideEventsSeparateFromAccount": {},
   "instance": "Instance",
   "@instance": {},
   "instanceId": "Instance ID",
@@ -5492,8 +5418,6 @@
   "@instanceJobs": {},
   "instanceSigningKeyFingerprintSha256": "Instance signing key fingerprint · SHA-256",
   "@instanceSigningKeyFingerprintSha256": {},
-  "instanceWideBootstrapAndNetworkPolicy": "Instance-wide bootstrap and network policy are managed by the self-hosted server operator.",
-  "@instanceWideBootstrapAndNetworkPolicy": {},
   "interrupted": "Interrupted",
   "@interrupted": {},
   "interruptedRetryPending": "Interrupted · retry pending",
@@ -5558,8 +5482,6 @@
   "@keepAccount": {},
   "keepCurrentOwner": "Keep current Owner",
   "@keepCurrentOwner": {},
-  "keepRepeatableCommandsInTheSame": "Keep repeatable commands in the same encrypted vault as your hosts.",
-  "@keepRepeatableCommandsInTheSame": {},
   "keepScheduledDeletion": "Keep scheduled deletion",
   "@keepScheduledDeletion": {},
   "keepSelectedBindingsAndRemoveDuplicates": "Keep selected bindings and remove duplicates",
@@ -5672,8 +5594,6 @@
   "@loopbackOnly": {},
   "maintenance": "Maintenance",
   "@maintenance": {},
-  "maintenanceRunsTheConfiguredRetentionAnd": "Maintenance runs the configured retention and expired-object cleanup pass. The server reports which instance actions are available.",
-  "@maintenanceRunsTheConfiguredRetentionAnd": {},
   "makeEditor": "Make editor",
   "@makeEditor": {},
   "makeViewer": "Make viewer",
@@ -5688,8 +5608,6 @@
   },
   "manageVaultMembers": "Manage Vault members",
   "@manageVaultMembers": {},
-  "masterPasswordIsUsedOnlyFor": "Master password is used only for client-side key derivation.",
-  "@masterPasswordIsUsedOnlyFor": {},
   "maxRelayConnectionsPerUser": "Max relay connections per user",
   "@maxRelayConnectionsPerUser": {},
   "members": "Members",
@@ -5708,7 +5626,7 @@
   "@migrationVersion": {},
   "missingHost": "Missing Host",
   "@missingHost": {},
-  "moveEncryptedLocalHostsCredentialsGroups": "Move encrypted local Hosts, Credentials, Groups, Snippets, and supported workspace preferences into a new empty sync Vault. The local profile stays intact; migration pauses local edits until every staged record is confirmed by the server.",
+  "moveEncryptedLocalHostsCredentialsGroups": "The local profile is kept. It cannot be edited while importing.",
   "@moveEncryptedLocalHostsCredentialsGroups": {},
   "moveOrUnassignHostcountHostS": "Move or unassign {hostCount, plural, =1{1 host} other{{hostCount} hosts}} and {childCount, plural, =1{1 child group} other{{childCount} child groups}} before deleting “{name}”.",
   "@moveOrUnassignHostcountHostS": {
@@ -5812,8 +5730,6 @@
   "@noInstanceJobs": {},
   "noInvitationsOnThisPage": "No invitations on this page.",
   "@noInvitationsOnThisPage": {},
-  "noJobs": "No jobs",
-  "@noJobs": {},
   "noMatchingHosts2": "No matching hosts",
   "@noMatchingHosts2": {},
   "noMatchingSingleLineCommands": "No matching single-line commands.",
@@ -5894,8 +5810,6 @@
   },
   "onlineStatusUnavailable": "Online status unavailable",
   "@onlineStatusUnavailable": {},
-  "onlyASignedEnrollmentFromAn": "Only a signed enrollment from an active device can join this account. Devices receive sealed keys for accessible Vaults, if any.",
-  "@onlyASignedEnrollmentFromAn": {},
   "onlyAlreadyConnectedSshSessionsAre": "Only already-connected SSH sessions are available. Select at least two Hosts; each will be reviewed before any command is sent.",
   "@onlyAlreadyConnectedSshSessionsAre": {},
   "openSettingsDataAndMigrationTo": "Open Settings → Data and migration to export an encrypted archive",
@@ -5920,8 +5834,6 @@
   "@openTerminal2": {},
   "optionalBackgroundSyncHintsForThis": "Optional background sync hints for this device. iOS prefers APNs when available.",
   "@optionalBackgroundSyncHintsForThis": {},
-  "organizeYourHostsIntoGroups": "Organize your hosts into groups.",
-  "@organizeYourHostsIntoGroups": {},
   "otherSyncIssue": "Other sync issue",
   "@otherSyncIssue": {},
   "outputIsEncryptedForThisDevice": "Output is encrypted for this device. Input and resize controls stay disabled until the host explicitly grants this device control. Earlier scrollback is unavailable.",
@@ -6004,8 +5916,6 @@
   "@passwordsPrivateKeysAndPassphrasesAre": {},
   "pasteThePublicRequestFromThe": "Paste the public request from the new browser. Private keys are never included.",
   "@pasteThePublicRequestFromThe": {},
-  "pasteTheRecipientsSignedPublicDevice": "Paste the recipient’s signed public Device Card. The account must already exist on this instance and the card must match the active device that will accept the invite.",
-  "@pasteTheRecipientsSignedPublicDevice": {},
   "pending": "Pending",
   "@pending": {},
   "permanentPurgeAfter": "Permanent purge after",
@@ -6044,8 +5954,6 @@
   "@previewDisconnectedLayout": {},
   "previewOnly": "Preview only",
   "@previewOnly": {},
-  "previewStructuredCommandsOrReviewAnd": "Preview structured commands, or review and confirm scripts before sending them to an active terminal.",
-  "@previewStructuredCommandsOrReviewAnd": {},
   "previous": "Previous",
   "@previous": {},
   "previousInvitations": "Previous invitations",
@@ -6054,8 +5962,6 @@
   "@previousSessions": {},
   "privateKey": "Private key",
   "@privateKey": {},
-  "privateSigningAndEncryptionKeysStay": "Private signing and encryption keys stay in this device secure store.",
-  "@privateSigningAndEncryptionKeysStay": {},
   "profileName": "Profile name",
   "@profileName": {},
   "profilesAreEncryptedAndSyncWith": "Profiles are encrypted and sync with the Vault. This browser cannot open the local TCP listeners required to run port forwarding.",
@@ -6080,8 +5986,6 @@
   "@publicDeviceCard": {},
   "publicDeviceCardJson": "Public Device Card JSON",
   "@publicDeviceCardJson": {},
-  "pushIsABestEffortWake": "Push is a best-effort wake-up hint. It does not prove delivery or synchronization.",
-  "@pushIsABestEffortWake": {},
   "pushProviderHealth": "Push provider health",
   "@pushProviderHealth": {},
   "queuedNotTrusted": "QUEUED — NOT TRUSTED",
@@ -6102,12 +6006,8 @@
   "@reAuthenticateToCancel": {},
   "reEnterAccountMasterPassword": "Re-enter account master password",
   "@reEnterAccountMasterPassword": {},
-  "readOnlyGracePeriodAllMembers": "Read-only grace period · All members can keep reading; writes and member changes are paused. You can create a separately password-protected encrypted archive in Settings.",
+  "readOnlyGracePeriodAllMembers": "Read-only grace period · All members can keep reading; writes and member changes are paused. An encrypted archive can be exported under Data & migration.",
   "@readOnlyGracePeriodAllMembers": {},
-  "readOnlyInstanceIdentityUsageAnd": "Read-only instance identity, usage and relay status.",
-  "@readOnlyInstanceIdentityUsageAnd": {},
-  "readOnlyProviderConfigurationAggregateQueue": "Read-only provider configuration, aggregate queue counts, and adapter outcomes.",
-  "@readOnlyProviderConfigurationAggregateQueue": {},
   "ready": "Ready",
   "@ready": {},
   "rebuildSnapshot": "Rebuild snapshot",
@@ -6148,8 +6048,6 @@
   "@recordPermanentlyRemovedFromActiveServer": {},
   "recordsAndConflictsRemainEncryptedExisting": "Records and conflicts remain encrypted. Existing local branches and other Vaults are preserved. Cross-space migration and ID remapping are not supported.",
   "@recordsAndConflictsRemainEncryptedExisting": {},
-  "recordsAreDecryptedOnlyOnThis": "Records are decrypted only on this device. Restore creates a new signed revision if the same tombstone is still current.",
-  "@recordsAreDecryptedOnlyOnThis": {},
   "recoveryInProgress": "Recovery in progress",
   "@recoveryInProgress": {},
   "recoveryIsEnabledButThisCode": "Recovery is enabled, but this code was not confirmed as stored. Rotate it now to display a fresh code.",
@@ -6391,10 +6289,6 @@
   },
   "restoreDefaults": "Restore defaults",
   "@restoreDefaults": {},
-  "restoreIsRestrictedToTheSame": "Restore is restricted to the same server space and Vault. Server-purged data is not included; store the downloaded archive and password separately from this device.",
-  "@restoreIsRestrictedToTheSame": {},
-  "restorePreparesAnIsolatedCopyWhile": "Restore prepares an isolated copy while the service stays online. Operators handle any later offline cutover.",
-  "@restorePreparesAnIsolatedCopyWhile": {},
   "restoreStaging": "Restore staging",
   "@restoreStaging": {},
   "restoreStagingAdminrestorejobstatuslabel": "Restore staging · {adminRestoreJobStatusLabel}",
@@ -6625,8 +6519,6 @@
   "@sshDisconnected": {},
   "sshExecFailedAfterDispatchThe": "SSH exec failed after dispatch. The command may have started; its remote completion is unknown. It was not retried.",
   "@sshExecFailedAfterDispatchThe": {},
-  "sshHostKeyChangesAreRejected": "SSH host key changes are rejected after first verified trust.",
-  "@sshHostKeyChangesAreRejected": {},
   "sshHostKeyFingerprintFingerprint": "SSH host key fingerprint: {fingerprint}",
   "@sshHostKeyFingerprintFingerprint": {
     "placeholders": {
@@ -6729,8 +6621,6 @@
       }
     }
   },
-  "savingAndPreviewingDoNotConnect": "Saving and previewing do not connect. Choose any pane, then split it to add another Host leaf.",
-  "@savingAndPreviewingDoNotConnect": {},
   "scheduleVaultDeletion": "Schedule Vault deletion",
   "@scheduleVaultDeletion": {},
   "scheduleVaultDeletion2": "Schedule Vault deletion?",
@@ -6759,8 +6649,6 @@
   },
   "secureTerminalWorkspace": "Secure terminal workspace",
   "@secureTerminalWorkspace": {},
-  "securityPolicy": "Security policy",
-  "@securityPolicy": {},
   "selectAnActiveVaultBeforeEnabling": "Select an active Vault before enabling sync.",
   "@selectAnActiveVaultBeforeEnabling": {},
   "selectedArchive": "Selected archive",
@@ -6793,8 +6681,6 @@
   },
   "sessionId": "Session ID",
   "@sessionId": {},
-  "setTheIntervalBelowThenSave": "Set the interval below, then save your changes.",
-  "@setTheIntervalBelowThenSave": {},
   "setTheSharedTerminalTextSize": "Set the shared terminal text size for this Vault. Allowed sizes: {join} px. Default: {defaultTerminalFontSize} px.",
   "@setTheSharedTerminalTextSize": {
     "placeholders": {
@@ -6906,8 +6792,6 @@
       }
     }
   },
-  "showsTheLatestCompletedBackupAttempt": "Shows the latest completed backup attempt recorded by this server. The size can be unknown when an archive is no longer available to this node. This does not confirm that the archive still exists or that an isolated restore will succeed.",
-  "@showsTheLatestCompletedBackupAttempt": {},
   "sideBySide": "Side by side",
   "@sideBySide": {},
   "sideBySideLeftRight": "Side by side (left/right)",
@@ -6954,14 +6838,6 @@
   "@source": {},
   "splitWorkspaceSavedEncryptedToThis": "Split Workspace saved encrypted to this Vault.",
   "@splitWorkspaceSavedEncryptedToThis": {},
-  "splitControlsCountDividersEachRatio": "Split controls · {count, plural, =1{1 divider} other{{count} dividers}} · each ratio sizes the first child",
-  "@splitControlsCountDividersEachRatio": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "splitSelectedPane": "Split selected pane",
   "@splitSelectedPane": {},
   "splitValuevalue": "Split {valueValue}",
@@ -7209,16 +7085,12 @@
   "@theCurrentVaultVersionChangedWhile": {},
   "theDefaultPreferenceWasConfirmedAfter": "The default preference was confirmed after Vault sync.",
   "@theDefaultPreferenceWasConfirmedAfter": {},
-  "theFullScriptIsReviewedBefore": "The full script is reviewed before sending to the active PTY.",
-  "@theFullScriptIsReviewedBefore": {},
   "theLastResponseWasNotConfirmed": "The last response was not confirmed. The server may already have changed the password. Retry sends the exact same request; no password is stored for retry. Remember the new password. Signing out clears this retry request.",
   "@theLastResponseWasNotConfirmed": {},
   "theLocalBranchAndItsOriginal": "The local branch and its original CAS base stay encrypted in local storage. The snapshot has no current remote head for this record; keeping the local branch will create a new root revision.",
   "@theLocalBranchAndItsOriginal": {},
   "theLocalLayoutBranchWasSaved": "The local layout branch was saved as a new encrypted workspace.",
   "@theLocalLayoutBranchWasSaved": {},
-  "theOperatingSystemWillAskFor": "The operating system will ask for notification permission only when you turn this on. Vault data still syncs through the authenticated WebSocket or polling path.",
-  "@theOperatingSystemWillAskFor": {},
   "theOptInRemoteBashHook": "The opt-in remote Bash hook stores up to 500 completed commands in encrypted device-local storage. The remote host can forge OSC entries. Password prompts are not read, but secrets typed as command text may be captured. Stop local capture ignores new events; run \"atermius_off\" in Bash or close the shell to stop the hook.",
   "@theOptInRemoteBashHook": {},
   "thePasswordStaysInThisForm": "The password stays in this form and is never sent.",
@@ -7233,8 +7105,6 @@
   },
   "thePreviousCodeWasNotConfirmed": "The previous code was not confirmed as stored. Rotate recovery to show a replacement code.",
   "@thePreviousCodeWasNotConfirmed": {},
-  "theSecretIsReadFromThe": "The secret is read from the encrypted Credential when you run this Snippet; it is never copied into the Snippet record or preview.",
-  "@theSecretIsReadFromThe": {},
   "theSelectedDefaultPreferenceWasConfirmed": "The selected default preference was confirmed after Vault sync.",
   "@theSelectedDefaultPreferenceWasConfirmed": {},
   "theSelectedShortcutBindingsWereConfirmed": "The selected shortcut bindings were confirmed after Vault sync.",
@@ -7243,14 +7113,10 @@
   "@theSelectedTerminalFontSizeWas": {},
   "theSelectedTerminalThemeWasConfirmed": "The selected terminal theme was confirmed after Vault sync.",
   "@theSelectedTerminalThemeWasConfirmed": {},
-  "theServerCanCopyEncryptedInstance": "The server can copy encrypted instance archives to an operator-configured S3-compatible target. The destination and credentials remain on the server. The access check performs HeadBucket only; it does not verify uploads, multipart operations, restore, or provider-wide interoperability.",
-  "@theServerCanCopyEncryptedInstance": {},
   "theServerDidNotRequestA": "The server did not request a response.",
   "@theServerDidNotRequestA": {},
   "theServerFirstValidatesThatThis": "The server first validates that this copy and its receipt belong to this restore job. It leaves the files untouched if it cannot verify them. Confirmed cleanup permanently removes only this isolated copy; the source encrypted archive and active service data remain unchanged. You can prepare another isolated copy from the source archive later.",
   "@theServerFirstValidatesThatThis": {},
-  "theServerReceivesPasswordDerivedVerifiers": "The server receives password-derived verifiers and a newly encrypted account-key envelope. Your master password and account key stay on this device.",
-  "@theServerReceivesPasswordDerivedVerifiers": {},
   "theServerRequiresANewerWeb": "The server requires a newer Web client protocol.",
   "@theServerRequiresANewerWeb": {},
   "theServerRequiresANewerClient": "The server requires a newer client protocol. Confirm that the deployed Web bundle is the intended compatible release.",
@@ -7311,7 +7177,7 @@
   "@thisAttachesTheCurrentSshPane": {},
   "thisCardContainsTheAccountAnd": "This card contains the account and device public keys plus a self-proof signature. It contains no private key or Vault key. Send it to the Vault owner over a trusted channel.",
   "@thisCardContainsTheAccountAnd": {},
-  "thisCodeIsShownOnceAnyone": "This code is shown once. Anyone who has it can recover the Vault keys in this account. Store it in a password manager or another secure place. It is never saved by this client.",
+  "thisCodeIsShownOnceAnyone": "Shown only once. Anyone with it can recover your Vault keys.",
   "@thisCodeIsShownOnceAnyone": {},
   "thisConflictNoLongerSupportsPassword": "This conflict no longer supports password field merge. Use the verified branch actions instead.",
   "@thisConflictNoLongerSupportsPassword": {},
@@ -7321,8 +7187,6 @@
   "@thisDeviceLoopbackOnly": {},
   "thisExactFingerprintWasRevokedBefore": "This exact fingerprint was revoked before. Reapproval creates a new encrypted trust record for this Vault and syncs it to its devices. Verify it out of band before continuing.",
   "@thisExactFingerprintWasRevokedBefore": {},
-  "thisFormNeverSubmitsCredentialText": "This form never submits credential text directly to the server.",
-  "@thisFormNeverSubmitsCredentialText": {},
   "thisGrantsRoleAccessToAll": "This grants {role} access to all encrypted records in this Vault. The current Vault key is sealed to this device, and the owner signs a new membership version. Verify the account and both fingerprints with the recipient before continuing.",
   "@thisGrantsRoleAccessToAll": {
     "placeholders": {
@@ -7347,8 +7211,6 @@
   "@thisIsOptInAndBash": {},
   "thisMobileAppBuildHasNo": "This mobile app build has no Firebase project configured. Build with this app’s Firebase options to enable provider token registration. For FCM delivery, the Firebase project must match the server service-account project; iOS APNs delivery uses the server APNs configuration. WebSocket and polling sync remain available.",
   "@thisMobileAppBuildHasNo": {},
-  "thisPasswordIsUsedOnlyTo": "This password is used only to decrypt this archive.",
-  "@thisPasswordIsUsedOnlyTo": {},
   "thisRecordsConsentForThisExact": "This records consent for this exact tombstone ({recordDisplayName}) only. When opted in, bounded Maintenance may automatically purge it after its restore deadline and other required checks. Enabling consent does not purge it immediately.",
   "@thisRecordsConsentForThisExact": {
     "placeholders": {
@@ -7531,7 +7393,7 @@
   "@upload": {},
   "uploadAFileOrCreateA": "Upload a file or create a folder to get started.",
   "@uploadAFileOrCreateA": {},
-  "useAtLeast12CharactersIf": "Use at least 12 characters. If the response is lost, the client keeps only the exact retry request in memory, not either password.",
+  "useAtLeast12CharactersIf": "At least 12 characters.",
   "@useAtLeast12CharactersIf": {},
   "useConflictBranch": "Use conflict branch",
   "@useConflictBranch": {},
@@ -7539,8 +7401,6 @@
   "@useCurrentVaultVersion": {},
   "useSyncedVersion": "Use synced version",
   "@useSyncedVersion": {},
-  "useTheAccountAndApprovedDevice": "Use the account and approved device named by the invitation. The token is sent in the authenticated request body and is never added to a URL.",
-  "@useTheAccountAndApprovedDevice": {},
   "useTheConflictBranchTuple": "Use the conflict branch tuple",
   "@useTheConflictBranchTuple": {},
   "useTheCurrentVaultTuple": "Use the current Vault tuple",
@@ -7636,12 +7496,8 @@
   },
   "vaultKeyState": "Vault key state",
   "@vaultKeyState": {},
-  "vaultMetadataAndStorageLimitsEncrypted": "Vault metadata and storage limits. Encrypted names and contents are never shown.",
-  "@vaultMetadataAndStorageLimitsEncrypted": {},
   "vaultName": "Vault name",
   "@vaultName": {},
-  "vaultNameHostsCredentialsAndSnippets": "Vault name, hosts, credentials and snippets are encrypted before sync.",
-  "@vaultNameHostsCredentialsAndSnippets": {},
   "vaultPreferenceDataNeedsAttentionBefore": "Vault preference data needs attention before these shortcuts can be changed.",
   "@vaultPreferenceDataNeedsAttentionBefore": {},
   "vaultPreferenceDataNeedsAttentionBefore2": "Vault preference data needs attention before this setting can be changed.",
@@ -7885,20 +7741,6 @@
       }
     }
   },
-  "labelforIdSubstringDeletedFormat": "{labelFor} · ID {substring} · Deleted {format}",
-  "@labelforIdSubstringDeletedFormat": {
-    "placeholders": {
-      "labelFor": {
-        "type": "String"
-      },
-      "substring": {
-        "type": "String"
-      },
-      "format": {
-        "type": "String"
-      }
-    }
-  },
   "missingcountMissing": "{missingCount} missing",
   "@missingcountMissing": {
     "placeholders": {
@@ -7931,20 +7773,6 @@
     "placeholders": {
       "pendingCount": {
         "type": "int"
-      }
-    }
-  },
-  "roleKeyEpochActivekeyepochMembershipMembershipversion": "{role} · key epoch {activeKeyEpoch} · membership {membershipVersion}",
-  "@roleKeyEpochActivekeyepochMembershipMembershipversion": {
-    "placeholders": {
-      "role": {
-        "type": "String"
-      },
-      "activeKeyEpoch": {
-        "type": "String"
-      },
-      "membershipVersion": {
-        "type": "String"
       }
     }
   },
@@ -7987,8 +7815,6 @@
       }
     }
   },
-  "configuredMeansThisServerProcessLoaded": "“Configured” means this server process loaded the provider adapter; it does not confirm connectivity or worker liveness. Push is a best-effort wake-up hint, not proof of delivery or sync; authenticated WebSocket or polling remains the source of truth.",
-  "@configuredMeansThisServerProcessLoaded": {},
   "previousPage": "Previous page",
   "@previousPage": {},
   "lastArchiveVerificationFailedAtArchivefailurephase": "Last archive verification failed at: {archiveFailurePhase}",
@@ -8009,8 +7835,6 @@
   "@couldntChangeTheMasterPassword": {},
   "hosts": "Hosts",
   "@hosts": {},
-  "onlyTheHostIdTabOrder": "Only the Host ID, tab order, split direction and split ratio are synced. Credentials, running SSH sessions, terminal output, SFTP paths and file state are never written to workspace records.",
-  "@onlyTheHostIdTabOrder": {},
   "retryFromTheFirstPage": "Retry from the first page",
   "@retryFromTheFirstPage": {},
   "saveAndConnect": "Save and connect",
@@ -8029,7 +7853,7 @@
   "@vaultsAndMembers": {},
   "change": "Change",
   "@change": {},
-  "openOneOrMoreTabsOn": "Open one or more tabs on the Terminal page first, then save them as a named layout.",
+  "openOneOrMoreTabsOn": "Connect to a host, then save its tabs as a layout.",
   "@openOneOrMoreTabsOn": {},
   "conflictResolved": "Conflict resolved.",
   "@conflictResolved": {},
@@ -8062,12 +7886,8 @@
   "@groupLayoutReset": {},
   "refresh": "Refresh",
   "@refresh": {},
-  "namedTerminalLayoutsSyncEncryptedIncluding": "Named terminal layouts sync encrypted, including tab order or split direction and ratio. Previews never connect; each pane needs its own Connect confirmation.",
-  "@namedTerminalLayoutsSyncEncryptedIncluding": {},
   "encryptedBackupJobSubmitted": "Encrypted backup job submitted",
   "@encryptedBackupJobSubmitted": {},
-  "readOnlyViewOfCommittedAccount": "Read-only view of committed account and current Vault admin actions; SSH commands, host names and credentials aren't recorded.",
-  "@readOnlyViewOfCommittedAccount": {},
   "syncAndConflicts": "Sync and conflicts",
   "@syncAndConflicts": {},
   "snippets": "Snippets",
@@ -8120,16 +7940,12 @@
       }
     }
   },
-  "bashRecordingIsOnUpTo": "Bash recording is on (up to 500 entries). Click to insert, press Enter to run.",
-  "@bashRecordingIsOnUpTo": {},
   "multiFactorAuthenticationEnabled": "Multi-factor authentication enabled",
   "@multiFactorAuthenticationEnabled": {},
   "multiFactorSignInStarted": "Multi-factor sign-in started",
   "@multiFactorSignInStarted": {},
   "committed": "Committed",
   "@committed": {},
-  "committedAdminActionsAppearHereNew": "Committed admin actions appear here. New events aren't inserted into the page cursor you're browsing.",
-  "@committedAdminActionsAppearHereNew": {},
   "sshRelayConnectionTicketIssued": "SSH Relay connection ticket issued",
   "@sshRelayConnectionTicketIssued": {},
   "resolved": "Resolved",
@@ -8142,7 +7958,7 @@
   "@currentVault3": {},
   "hostsCantBeAddedInThe": "Hosts can't be added in the current workspace.",
   "@hostsCantBeAddedInThe": {},
-  "showingEventsForCurrentvaultnameSwitchingThe": "Showing events for {currentVaultName}. Switching the Vault at the top reloads from the first page.",
+  "showingEventsForCurrentvaultnameSwitchingThe": "Showing events for {currentVaultName}.",
   "@showingEventsForCurrentvaultnameSwitchingThe": {
     "placeholders": {
       "currentVaultName": {
@@ -8195,8 +8011,6 @@
       }
     }
   },
-  "fileEngineChoiceMessage": "Choose the file transfer protocol for this window.",
-  "@fileEngineChoiceMessage": {},
   "filesSearchHint": "Search SSH hosts to open their files",
   "@filesSearchHint": {},
   "filesNoSshHosts": "No SSH hosts",
@@ -8207,8 +8021,6 @@
   "@theHostSpecifiedByTheFile": {},
   "fileManager": "File manager",
   "@fileManager": {},
-  "passwordsAndKeysForNewHosts2": "Passwords and keys for new hosts are set in the host details.",
-  "@passwordsAndKeysForNewHosts2": {},
   "newLabel": "New",
   "@newLabel": {},
   "newTouppercaseHost": "New {toUpperCase} host",
@@ -8633,8 +8445,6 @@
   "@attachments": {},
   "needsANewChoice": "Needs a new choice",
   "@needsANewChoice": {},
-  "aDeviceKeyPairIsGenerated": "A device key pair is generated and saved only in this browser. Send the public request to a device that is already approved.",
-  "@aDeviceKeyPairIsGenerated": {},
   "aPrivateSshWorkspaceThatSyncs": "A private SSH workspace that syncs encrypted connections, credentials and snippets across your devices.",
   "@aPrivateSshWorkspaceThatSyncs": {},
   "aTrustedDeviceSignsEnvelopesFor": "A trusted device signs envelopes for each new device.",
@@ -8687,8 +8497,6 @@
   "@endToEndEncryptedVault": {},
   "enterAValidRecoveryCodeAnd": "Enter a valid recovery code and matching new master password.",
   "@enterAValidRecoveryCodeAnd": {},
-  "enterTheUrlOfYourSelf": "Enter the URL of your self-hosted Atermius instance.",
-  "@enterTheUrlOfYourSelf": {},
   "fingerprintReturnedByThisServerSha": "Fingerprint returned by this server · SHA-256",
   "@fingerprintReturnedByThisServerSha": {},
   "fingerprintReturnedByThisServerSha2": "Fingerprint returned by this server · SHA-256: {candidateFingerprint}",
@@ -8759,8 +8567,6 @@
   "@recoveryCode": {},
   "recoveryWasCancelledNoAccountChanges": "Recovery was cancelled. No account changes were committed.",
   "@recoveryWasCancelledNoAccountChanges": {},
-  "remoteServersRequireHttpsHttpIs": "Remote servers require HTTPS. HTTP is allowed only for localhost, 127.0.0.1 or ::1 development.",
-  "@remoteServersRequireHttpsHttpIs": {},
   "requestThisDevice": "Request this device",
   "@requestThisDevice": {},
   "restoredServerIdentityNeedsConfirmation": "Restored server identity needs confirmation",
@@ -8769,8 +8575,6 @@
   "@retryRecoveryCompletion": {},
   "selfHosted": "SELF-HOSTED",
   "@selfHosted": {},
-  "secretsAreEncryptedInThisClient": "Secrets are encrypted in this client before sync.",
-  "@secretsAreEncryptedInThisClient": {},
   "serverUrl": "Server URL",
   "@serverUrl": {},
   "setUpYourPrivateVault": "Set up your private vault",
@@ -8779,14 +8583,8 @@
   "@signInAndUnlock": {},
   "storeTheNewRecoveryCode": "Store the new recovery code",
   "@storeTheNewRecoveryCode": {},
-  "theBootstrapTokenIsOneUse": "The bootstrap token is one-use. The server never receives your master password or the generated Vault key.",
-  "@theBootstrapTokenIsOneUse": {},
-  "theFirstAccountCreatesItsVault": "The first account creates its Vault key on this device.",
-  "@theFirstAccountCreatesItsVault": {},
   "theServerReturnedADifferentSigning": "The server returned a different signing key for the same instance. Compare the candidate fingerprint with an administrator or another trusted device over a separate channel. No account login or authentication request is sent before you confirm.",
   "@theServerReturnedADifferentSigning": {},
-  "thisOneUseInvitationIsBound": "This one-use invitation is bound to the email shown above. The server never receives your master password or the generated Vault key.",
-  "@thisOneUseInvitationIsBound": {},
   "thisReplacesTheOldCodeStore": "This replaces the old code. Store it outside this device; it cannot be shown again.",
   "@thisReplacesTheOldCodeStore": {},
   "typeTheCandidateFingerprintExactly": "Type the candidate fingerprint exactly",
@@ -8797,18 +8595,12 @@
   "@useARecoveryCode": {},
   "useAuthenticatorCode": "Use authenticator code",
   "@useAuthenticatorCode": {},
-  "useTheAccountNameAndMaster": "Use the account name and master password. This recovery does not restore a session; sign in again afterward.",
-  "@useTheAccountNameAndMaster": {},
-  "useTheSaved256BitRecovery": "Use the saved 256-bit recovery code to restore Vault key access and enroll this device. Choose a new master password. The server never receives the recovery code or plaintext Vault keys.",
-  "@useTheSaved256BitRecovery": {},
   "verifyAndUnlock": "Verify and unlock",
   "@verifyAndUnlock": {},
   "verifyRecoveryCode": "Verify recovery code",
   "@verifyRecoveryCode": {},
   "verifyYourIdentity": "Verify your identity",
   "@verifyYourIdentity": {},
-  "yourPasswordUnlocksTheAccountKey": "Your password unlocks the account key locally.",
-  "@yourPasswordUnlocksTheAccountKey": {},
   "yourServersYourKeysYourWorkspace": "Your servers.\nYour keys.\nYour workspace.",
   "@yourServersYourKeysYourWorkspace": {},
   "theMasterPasswordsDontMatch": "The master passwords don't match",
@@ -8948,8 +8740,6 @@
   "@downloadingAndVerifyingAttachment": {},
   "encryptingAndTransferring": "Encrypting and transferring…",
   "@encryptingAndTransferring": {},
-  "filesAreEncryptedOnThisDevice": "Files are encrypted on this device before upload. Names, types, file keys and file contents stay inside the encrypted host record.",
-  "@filesAreEncryptedOnThisDevice": {},
   "noAttachmentsSavedForThisHost": "No attachments saved for this host.",
   "@noAttachmentsSavedForThisHost": {},
   "preparingAttachment": "Preparing attachment…",
@@ -9014,8 +8804,6 @@
   "@hostnameOrIp": {},
   "jumpHost": "Jump Host",
   "@jumpHost": {},
-  "loginDetailsBelongToThisHost": "Login details belong to this Host and are encrypted with it.",
-  "@loginDetailsBelongToThisHost": {},
   "noGroup": "No group",
   "@noGroup": {},
   "noKeyEntered": "No key entered",
@@ -9455,8 +9243,6 @@
   "@trusted": {},
   "savingTheLocalEncryptedArchiveWas": "Saving the local encrypted archive was cancelled.",
   "@savingTheLocalEncryptedArchiveWas": {},
-  "bashRecordingIsOnClickTo": "Bash recording is on. Click to insert, press Enter to run.",
-  "@bashRecordingIsOnClickTo": {},
   "revoked": "Revoked",
   "@revoked": {},
   "disconnected": "Disconnected",
@@ -9642,7 +9428,7 @@
   },
   "thisGroupDoesntHaveAnyConnectable": "This group doesn't have any connectable SSH hosts yet.",
   "@thisGroupDoesntHaveAnyConnectable": {},
-  "thisPassphraseIsSeparateFromThe": "This passphrase is separate from the local profile master password; store it separately. Archive contents are encrypted with Argon2id and XChaCha20-Poly1305.",
+  "thisPassphraseIsSeparateFromThe": "Keep this passphrase separately. It is not the local profile password and cannot be recovered.",
   "@thisPassphraseIsSeparateFromThe": {},
   "thisWorkspaceIsProtectedByThe": "This workspace is protected by the operating system account's secure storage; locking closes the current session.",
   "@thisWorkspaceIsProtectedByThe": {},
@@ -9882,14 +9668,6 @@
   "@chooseAProfileToUnlock": {},
   "someSeparateWindowsOrWindowPositions": "Some separate windows or window positions couldn't be restored; sessions stay in the current window.",
   "@someSeparateWindowsOrWindowPositions": {},
-  "profileSubstring": "Profile {substring}",
-  "@profileSubstring": {
-    "placeholders": {
-      "substring": {
-        "type": "String"
-      }
-    }
-  },
   "profileHostAndCredentialRecordsAre": "Profile, Host and credential records are protected with a local encryption key.",
   "@profileHostAndCredentialRecordsAre": {},
   "theProfileWasClosedButAutomatic": "The profile was closed, but automatic unlock couldn't be revoked. Unlock again and lock it to retry.",
@@ -9987,8 +9765,6 @@
   "@unlockWorkspace": {},
   "workspaceLocked": "Workspace locked",
   "@workspaceLocked": {},
-  "yourAccountStaysSignedInWhile": "Your account stays signed in. While locked, this device can receive and store signed ciphertext, but it cannot decrypt records or create or upload changes.",
-  "@yourAccountStaysSignedInWhile": {},
   "allowExternalAiToPerformActions": "Allow external AI to perform actions",
   "@allowExternalAiToPerformActions": {},
   "actionsAllowed": "Actions allowed",
@@ -10198,6 +9974,8 @@
   "@editRemoteTextFile": {},
   "fileName": "File name",
   "@fileName": {},
+  "fileCompareOriginal": "Original",
+  "transferFinishing": "Finishing…",
   "latestRemote": "Latest remote",
   "@latestRemote": {},
   "overwriteRemoteFile": "Overwrite remote file",
@@ -10212,8 +9990,6 @@
   "@saveRemoteFileAs": {},
   "theRemoteFileChangedAfterYou": "The remote file changed after you opened it. Your draft has not been saved. Compare versions, save a new copy, or explicitly overwrite the latest version.",
   "@theRemoteFileChangedAfterYou": {},
-  "utf8TextUpTo10": "UTF-8 text up to 10 MiB. The draft stays in memory and is not synchronized. SFTP cannot guarantee compare-and-swap or no-follow open against a concurrent remote path change; avoid editing files in shared writable directories.",
-  "@utf8TextUpTo10": {},
   "yourDraft": "Your draft",
   "@yourDraft": {},
   "advanced": "Advanced",
@@ -10350,8 +10126,6 @@
   "@delete": {},
   "refreshQuickCommands": "Refresh quick commands",
   "@refreshQuickCommands": {},
-  "saveEncryptedAsSnippets": "Save encrypted as Snippets",
-  "@saveEncryptedAsSnippets": {},
   "singleLineCommand": "Single-line command",
   "@singleLineCommand": {},
   "insertIntoTerminal": "Insert into terminal",
@@ -10376,8 +10150,8 @@
   "@cantInsertSelectASessionThat": {},
   "couldntReadQuickCommandsRefreshAnd": "Couldn't read quick commands. Refresh and try again.",
   "@couldntReadQuickCommandsRefreshAnd": {},
-  "showsCommandsCompletedOnTheCurrent": "Shows commands completed on the current host. Click to insert; nothing runs automatically.",
-  "@showsCommandsCompletedOnTheCurrent": {},
+  "terminalNoQuickCommands": "No quick commands yet",
+  "terminalNoHistory": "No commands recorded yet",
   "noMatchingEntries": "No matching entries",
   "@noMatchingEntries": {},
   "addQuickCommand": "Add quick command",
@@ -10386,8 +10160,6 @@
   "@clear": {},
   "clearLocalHistory": "Clear local history",
   "@clearLocalHistory": {},
-  "clickToInsertPressEnterTo": "Click to insert, press Enter to run. Shows single-line Bash commands without parameters.",
-  "@clickToInsertPressEnterTo": {},
   "removeSearchTerm": "Remove search term",
   "@removeSearchTerm": {},
   "filterInputHistory": "Filter input history",
@@ -10418,15 +10190,15 @@
   "@downloadingWithSftpCompatibilityModeUp": {},
   "fileExceeds1GibTransferLimit": "File exceeds 1 GiB transfer limit.",
   "@fileExceeds1GibTransferLimit": {},
-  "mobileDownloadsUpTo16Mib": "Mobile downloads up to 16 MiB. The save picker opens after the complete file is verified.",
+  "mobileDownloadsUpTo16Mib": "Mobile downloads up to 16 MiB.",
   "@mobileDownloadsUpTo16Mib": {},
   "preparingTransfer": "Preparing transfer…",
   "@preparingTransfer": {},
   "remoteFilePath": "Remote file path",
   "@remoteFilePath": {},
-  "sftpCompatibilityDownloadsUpTo16": "SFTP compatibility downloads up to 16 MiB. SCP requires a streaming save destination on this platform.",
+  "sftpCompatibilityDownloadsUpTo16": "SFTP compatibility downloads up to 16 MiB.",
   "@sftpCompatibilityDownloadsUpTo16": {},
-  "singleFilesUpTo1Gib": "Single files up to 1 GiB. Existing destinations are never replaced. SFTP files are visible while uploading.",
+  "singleFilesUpTo1Gib": "Single files up to 1 GiB. Existing files are never replaced.",
   "@singleFilesUpTo1Gib": {},
   "streamingFileSavesAreUnavailableOn": "Streaming file saves are unavailable on this platform.",
   "@streamingFileSavesAreUnavailableOn": {},
@@ -10566,10 +10338,6 @@
   },
   "desktopRdpMultimonResolutionHelp": "Ignored while \"Use all local monitors\" is on: each monitor keeps its own size.",
   "@desktopRdpMultimonResolutionHelp": {
-    "description": "Desktop RDP/VNC display or local resource setting."
-  },
-  "desktopRdpAutomaticResolutionHelp": "Automatic follows the window through RDP display control; fixed sizes are requested at connect.",
-  "@desktopRdpAutomaticResolutionHelp": {
     "description": "Desktop RDP/VNC display or local resource setting."
   },
   "desktopUseAllLocalMonitors": "Use all local monitors",
@@ -11691,7 +11459,7 @@
   "@r7ImportDispositionExisting": {
     "description": "Termius import/export (R7)."
   },
-  "r7ImportApply": "Import {count} hosts",
+  "r7ImportApply": "Import {count, plural, =1{1 host} other{{count} hosts}}",
   "r7ImportIssueNotUtf8": "The file is not valid UTF-8 text. Save it as UTF-8 and try again.",
   "r7ImportIssueBundleConfigAmbiguous": "The bundle contains several “config” files at the same level; keep only one.",
   "r7ImportDone": "Imported {hosts} hosts and {groups} groups. They are saved encrypted.",
@@ -12051,7 +11819,7 @@
     },
     "description": "Termius import/export (R7)."
   },
-  "r7ImportExportSummary": "{count} hosts will be exported.",
+  "r7ImportExportSummary": "{count, plural, =1{1 host} other{{count} hosts}} will be exported.",
   "r7ImportIssueSshJumpMissing": "ProxyJump “{name}” doesn’t match exactly one importable or saved host.",
   "@r7ImportFailRolledBack": {
     "description": "Termius import/export (R7)."
@@ -12417,8 +12185,6 @@
   "@telnetProtocolUnencrypted": {},
   "telnetInteractiveLogin": "Interactive in terminal (nothing saved is sent)",
   "@telnetInteractiveLogin": {},
-  "telnetLoginInteractiveHint": "Telnet login is interactive: type your user name and password in the terminal. Saved passwords, keys and Keychain items are never sent over Telnet.",
-  "@telnetLoginInteractiveHint": {},
   "telnetPlaintextWarningTitle": "Telnet is not encrypted",
   "@telnetPlaintextWarningTitle": {},
   "telnetPlaintextWarningBody": "Everything sent over Telnet, including passwords you type, travels in plain text and can be read or changed on the network. Use it only on trusted networks or for devices without SSH. The saved host entry itself stays encrypted.",
@@ -12572,7 +12338,7 @@
   "@themeSettingTitle": {
     "description": "App-owned UI text."
   },
-  "themeSettingSystemResolved": "Match system · currently {theme}",
+  "themeSettingSystemResolved": "Currently {theme}",
   "themeOptionSystem": "Match system",
   "themeSettingDescription": "Changes the app's windows, menus and panels. Terminal colors and remote desktop images keep their own palette.",
   "@themeOptionLight": {
@@ -12586,8 +12352,6 @@
   "themeSettingSaveFailed": "The theme changed for this session but couldn't be saved on this device.",
   "appAnimationsTitle": "Animations",
   "@appAnimationsTitle": {"description": "Settings \u203a Appearance (Windows, macOS): switch for the app's animations."},
-  "appAnimationsDescription": "Motion when pages, dialogs and menus open and close.",
-  "@appAnimationsDescription": {"description": "Settings \u203a Appearance: what the Animations switch covers."},
   "appAnimationsLowMemory": "Off by default: this computer has less than 16 GB of memory.",
   "@appAnimationsLowMemory": {"description": "Settings \u203a Appearance: shown under the Animations switch while it is off because of the memory default."},
   "@themeSettingSystemResolved": {
@@ -13592,7 +13356,15 @@
   "@cloudAccessCustom": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
-  "cloudAccessWindowSummary": "From {start} until {end} (your local time; {utc} UTC). The server clock decides.",
+  "cloudAccessWindowUntil": "Until {end}.",
+  "@cloudAccessWindowUntil": {
+    "placeholders": {
+      "end": {
+        "type": "String"
+      }
+    }
+  },
+  "cloudAccessWindowSummary": "From {start} until {end}.",
   "@cloudAccessWindowSummary": {
     "description": "Cloud access (organizations, Host sharing, temporary links).",
     "placeholders": {
@@ -13600,9 +13372,6 @@
         "type": "String"
       },
       "end": {
-        "type": "String"
-      },
-      "utc": {
         "type": "String"
       }
     }
@@ -13647,10 +13416,6 @@
   "@cloudAccessViewOnly": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
-  "cloudAccessViewOnlyHelp": "Keyboard, mouse and paste are blocked by the server.",
-  "@cloudAccessViewOnlyHelp": {
-    "description": "Cloud access (organizations, Host sharing, temporary links)."
-  },
   "cloudAccessClipboardToRemote": "Allow pasting into the Host",
   "@cloudAccessClipboardToRemote": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
@@ -13673,10 +13438,6 @@
   },
   "cloudAccessGuestTitle": "Title shown to the guest (optional)",
   "@cloudAccessGuestTitle": {
-    "description": "Cloud access (organizations, Host sharing, temporary links)."
-  },
-  "cloudAccessGuestTitleHelp": "Encrypted with the link secret; the server cannot read it.",
-  "@cloudAccessGuestTitleHelp": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
   "cloudAccessCancel": "Cancel",
@@ -13741,15 +13502,6 @@
       }
     }
   },
-  "cloudAccessSessionEnded": "Ended ({reason})",
-  "@cloudAccessSessionEnded": {
-    "description": "Cloud access (organizations, Host sharing, temporary links).",
-    "placeholders": {
-      "reason": {
-        "type": "String"
-      }
-    }
-  },
   "cloudAccessTerminate": "End session",
   "@cloudAccessTerminate": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
@@ -13758,16 +13510,8 @@
   "@cloudAccessAuditEvents": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
-  "cloudAccessMembersExplainer": "Members get this Host through an encrypted Vault. Recipients receive the Vault key only after you confirm each of their devices; organization admins cannot obtain it on their own.",
-  "@cloudAccessMembersExplainer": {
-    "description": "Cloud access (organizations, Host sharing, temporary links)."
-  },
   "cloudAccessDedicatedVault": "Share only this Host",
   "@cloudAccessDedicatedVault": {
-    "description": "Cloud access (organizations, Host sharing, temporary links)."
-  },
-  "cloudAccessDedicatedVaultHelp": "A new sharing Vault is created with a copy of this Host and only the items listed below. Other Hosts and credentials in your current Vault stay private.",
-  "@cloudAccessDedicatedVaultHelp": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
   "cloudAccessSharingVaultName": "Sharing Vault name",
@@ -13874,10 +13618,6 @@
   "@cloudAccessAttachOrg": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
-  "cloudAccessAttachOrgHelp": "Grants refer to members and teams of one organization you manage.",
-  "@cloudAccessAttachOrgHelp": {
-    "description": "Cloud access (organizations, Host sharing, temporary links)."
-  },
   "cloudAccessAttach": "Use",
   "@cloudAccessAttach": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
@@ -13922,10 +13662,6 @@
   },
   "cloudAccessKeyDistribution": "Waiting for keys",
   "@cloudAccessKeyDistribution": {
-    "description": "Cloud access (organizations, Host sharing, temporary links)."
-  },
-  "cloudAccessKeyDistributionHelp": "Compare each fingerprint with the recipient through another channel before delivering the Vault key.",
-  "@cloudAccessKeyDistributionHelp": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
   "cloudAccessWaitingForDevice": "Waiting for the recipient to open Organizations on a device",
@@ -13997,10 +13733,6 @@
   "@cloudAccessOrganizationsSubtitle": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
-  "cloudAccessOrganizationsExplainer": "Organization names, members, roles and teams are visible to this server. Joining an organization never gives you a Vault key by itself.",
-  "@cloudAccessOrganizationsExplainer": {
-    "description": "Cloud access (organizations, Host sharing, temporary links)."
-  },
   "cloudAccessPendingJoin": "You opened an organization invitation — review it",
   "@cloudAccessPendingJoin": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
@@ -14043,10 +13775,6 @@
   },
   "cloudAccessSharedVaultKeys": "Shared Vault keys",
   "@cloudAccessSharedVaultKeys": {
-    "description": "Cloud access (organizations, Host sharing, temporary links)."
-  },
-  "cloudAccessSharedVaultKeysHelp": "Publishes this device's public keys and accepts Vaults whose owners confirmed this device.",
-  "@cloudAccessSharedVaultKeysHelp": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
   "cloudAccessCheckDeliveries": "Check for shared Vaults",
@@ -14113,10 +13841,6 @@
   },
   "cloudAccessInviteUsername": "Username (optional)",
   "@cloudAccessInviteUsername": {
-    "description": "Cloud access (organizations, Host sharing, temporary links)."
-  },
-  "cloudAccessInviteUsernameHelp": "Limit the invitation to one existing account. New people first need an account invitation from an instance administrator.",
-  "@cloudAccessInviteUsernameHelp": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
   "cloudAccessRole": "Role",
@@ -14572,7 +14296,7 @@
       }
     }
   },
-  "mcpAndroidForwardingHint": "For a computer connected over USB debugging, run this command on the computer, then use the connection configuration there.",
+  "mcpAndroidForwardingHint": "Run on the computer connected by USB",
   "@mcpAndroidForwardingHint": {
     "description": "Settings › AI / MCP machine access (external AI permission UI)."
   },
@@ -14648,20 +14372,85 @@
   "@fullscreenUnavailable": {},
   "restoreConnection": "Restore connection",
   "desktopKeyboardModeTitle": "Remote desktop keyboard mode",
-  "desktopKeyboardOverlay": "Overlay (keep resolution)",
+  "desktopKeyboardOverlay": "Overlay",
+  "terminalShortcutsSaved": "Shortcuts saved",
+  "@terminalShortcutsSaved": {},
+  "syncConflictsPending": "Conflicts to review",
+  "@syncConflictsPending": {},
+  "conflictKindConcurrentEdit": "Edited on two devices",
+  "@conflictKindConcurrentEdit": {},
+  "conflictKindDeleteEdit": "Edited and deleted",
+  "@conflictKindDeleteEdit": {},
+  "conflictKindIdReuse": "Reused ID",
+  "@conflictKindIdReuse": {},
+  "conflictKindOtherDevice": "From another device",
+  "@conflictKindOtherDevice": {},
+  "conflictKindOther": "Conflict",
+  "@conflictKindOther": {},
+  "mergeColumnBase": "Base",
+  "@mergeColumnBase": {},
+  "mergeColumnConflict": "Conflict",
+  "@mergeColumnConflict": {},
+  "mergeColumnCurrent": "Current",
+  "@mergeColumnCurrent": {},
+  "mergeLoading": "Loading…",
+  "@mergeLoading": {},
+  "mergeReviewing": "Reviewing…",
+  "@mergeReviewing": {},
+  "mergeFieldProtocol": "Protocol",
+  "@mergeFieldProtocol": {},
+  "mergeFieldRdpCertificate": "RDP certificate SHA-256",
+  "@mergeFieldRdpCertificate": {},
+  "mergeFieldAddress": "Address",
+  "@mergeFieldAddress": {},
+  "mergeFieldPort": "Port",
+  "@mergeFieldPort": {},
+  "mergeFieldSshUsername": "SSH username",
+  "@mergeFieldSshUsername": {},
+  "mergeFieldAuthentication": "Authentication",
+  "@mergeFieldAuthentication": {},
+  "mergeFieldHostLogin": "Host login",
+  "@mergeFieldHostLogin": {},
+  "mergeFieldCredentialOverride": "SSH credential override",
+  "@mergeFieldCredentialOverride": {},
+  "mergeFieldProxy": "Proxy settings",
+  "@mergeFieldProxy": {},
+  "mergeFieldJumpRoute": "Jump Host route",
+  "@mergeFieldJumpRoute": {},
+  "mergeFieldForwarding": "Port forwarding",
+  "@mergeFieldForwarding": {},
+  "mergeFieldHostTrust": "Host trust",
+  "@mergeFieldHostTrust": {},
+  "mergeValueInvalid": "Invalid or unavailable",
+  "@mergeValueInvalid": {},
+  "mergeValueNotConfigured": "Not configured",
+  "@mergeValueNotConfigured": {},
+  "mergeValueNone": "None",
+  "@mergeValueNone": {},
+  "mergeValueConfigured": "Configured",
+  "@mergeValueConfigured": {},
+  "mergeValueNoOverride": "No override",
+  "@mergeValueNoOverride": {},
+  "mergeValueSelected": "•••••••• (selected)",
+  "@mergeValueSelected": {},
+  "mergeValueTrusted": "•••••••• (configured)",
+  "@mergeValueTrusted": {},
+  "mergeValueNoTrust": "No recorded trust",
+  "@mergeValueNoTrust": {},
+  "mergeValueDefault": "{value} (default)",
+  "@mergeValueDefault": {"placeholders": {"value": {"type": "String"}}},
+  "mergeValueHost": "Host {id}…",
+  "@mergeValueHost": {"placeholders": {"id": {"type": "String"}}},
+  "mergeValueRouteSteps": "{count} route step(s)",
+  "@mergeValueRouteSteps": {"placeholders": {"count": {"type": "int"}}},
+  "mergeValueRules": "{count} forwarding rule(s)",
+  "@mergeValueRules": {"placeholders": {"count": {"type": "int"}}},
   "desktopKeyboardResize": "Resize to keyboard",
-  "desktopKeyboardOverlayDescription": "Show the keyboard and special keys over the desktop without changing its resolution or scaling.",
-  "desktopKeyboardResizeDescription": "Shrink the desktop to the space above the keyboard. Window-following sessions also update the remote resolution.",
   "desktopKeyboardSaveFailed": "This choice applies now, but could not be saved. Try again.",
   "keyboardCaptureTitle": "Full keyboard mapping",
   "keyboardCaptureOff": "Off",
   "keyboardCaptureFullscreen": "Only in full screen",
   "keyboardCaptureFocused": "When the session is focused",
-  "keyboardCaptureWindowsDescription": "The Windows key, Alt+Tab, Ctrl+Esc, Alt+F4, Print Screen and other system shortcuts go to the remote computer while the remote desktop has keyboard focus and the pointer is over it. Move the pointer off the remote desktop to use them locally.",
-  "keyboardCaptureMacDescription": "Command+Tab, Command+Space, Control+arrow keys and other system shortcuts go to the remote computer while the remote desktop has keyboard focus and the pointer is over it. Move the pointer off the remote desktop to use them locally.",
-  "keyboardCaptureAndroidDescription": "Where Android allows it, system shortcuts from a hardware keyboard, such as the Meta key and Alt+Tab, go to the remote computer while Atermius is the active front window and the remote desktop has focus. Home, Recents and other reserved keys always stay on this device.",
-  "keyboardCaptureIosDescription": "Tab, Space and arrow-key combinations from a hardware keyboard go to the remote computer, even where keyboard navigation would use them, while Atermius is the active window and the remote desktop has focus. iPadOS shortcuts such as Command+Tab, Command+Space, Command+H, the Globe key and screenshots always stay on this device.",
-  "keyboardCaptureCtrlAltDelete": "Press Ctrl+Alt+End to send Ctrl+Alt+Delete. Ctrl+Alt+Home opens the session menu.",
   "keyboardCapturePermissionRequired": "macOS needs Accessibility access before Atermius can capture system shortcuts. Allow Atermius in System Settings › Privacy & Security › Accessibility.",
   "keyboardCaptureGrantPermission": "Allow Accessibility access",
   "keyboardCaptureUnsupported": "This version of Atermius can’t capture system shortcuts on this device.",
@@ -14682,7 +14471,6 @@
   "iosPushTokenUnavailable": "Apple Push Notifications did not provide a device token. Try again when the device is online and the app is signed for push notifications.",
   "@iosPushTokenUnavailable": {},
   "rdpStoragePickerFailed": "Could not choose a local folder. Try another folder on this device.",
-  "rdpDriveMappingHelp": "Mapped disks and folders appear under \\\\tsclient in the remote session. Changes apply after reconnecting. Android requires file access permission for live disk mapping.",
   "rdpRenameMapping": "Rename mapping",
   "rdpMappingName": "Mapping name",
   "rdpMappingReconnect": "Connect to the remote session again to apply mapping changes.",
@@ -15002,10 +14790,6 @@
   },
   "cvRegistrationNoticeBody": "New accounts on this server are admin-visible by default: administrators can view the host passwords, private keys and passphrases you save. Your master password is never sent to the server. Your invitation may set a different mode; you'll be told after you sign in.",
   "@cvRegistrationNoticeBody": {
-    "description": "Credential visibility v1 (admin escrow): settings, notices and admin tools."
-  },
-  "cvAdminDescription": "Choose whether new accounts are private or admin-visible, manage the escrow key, and view escrowed credentials. Every view is recorded and shown to the user.",
-  "@cvAdminDescription": {
     "description": "Credential visibility v1 (admin escrow): settings, notices and admin tools."
   },
   "cvAdminLoad": "Load credential visibility",
@@ -15422,10 +15206,6 @@
   "@wallpaperOverlayAuto": {
     "description": "Theme settings: color scheme and wallpaper color overlay."
   },
-  "wallpaperOverlayHint": "Automatic adjusts for text contrast. Lower values show more of the wallpaper.",
-  "@wallpaperOverlayHint": {
-    "description": "Theme settings: color scheme and wallpaper color overlay."
-  },
   "mcpListenScope": "Listen on",
   "@mcpListenScope": {
     "description": "MCP settings: where the listener accepts connections."
@@ -15650,14 +15430,6 @@
   "@terminalScrollbackTitle": {
     "description": "Title of the terminal setting that chooses how many lines of earlier output a terminal keeps."
   },
-  "terminalScrollbackDescription": "History is compressed in memory. Overflow goes to an encrypted temporary file deleted when the tab closes. Nothing is synced.",
-  "@terminalScrollbackDescription": {
-    "description": "Explains the scrollback setting on builds with a disk tier: the number of retained output lines per terminal; older lines are held compressed in memory; history beyond the in-memory part lives encrypted in a temporary file on this device that is removed when the terminal tab closes; nothing is synced."
-  },
-  "terminalScrollbackDescriptionMemoryOnly": "History is compressed in memory. Nothing is synced.",
-  "@terminalScrollbackDescriptionMemoryOnly": {
-    "description": "Explains the scrollback setting on builds without a disk tier (the browser build): the number of retained output lines per terminal; older lines are held compressed in memory; nothing is synced."
-  },
   "terminalScrollbackFieldLabel": "Lines kept per terminal",
   "@terminalScrollbackFieldLabel": {
     "description": "Label of the dropdown that selects the scrollback length."
@@ -15679,10 +15451,6 @@
         "type": "String"
       }
     }
-  },
-  "terminalScrollbackAppliesToNew": "Applies to new terminals only.",
-  "@terminalScrollbackAppliesToNew": {
-    "description": "Note under the scrollback setting: a change only affects terminals opened after it."
   },
   "connecting": "Connecting",
   "@connecting": {
@@ -15717,10 +15485,6 @@
   "sessionReconnectTitle": "Automatic reconnect",
   "@sessionReconnectTitle": {
     "description": "Title of the settings card for automatically reconnecting dropped sessions."
-  },
-  "sessionReconnectDescription": "Retries dropped SSH and Telnet sessions without resending input.",
-  "@sessionReconnectDescription": {
-    "description": "Explains the automatic reconnect setting."
   },
   "sessionReconnectSwitch": "Reconnect dropped sessions automatically",
   "@sessionReconnectSwitch": {
@@ -15765,10 +15529,6 @@
       }
     }
   },
-  "sessionReconnectNote": "Reconnect manually after the time limit. Changes apply to retries in progress.",
-  "@sessionReconnectNote": {
-    "description": "Note under the automatic reconnect setting."
-  },
   "keybarResetTextSize": "Reset text size",
   "resetTerminalTextScale": "Restore the terminal text size set in Settings",
   "passwordVaultKeyNotSyncedYet": "This account’s vault key hasn’t been synced for password sign-in yet. Sign in once on a device or browser where this account is already signed in, then sign in here again.",
@@ -15808,7 +15568,6 @@
   "adminUsersColumnSessions": "Sessions",
   "adminUsersColumnCreated": "Created",
   "adminUserDetailsTitle": "User details",
-  "adminUsersSelectHint": "Select a user to see its details and actions.",
   "adminUserNoLongerListed": "This account is no longer in the list.",
   "adminPanelNav": "Admin",
   "@adminPanelNav": {
@@ -15892,7 +15651,6 @@
   "waNoNodes": "No nodes registered.",
   "waRegister": "Register node",
   "waDescriptor": "Public registration JSON",
-  "waDescriptorHelp": "Import the .public.json file from provision.py enroll --prepare-only, or paste its contents.",
   "waChooseFile": "Choose public JSON",
   "waBadDescriptor": "Expected a public node descriptor, up to 32 KiB.",
   "waFingerprint": "Node certificate SHA-256",
@@ -15923,7 +15681,6 @@
   "waPortHint": "Stable SSH port (1024–65535)",
   "waMigrate": "Migrate",
   "waTarget": "Destination node",
-  "waMigrationHelp": "Migration stops the workspace and its SSH sessions. Files, SSH address and host key are preserved. The destination must use the same image and egress network.",
   "waAbort": "Cancel migration",
   "waAbortInfo": "The Hub will stop the destination if necessary and resume the source workspace.",
   "waPhase": "{phase, select, Provisioning{Provisioning} Running{Running} Snapshot{Saving snapshot} Restore{Restoring snapshot} Fence{Stopping destination} Resume{Resuming source} other{Unknown}}",
@@ -15960,10 +15717,6 @@
         "type": "String"
       }
     }
-  },
-  "desktopClipboardTextSyncHelp": "Text copied on either side is synced automatically while connected. Secrets are sent only with Paste local clipboard text in the session menu.",
-  "@desktopClipboardTextSyncHelp": {
-    "description": "Remote-desktop clipboard sync and clipboard paste feedback."
   },
   "desktopClipboardRemoteTooLarge": "The remote clipboard text is larger than 64 KiB, so it wasn't copied to this device.",
   "@desktopClipboardRemoteTooLarge": {
@@ -16016,7 +15769,6 @@
     }
   },
   "vncClipboardLatin1Only": "The VNC clipboard carries only Latin-1 text, so this text can't be sent.",
-  "vncDisplayAndClipboard": "Resolution, local scaling and clipboard",
   "hostSortRecentRequested": "Recently requested",
   "hostSortNameAscending": "Name (A–Z)",
   "hostSortNameDescending": "Name (Z–A)",
@@ -16197,10 +15949,6 @@
   "@teamVaultNewTitle": {
     "description": "Team Vaults (Vault attached to an organization; put Hosts in a Vault)."
   },
-  "teamVaultNewHelp": "A team Vault is an encrypted Vault that belongs to an organization. Hosts you put in it are available to the teams and members you grant access to.",
-  "@teamVaultNewHelp": {
-    "description": "Team Vaults (Vault attached to an organization; put Hosts in a Vault)."
-  },
   "teamVaultName": "Vault name",
   "@teamVaultName": {
     "description": "Team Vaults (Vault attached to an organization; put Hosts in a Vault)."
@@ -16217,10 +15965,6 @@
   "@teamVaultAccessHeading": {
     "description": "Team Vaults (Vault attached to an organization; put Hosts in a Vault)."
   },
-  "teamVaultAccessHelp": "Choose a role for teams or individual members. Each person receives the Vault key only after you confirm their device in the next step.",
-  "@teamVaultAccessHelp": {
-    "description": "Team Vaults (Vault attached to an organization; put Hosts in a Vault)."
-  },
   "teamVaultNoAccess": "No access",
   "@teamVaultNoAccess": {
     "description": "Team Vaults (Vault attached to an organization; put Hosts in a Vault)."
@@ -16231,10 +15975,6 @@
   },
   "teamVaultCreate": "Create",
   "@teamVaultCreate": {
-    "description": "Team Vaults (Vault attached to an organization; put Hosts in a Vault)."
-  },
-  "teamVaultCreatedHelp": "The team Vault was created. Confirm each member's device below to deliver the key; members without a registered device appear once they sign in.",
-  "@teamVaultCreatedHelp": {
     "description": "Team Vaults (Vault attached to an organization; put Hosts in a Vault)."
   },
   "teamVaultAccessTitle": "Access · {name}",
@@ -16472,10 +16212,6 @@
   "@syncPolicyTitle": {
     "description": "App-owned UI text."
   },
-  "syncPolicyDescription": "When two devices edit the same record, the latest version wins and the earlier versions stay on the server. Choose how many versions the server keeps for each record; older ones are removed, oldest first.",
-  "@syncPolicyDescription": {
-    "description": "App-owned UI text."
-  },
   "syncPolicyLimitLabel": "Versions kept per record",
   "@syncPolicyLimitLabel": {
     "description": "App-owned UI text."
@@ -16607,8 +16343,6 @@
   "@auditEventCount": {"placeholders": {"count": {"type": "int"}}},
   "auditFailedCount": "{count, plural, =1{1 failed} other{{count} failed}}",
   "@auditFailedCount": {"placeholders": {"count": {"type": "int"}}},
-  "logsRecordSubtitle": "Applies to sessions opened after you turn it on. Saves what the terminal displays, including text the server echoes, never your keystrokes or hidden password input.",
-  "@logsRecordSubtitle": {},
   "logsRecordKeepCount": "{count, plural, =1{Keeps the latest transcript} other{Keeps the latest {count} transcripts}}",
   "@logsRecordKeepCount": {"placeholders": {"count": {"type": "int"}}},
   "logsRecordSizeLimit": "Up to {kib} KiB each",
@@ -16756,10 +16490,6 @@
     "description": "RDP Android permissions at connect and in the Host editor."
   },
   "rdpPermissionOpenSettings": "Open app settings",
-  "usbSerialDialogDetail": "Uses a USB-to-serial adapter connected to this device through USB OTG, at 8N1 without flow control. Supported: CDC-ACM, FTDI, Silicon Labs CP210x, WCH CH340/CH341 and Prolific PL2303. Nothing runs on the server.",
-  "@usbSerialDialogDetail": {
-    "description": "Android serial Console through USB-to-serial adapters (USB host / OTG)."
-  },
   "usbSerialAdaptersHeading": "USB serial adapters",
   "@usbSerialAdaptersHeading": {
     "description": "Android serial Console through USB-to-serial adapters (USB host / OTG)."
@@ -17056,10 +16786,6 @@
   "@appUpdateAutomatic": {
     "description": "Automatic app updates from published releases (Windows, Linux, Android)."
   },
-  "appUpdateAutomaticHelp": "New versions download in the background. A message appears when an update is ready to install.",
-  "@appUpdateAutomaticHelp": {
-    "description": "Automatic app updates from published releases (Windows, Linux, Android)."
-  },
   "appUpdateStatusCurrent": "Atermius is up to date.",
   "@appUpdateStatusCurrent": {
     "description": "Automatic app updates from published releases (Windows, Linux, Android)."
@@ -17196,8 +16922,6 @@
   "@tabSettingsTitle": {"description": "Settings › Workspace › Tabs: what Duplicate tab does."},
   "tabDuplicateSwitchToCopy": "Switch to a duplicated tab",
   "@tabDuplicateSwitchToCopy": {"description": "Settings › Workspace › Tabs: what Duplicate tab does."},
-  "tabDuplicateSwitchToCopyOff": "When off, Duplicate tab only adds the copy to the tab bar.",
-  "@tabDuplicateSwitchToCopyOff": {"description": "Settings › Workspace › Tabs: what Duplicate tab does."},
   "settingsTerminalDescription": "Set the terminal font size, colors, scrollback and keyword highlighting.",
   "settingsConnectionsTitle": "Connections",
   "settingsConnectionsDescription": "Set how sessions reconnect and how SSH checks whether a connection is still alive.",
@@ -17273,7 +16997,7 @@
   "cloudSshUnsupported": "Cloud SSH requires an enabled server and a saved SSH host without jump hosts or port forwarding.",
   "cloudSshSyncHint": "Server Sync · Live SSH session",
   "deviceCodeSignInTitle": "Device code sign-in",
-  "deviceCodeSignInHelp": "Enter the code from a terminal where you started Atermius sign-in. Approve requests only for terminals you control.",
+  "deviceCodeSignInHelp": "Only approve terminals you control.",
   "deviceCodeFieldLabel": "Device code",
   "deviceCodeReviewButton": "Review request",
   "deviceCodeApproveTitle": "Approve terminal sign-in?",
@@ -17305,17 +17029,8 @@
   },
   "instanceSecurityTitle": "Security",
   "instanceSecurityPolicyTitle": "Instance security policy",
-  "instanceSecurityDeviceCodeHelp": "Turning this off invalidates pending codes. Approved terminal sessions can still sign out.",
   "instanceSecurityDeviceCodeLifetime": "Device code lifetime (seconds)",
   "instanceSecurityNetworkProtection": "Automatic network bans",
-  "instanceSecurityNetworkHelp": "Counts authentication failures over {seconds} seconds per IPv4 /24 or IPv6 /48 network.",
-  "@instanceSecurityNetworkHelp": {
-    "placeholders": {
-      "seconds": {
-        "type": "int"
-      }
-    }
-  },
   "instanceSecurityFailureThreshold": "Failed attempts before a ban",
   "instanceSecurityBanDuration": "Ban duration (seconds)",
   "instanceSecurityNumberRange": "Enter a value from {min} to {max}.",
@@ -18053,6 +17768,19 @@
   "@teamKeyReview": {},
   "teamKeyLastOrgOwner": "This account is the only Owner of an organization with other members. Make another member an Owner, then try again.",
   "@teamKeyLastOrgOwner": {},
+  "auditInstanceRoleSet": "Instance role set",
+  "auditInstanceRoleRemoved": "Instance role removed",
+  "auditOrganizationOwnerSet": "Organization owner set",
+  "auditOrganizationMemberRemoved": "Organization member removed",
+  "auditEscrowKeyCreated": "Escrow key created",
+  "auditEscrowKeyReset": "Escrow key reset",
+  "auditEscrowKeyWrapStored": "Escrow key opened for an administrator",
+  "auditEscrowListed": "Escrowed Vaults listed",
+  "auditEscrowViewed": "User credentials viewed",
+  "auditCredentialPolicyChanged": "Default credential visibility changed",
+  "auditCredentialVisibilityChanged": "Account credential visibility changed",
+  "auditSecurityPolicyUpdated": "Security policy changed",
+  "auditSecurityNetworkUnblocked": "Network unblocked",
   "adminRoleSection": "Roles",
   "@adminRoleSection": {},
   "adminRoleRoot": "Root administrator",
@@ -18342,5 +18070,141 @@
   "vaultManagerNotEligible": "This person can't be a manager of this Vault",
   "@vaultManagerNotEligible": {},
   "adminRoleNoTwoStepServer": "This server has no two-step sign-in, so administrators and auditors cannot use their role.",
-  "@adminRoleNoTwoStepServer": {}
+  "@adminRoleNoTwoStepServer": {},
+  "hostSearchHintShort": "Search hosts",
+  "@hostSearchHintShort": {},
+  "hostsDeleteConfirmBody": "“{name}” will be deleted on all your devices.",
+  "@hostsDeleteConfirmBody": {"placeholders": {"name": {"type": "String"}}},
+  "adminStatusInactive": "Inactive",
+  "adminAccountCounts": "{total} total · {active} active · {disabled} disabled · {deleting} deleting",
+  "@adminAccountCounts": {"placeholders": {"total": {"type": "String"}, "active": {"type": "String"}, "disabled": {"type": "String"}, "deleting": {"type": "String"}}},
+  "adminVaultCountLine": "{active} active · {deleting} deleting",
+  "@adminVaultCountLine": {"placeholders": {"active": {"type": "String"}, "deleting": {"type": "String"}}},
+  "adminStorageLine": "{used} used · {reserved} reserved · {quota} quota",
+  "@adminStorageLine": {"placeholders": {"used": {"type": "String"}, "reserved": {"type": "String"}, "quota": {"type": "String"}}},
+  "adminConfigured": "Configured",
+  "adminLocalTime": "{time} (local time)",
+  "@adminLocalTime": {"placeholders": {"time": {"type": "String"}}},
+  "adminIsolatedCopy": "Isolated copy",
+  "adminSubmitting": "Submitting…",
+  "adminArchiveManual": "Manual",
+  "adminArchiveScheduled": "Scheduled",
+  "adminReenableTitle": "Re-enable account?",
+  "adminReenableBody": "Re-enable {username} so they can sign in again?",
+  "@adminReenableBody": {"placeholders": {"username": {"type": "String"}}},
+  "adminReenableAction": "Re-enable account",
+  "adminColumnOwner": "Owner",
+  "adminColumnTime": "Time",
+  "adminColumnAction": "Action",
+  "adminColumnType": "Type",
+  "adminVaultDetails": "Vault details",
+  "adminEventDetails": "Event details",
+  "adminJobDetails": "Job details",
+  "adminInvitationDetails": "Invitation details",
+  "vaultMemberInvited": "INVITED",
+  "vaultMemberExpired": "EXPIRED",
+  "vaultStatusUnavailable": "UNAVAILABLE",
+  "vaultDeletionScheduling": "Scheduling…",
+  "vaultDeletionCanceling": "Canceling…",
+  "vaultDevicesOnline": "{count, plural, =1{1 device online} other{{count} devices online}} · last seen {time}",
+  "orgManageNoTeams": "No teams yet.",
+  "orgManageNoInvitations": "No invitations yet.",
+  "cloudAccessSessionOver": "Ended",
+  "cloudAccessEndedByOwner": "Ended by the owner",
+  "cloudAccessEndedByGuest": "Guest signed out",
+  "cloudAccessEndedReplaced": "Replaced by a newer session",
+  "cloudAccessEndedNewSecret": "A new link was issued",
+  "cloudAccessEventLinkCreated": "Link created",
+  "cloudAccessEventLinkUpdated": "Link changed",
+  "cloudAccessEventLinkRevoked": "Link revoked",
+  "cloudAccessEventLinkRotated": "New link issued",
+  "cloudAccessEventRedeemed": "Link opened",
+  "cloudAccessEventRedeemDenied": "Opening refused",
+  "cloudAccessEventGuestTerminated": "Guest session ended",
+  "cloudAccessEventConnected": "Connection started",
+  "cloudAccessEventDisconnected": "Connection ended",
+  "cloudAccessEventHostKeyRejected": "Host key rejected",
+  "cloudAccessEventLoginSealed": "Login stored for the link",
+  "cloudAccessEventLoginRemoved": "Login removed",
+  "cloudAccessEventLoginMismatch": "Host no longer matches the link",
+  "cloudAccessEventFailed": "failed",
+  "@vaultDevicesOnline": {"placeholders": {"count": {"type": "int"}, "time": {"type": "String"}}},
+  "hostsRecycleDeletedLine": "{type} · Deleted {time}",
+  "@hostsRecycleDeletedLine": {"placeholders": {"type": {"type": "String"}, "time": {"type": "String"}}},
+  "hostsRecycleUnknownRecord": "Unavailable historical record",
+  "@hostsRecycleUnknownRecord": {},
+  "hostsRecycleNoRevision": "No live revision is available before this tombstone.",
+  "@hostsRecycleNoRevision": {},
+  "hostsRecycleRevisionGone": "The previous encrypted revision is no longer available.",
+  "@hostsRecycleRevisionGone": {},
+  "hostsRecycleRestorePending": "Restore is waiting to sync.",
+  "@hostsRecycleRestorePending": {},
+  "hostsRecycleSyncFirst": "Synchronize this Vault before restoring.",
+  "@hostsRecycleSyncFirst": {},
+  "hostsRecyclePendingChange": "This record has a pending local operation.",
+  "@hostsRecyclePendingChange": {},
+  "hostsRecycleReadOnly": "This Vault is currently read-only.",
+  "@hostsRecycleReadOnly": {},
+  "mfaStatusLoading": "Loading…",
+  "mfaEnabledNotice": "Two-factor sign-in is enabled.",
+  "mfaEnabledCodesUnsaved": "Two-factor sign-in is enabled, but the recovery codes were not confirmed as saved. Rotate the codes to display a replacement set.",
+  "mfaDisabledNotice": "Two-factor sign-in was disabled.",
+  "adminDaysCount": "{count, plural, =1{1 day} other{{count} days}}",
+  "@adminDaysCount": {"placeholders":{"count":{"type":"int"}}},
+  "hostsTransferFailed": "Failed",
+  "hostsTransferDone": "Done",
+  "hostsTransferReady": "Ready to save",
+  "hostsTransferWaiting": "Waiting",
+  "hostsTransferRunning": "In progress",
+  "hostsColorBlue": "Blue",
+  "hostsColorTeal": "Teal",
+  "hostsColorGreen": "Green",
+  "hostsColorYellow": "Yellow",
+  "hostsColorOrange": "Orange",
+  "hostsColorPurple": "Purple",
+  "desktopSoundMute": "Mute sound",
+  "desktopSoundUnmute": "Unmute sound",
+  "desktopSoundOn": "Sound on",
+  "desktopSoundMuted": "Sound muted",
+  "desktopSoundVolume": "Volume",
+  "desktopSoundOffForHost": "Sound is off for this host",
+  "desktopSoundNoDevice": "No sound output on this device",
+  "desktopSoundUnsupported": "This connection has no sound",
+  "desktopDevicesDisks": "Disks",
+  "desktopDevicesUsb": "USB devices",
+  "desktopDevicesNoUsb": "No USB devices",
+  "desktopDevicesAfterReconnect": "Applies after reconnecting",
+  "desktopDevicesReconnect": "Reconnect",
+  "desktopDevicesSaveFailed": "Couldn't save to the host",
+  "desktopDevicesReadOnly": "Can't be changed in this session",
+  "desktopDevicesChangeFailed": "Couldn't change {name}",
+  "@desktopDevicesChangeFailed": {"placeholders": {"name": {"type": "String"}}},
+  "desktopUsbSystemDriver": "Used by this system",
+  "desktopUsbInput": "Keyboard or mouse in use",
+  "desktopUsbHub": "USB hub",
+  "desktopUsbStorage": "Shared as a disk",
+  "desktopUsbPermission": "Permission refused",
+  "desktopUsbFailed": "Couldn't open it",
+  "desktopUsbAbsent": "Not plugged in",
+  "iosQuickConnect": "Quick Connect",
+  "iosAllHosts": "All Hosts",
+  "iosUngrouped": "Ungrouped",
+  "iosGroupBySection": "Show by Group",
+  "iosSubgroups": "Subgroups",
+  "iosDiscardChanges": "Discard Changes",
+  "iosCopyAddress": "Copy Address",
+  "iosCopiedValue": "Copied {value}",
+  "@iosCopiedValue": {
+    "placeholders": {
+      "value": {"type": "String"}
+    }
+  },
+  "iosHostAddressCopied": "Copied host address",
+  "iosSwitchSession": "Switch Session ({count})",
+  "@iosSwitchSession": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "iosProbeLink": "Check Connection Now"
 }

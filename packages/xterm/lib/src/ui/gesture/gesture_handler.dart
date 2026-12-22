@@ -7,6 +7,7 @@ import 'package:xterm/src/core/buffer/buffer.dart';
 import 'package:xterm/src/core/buffer/line.dart';
 import 'package:xterm/src/core/mouse/button.dart';
 import 'package:xterm/src/core/mouse/button_state.dart';
+import 'package:xterm/src/core/mouse/mode.dart';
 import 'package:xterm/src/terminal_view.dart';
 import 'package:xterm/src/ui/controller.dart';
 import 'package:xterm/src/ui/gesture/gesture_detector.dart';
@@ -76,6 +77,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       onTapDown: onTapDown,
       onSecondaryTapDown: onSecondaryTapDown,
       onSecondaryTapUp: onSecondaryTapUp,
+      acceptsSecondaryTap: _acceptsSecondaryTap,
       onTertiaryTapDown: onSecondaryTapDown,
       onTertiaryTapUp: onSecondaryTapUp,
       onLongPressStart: onLongPressStart,
@@ -93,6 +95,14 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   bool get _shouldSendTapEvent =>
       !widget.readOnly &&
       widget.terminalController.shouldSendPointerInput(PointerInput.tap);
+
+  /// Whether a right click is for this terminal: someone listens for it here,
+  /// or the remote program asked for mouse reports.
+  bool _acceptsSecondaryTap() =>
+      widget.onSecondaryTapDown != null ||
+      widget.onSecondaryTapUp != null ||
+      (_shouldSendTapEvent &&
+          terminalView.widget.terminal.mouseMode != MouseMode.none);
 
   void _tapDown(
     GestureTapDownCallback? callback,

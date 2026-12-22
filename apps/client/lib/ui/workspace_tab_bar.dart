@@ -27,6 +27,7 @@ import 'host_system_icon.dart';
 import 'wallpaper.dart' show WallpaperTerminalBar, wallpaperTerminalBarTinted;
 import 'mcp_activity_panel.dart';
 import 'mcp_ui_scope.dart';
+import '../desktop/desktop_audio.dart';
 import '../domain/models.dart' show HostRecord;
 import '../l10n/l10n.dart';
 import '../mcp/mcp_ui.dart';
@@ -56,6 +57,7 @@ class WorkspaceTab {
     this.members = const [],
     this.remoteDevice,
     this.remoteActions = const [],
+    this.audio,
   });
   final String id, title;
   final bool isHome, isConnected;
@@ -86,6 +88,74 @@ class WorkspaceTab {
   /// Take/Release control, Detach and "End on `<device>`" of a tab showing a
   /// session of another device, at the top of the tab's menu.
   final List<WorkspaceAction> remoteActions;
+
+  /// Sound of the tab's remote desktop session.
+  final DesktopAudio? audio;
+
+  /// The sound of this tab's sessions: one, or a split group's.
+  List<DesktopAudio> get sounds => [
+    ?audio,
+    for (final member in members) ?member.audio,
+  ];
+}
+
+/// The crossed speaker of a tab whose remote desktop is muted; a click
+/// unmutes where [clickable].
+class _TabMuted extends StatelessWidget {
+  const _TabMuted({
+    required this.tab,
+    required this.size,
+    required this.color,
+    this.clickable = false,
+    this.gap = 4,
+  });
+  final WorkspaceTab tab;
+  final double size, gap;
+  final Color color;
+  final bool clickable;
+
+  static bool _muted(DesktopAudio audio) =>
+      audio.muted && audio.state == DesktopSoundState.playing;
+
+  @override
+  Widget build(BuildContext context) {
+    final sounds = tab.sounds;
+    if (sounds.isEmpty) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: Listenable.merge(sounds),
+      builder: (context, _) {
+        if (!sounds.any(_muted)) return const SizedBox.shrink();
+        final icon = Icon(
+          Icons.volume_off_outlined,
+          key: ValueKey('workspace-tab-muted-${tab.id}'),
+          size: size,
+          color: color,
+          semanticLabel: context.l10n.desktopSoundMuted,
+        );
+        return Padding(
+          padding: EdgeInsetsDirectional.only(start: gap),
+          child: !clickable
+              ? icon
+              : Tooltip(
+                  message: context.l10n.desktopSoundUnmute,
+                  child: InkResponse(
+                    radius: 14,
+                    onTap: () {
+                      for (final audio in sounds.where(_muted)) {
+                        audio.setMuted(false);
+                      }
+                    },
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Center(child: icon),
+                    ),
+                  ),
+                ),
+        );
+      },
+    );
+  }
 }
 
 /// Marks [child] as the tab of its session(s) for the MCP `ui_*` tools: an
@@ -191,6 +261,7 @@ enum _TabCommand {
   duplicate,
   splitHorizontal,
   splitVertical,
+  sound,
   detach,
   mergeBack,
   copyLogin,
@@ -401,6 +472,7 @@ class WorkspaceTabBar extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        _TabMuted(tab: tab, size: 16, color: palette.muted),
                         if (_isSelected(tab)) const Icon(Icons.check, size: 16),
                       ],
                     ),
@@ -578,6 +650,23 @@ class WorkspaceTabBar extends StatelessWidget {
             ),
           ),
         if (tab.remoteActions.isNotEmpty) const PopupMenuDivider(height: 8),
+        if (tab.audio case final audio?
+            when audio.state == DesktopSoundState.playing) ...[
+          appMenuItem(
+            context,
+            key: const ValueKey('tab_sound'),
+            value: _TabCommand.sound,
+            child: AppMenuLabel(
+              audio.muted
+                  ? Icons.volume_off_outlined
+                  : Icons.volume_up_outlined,
+              audio.muted
+                  ? context.l10n.desktopSoundUnmute
+                  : context.l10n.desktopSoundMute,
+            ),
+          ),
+          const PopupMenuDivider(height: 8),
+        ],
         if (!tab.isFile && onDisconnect != null && tab.canDisconnect)
           appMenuItem(
             context,
@@ -715,6 +804,8 @@ class WorkspaceTabBar extends StatelessWidget {
         onSplit?.call(tab.id, Axis.horizontal);
       case _TabCommand.splitVertical:
         onSplit?.call(tab.id, Axis.vertical);
+      case _TabCommand.sound:
+        tab.audio?.setMuted(!tab.audio!.muted);
       case _TabCommand.detach:
         onDetach?.call(tab.id);
       case _TabCommand.mergeBack:
@@ -914,6 +1005,11 @@ class WorkspaceTabBar extends StatelessWidget {
         onLongPressStart: tab.isHome || !mobile
             ? null
             : (details) => _longPressMenu(context, tab, details.globalPosition),
+        // The chip is 32 high in the 48 high touch bar: a finger beside it
+        // still picks the tab. Screen readers have the node around this.
+        behavior: mobile ? HitTestBehavior.opaque : null,
+        onTap: mobile ? () => onSelect(_selectionFor(tab)) : null,
+        excludeFromSemantics: mobile,
         child: Padding(
           padding: EdgeInsets.fromLTRB(
             tab.isHome && homeMenuActions.isEmpty ? 8 : 2,
@@ -933,6 +1029,7 @@ class WorkspaceTabBar extends StatelessWidget {
               selected: selected,
               mobile: mobile,
               width: tab.isHome ? homeWidth : sessionWidth,
+              labelledByParent: true,
               onTap: () => onSelect(_selectionFor(tab)),
               onClose: () => _closeTab(tab),
             ),
@@ -1630,7 +1727,7 @@ class _CompactWorkspaceTabsState extends State<_CompactWorkspaceTabs> {
   Widget _tabActions(WorkspaceTab tab) => Builder(
     builder: (context) => IconButton(
       tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-      visualDensity: VisualDensity.compact,
+      visualDensity: _mouseList ? VisualDensity.compact : null,
       iconSize: 18,
       icon: const Icon(Icons.more_horiz),
       onPressed: () {
@@ -1732,7 +1829,9 @@ class _CompactWorkspaceTabsState extends State<_CompactWorkspaceTabs> {
                             final tab = tabs[index];
                             final active = selected?.id == tab.id;
                             return Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
+                              padding: EdgeInsets.only(
+                                bottom: _mouseList ? 8 : 4,
+                              ),
                               // The row stands for its session(s) for the
                               // MCP ui_* tools, like the tab in the strip.
                               child: bar._previewTarget(
@@ -1756,6 +1855,14 @@ class _CompactWorkspaceTabsState extends State<_CompactWorkspaceTabs> {
                                       selected: active,
                                       mobile: true,
                                       width: double.infinity,
+                                      // A finger's list: 48 high rows. The
+                                      // mouse list keeps the tab height.
+                                      height: _mouseList
+                                          ? null
+                                          : math.max(
+                                              48,
+                                              widget.metrics.tabHeight,
+                                            ),
                                       onTap: () {
                                         _hide();
                                         bar.onSelect(bar._selectionFor(tab));
@@ -1811,7 +1918,16 @@ class _CompactWorkspaceTabsState extends State<_CompactWorkspaceTabs> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (home != null)
-              Padding(
+              // The inset keeps the button level with the menu; the whole
+              // height of the bar still takes the tap.
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onTap: () {
+                  if (_open) _hide();
+                  bar.onSelect(home.id);
+                },
+                child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: 2,
                   vertical: widget.metrics.tabInset,
@@ -1839,8 +1955,18 @@ class _CompactWorkspaceTabsState extends State<_CompactWorkspaceTabs> {
                   ),
                   ),
                 ),
+                ),
               ),
             Expanded(
+              child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTapDown: (details) {
+                if (!_open) {
+                  _mouseList = details.kind == PointerDeviceKind.mouse;
+                }
+              },
+              onTap: _toggle,
               child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: 4,
@@ -1934,6 +2060,7 @@ class _CompactWorkspaceTabsState extends State<_CompactWorkspaceTabs> {
                   ),
                 ),
                 ),
+              ),
               ),
             ),
           ],
@@ -2111,7 +2238,16 @@ class _TabSurfaceChip extends StatefulWidget {
     required this.onTap,
     required this.onClose,
     this.menuAction,
+    this.height,
+    this.labelledByParent = false,
   });
+
+  /// Null takes the bar's tab height.
+  final double? height;
+
+  /// The strip names the tab and its tap itself; the chip then adds no
+  /// second, unnamed tappable node.
+  final bool labelledByParent;
 
   final WorkspaceTab tab;
   final WindowBarMetrics bar;
@@ -2165,10 +2301,11 @@ class _TabSurfaceChipState extends State<_TabSurfaceChip> {
         ),
         child: InkWell(
           borderRadius: radius,
+          excludeFromSemantics: widget.labelledByParent,
           onTap: widget.onTap,
           child: SizedBox(
             key: ValueKey('workspace-tab-${tab.id}'),
-            height: bar.tabHeight,
+            height: widget.height ?? bar.tabHeight,
             width: widget.width,
             child: Row(
               children: [
@@ -2198,6 +2335,15 @@ class _TabSurfaceChipState extends State<_TabSurfaceChip> {
                     ),
                   ),
                 ],
+                if (!tab.isHome)
+                  _TabMuted(
+                    tab: tab,
+                    size: bar.dense ? 13.5 : 15,
+                    color: selected ? palette.text : palette.muted,
+                    // Too small a target for a finger.
+                    clickable: !widget.mobile,
+                    gap: widget.mobile ? 4 : 2,
+                  ),
                 const SizedBox(width: 7),
                 Expanded(
                   child: Text(
@@ -2220,7 +2366,9 @@ class _TabSurfaceChipState extends State<_TabSurfaceChip> {
                     tooltip: tab.members.isEmpty
                         ? context.l10n.closeTitle(tab.title)
                         : context.l10n.closeThisSplitGroup,
-                    visualDensity: VisualDensity.compact,
+                    visualDensity: widget.height == null
+                        ? VisualDensity.compact
+                        : VisualDensity.standard,
                     iconSize: bar.dense ? 13.5 : 15,
                     padding: bar.dense ? EdgeInsets.zero : null,
                     constraints: bar.dense
@@ -2228,6 +2376,8 @@ class _TabSurfaceChipState extends State<_TabSurfaceChip> {
                             width: 24,
                             height: bar.tabHeight - 4,
                           )
+                        : widget.height != null
+                        ? const BoxConstraints.tightFor(width: 48, height: 48)
                         : null,
                     onPressed: widget.onClose,
                     icon: Icon(Icons.close, color: closeIconColor),
@@ -2262,8 +2412,15 @@ class _WorkspaceMenuButton extends StatelessWidget {
     // Only the trigger follows the bar; the menu keeps the app theme.
     final palette = _BarChrome.of(context).palette;
     final radius = BorderRadius.circular(AppDensity.of(context).radiusMd);
+    // On touch the space above and below the trigger opens the menu too.
+    final touch = switch (Theme.of(context).platform) {
+      TargetPlatform.android || TargetPlatform.iOS => true,
+      _ => false,
+    };
+    final inset = EdgeInsets.symmetric(vertical: metrics.tabInset);
     return Padding(
-      padding: EdgeInsets.fromLTRB(8, metrics.tabInset, 2, metrics.tabInset),
+      padding: const EdgeInsets.fromLTRB(8, 0, 2, 0) +
+          (touch ? EdgeInsets.zero : inset),
       // The bar is not a Material; the trigger's ink needs one of its own.
       child: Material(
         type: MaterialType.transparency,
@@ -2272,6 +2429,7 @@ class _WorkspaceMenuButton extends StatelessWidget {
           tooltip: context.l10n.hostMenuClickToOpen,
           actions: actions,
           borderRadius: radius,
+          hitPadding: touch ? inset : EdgeInsets.zero,
           builder: (context, open, hovered) => AnimatedContainer(
             duration: AppMotion.duration(context, MotionDurations.quick),
             curve: MotionCurves.move,

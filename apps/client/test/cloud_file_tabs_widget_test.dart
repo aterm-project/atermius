@@ -781,7 +781,8 @@ void main() {
         await tester.pumpAndSettle();
         final card = find.byKey(const ValueKey('host_connect_host-a'));
         expect(tester.getSize(card).height, lessThanOrEqualTo(108));
-        expect(tester.getSize(card).width, lessThanOrEqualTo(300));
+        // Touch cards are a little wider: two 48 px buttons sit beside the name.
+        expect(tester.getSize(card).width, lessThanOrEqualTo(360));
         expect(find.byType(HostSystemIcon), findsNWidgets(2));
         expect(find.byKey(const ValueKey('cloud_add_group')), findsNothing);
         expect(find.byKey(const ValueKey('cloud_host_search')), findsNothing);

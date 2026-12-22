@@ -22,7 +22,6 @@ Future<SshTransferProtocol?> chooseFileEngine(
       context: context,
       builder: (sheetContext) => CupertinoActionSheet(
         title: Text(l10n.fileEngineChoiceTitle(host.name)),
-        message: Text(l10n.fileEngineChoiceMessage),
         actions: [
           CupertinoActionSheetAction(
             key: const ValueKey('files-open-sftp'),
@@ -50,7 +49,6 @@ Future<SshTransferProtocol?> chooseFileEngine(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: Text(l10n.fileEngineChoiceTitle(host.name)),
-      content: Text(l10n.fileEngineChoiceMessage),
       actions: [
         TextButton(
           key: const ValueKey('files-open-cancel'),

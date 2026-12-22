@@ -318,7 +318,7 @@ void main() {
       await _pumpSettings(tester, harness.app);
       await tester.pumpAndSettle();
       expect(find.text('Instance jobs'), findsOneWidget);
-      expect(find.text('Maintenance · succeeded'), findsOneWidget);
+      expect(_jobRow('Maintenance', 'Succeeded'), findsOneWidget);
       expect(harness.api.pageRequests, [(50, 0)]);
 
       await tester.ensureVisible(find.text('Run maintenance now'));
@@ -335,7 +335,7 @@ void main() {
       );
       expect(harness.api.pageRequests, [(50, 0), (50, 0)]);
       expect(find.text('Maintenance job submitted. Refresh the job list to see its status.'), findsOneWidget);
-      expect(find.text('Maintenance · running'), findsOneWidget);
+      expect(_jobRow('Maintenance', 'Running'), findsOneWidget);
     } finally {
       await _dispose(tester, harness);
     }
@@ -562,7 +562,7 @@ void main() {
       await tester.tap(find.text('Retry request safely'));
       await tester.pumpAndSettle();
       expect(harness.api.startRequests, [firstRequestId, firstRequestId]);
-      expect(find.text('Maintenance · succeeded'), findsOneWidget);
+      expect(_jobRow('Maintenance', 'Succeeded'), findsOneWidget);
       expect(find.text('Retry request safely'), findsNothing);
     } finally {
       await _dispose(tester, harness);
@@ -577,17 +577,7 @@ void main() {
       try {
         await _pumpSettings(tester, harness.app);
         expect(find.text('Run encrypted backup'), findsOneWidget);
-        expect(
-          find.textContaining('ATERMIUS_BACKUP_ARCHIVE_DIR'),
-          findsOneWidget,
-        );
-        expect(find.textContaining('ATERMIUS_BACKUP_KEY_FILE'), findsOneWidget);
-        expect(
-          find.textContaining(
-            'No archive or key paths are sent by this client.',
-          ),
-          findsOneWidget,
-        );
+        expect(find.textContaining('ATERMIUS_BACKUP_'), findsNothing);
 
         await tester.ensureVisible(find.text('Run encrypted backup'));
         await tester.tap(find.text('Run encrypted backup'));
@@ -596,12 +586,12 @@ void main() {
         expect(harness.api.backupRequests, hasLength(1));
         expect(harness.api.backupActions, ['backup']);
         expect(harness.api.pageRequests, [(50, 0), (50, 0)]);
-        expect(find.text('Encrypted backup · succeeded'), findsOneWidget);
+        expect(_jobRow('Encrypted backup', 'Succeeded'), findsOneWidget);
         expect(
           find.textContaining('Encrypted backup completed on server'),
           findsOneWidget,
         );
-        expect(find.text('Maintenance · succeeded'), findsNothing);
+        expect(_jobRow('Maintenance', 'Succeeded'), findsNothing);
         expect(find.text('Encrypted backup job submitted. Its status appears in the list below.'), findsOneWidget);
       } finally {
         await _dispose(tester, harness);
@@ -630,7 +620,7 @@ void main() {
       expect(find.text('Retry backup request safely'), findsOneWidget);
       expect(
         find.textContaining('ATERMIUS_BACKUP_ARCHIVE_DIR'),
-        findsNWidgets(2),
+        findsOneWidget,
       );
       expect(find.textContaining('/private/operator-backup.key'), findsNothing);
       expect(find.textContaining('unsafe internal path'), findsNothing);
@@ -642,7 +632,7 @@ void main() {
 
       expect(harness.api.backupRequests, [requestId, requestId]);
       expect(harness.api.backupActions, ['backup', 'backup']);
-      expect(find.text('Encrypted backup · queued'), findsOneWidget);
+      expect(_jobRow('Encrypted backup', 'Queued'), findsOneWidget);
       expect(find.text('Retry backup request safely'), findsNothing);
       expect(find.textContaining('/private/operator-backup.key'), findsNothing);
     } finally {
@@ -711,6 +701,17 @@ AdminMaintenanceJobsPage _page(
   limit: 50,
   offset: 0,
   supportedActions: supportedActions,
+);
+
+/// The table row of a job of [type] whose status chip reads [status].
+Finder _jobRow(String type, String status) => find.ancestor(
+  of: find.text(status),
+  matching: find.ancestor(
+    of: find.text(type),
+    matching: find.byWidgetPredicate(
+      (widget) => widget.key.toString().startsWith("[<'admin_job_"),
+    ),
+  ),
 );
 
 Future<void> _pumpSettings(WidgetTester tester, AppController app) async {

@@ -19,6 +19,8 @@ import '../../terminal/live_terminal_window_native.dart'
     show OwnedLiveTerminalChild, linuxTabWindowsForTesting;
 import '../desktop_clipboard_sync.dart';
 import '../desktop_frame_feed.dart';
+import '../desktop_audio.dart';
+import '../desktop_devices.dart';
 import '../desktop_session.dart';
 import '../direct/connection.dart';
 import 'desktop_window_contract.dart';
@@ -275,6 +277,8 @@ class DesktopWindowBroker {
       ),
     );
     session.addListener(broker._sessionChanged);
+    session.audio.addListener(broker._soundChanged);
+    session.devices.addListener(broker._devicesChanged);
     return broker;
   }
 
@@ -363,6 +367,66 @@ class DesktopWindowBroker {
     );
     if (session.state == 'disconnected') {
       unawaited(close(reason: LiveTerminalWindowCloseReason.transportLost));
+    }
+  }
+
+  /// The window shows and changes the sound and devices of the session, which
+  /// stay with its connection here.
+  void _soundChanged() {
+    if (_disposed || !_clientReady) return;
+    final audio = session.audio;
+    _socket?.add(
+      jsonEncode({
+        'type': 'sound',
+        'state': audio.state.name,
+        'muted': audio.muted,
+        'volume': audio.volume,
+      }),
+    );
+  }
+
+  void _devicesChanged() {
+    if (_disposed || !_clientReady) return;
+    final devices = session.devices;
+    _socket?.add(
+      jsonEncode({
+        'type': 'devices',
+        'live': devices.live,
+        'drives': [
+          for (final drive in devices.drives)
+            {
+              'path': drive.path,
+              'name': drive.name,
+              'mapped': drive.mapped,
+              'folder': drive.folder,
+            },
+        ],
+        'usb': [
+          for (final device in devices.usb)
+            {
+              'id': device.id,
+              'name': device.name,
+              'manufacturer': device.manufacturer,
+              'redirected': device.redirected,
+              'block': device.block.name,
+            },
+        ],
+      }),
+    );
+  }
+
+  Future<void> _changeDevice(Future<bool> change, String name) async {
+    var done = false;
+    try {
+      done = await change;
+    } catch (_) {}
+    if (!done && !_disposed) {
+      _socket?.add(
+        jsonEncode({
+          'type': 'notice',
+          'text': currentL10n.desktopDevicesChangeFailed(name),
+        }),
+      );
     }
   }
 
@@ -477,12 +541,46 @@ class DesktopWindowBroker {
           _needFull = true;
           unawaited(_sendSnapshot());
           _sessionChanged();
+          _soundChanged();
+          _devicesChanged();
           if (!_ready.isCompleted) _ready.complete(true);
           _onReady?.call();
         case 'ack':
           _feed.acknowledge(data['sequence']);
           if (_needFull && _feed.outstandingFrames == 0) {
             unawaited(_sendSnapshot());
+          }
+        case 'sound':
+          final muted = data['muted'], volume = data['volume'];
+          if (!_clientReady || muted is! bool || volume is! num) {
+            throw const FormatException();
+          }
+          final audio = session.audio;
+          if (volume.toDouble() != audio.volume) {
+            audio.setVolume(volume.toDouble());
+          }
+          audio.setMuted(muted);
+        case 'drive':
+          final path = data['path'], on = data['on'];
+          if (!_clientReady || on is! bool) throw const FormatException();
+          final drive = session.devices.drives
+              .where((d) => d.path == path)
+              .firstOrNull;
+          if (drive != null) {
+            unawaited(
+              _changeDevice(session.devices.setDrive(drive, on), drive.name),
+            );
+          }
+        case 'usb':
+          final id = data['id'], on = data['on'];
+          if (!_clientReady || on is! bool) throw const FormatException();
+          final device = session.devices.usb
+              .where((d) => d.id == id)
+              .firstOrNull;
+          if (device != null) {
+            unawaited(
+              _changeDevice(session.devices.setUsb(device, on), device.label),
+            );
           }
         case 'key':
           if (!_clientReady) throw const FormatException();
@@ -547,6 +645,8 @@ class DesktopWindowBroker {
     _timer?.cancel();
     _feed.releaseInput();
     session.removeListener(_sessionChanged);
+    session.audio.removeListener(_soundChanged);
+    session.devices.removeListener(_devicesChanged);
     if (!_ready.isCompleted) _ready.complete(false);
     try {
       await _frames?.cancel();
@@ -690,8 +790,69 @@ class MirroredDesktopSession extends DesktopSession {
   late final tabMerge = WindowTabMergeClient(
     (message) => _socket.add(jsonEncode(message)),
   );
-  MirroredDesktopSession._(this._socket);
+  MirroredDesktopSession._(this._socket) {
+    audio.addListener(_soundChosen);
+  }
   final WebSocket _socket;
+  bool _applyingSound = false;
+
+  /// Mute and volume picked in this window go to the session's own window.
+  void _soundChosen() {
+    if (_applyingSound || _disposedSocket || !_confirmed) return;
+    _socket.add(
+      jsonEncode({
+        'type': 'sound',
+        'muted': audio.muted,
+        'volume': audio.volume,
+      }),
+    );
+  }
+
+  void _applySound(Map<String, dynamic> data) {
+    final state = DesktopSoundState.values.byName(data['state'] as String);
+    _applyingSound = true;
+    try {
+      audio.setVolume((data['volume'] as num).toDouble());
+      audio.setMuted(data['muted'] as bool);
+      audio.state = state;
+    } finally {
+      _applyingSound = false;
+    }
+  }
+
+  void _applyDevices(Map<String, dynamic> data) {
+    devices.handler = data['live'] == true ? _deviceHandler : null;
+    if (!devices.live) return;
+    devices.publish(
+      drives: [
+        for (final d in (data['drives'] as List).cast<Map<String, dynamic>>())
+          DesktopDrive(
+            path: d['path'] as String,
+            name: d['name'] as String,
+            mapped: d['mapped'] as bool,
+            folder: d['folder'] as bool,
+          ),
+      ],
+      usb: [
+        for (final d in (data['usb'] as List).cast<Map<String, dynamic>>())
+          DesktopUsbDevice(
+            id: d['id'] as String,
+            name: d['name'] as String,
+            manufacturer: d['manufacturer'] as String,
+            redirected: d['redirected'] as bool,
+            block: DesktopUsbBlock.values.byName(d['block'] as String),
+          ),
+      ],
+    );
+  }
+
+  late final _deviceHandler = _MirrorDeviceHandler(this);
+
+  bool _ask(Map<String, Object> message) {
+    if (_disposedSocket || !_confirmed) return false;
+    _socket.add(jsonEncode(message));
+    return true;
+  }
   final _initialized = Completer<SavedWindowPlacement?>();
   final _closeAck = Completer<void>();
   late final StreamSubscription<dynamic> _subscription;
@@ -805,6 +966,10 @@ class MirroredDesktopSession extends DesktopSession {
           error = data['error'] as String?;
           if (s == 'disconnected') state = 'disconnected';
           notifyListeners();
+        case 'sound':
+          _applySound(data);
+        case 'devices':
+          _applyDevices(data);
         case 'clipboard':
           final text = data['text'];
           if (text is! String) throw const FormatException();
@@ -956,6 +1121,24 @@ class MirroredDesktopSession extends DesktopSession {
       notifyListeners();
     }
   }
+}
+
+/// Asks the session's own window; it answers with the new lists, or with a
+/// notice when it could not.
+class _MirrorDeviceHandler implements DesktopDeviceHandler {
+  _MirrorDeviceHandler(this._session);
+  final MirroredDesktopSession _session;
+
+  @override
+  Future<bool> setDrive(DesktopDrive drive, bool mapped) async =>
+      _session._ask({'type': 'drive', 'path': drive.path, 'on': mapped});
+
+  @override
+  Future<bool> setUsb(DesktopUsbDevice device, bool redirected) async =>
+      _session._ask({'type': 'usb', 'id': device.id, 'on': redirected});
+
+  @override
+  Future<void> refresh() async {}
 }
 
 MirroredDesktopSession? _activeDesktopClient;

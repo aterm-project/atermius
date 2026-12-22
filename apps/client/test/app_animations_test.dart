@@ -166,8 +166,8 @@ void main() {
     expect(animations.enabled, isTrue);
     expect(store.value, '1');
     expect(
-      find.text('Motion when pages, dialogs and menus open and close.'),
-      findsOneWidget,
+      find.text('Off by default: this computer has less than 16 GB of memory.'),
+      findsNothing,
     );
   });
 }

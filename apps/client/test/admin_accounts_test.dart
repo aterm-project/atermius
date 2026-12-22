@@ -559,17 +559,15 @@ void main() {
       try {
         await _pumpSettings(tester, harness.app);
         expect(find.text('Account invitations'), findsOneWidget);
-        await tester.ensureVisible(find.text('Load account invitations'));
-        await tester.tap(find.text('Load account invitations'));
+        // The section loads when it is first shown.
         await tester.pumpAndSettle();
         expect(harness.api.invitationListOffsets, [0]);
         expect(find.text('Pending'), findsOneWidget);
         expect(find.text('Expired'), findsOneWidget);
         expect(find.text('Consumed'), findsOneWidget);
         expect(find.text('Revoked'), findsOneWidget);
-        expect(find.text('Revoke invitation'), findsOneWidget);
         expect(find.text(_invitationToken), findsNothing);
-        expect(find.text('Refresh account invitations'), findsOneWidget);
+        expect(find.byTooltip('Refresh account invitations'), findsOneWidget);
 
         await tester.ensureVisible(find.text('Issue account invitation'));
         await tester.tap(find.text('Issue account invitation'));
@@ -612,10 +610,12 @@ void main() {
         final pendingRow = find.byKey(
           const ValueKey('admin_account_invitation_$_invitationId'),
         );
-        final revokeButton = find.descendant(
-          of: pendingRow,
-          matching: find.text('Revoke invitation'),
-        );
+        // Revoking lives in the invitation's side sheet.
+        await tester.ensureVisible(pendingRow);
+        await tester.tap(pendingRow);
+        await tester.pumpAndSettle();
+        final revokeButton = find.text('Revoke invitation');
+        expect(revokeButton, findsOneWidget);
         await tester.ensureVisible(revokeButton);
         await tester.tap(revokeButton);
         await tester.pumpAndSettle();
@@ -631,7 +631,9 @@ void main() {
         await tester.pumpAndSettle();
         expect(harness.api.invitationRevocations, [_invitationId]);
         expect(harness.api.invitationListOffsets, [0, 0, 0]);
-        expect(harness.api.listOffsets, [0, 0, 0, 0]);
+        expect(harness.api.listOffsets, [0, 0, 0]);
+        await tester.tap(find.byKey(const ValueKey('admin_sheet_close')));
+        await tester.pumpAndSettle();
         expect(find.text('Revoked'), findsOneWidget);
         expect(find.text('Pending'), findsOneWidget);
         expect(find.text(_invitationToken), findsNothing);
@@ -663,8 +665,7 @@ void main() {
     harness.api.invitationPages.add(_invitationPage([], total: 0, offset: 0));
     try {
       await _pumpSettings(tester, harness.app);
-      await tester.ensureVisible(find.text('Load account invitations'));
-      await tester.tap(find.text('Load account invitations'));
+      // The section loads when it is first shown.
       await tester.pumpAndSettle();
       expect(find.textContaining('Invitation list denied.'), findsOneWidget);
 
@@ -674,7 +675,7 @@ void main() {
       expect(find.text('No account invitations found.'), findsOneWidget);
       expect(find.textContaining('Invitation list denied.'), findsNothing);
       expect(harness.api.invitationListOffsets, [0, 0]);
-      expect(harness.api.listOffsets, [0, 0, 0]);
+      expect(harness.api.listOffsets, [0, 0]);
     } finally {
       await _dispose(tester, harness);
     }
@@ -1036,7 +1037,7 @@ void main() {
         expect(find.text('Linux workstation'), findsOneWidget);
         expect(find.text(_sessionId), findsOneWidget);
         expect(find.text(_deviceId), findsOneWidget);
-        expect(find.text('inactive'), findsOneWidget);
+        expect(find.text('Inactive'), findsOneWidget);
         expect(find.text('Device with ineffective session'), findsOneWidget);
         expect(find.text('Revoke session'), findsOneWidget);
         expect(find.text('Access expires'), findsNWidgets(2));
@@ -1069,7 +1070,7 @@ void main() {
         await tester.tap(find.widgetWithText(FilledButton, 'Revoke session'));
         await tester.pumpAndSettle();
         expect(harness.api.individualRevocations, [(_activeId, _sessionId)]);
-        expect(find.text('revoked'), findsOneWidget);
+        expect(find.text('Revoked'), findsOneWidget);
         expect(find.text('Revoke session'), findsNothing);
         expect(harness.api.sessionOffsets.last, (_activeId, 0));
         expect(harness.api.listOffsets, [0, 0]);

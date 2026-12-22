@@ -686,7 +686,7 @@ void main() {
         find.byKey(const ValueKey('migration_profile_select')),
         findsOneWidget,
       );
-      expect(find.text('Local profile · 2026-11-01'), findsOneWidget);
+      expect(find.text('Local profile · Nov 1, 2026'), findsOneWidget);
       import.stubSelected = otherProfileId;
       import.update();
       await tester.pumpAndSettle();

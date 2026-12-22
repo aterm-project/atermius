@@ -39,8 +39,9 @@ String sessionLogStatusLabel(AppLocalizations l10n, SessionLogEntry entry) =>
       },
     };
 
-final _timeFormat = DateFormat('yyyy-MM-dd HH:mm:ss');
-String _time(DateTime value) => _timeFormat.format(value.toLocal());
+String _time(DateTime value) => DateFormat.yMMMd(
+  currentL10n.localeName,
+).add_Hms().format(value.toLocal());
 
 String _duration(Duration value) {
   final h = value.inHours, m = value.inMinutes % 60, s = value.inSeconds % 60;
@@ -124,6 +125,9 @@ class _SessionLogsPageState extends State<SessionLogsPage> {
           ),
           FilledButton(
             key: const ValueKey('session_logs_clear_confirm'),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.palette.red,
+            ),
             onPressed: () => Navigator.pop(context, true),
             child: Text(l10n.delete),
           ),
@@ -342,9 +346,8 @@ class _SessionLogsPageState extends State<SessionLogsPage> {
       children: [
         PageHeader(
           title: l10n.r7NavLogs,
-          subtitle: book.persistent
-              ? l10n.r7NavLogStorageLocal
-              : l10n.r7NavLogStorageMemory,
+          // Worth knowing only when the journal does not survive.
+          subtitle: book.persistent ? null : l10n.r7NavLogStorageMemory,
           actions: [
             OutlinedButton.icon(
               key: const ValueKey('session_logs_clear'),
@@ -515,32 +518,11 @@ class _RecordingPanel extends StatelessWidget {
       value: book.recordTranscripts,
       onChanged: (value) => book.setRecordTranscripts(value),
     );
-    return LayoutBuilder(
-      builder: (context, box) {
-        // On a phone the explanation takes the panel's full width instead
-        // of the narrow column beside the switch.
-        final narrow = box.maxWidth < 480;
-        return PagePanel(
-          icon: Icons.history_edu_outlined,
-          title: l10n.r7NavLogRecordTranscripts,
-          subtitle: narrow ? null : l10n.logsRecordSubtitle,
-          trailing: toggle,
-          children: [
-            if (narrow) ...[
-              Text(
-                l10n.logsRecordSubtitle,
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1.5,
-                  color: palette.muted,
-                ),
-              ),
-              const SizedBox(height: 10),
-            ],
-            limits,
-          ],
-        );
-      },
+    return PagePanel(
+      icon: Icons.history_edu_outlined,
+      title: l10n.r7NavLogRecordTranscripts,
+      trailing: toggle,
+      children: [limits],
     );
   }
 }
@@ -1286,6 +1268,7 @@ class _SessionLogDetailDialogState extends State<_SessionLogDetailDialog> {
         if (!live)
           TextButton(
             key: const ValueKey('session_log_delete'),
+            style: TextButton.styleFrom(foregroundColor: context.palette.red),
             onPressed: () async {
               await widget.book.delete(entry.id);
               if (context.mounted) Navigator.pop(context);

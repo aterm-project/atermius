@@ -42,14 +42,6 @@ class _KeyboardCaptureSettingsState extends State<KeyboardCaptureSettings>
     builder: (context, _) {
       final controller = KeyboardCaptureController.instance;
       final l10n = context.l10n;
-      // Each runner captures a different set of keys (iOS only re-routes
-      // Tab, Space and arrow combinations), so each platform says what it does.
-      final description = switch (Theme.of(context).platform) {
-        TargetPlatform.windows => l10n.keyboardCaptureWindowsDescription,
-        TargetPlatform.macOS => l10n.keyboardCaptureMacDescription,
-        TargetPlatform.iOS => l10n.keyboardCaptureIosDescription,
-        _ => l10n.keyboardCaptureAndroidDescription,
-      };
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -81,10 +73,6 @@ class _KeyboardCaptureSettingsState extends State<KeyboardCaptureSettings>
               if (value != null) unawaited(controller.select(value));
             },
           ),
-          const SizedBox(height: 8),
-          Text(description),
-          const SizedBox(height: 4),
-          Text(l10n.keyboardCaptureCtrlAltDelete),
           if (controller.permission == KeyboardCapturePermission.required) ...[
             const SizedBox(height: 12),
             Text(l10n.keyboardCapturePermissionRequired),

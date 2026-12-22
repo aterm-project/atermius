@@ -101,6 +101,21 @@ class ReleaseToolTests(unittest.TestCase):
         self.assertIn("FreeRDP-LICENSE missing", text)
         self.assertEqual(report["v1_signature_entries"], ["META-INF/CERT.RSA"])
 
+    def test_inspect_apk_requires_the_engines_libusb(self):
+        engine_out = self.make_engine_out()
+        for abi in ("arm64-v8a", "x86_64"):
+            (engine_out / "jniLibs" / abi / "libusb1.0.so").write_bytes(b"usb" + abi.encode())
+        args = (["arm64-v8a", "x86_64"], engine_out, "libatermius_rdp.so", "licenses/atermius_rdp")
+        text = "\n".join(rt.inspect_apk(self.make_apk(), *args)["errors"])
+        self.assertIn("lib/x86_64/libusb1.0.so missing", text)
+        self.assertIn("libusb-LICENSE-LGPL-2.1.txt missing", text)
+        apk = self.make_apk()
+        with zipfile.ZipFile(apk, "a") as z:
+            for abi in ("arm64-v8a", "x86_64"):
+                z.writestr(f"lib/{abi}/libusb1.0.so", b"usb" + abi.encode())
+            z.writestr("assets/licenses/atermius_rdp/libusb-LICENSE-LGPL-2.1.txt", b"lgpl")
+        self.assertEqual(rt.inspect_apk(apk, *args)["errors"], [])
+
     def test_parse_apksigner(self):
         info = rt.parse_apksigner(APKSIGNER_OK)
         self.assertTrue(info["verified"])

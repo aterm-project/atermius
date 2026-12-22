@@ -118,12 +118,7 @@ void main() {
     harness.api.nextCredential = credential;
     try {
       await _pumpSettings(tester, harness.app);
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('admin-metrics-credential-load')),
-      );
-      await tester.tap(
-        find.byKey(const ValueKey('admin-metrics-credential-load')),
-      );
+      // The section loads when it is first shown.
       await tester.pumpAndSettle();
       expect(harness.app.instanceAdminMetricsCredentialStatus?.active, isFalse);
       expect(harness.api.statusCalls, 1);

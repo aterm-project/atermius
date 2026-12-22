@@ -261,7 +261,12 @@ void main() {
               matching: find.byIcon(Icons.more_horiz),
             );
             final expected = platform == TargetPlatform.android ? 48.0 : 28.0;
-            expect(tester.getSize(favorite), Size(expected, expected));
+            // A narrow touch card keeps the favorite in its menu instead.
+            if (metrics.foldsFavorite(cardRect.width)) {
+              expect(favorite, findsNothing, reason: '$width');
+            } else {
+              expect(tester.getSize(favorite), Size(expected, expected));
+            }
             final overflowBox = tester.getSize(
               find
                   .ancestor(of: overflow, matching: find.byType(InkWell))

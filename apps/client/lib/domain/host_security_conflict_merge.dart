@@ -111,19 +111,19 @@ const _supportedHostKeys = <String>{
   '_manifest',
 };
 
-const _displayFields = <({String label, String key})>[
-  (label: 'Protocol', key: 'protocol'),
-  (label: 'RDP certificate SHA-256', key: 'rdp_cert_sha256'),
-  (label: 'Address', key: 'address'),
-  (label: 'Port', key: 'port'),
-  (label: 'SSH username', key: 'username'),
-  (label: 'Authentication', key: 'auth_kind'),
-  (label: 'Host login', key: 'login'),
-  (label: 'SSH credential override', key: 'credential_id'),
-  (label: 'Proxy settings', key: 'proxy'),
-  (label: 'Jump Host route', key: 'jump_host_id'),
-  (label: 'Port forwarding', key: 'port_forward_profiles'),
-  (label: 'Host trust', key: 'host_trust'),
+List<({String label, String key})> get _displayFields => [
+  (label: currentL10n.mergeFieldProtocol, key: 'protocol'),
+  (label: currentL10n.mergeFieldRdpCertificate, key: 'rdp_cert_sha256'),
+  (label: currentL10n.mergeFieldAddress, key: 'address'),
+  (label: currentL10n.mergeFieldPort, key: 'port'),
+  (label: currentL10n.mergeFieldSshUsername, key: 'username'),
+  (label: currentL10n.mergeFieldAuthentication, key: 'auth_kind'),
+  (label: currentL10n.mergeFieldHostLogin, key: 'login'),
+  (label: currentL10n.mergeFieldCredentialOverride, key: 'credential_id'),
+  (label: currentL10n.mergeFieldProxy, key: 'proxy'),
+  (label: currentL10n.mergeFieldJumpRoute, key: 'jump_host_id'),
+  (label: currentL10n.mergeFieldForwarding, key: 'port_forward_profiles'),
+  (label: currentL10n.mergeFieldHostTrust, key: 'host_trust'),
 ];
 
 /// Produces a safe review view only for a genuinely ambiguous Host connection
@@ -221,7 +221,7 @@ List<HostSecurityFieldPreview>? _endpointPreviewFields(
     l10n.mpSyncDefaultProtocol,
     (index) => protocolLabel(parsed[index]!.defaultProtocol),
   );
-  add('Address', (index) => _displayValue('address', versions[index]));
+  add(l10n.mergeFieldAddress, (index) => _displayValue('address', versions[index]));
   for (final protocol in HostProtocol.values) {
     if (!parsed.any(
       (version) => version!.endpoints.containsKey(protocol.name),
@@ -243,19 +243,19 @@ List<HostSecurityFieldPreview>? _endpointPreviewFields(
         final endpoint = parsed[index]!.endpoints[protocol.name];
         if (endpoint == null) return '—';
         if (key == 'port' && endpoint['port'] == null) {
-          return '${protocol.defaultPort} (default)';
+          return l10n.mergeValueDefault('${protocol.defaultPort}');
         }
         if (key == 'username') {
           final value = endpoint[key];
-          if (value is! String) return 'Invalid or unavailable';
+          if (value is! String) return currentL10n.mergeValueInvalid;
           if (value.isEmpty) return '—';
           return value.length > 120 ? '${value.substring(0, 117)}…' : value;
         }
         if (key == 'rdp_cert_sha256') {
-          return _isConfigured(endpoint[key]) ? '••••••••' : 'Not configured';
+          return _isConfigured(endpoint[key]) ? '••••••••' : currentL10n.mergeValueNotConfigured;
         }
         if (key == 'login') {
-          return _isConfigured(endpoint[key]) ? '••••••••' : 'Not configured';
+          return _isConfigured(endpoint[key]) ? '••••••••' : currentL10n.mergeValueNotConfigured;
         }
         return _displayValue(key, endpoint);
       });
@@ -359,40 +359,42 @@ String _displayValue(String key, Map<String, Object?> record) {
   switch (key) {
     case 'address':
       final value = record[key];
-      if (value is! String || value.isEmpty) return 'Invalid or unavailable';
+      if (value is! String || value.isEmpty) return currentL10n.mergeValueInvalid;
       return value.length > 120 ? '${value.substring(0, 117)}…' : value;
     case 'port':
       final value = record[key];
-      if (value == null && !record.containsKey(key)) return '22 (default)';
-      return value is int ? '$value' : 'Invalid or unavailable';
+      if (value == null && !record.containsKey(key)) return currentL10n.mergeValueDefault('22');
+      return value is int ? '$value' : currentL10n.mergeValueInvalid;
     case 'username':
       final value = record[key];
-      if (value is! String || value.isEmpty) return 'Invalid or unavailable';
+      if (value is! String || value.isEmpty) return currentL10n.mergeValueInvalid;
       return value.length > 120 ? '${value.substring(0, 117)}…' : value;
     case 'auth_kind':
       final value = record[key];
       if (value == null && !record.containsKey(key))
-        return 'password (default)';
-      return value is String ? value : 'Invalid or unavailable';
+        return currentL10n.mergeValueDefault('password');
+      return value is String ? value : currentL10n.mergeValueInvalid;
     case 'credential_id':
-      return _isConfigured(record[key]) ? '•••••••• (selected)' : 'No override';
+      return _isConfigured(record[key])
+          ? currentL10n.mergeValueSelected
+          : currentL10n.mergeValueNoOverride;
     case 'proxy':
-      return _isConfigured(record[key]) ? '••••••••' : 'Not configured';
+      return _isConfigured(record[key]) ? '••••••••' : currentL10n.mergeValueNotConfigured;
     case 'jump_host_id':
       final chain = record['jump_chain'];
       final jump = record[key];
       if (!_isConfigured(jump) && !_isConfigured(chain))
-        return 'Not configured';
+        return currentL10n.mergeValueNotConfigured;
       if (jump is String && jump.length >= 8) {
-        return 'Host ${jump.substring(0, 8)}…';
+        return currentL10n.mergeValueHost(jump.substring(0, 8));
       }
-      if (chain is List) return '${chain.length} route step(s)';
-      return 'Configured';
+      if (chain is List) return currentL10n.mergeValueRouteSteps(chain.length);
+      return currentL10n.mergeValueConfigured;
     case 'port_forward_profiles':
       final value = record[key];
       return value is List && value.isNotEmpty
-          ? '${value.length} forwarding rule(s)'
-          : 'None';
+          ? currentL10n.mergeValueRules(value.length)
+          : currentL10n.mergeValueNone;
     case 'host_trust':
       final configured = [
         'host_key',
@@ -400,7 +402,9 @@ String _displayValue(String key, Map<String, Object?> record) {
         'known_hosts',
         'host_trust',
       ].any((field) => _isConfigured(record[field]));
-      return configured ? '•••••••• (configured)' : 'No recorded trust';
+      return configured
+          ? currentL10n.mergeValueTrusted
+          : currentL10n.mergeValueNoTrust;
     default:
       return '••••••••';
   }

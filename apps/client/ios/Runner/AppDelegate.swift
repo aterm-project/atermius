@@ -30,6 +30,8 @@ import UIKit
 
   private var mcpLeaseId: String?
 
+  private var pcmAudio: PcmAudio?
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -58,6 +60,7 @@ import UIKit
     setupKeyboardCaptureChannel(messenger: messenger)
     setupBackupExclusionChannel(messenger: messenger)
     fileDragOut = FileDragOutChannel(messenger: messenger)
+    pcmAudio = PcmAudio(messenger: messenger)
     icloudSyncChannel = ICloudSyncChannel(messenger: messenger)
   }
 

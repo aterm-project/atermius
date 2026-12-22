@@ -41,7 +41,7 @@ class TelnetPlaintextNotice extends StatelessWidget {
         padding: EdgeInsets.all(dense ? 8 : 12),
         // A tinted status block; its corners follow the block it sits in.
         decoration: BoxDecoration(
-          color: scheme.errorContainer.withValues(alpha: 0.55),
+          color: scheme.error.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(
             SurfaceScope.concentric(
               context,
@@ -56,7 +56,7 @@ class TelnetPlaintextNotice extends StatelessWidget {
             Icon(
               Icons.no_encryption_gmailerrorred_outlined,
               size: 20,
-              color: scheme.onErrorContainer,
+              color: scheme.error,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -66,14 +66,14 @@ class TelnetPlaintextNotice extends StatelessWidget {
                   Text(
                     l10n.telnetPlaintextWarningTitle,
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: scheme.onErrorContainer,
+                      color: scheme.onSurface,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     l10n.telnetPlaintextWarningBody,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: scheme.onErrorContainer,
+                      color: scheme.onSurface,
                     ),
                   ),
                 ],

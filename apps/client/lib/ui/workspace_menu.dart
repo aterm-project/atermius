@@ -32,8 +32,13 @@ class WorkspaceMenu extends StatefulWidget {
     this.tooltip,
     this.triggerKey,
     this.borderRadius,
+    this.hitPadding = EdgeInsets.zero,
     super.key,
   });
+
+  /// Space around the trigger that opens the menu too: a finger's target
+  /// is larger than what the trigger draws.
+  final EdgeInsets hitPadding;
 
   final List<WorkspaceAction> actions;
 
@@ -234,7 +239,7 @@ class _WorkspaceMenuState extends State<WorkspaceMenu> {
       // closes it would still swallow a click outside.
       animated: false,
       style: style,
-      alignmentOffset: const Offset(0, 4),
+      alignmentOffset: Offset(0, 4 - widget.hitPadding.bottom),
       onOpen: _handleOpen,
       onClose: _handleClose,
       menuChildren: drillDown
@@ -264,6 +269,14 @@ class _WorkspaceMenuState extends State<WorkspaceMenu> {
           ),
         );
         trigger = CallbackShortcuts(bindings: keys, child: trigger);
+        if (widget.hitPadding != EdgeInsets.zero) {
+          trigger = GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: _toggle,
+            child: Padding(padding: widget.hitPadding, child: trigger),
+          );
+        }
         trigger = Semantics(button: true, expanded: open, child: trigger);
         final tooltip = widget.tooltip;
         if (tooltip != null) {

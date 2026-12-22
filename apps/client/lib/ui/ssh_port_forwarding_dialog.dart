@@ -302,14 +302,19 @@ class _SshPortForwardingDialogState extends State<SshPortForwardingDialog> {
               .toList();
     final canEdit = _canEdit && !hostMissing;
     final supported = manager?.isSupported ?? true;
+    // Only what stands in the way of starting a rule is worth a line.
     final runtimeNote = !supported
         ? manager!.unsupportedReason ?? context.l10n.forwardRuntimeUnsupported
         : manager == null
         ? widget.disconnectedNote ?? context.l10n.forwardRuntimeDisconnected
-        : context.l10n.forwardRuntimeRunningNote;
+        : null;
     return AlertDialog(
       key: const ValueKey('ssh-port-forwarding-dialog'),
-      title: Text(context.l10n.sshPortForwardingHostname(widget.hostName)),
+      title: Text(
+        context.l10n.sshPortForwardingHostname(widget.hostName),
+        maxLines: 3,
+        overflow: TextOverflow.ellipsis,
+      ),
       content: SizedBox(
         width: 640,
         child: SingleChildScrollView(
@@ -317,19 +322,17 @@ class _SshPortForwardingDialogState extends State<SshPortForwardingDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                widget.storageDescription,
-                style: TextStyle(color: context.palette.muted, height: 1.45),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                runtimeNote,
-                key: const ValueKey('ssh-forward-runtime-note'),
-                style: TextStyle(
-                  color: supported ? context.palette.muted : context.palette.orange,
-                  height: 1.45,
+              if (runtimeNote != null)
+                Text(
+                  runtimeNote,
+                  key: const ValueKey('ssh-forward-runtime-note'),
+                  style: TextStyle(
+                    color: supported
+                        ? context.palette.muted
+                        : context.palette.orange,
+                    height: 1.45,
+                  ),
                 ),
-              ),
               if (hostMissing) ...[
                 const SizedBox(height: 4),
                 Text(
@@ -734,6 +737,7 @@ class _SshPortForwardProfileEditorState
               const SizedBox(height: 10),
               DropdownButtonFormField<SshPortForwardType>(
                 key: const ValueKey('ssh-forward-type'),
+                isExpanded: true,
                 initialValue: _type,
                 decoration: InputDecoration(
                   labelText: context.l10n.forwardType,

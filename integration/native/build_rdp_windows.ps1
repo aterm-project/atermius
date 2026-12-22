@@ -3,10 +3,13 @@ param(
   [string]$BuildDirectory,
   [string]$SourceDirectory,
   [ValidateRange(1,8)][int]$Workers=8,
-  # Extra -D options, e.g. '-DATERMIUS_RDP_CAMERA=OFF' or '-DATERMIUS_RDP_USB=ON'.
+  # Extra -D options, e.g. '-DATERMIUS_RDP_CAMERA=OFF'.
   [string[]]$CMakeOptions=@(),
-  # Dynamic libusb prefix (vcpkg install libusb:x64-windows), enables USB.
-  [string]$LibusbRoot
+  # Dynamic libusb prefix; default <VcpkgRoot>\installed\x64-windows
+  # (vcpkg install libusb:x64-windows).
+  [string]$LibusbRoot,
+  # Build without USB device redirection.
+  [switch]$NoUsb
 )
 $ErrorActionPreference='Stop'
 $source=$SourceDirectory
@@ -18,7 +21,14 @@ if(!$vs){throw 'Visual Studio C++ build tools are required'}
 $cmake=Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
 $toolchain=Join-Path $VcpkgRoot 'scripts\buildsystems\vcpkg.cmake'
 if(!(Test-Path $toolchain)){throw 'vcpkg checkout not found'}
-if($LibusbRoot){
+if($NoUsb){
+  $LibusbRoot=''
+  $CMakeOptions+=@('-DATERMIUS_RDP_USB=OFF')
+}else{
+  if(!$LibusbRoot){$LibusbRoot=Join-Path $VcpkgRoot 'installed\x64-windows'}
+  if(!(Test-Path (Join-Path $LibusbRoot 'bin\libusb-1.0.dll'))){
+    throw "libusb is missing in $LibusbRoot (vcpkg install libusb:x64-windows, or -NoUsb)"
+  }
   $LibusbRoot=(Resolve-Path $LibusbRoot).Path
   $CMakeOptions+=@('-DATERMIUS_RDP_USB=ON',"-DATERMIUS_LIBUSB_ROOT=$($LibusbRoot -replace '\\','/')")
 }
@@ -47,7 +57,7 @@ if($LibusbRoot){
   Set-Content (Join-Path $licenses 'libusb-NOTICE.txt') -Encoding UTF8 -Value @(
     'libusb-1.0.dll is dynamically linked and replaceable (LGPL-2.1).',
     'Source: https://github.com/libusb/libusb (version as built by vcpkg; see build-manifest.json).',
-    'Atermius installs no USB driver; only devices already bound to WinUSB/libusbK/usbdk can be redirected.')
+    'Atermius installs no USB driver; only WinUSB devices can be redirected, or any device with an installed UsbDk.')
 }
 [ordered]@{
   freerdp='3.33.0'

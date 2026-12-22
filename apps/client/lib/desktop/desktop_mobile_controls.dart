@@ -91,6 +91,7 @@ class DesktopMobileControls extends StatefulWidget {
     this.onPaste,
     this.panHandle,
     this.menu,
+    this.sound,
   });
   final FocusNode focus;
 
@@ -114,6 +115,9 @@ class DesktopMobileControls extends StatefulWidget {
   final Future<void> Function()? onPaste;
   final Widget? panHandle;
   final Widget? menu;
+
+  /// The mute button, while the session has sound controls.
+  final Widget? sound;
   @override
   State<DesktopMobileControls> createState() => DesktopMobileControlsState();
 }
@@ -545,7 +549,10 @@ class DesktopMobileControlsState extends State<DesktopMobileControls>
     descendantsAreFocusable: false,
     child: LayoutBuilder(
       builder: (context, constraints) {
-        final buttonCount = widget.menu == null ? 2 : 3;
+        final buttonCount =
+            2 +
+            (widget.sound == null ? 0 : 1) +
+            (widget.menu == null ? 0 : 1);
         final side = _edge.x.abs() == 1;
         final vertical = side || constraints.maxWidth < buttonCount * 48;
         final available = Size(
@@ -602,6 +609,7 @@ class DesktopMobileControlsState extends State<DesktopMobileControls>
               constraints: const BoxConstraints.tightFor(width: 48, height: 48),
             ),
           ),
+          if (widget.sound != null) widget.sound!,
           if (widget.menu != null)
             SizedBox(width: 48, height: 48, child: widget.menu),
         ];

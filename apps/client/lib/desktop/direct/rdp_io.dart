@@ -11,6 +11,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:path_provider/path_provider.dart';
 
+import '../desktop_audio.dart';
 import '../desktop_wheel.dart';
 import '../rdp_features.dart';
 import '../rdp_acceleration.dart';
@@ -18,6 +19,7 @@ import '../rdp_storage.dart';
 import '../rdp_storage_io.dart';
 import '../rdp_file_clipboard.dart';
 import 'connection.dart';
+import 'rdp_audio.dart';
 import 'rdp_file_transfer_io.dart';
 import 'rdp_graphics.dart';
 import 'rdp_pump.dart';
@@ -117,13 +119,17 @@ _PresentTexture? _loadTexturePresenter() {
   >('aterm_rdp_texture_present');
 }
 
-class RdpConnection implements DirectDesktopConnection {
+class RdpConnection
+    implements DirectDesktopConnection, DesktopDeviceConnection {
   RdpConnection._();
   final _events = StreamController<DesktopEvent>();
   final _messages = ReceivePort();
   final _done = Completer<void>();
   SendPort? _commands;
   bool _closed = false;
+
+  /// The last `['audioGain', 0..1000]` sent, also before the worker runs.
+  int _audioGain = RdpAudioLink.full;
   int? _textureId;
   @override
   Stream<DesktopEvent> get events => _events.stream;
@@ -188,6 +194,7 @@ class RdpConnection implements DirectDesktopConnection {
             texture,
             options.texture,
             options.graphics,
+            connection._audioGain,
           ],
           onExit: connection._messages.sendPort,
           errorsAreFatal: true,
@@ -227,9 +234,12 @@ class RdpConnection implements DirectDesktopConnection {
     if (value is SendPort) {
       _commands = value;
       if (_closed) _commands!.send(['close']);
+      // A change between the start of the worker and now.
+      value.send(['audioGain', _audioGain]);
       return;
     }
     if (value == null) {
+      _endDeviceRequests();
       _messages.close();
       _disposeTexture();
       if (!_done.isCompleted) _done.complete();
@@ -239,6 +249,10 @@ class RdpConnection implements DirectDesktopConnection {
     if (_closed) return;
     final message = value as List;
     switch (message[0]) {
+      case 'device':
+        _deviceRequests
+            .remove(message[1] as int)
+            ?.complete(message[2] as bool);
       case 'ready':
         _events.add(DesktopReady());
       case 'system':
@@ -315,6 +329,10 @@ class RdpConnection implements DirectDesktopConnection {
                 : DesktopResizeResult.values.byName(message[2] as String),
           ),
         );
+      case 'audioState':
+        _events.add(
+          DesktopAudioState(DesktopSoundState.values[message[1] as int]),
+        );
       case 'notice':
         _events.add(DesktopNotice(message[1] as String));
       case 'certificate':
@@ -326,8 +344,39 @@ class RdpConnection implements DirectDesktopConnection {
 
   @override
   void send(List<Object> command) {
+    if (command case ['audioGain', final int gain]) _audioGain = gain;
     if (!_closed) _commands?.send(command);
   }
+
+  final _deviceRequests = <int, Completer<bool>>{};
+  int _deviceRequest = 0;
+
+  Future<bool> _device(String operation, List<Object> values) {
+    if (_closed || _commands == null) return Future.value(false);
+    final id = ++_deviceRequest;
+    final result = _deviceRequests[id] = Completer<bool>();
+    send(['device', id, operation, ...values]);
+    return result.future;
+  }
+
+  void _endDeviceRequests() {
+    for (final request in _deviceRequests.values) {
+      request.complete(false);
+    }
+    _deviceRequests.clear();
+  }
+
+  @override
+  Future<bool> addDrive(String name, String path) =>
+      _device('driveAdd', [name, path]);
+  @override
+  Future<bool> removeDrive(String name) => _device('driveRemove', [name]);
+  @override
+  Future<bool> addUsb(int vendor, int product, int fd) =>
+      _device('usbAdd', [vendor, product, fd]);
+  @override
+  Future<bool> removeUsb(int vendor, int product) =>
+      _device('usbRemove', [vendor, product]);
 
   @override
   void paste(String text) {
@@ -341,6 +390,7 @@ class RdpConnection implements DirectDesktopConnection {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _endDeviceRequests();
     _commands?.send(['close']);
     // The worker owns native memory and will disconnect/free before exiting.
     // Do not kill it mid-FFI and orphan native networking threads.
@@ -534,6 +584,13 @@ void _rdpWorker(List<dynamic> args) {
     if (handle == nullptr) {
       throw StateError(currentL10n.theRdpConfigurationIsInvalidOr);
     }
+    // The closures read [handle] when called: retryLegacy replaces it.
+    final setGain = api.setAudioGain, readAudio = api.audioState;
+    final sound = RdpAudioLink(
+      setGain: setGain == null ? null : (gain) => setGain(handle, gain),
+      readState: readAudio == null ? null : () => readAudio(handle),
+      gain: args[12] as int,
+    )..attach();
     if (textureMode == 'dxva' && texture != null) {
       api.enableTexture?.call(handle, texture[1]);
     }
@@ -548,6 +605,7 @@ void _rdpWorker(List<dynamic> args) {
       handle = nullptr;
       try {
         handle = createHandle('$baseConfig\ngraphics=legacy\n');
+        if (handle != nullptr) sound.attach();
         return handle != nullptr && api.connect(handle) == 1;
       } finally {
         args.fillRange(2, args.length, '');
@@ -603,6 +661,25 @@ void _rdpWorker(List<dynamic> args) {
           close();
         case 'frameAck':
           framePending = false;
+        case 'device':
+          final id = command[1] as int;
+          // The engine answers 0 while the channel is not up yet.
+          void attempt(int tries) {
+            if (closed) return;
+            final result = api!.device(handle, command.sublist(2));
+            if (result == 0 && tries < 20) {
+              Timer(
+                const Duration(milliseconds: 500),
+                () => attempt(tries + 1),
+              );
+              return;
+            }
+            output.send(['device', id, result == 1]);
+          }
+
+          attempt(0);
+        case 'audioGain':
+          sound.gain = command[1] as int;
         case 'key':
           final down = command[2] as int;
           for (final (code, unicode) in rdpKeyEvents(command[1] as int)) {
@@ -863,6 +940,10 @@ void _rdpWorker(List<dynamic> args) {
           reportGraphics();
         }
         drainEvents();
+        final soundState = sound.changed();
+        if (soundState != null) {
+          output.send(['audioState', soundState.index]);
+        }
         final touchSupported = api.canTouch?.call(handle) == 1;
         if (touchSupported != canTouch) {
           canTouch = touchSupported;
@@ -1236,9 +1317,85 @@ typedef _NextEvent = int Function(
   int,
 );
 
+/// `aterm_rdp_usb_list`: the USB devices of this Windows computer, or null
+/// where the engine cannot list them.
+String? rdpUsbList() {
+  if (!bundledRdpAvailable) return null;
+  final library = DynamicLibrary.open(_libraryPath);
+  if (!library.providesSymbol('aterm_rdp_usb_list')) return null;
+  final list = library
+      .lookupFunction<
+        Int32 Function(Pointer<Uint8>, Uint32),
+        int Function(Pointer<Uint8>, int)
+      >('aterm_rdp_usb_list');
+  const capacity = 64 * 1024;
+  final buffer = calloc<Uint8>(capacity);
+  try {
+    final length = list(buffer, capacity);
+    return length < 0 || length > capacity
+        ? null
+        : utf8.decode(buffer.asTypedList(length), allowMalformed: true);
+  } finally {
+    calloc.free(buffer);
+  }
+}
+
 class _RdpNative {
+  /// Changes disks and USB devices of a running session: 1 done, 0 not ready
+  /// yet, -1 failed or an engine without the export.
+  int device(Pointer<Void> handle, List<dynamic> command) {
+    switch (command[0]) {
+      case 'driveAdd' || 'driveRemove':
+        final add = command[0] == 'driveAdd';
+        final symbol = add ? 'aterm_rdp_drive_add' : 'aterm_rdp_drive_remove';
+        if (!_library.providesSymbol(symbol)) return -1;
+        final name = (command[1] as String).toNativeUtf8(allocator: calloc);
+        final path = add
+            ? (command[2] as String).toNativeUtf8(allocator: calloc)
+            : null;
+        try {
+          return add
+              ? _library.lookupFunction<
+                  Int32 Function(Pointer<Void>, Pointer<Utf8>, Pointer<Utf8>),
+                  int Function(Pointer<Void>, Pointer<Utf8>, Pointer<Utf8>)
+                >(symbol)(handle, name, path!)
+              : _library.lookupFunction<
+                  Int32 Function(Pointer<Void>, Pointer<Utf8>),
+                  int Function(Pointer<Void>, Pointer<Utf8>)
+                >(symbol)(handle, name);
+        } finally {
+          calloc.free(name);
+          if (path != null) calloc.free(path);
+        }
+      case 'usbAdd':
+        if (!_library.providesSymbol('aterm_rdp_usb_add')) return -1;
+        return _library.lookupFunction<
+          Int32 Function(Pointer<Void>, Uint32, Uint32, Int32),
+          int Function(Pointer<Void>, int, int, int)
+        >('aterm_rdp_usb_add')(
+          handle,
+          command[1] as int,
+          command[2] as int,
+          command[3] as int,
+        );
+      case 'usbRemove':
+        if (!_library.providesSymbol('aterm_rdp_usb_remove')) return -1;
+        return _library.lookupFunction<
+          Int32 Function(Pointer<Void>, Uint32, Uint32),
+          int Function(Pointer<Void>, int, int)
+        >('aterm_rdp_usb_remove')(
+          handle,
+          command[1] as int,
+          command[2] as int,
+        );
+    }
+    return -1;
+  }
+
+  final DynamicLibrary _library;
   _RdpNative(DynamicLibrary library)
-    : create = library.lookupFunction<_CreateNative, _Create>(
+    : _library = library,
+      create = library.lookupFunction<_CreateNative, _Create>(
         'aterm_rdp_create',
       ),
       createEx = library.providesSymbol('aterm_rdp_create_ex')
@@ -1408,6 +1565,19 @@ class _RdpNative {
               _NextEvent
             >('aterm_rdp_next_event')
           : null,
+      // Absent from engines built before sound could be muted.
+      setAudioGain = library.providesSymbol('aterm_rdp_set_audio_gain')
+          ? library.lookupFunction<
+              Int32 Function(Pointer<Void>, Uint32),
+              int Function(Pointer<Void>, int)
+            >('aterm_rdp_set_audio_gain')
+          : null,
+      audioState = library.providesSymbol('aterm_rdp_audio_state')
+          ? library.lookupFunction<
+              Int32 Function(Pointer<Void>),
+              int Function(Pointer<Void>)
+            >('aterm_rdp_audio_state')
+          : null,
       setHome = library.providesSymbol('aterm_rdp_set_home')
           ? library.lookupFunction<
               Int32 Function(Pointer<Utf8>),
@@ -1450,5 +1620,7 @@ class _RdpNative {
   /// the one-notch wheel bits of [mouse].
   final int Function(Pointer<Void>, int, int, int, int)? wheel;
   final int Function(Pointer<Utf8>)? setHome;
+  final int Function(Pointer<Void>, int)? setAudioGain;
+  final int Function(Pointer<Void>)? audioState;
   final void Function(Pointer<Void>) free;
 }

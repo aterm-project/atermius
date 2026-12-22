@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:aterm_client/credential_visibility/sensitive_clipboard.dart';
+import 'package:aterm_client/desktop/desktop_audio.dart';
+import 'package:aterm_client/desktop/desktop_devices.dart';
 import 'package:aterm_client/desktop/desktop_session.dart';
 import 'package:aterm_client/desktop/direct/connection.dart';
 import 'package:aterm_client/desktop/rdp_settings.dart';
@@ -35,6 +37,24 @@ class _Fake implements DirectDesktopConnection {
   Future<void> close() async {
     if (!controller.isClosed) await controller.close();
   }
+}
+
+class _Devices implements DesktopDeviceHandler {
+  final calls = <String>[];
+  @override
+  Future<bool> setDrive(DesktopDrive drive, bool mapped) async {
+    calls.add('${drive.path} $mapped');
+    return true;
+  }
+
+  @override
+  Future<bool> setUsb(DesktopUsbDevice device, bool redirected) async {
+    calls.add('${device.id} $redirected');
+    return true;
+  }
+
+  @override
+  Future<void> refresh() async {}
 }
 
 Uint8List _solid(int w, int h, int b, int g, int r) {
@@ -153,6 +173,59 @@ void main() {
     expect(child.rdpConfig, isNull);
     await broker.close();
     await _until(() => child.state == 'disconnected', what: 'revocation reaches child');
+    await session.close();
+  });
+
+  test('a window shows and changes the sound and devices of its session',
+      () async {
+    final (session, _) = await _connected();
+    session.audio.state = DesktopSoundState.playing;
+    final handler = _Devices();
+    session.devices.handler = handler;
+    session.devices.publish(
+      drives: const [DesktopDrive(path: '/a', name: 'A')],
+      usb: const [
+        DesktopUsbDevice(
+          id: '1234:5678',
+          name: 'Token',
+          block: DesktopUsbBlock.permission,
+        ),
+      ],
+    );
+    final broker = await DesktopWindowBroker.bind(
+      session: session,
+      spec: const DesktopWindowSpec(title: 'Win'),
+    );
+    final child = await connectDesktopWindow(broker.launch);
+    child.confirmReady();
+    expect(await broker.ready, isTrue);
+    await _until(
+      () =>
+          child.audio.state == DesktopSoundState.playing &&
+          child.devices.usb.isNotEmpty,
+      what: 'sound and devices',
+    );
+    expect(child.devices.drives, session.devices.drives);
+    expect(child.devices.usb, session.devices.usb);
+
+    child.audio.setMuted(true);
+    await _until(() => session.audio.muted, what: 'mute');
+    child.audio.setVolume(.5);
+    await _until(
+      () => !session.audio.muted && session.audio.volume == .5,
+      what: 'volume',
+    );
+    session.audio.setMuted(true);
+    await _until(() => child.audio.muted, what: 'mute from the main window');
+    expect(child.audio.volume, .5);
+
+    await child.devices.setDrive(child.devices.drives.single, true);
+    await child.devices.setUsb(child.devices.usb.single, true);
+    await _until(() => handler.calls.length == 2, what: 'device changes');
+    expect(handler.calls, ['/a true', '1234:5678 true']);
+    expect(broker.claimed, isTrue);
+    expect(child.state, 'connected');
+    await child.close();
     await session.close();
   });
 

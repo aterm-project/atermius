@@ -105,10 +105,8 @@ class _SftpTextEditorDialogState extends State<SftpTextEditorDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
+            TailPathText(
               widget.document.path,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
               style: Theme.of(
                 context,
               ).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
@@ -129,11 +127,6 @@ class _SftpTextEditorDialogState extends State<SftpTextEditorDialog> {
                   alignLabelWithHint: true,
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              context.l10n.utf8TextUpTo10,
-              style: Theme.of(context).textTheme.bodySmall,
             ),
             if (_error case final error?) ...[
               const SizedBox(height: 8),
@@ -386,7 +379,10 @@ class _SftpTextEditorDialogState extends State<SftpTextEditorDialog> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // Three blocks told apart by the gap between them.
-                    _comparisonPane('Original', widget.document.text),
+                    _comparisonPane(
+                      context.l10n.fileCompareOriginal,
+                      widget.document.text,
+                    ),
                     const SizedBox(width: 20),
                     _comparisonPane(context.l10n.latestRemote, latest.text),
                     const SizedBox(width: 20),
@@ -445,3 +441,43 @@ class _SftpTextEditorDialogState extends State<SftpTextEditorDialog> {
 }
 
 enum _ConflictAction { compare, saveAs, overwrite, cancel }
+
+/// One line of a remote path. A path too long for it loses its first folders,
+/// never the last ones: those say where one is.
+class TailPathText extends StatelessWidget {
+  const TailPathText(this.path, {this.style, super.key});
+
+  final String path;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final painter = TextPainter(
+        textDirection: TextDirection.ltr,
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      );
+      final merged = DefaultTextStyle.of(context).style.merge(style);
+      bool fits(String text) {
+        painter.text = TextSpan(text: text, style: merged);
+        painter.layout();
+        return painter.width <= constraints.maxWidth;
+      }
+
+      var shown = path;
+      final parts = path.split('/');
+      for (var i = 2; i < parts.length && !fits(shown); i++) {
+        shown = '…/${parts.sublist(i).join('/')}';
+      }
+      painter.dispose();
+      return Text(
+        shown,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        semanticsLabel: path,
+        style: style,
+      );
+    },
+  );
+}

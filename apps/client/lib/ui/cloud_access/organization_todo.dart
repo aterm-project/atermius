@@ -102,9 +102,7 @@ class _OrganizationTodoSectionState extends State<OrganizationTodoSection> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final palette = context.palette;
-    final app = widget.service.app;
     if (_items.isEmpty && _error == null) return const SizedBox.shrink();
-    final muted = TextStyle(fontSize: 12, color: palette.muted);
     return CloudAccessSection(
       key: const ValueKey('org-todo'),
       title: l10n.offboardTodoTitle,
@@ -115,65 +113,103 @@ class _OrganizationTodoSectionState extends State<OrganizationTodoSection> {
             style: TextStyle(color: palette.red),
           ),
         if (_items.isNotEmpty)
-          Table(
-            columnWidths: const {
-              0: FlexColumnWidth(3),
-              1: FlexColumnWidth(3),
-              2: FlexColumnWidth(3),
-              3: IntrinsicColumnWidth(),
-            },
-            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          LayoutBuilder(
+            builder: (context, constraints) => constraints.maxWidth < 600
+                ? _list(context)
+                : _table(context),
+          ),
+      ],
+    );
+  }
+
+  String _people(AppLocalizations l10n, _Item item) => switch (item.managers) {
+    final names? when widget.service.app.vaultManagersAvailable =>
+      names.isEmpty
+          ? l10n.vaultManagerNobodyCanTakeOver
+          : l10n.vaultManagerCanTakeOver(names.join(', ')),
+    _ => item.people.join(', '),
+  };
+
+  /// Four columns leave a few letters each on a phone.
+  Widget _list(BuildContext context) {
+    final l10n = context.l10n;
+    final muted = TextStyle(fontSize: 12, color: context.palette.muted);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final item in _items)
+          Padding(
+            key: ValueKey('org-todo-${item.kind}-${item.vaultId}'),
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _kind(l10n, item.kind),
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                Text(widget.service.app.vaultNameFor(item.vaultId)),
+                Text(l10n.offboardOwner(item.owner), style: muted),
+                if (_people(l10n, item).isNotEmpty)
+                  Text(_people(l10n, item), style: muted),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: _actions(context, item),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _table(BuildContext context) {
+    final l10n = context.l10n;
+    final muted = TextStyle(fontSize: 12, color: context.palette.muted);
+    return Table(
+      columnWidths: const {
+        0: FlexColumnWidth(3),
+        1: FlexColumnWidth(3),
+        2: FlexColumnWidth(3),
+        3: IntrinsicColumnWidth(),
+      },
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      children: [
+        TableRow(
+          children: [
+            for (final title in [
+              l10n.offboardTodoColumnIssue,
+              l10n.offboardTodoColumnVault,
+              l10n.offboardTodoColumnPeople,
+              '',
+            ])
+              _cell(Text(title, style: muted)),
+          ],
+        ),
+        for (final item in _items)
+          TableRow(
+            key: ValueKey('org-todo-${item.kind}-${item.vaultId}'),
             children: [
-              TableRow(
-                children: [
-                  for (final title in [
-                    l10n.offboardTodoColumnIssue,
-                    l10n.offboardTodoColumnVault,
-                    l10n.offboardTodoColumnPeople,
-                    '',
-                  ])
-                    _cell(Text(title, style: muted)),
-                ],
+              _cell(
+                Text(
+                  _kind(l10n, item.kind),
+                  style: const TextStyle(fontSize: 13),
+                ),
               ),
-              for (final item in _items)
-                TableRow(
-                  key: ValueKey('org-todo-${item.kind}-${item.vaultId}'),
+              _cell(
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _cell(
-                      Text(
-                        _kind(l10n, item.kind),
-                        style: const TextStyle(fontSize: 13),
-                      ),
+                    Text(
+                      widget.service.app.vaultNameFor(item.vaultId),
+                      style: const TextStyle(fontSize: 13),
                     ),
-                    _cell(
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            app.vaultNameFor(item.vaultId),
-                            style: const TextStyle(fontSize: 13),
-                          ),
-                          Text(l10n.offboardOwner(item.owner), style: muted),
-                        ],
-                      ),
-                    ),
-                    _cell(
-                      Text(
-                        switch (item.managers) {
-                          final names? when app.vaultManagersAvailable =>
-                            names.isEmpty
-                                ? l10n.vaultManagerNobodyCanTakeOver
-                                : l10n.vaultManagerCanTakeOver(
-                                    names.join(', '),
-                                  ),
-                          _ => item.people.join(', '),
-                        },
-                        style: muted,
-                      ),
-                    ),
-                    _actions(context, item),
+                    Text(l10n.offboardOwner(item.owner), style: muted),
                   ],
                 ),
+              ),
+              _cell(Text(_people(l10n, item), style: muted)),
+              _actions(context, item),
             ],
           ),
       ],

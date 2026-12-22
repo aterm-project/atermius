@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 
+import '../../l10n/l10n.dart';
 import '../workspace_tab_bar.dart' show WorkspaceTab;
 import 'ios_glass.dart';
 import 'ios_icons.dart';
@@ -166,12 +167,9 @@ class IosLiveSessionPill extends StatelessWidget {
                   final showMicroBadge =
                       constraints.maxWidth >= 220 &&
                       (active.isConnected || isConnecting);
-                  final isZh =
-                      Localizations.maybeLocaleOf(context)?.languageCode ==
-                      'zh';
                   final microBadgeLabel = active.isConnected
                       ? 'LIVE'
-                      : (isZh ? '连接中' : 'SYNC');
+                      : context.l10n.connecting;
 
                   final badgeColor = active.isConnected
                       ? c.online

@@ -30,6 +30,7 @@
 		33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33CC11122044BFA00003C045 /* MainFlutterWindow.swift */; };
 		A7D0F1E12F1A000100C0FFEE /* FileDragOut.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0F1E02F1A000100C0FFEE /* FileDragOut.swift */; };
 		A7D0F1E32F1A000100C0FFEE /* FileDragOutChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0F1E22F1A000100C0FFEE /* FileDragOutChannel.swift */; };
+		A7D0F1F12F1A000100C0FFEE /* PcmAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D0F1F02F1A000100C0FFEE /* PcmAudio.swift */; };
 		C8B0A1022F2B000100C0FFEE /* LoginItemChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8B0A1012F2B000100C0FFEE /* LoginItemChannel.swift */; };
 		C8B0A1042F2B000100C0FFEE /* StatusItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8B0A1032F2B000100C0FFEE /* StatusItem.swift */; };
 		D9C0B2022F3C000100C0FFEE /* ICloudSyncChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9C0B2012F3C000100C0FFEE /* ICloudSyncChannel.swift */; };
@@ -83,6 +84,7 @@
 		33CC11122044BFA00003C045 /* MainFlutterWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainFlutterWindow.swift; sourceTree = "<group>"; };
 		A7D0F1E02F1A000100C0FFEE /* FileDragOut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDragOut.swift; sourceTree = "<group>"; };
 		A7D0F1E22F1A000100C0FFEE /* FileDragOutChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDragOutChannel.swift; sourceTree = "<group>"; };
+		A7D0F1F02F1A000100C0FFEE /* PcmAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PcmAudio.swift; sourceTree = "<group>"; };
 		C8B0A1012F2B000100C0FFEE /* LoginItemChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItemChannel.swift; sourceTree = "<group>"; };
 		C8B0A1032F2B000100C0FFEE /* StatusItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusItem.swift; sourceTree = "<group>"; };
 		D9C0B2012F3C000100C0FFEE /* ICloudSyncChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ICloudSyncChannel.swift; sourceTree = "<group>"; };
@@ -201,6 +203,7 @@
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				A7D0F1E02F1A000100C0FFEE /* FileDragOut.swift */,
 				A7D0F1E22F1A000100C0FFEE /* FileDragOutChannel.swift */,
+				A7D0F1F02F1A000100C0FFEE /* PcmAudio.swift */,
 				C8B0A1012F2B000100C0FFEE /* LoginItemChannel.swift */,
 				C8B0A1032F2B000100C0FFEE /* StatusItem.swift */,
 				D9C0B2012F3C000100C0FFEE /* ICloudSyncChannel.swift */,
@@ -499,6 +502,7 @@
 				33CC11132044BFA00003C045 /* MainFlutterWindow.swift in Sources */,
 				A7D0F1E12F1A000100C0FFEE /* FileDragOut.swift in Sources */,
 				A7D0F1E32F1A000100C0FFEE /* FileDragOutChannel.swift in Sources */,
+				A7D0F1F12F1A000100C0FFEE /* PcmAudio.swift in Sources */,
 				C8B0A1022F2B000100C0FFEE /* LoginItemChannel.swift in Sources */,
 				C8B0A1042F2B000100C0FFEE /* StatusItem.swift in Sources */,
 				D9C0B2022F3C000100C0FFEE /* ICloudSyncChannel.swift in Sources */,

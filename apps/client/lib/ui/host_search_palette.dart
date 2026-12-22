@@ -293,6 +293,10 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
         _ => '↑↓ Navigate · ⏎ Connect · Esc Close',
       };
 
+  static Widget _scrollWhen(bool scroll, Widget child) => scroll
+      ? SingleChildScrollView(padding: const EdgeInsets.all(12), child: child)
+      : Padding(padding: const EdgeInsets.all(16), child: child);
+
   @override
   Widget build(BuildContext context) {
     final query = _search.text.trim().toLowerCase();
@@ -327,18 +331,172 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
       floor: density.radiusSm,
     );
 
+    final media = MediaQuery.of(context);
+    // A phone: less air around the panel, filters in one scrolling row.
+    final narrow = media.size.width < 500;
+    final compact = narrow || media.size.height < 600;
+    // With the keyboard up on a small screen the fixed rows alone do not
+    // fit: then everything scrolls together.
+    final short =
+        media.size.height - media.viewInsets.bottom - media.padding.vertical <
+        460;
+    final chips = <Widget>[
+      ChoiceChip(
+        label: Text(context.l10n.all),
+        selected: _protocol == null,
+        onSelected: (_) {
+          setState(() {
+            _protocol = null;
+            _selectedIndex = 0;
+          });
+          _refocusSearch();
+        },
+      ),
+      for (final protocol in HostProtocol.values)
+        ChoiceChip(
+          label: Text(protocol.name.toUpperCase()),
+          selected: _protocol == protocol,
+          onSelected: (_) {
+            setState(() {
+              _protocol = protocol;
+              _selectedIndex = 0;
+            });
+            _refocusSearch();
+          },
+        ),
+      FilterChip(
+        label: Text(context.l10n.favorites),
+        selected: _favorites,
+        onSelected: (value) {
+          setState(() {
+            _favorites = value;
+            _selectedIndex = 0;
+          });
+          _refocusSearch();
+        },
+      ),
+      if (widget.groups.isNotEmpty)
+        PopupMenuButton<String>(
+          popUpAnimationStyle: AppMotion.menuStyle(context),
+          tooltip: context.l10n.filterByGroup,
+          initialValue: _group ?? '',
+          onSelected: (value) {
+            setState(() {
+              _group = value.isEmpty ? null : value;
+              _selectedIndex = 0;
+            });
+            _refocusSearch();
+          },
+          itemBuilder: (_) => [
+            appMenuItem(
+              context,
+              value: '',
+              child: Text(context.l10n.allGroups),
+            ),
+            for (final entry in widget.groups.entries)
+              appMenuItem(context, value: entry.key, child: Text(entry.value)),
+          ],
+          child: Chip(
+            label: Text(widget.groups[_group] ?? context.l10n.groups),
+            avatar: const Icon(Icons.folder_outlined, size: 16),
+          ),
+        ),
+    ];
+    final Widget results = matches.isEmpty
+        ? SingleChildScrollView(
+            primary: false,
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            child: Text(context.l10n.noMatchingHostsTypeAnSsh),
+          )
+        : ListView.builder(
+            controller: _scrollController,
+            shrinkWrap: true,
+            // In a short panel the whole panel scrolls.
+            physics: short ? const NeverScrollableScrollPhysics() : null,
+            itemCount: matches.length,
+            itemBuilder: (_, index) {
+              final host = matches[index];
+              // The protocol this row opens: the filter's, or
+              // the default.
+              final shown = _protocol != null && host.supports(_protocol!)
+                  ? host.forProtocol(_protocol!)
+                  : host;
+              final selected = index == activeIndex;
+              // The active row is an accent-tinted fill, no
+              // outline; rows sit flush with the dialog's
+              // content edge and take its concentric radius.
+              return ListTile(
+                key: ValueKey('host-search-result-${host.id}'),
+                dense: true,
+                selected: selected,
+                selectedTileColor: palette.accent.withValues(
+                  alpha: palette.isDark ? .2 : .14,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(rowRadius),
+                ),
+                leading: Icon(hostProtocolIcon(shown.protocol), size: 20),
+                title: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        host.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (host.isFavorite) ...[
+                      const SizedBox(width: 4),
+                      Icon(Icons.star_rounded, size: 14, color: palette.orange),
+                    ],
+                  ],
+                ),
+                subtitle: Text(
+                  '${shown.protocol.name.toUpperCase()} · ${shown.username.isEmpty ? '' : '${shown.username}@'}${shown.endpoint}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Each protocol of a multi-protocol Host
+                    // opens it with that protocol.
+                    HostProtocolBadges(
+                      key: ValueKey('host-search-protocols-${host.id}'),
+                      host: host,
+                      onOpen: (protocol) => _select(
+                        HostSearchSelection.host(host.id, protocol: protocol),
+                      ),
+                    ),
+                    if (host.isMultiProtocol) const SizedBox(width: 8),
+                    Icon(
+                      selected
+                          ? Icons.keyboard_return_rounded
+                          : Icons.north_east,
+                      size: 16,
+                    ),
+                  ],
+                ),
+                onTap: () => _open(host),
+              );
+            },
+          );
+
     return Focus(
       canRequestFocus: false,
       onKeyEvent: (_, event) => _handleKeyEvent(event, matches, command),
       child: Dialog(
         key: const ValueKey('host_search_palette'),
         alignment: Alignment.topCenter,
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 56),
+        insetPadding: EdgeInsets.symmetric(
+          horizontal: compact ? 10 : 16,
+          vertical: compact ? 10 : 56,
+        ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 660, maxHeight: 560),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
+          child: _scrollWhen(
+            short,
+            Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -374,79 +532,22 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
                       : () => _open(matches[activeIndex]),
                 ),
                 const SizedBox(height: 12),
-                Wrap(
-                  key: const ValueKey('host_search_filters'),
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    ChoiceChip(
-                      label: Text(context.l10n.all),
-                      selected: _protocol == null,
-                      onSelected: (_) {
-                        setState(() {
-                          _protocol = null;
-                          _selectedIndex = 0;
-                        });
-                        _refocusSearch();
-                      },
+                if (narrow)
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      key: const ValueKey('host_search_filters'),
+                      spacing: 6,
+                      children: chips,
                     ),
-                    for (final protocol in HostProtocol.values)
-                      ChoiceChip(
-                        label: Text(protocol.name.toUpperCase()),
-                        selected: _protocol == protocol,
-                        onSelected: (_) {
-                          setState(() {
-                            _protocol = protocol;
-                            _selectedIndex = 0;
-                          });
-                          _refocusSearch();
-                        },
-                      ),
-                    FilterChip(
-                      label: Text(context.l10n.favorites),
-                      selected: _favorites,
-                      onSelected: (value) {
-                        setState(() {
-                          _favorites = value;
-                          _selectedIndex = 0;
-                        });
-                        _refocusSearch();
-                      },
-                    ),
-                    if (widget.groups.isNotEmpty)
-                      PopupMenuButton<String>(
-                        popUpAnimationStyle: AppMotion.menuStyle(context),
-                        tooltip: context.l10n.filterByGroup,
-                        initialValue: _group ?? '',
-                        onSelected: (value) {
-                          setState(() {
-                            _group = value.isEmpty ? null : value;
-                            _selectedIndex = 0;
-                          });
-                          _refocusSearch();
-                        },
-                        itemBuilder: (_) => [
-                          appMenuItem(
-                            context,
-                            value: '',
-                            child: Text(context.l10n.allGroups),
-                          ),
-                          for (final entry in widget.groups.entries)
-                            appMenuItem(
-                              context,
-                              value: entry.key,
-                              child: Text(entry.value),
-                            ),
-                        ],
-                        child: Chip(
-                          label: Text(
-                            widget.groups[_group] ?? context.l10n.groups,
-                          ),
-                          avatar: const Icon(Icons.folder_outlined, size: 16),
-                        ),
-                      ),
-                  ],
-                ),
+                  )
+                else
+                  Wrap(
+                    key: const ValueKey('host_search_filters'),
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: chips,
+                  ),
                 const SizedBox(height: 12),
                 // 按面板实际可用宽度（而非整屏 MediaQuery 宽度）决定是否展示键盘提示，
                 // 窄分屏 / 窄窗口中面板远窄于屏幕时也不会溢出。
@@ -468,105 +569,17 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
                             softWrap: false,
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.end,
-                            style: TextStyle(fontSize: 11, color: palette.muted),
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: palette.muted,
+                            ),
                           ),
                         ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 4),
-                Flexible(
-                  child: matches.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 24),
-                          child: Text(context.l10n.noMatchingHostsTypeAnSsh),
-                        )
-                      : ListView.builder(
-                          controller: _scrollController,
-                          shrinkWrap: true,
-                          itemCount: matches.length,
-                          itemBuilder: (_, index) {
-                            final host = matches[index];
-                            // The protocol this row opens: the filter's, or
-                            // the default.
-                            final shown =
-                                _protocol != null && host.supports(_protocol!)
-                                ? host.forProtocol(_protocol!)
-                                : host;
-                            final selected = index == activeIndex;
-                            // The active row is an accent-tinted fill, no
-                            // outline; rows sit flush with the dialog's
-                            // content edge and take its concentric radius.
-                            return ListTile(
-                              key: ValueKey('host-search-result-${host.id}'),
-                              dense: true,
-                              selected: selected,
-                              selectedTileColor: palette.accent.withValues(
-                                alpha: palette.isDark ? .2 : .14,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(rowRadius),
-                              ),
-                              leading: Icon(
-                                hostProtocolIcon(shown.protocol),
-                                size: 20,
-                              ),
-                              title: Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      host.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  if (host.isFavorite) ...[
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.star_rounded,
-                                      size: 14,
-                                      color: palette.orange,
-                                    ),
-                                  ],
-                                ],
-                              ),
-                              subtitle: Text(
-                                '${shown.protocol.name.toUpperCase()} · ${shown.username.isEmpty ? '' : '${shown.username}@'}${shown.endpoint}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              trailing: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // Each protocol of a multi-protocol Host
-                                  // opens it with that protocol.
-                                  HostProtocolBadges(
-                                    key: ValueKey(
-                                      'host-search-protocols-${host.id}',
-                                    ),
-                                    host: host,
-                                    onOpen: (protocol) => _select(
-                                      HostSearchSelection.host(
-                                        host.id,
-                                        protocol: protocol,
-                                      ),
-                                    ),
-                                  ),
-                                  if (host.isMultiProtocol)
-                                    const SizedBox(width: 8),
-                                  Icon(
-                                    selected
-                                        ? Icons.keyboard_return_rounded
-                                        : Icons.north_east,
-                                    size: 16,
-                                  ),
-                                ],
-                              ),
-                              onTap: () => _open(host),
-                            );
-                          },
-                        ),
-                ),
+                if (short) results else Flexible(child: results),
               ],
             ),
           ),

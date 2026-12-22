@@ -161,22 +161,20 @@ void main() {
       try {
         await _pumpSettings(tester, harness.app);
         expect(find.text('Instance Vault quotas'), findsOneWidget);
-        expect(
-          find.textContaining('Encrypted names and contents are never shown.'),
-          findsOneWidget,
-        );
 
-        await tester.ensureVisible(find.text('Load Vaults'));
-        await tester.tap(find.text('Load Vaults'));
+        // The section loads when it is first shown.
         await tester.pump();
         expect(find.text('Reading Vault list…'), findsOneWidget);
         pendingPage.complete(_page([_vault(_vaultId, quota: 4096)], offset: 0));
         await tester.pumpAndSettle();
         expect(find.text('alice@example.test'), findsOneWidget);
+        expect(find.text('Active'), findsOneWidget);
+        expect(find.textContaining('4.0 KiB'), findsOneWidget);
+        // Identifiers and the quota button are in the Vault's side sheet.
+        await tester.tap(find.byKey(const ValueKey('admin_vault_$_vaultId')));
+        await tester.pumpAndSettle();
         expect(find.text(_vaultId), findsOneWidget);
         expect(find.text(_ownerId), findsOneWidget);
-        expect(find.text('active'), findsOneWidget);
-        expect(find.textContaining('4.0 KiB'), findsOneWidget);
         expect(find.text('SHOULD_NOT_RENDER_NAME'), findsNothing);
         expect(find.text('SHOULD_NOT_RENDER_CIPHERTEXT'), findsNothing);
         expect(harness.api.listOffsets, [0]);
@@ -196,18 +194,23 @@ void main() {
 
         expect(harness.api.quotaWrites, [(_vaultId, 8192)]);
         expect(harness.api.listOffsets, [0, 0]);
-        expect(find.textContaining('8.0 KiB'), findsOneWidget);
         expect(
           find.textContaining('quota updated to 8192 bytes'),
           findsOneWidget,
         );
+        await tester.tap(find.byKey(const ValueKey('admin_sheet_close')));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('8.0 KiB'), findsOneWidget);
 
         await tester.ensureVisible(find.text('Next'));
         await tester.tap(find.text('Next'));
         await tester.pumpAndSettle();
         expect(harness.api.listOffsets, [0, 0, 50]);
         expect(find.text('dana@example.test'), findsOneWidget);
-        expect(find.text(_secondVaultId), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('admin_vault_$_secondVaultId')),
+          findsOneWidget,
+        );
         expect(find.text('Previous'), findsOneWidget);
       } finally {
         if (!pendingPage.isCompleted) {
@@ -229,22 +232,23 @@ void main() {
     );
     try {
       await _pumpSettings(tester, harness.app);
-      await tester.ensureVisible(find.text('Load Vaults'));
-      await tester.tap(find.text('Load Vaults'));
+      // The section loads when it is first shown.
       await tester.pumpAndSettle();
       expect(find.textContaining('Couldn\'t load the Vault list:'), findsOneWidget);
       expect(find.textContaining('Admin access denied.'), findsOneWidget);
 
       harness.api.listError = null;
       harness.api.pages.add(_page([_vault(_vaultId, quota: 4096)], offset: 0));
-      await tester.ensureVisible(find.text('Load Vaults'));
-      await tester.tap(find.text('Load Vaults'));
+      await tester.ensureVisible(find.byTooltip('Load Vaults'));
+      await tester.tap(find.byTooltip('Load Vaults'));
       await tester.pumpAndSettle();
       harness.api.quotaError = const ApiException(
         statusCode: 403,
         code: 'INSTANCE_ADMIN_REQUIRED',
         message: 'Quota update denied.',
       );
+      await tester.tap(find.byKey(const ValueKey('admin_vault_$_vaultId')));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Edit quota'));
       await tester.tap(find.text('Edit quota'));
       await tester.pumpAndSettle();

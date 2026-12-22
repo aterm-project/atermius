@@ -29,20 +29,40 @@
 #include <freerdp/client/cliprdr.h>
 #include <freerdp/channels/channels.h>
 #include <freerdp/channels/rdpdr.h>
+#if defined(ATERMIUS_RDP_DEVICES)
+#include <freerdp/client/rdpdr.h>
+#endif
+#if defined(ATERMIUS_RDP_USB)
+#include <urbdrc_main.h>
+#if defined(_WIN32)
+int aterm_usb_list_windows(char* out, unsigned capacity);
+#else
+#include <unistd.h>
+#endif
+#endif
 #include <winpr/synch.h>
+#include <winpr/interlocked.h>
+#include <winpr/sysinfo.h>
 #include <winpr/wlog.h>
 #include <openssl/pem.h>
 #include <openssl/x509.h>
 #include <openssl/crypto.h>
 #if defined(_WIN32) && defined(ATERMIUS_RDP_AUDIO)
 #include <mmsystem.h>
-// A Windows client without an audio endpoint (a VM or server without a sound
-// device, or a disconnected remote session) makes FreeRDP's winmm rdpsnd/audin
-// backends fail while channels connect, and FreeRDP then aborts the whole
-// connection (ERRCONNECT_POST_CONNECT_FAILED, 0x20003). Such a client connects
-// without local playback or capture instead.
-static BOOL win_audio_out_available(void) { return waveOutGetNumDevs() > 0; }
+// A Windows client without a capture endpoint (a VM or server without a sound
+// device) makes FreeRDP's winmm audin backend fail while channels connect, and
+// FreeRDP then aborts the whole connection (ERRCONNECT_POST_CONNECT_FAILED,
+// 0x20003). Such a client connects without capture instead. Playback does not
+// need this: freerdp_audio.cmake keeps the channel without a device.
 static BOOL win_audio_in_available(void) { return waveInGetNumDevs() > 0; }
+#endif
+#if defined(__APPLE__) && defined(ATERMIUS_RDP_AUDIO)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+void aterm_ios_audio_begin(void); // audio_session_ios.m
+void aterm_ios_audio_end(void);
+#define ATERMIUS_IOS_AUDIO
+#endif
 #endif
 #ifdef _WIN32
 #define API __declspec(dllexport)
@@ -112,6 +132,7 @@ API int aterm_rdp_set_home(const char* dir) {
 #define FEATURE_USB (1u << 9)
 #define FEATURE_NATIVE_TOUCH (1u << 10)
 #define FEATURE_SSH_TUNNEL (1u << 11)
+#define FEATURE_DRIVE_HOTPLUG (1u << 12)  // drives and USB devices while connected
 
 #define MAX_DESKTOP_SIDE 8192u
 #define MAX_DESKTOP_PIXELS (8192u * 4096u)
@@ -144,6 +165,17 @@ extern UINT VCAPITYPE aterm_camera_mf_entry(void* entryPoints);
 #elif defined(__ANDROID__)
 #define AUDIO_SUBSYSTEM "sys:opensles" // OpenSL ES, API 9+ (never AAudio: API 26+)
 #define CAMERA_SUBSYSTEM "sys:android" // NDK Camera2 + MediaCodec H.264, API 24
+#elif defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#define AUDIO_SUBSYSTEM "sys:ios" // RemoteIO audio unit
+#else
+#define AUDIO_SUBSYSTEM "sys:mac" // AVAudioEngine
+#endif
+#endif
+// The microphone has a backend on Windows and Android only.
+#if defined(ATERMIUS_RDP_AUDIO) && !defined(__APPLE__)
+#define ATERMIUS_RDP_AUDIO_IN
 #endif
 #if defined(ATERMIUS_RDP_AUDIO) && !defined(AUDIO_SUBSYSTEM)
 #error "ATERMIUS_RDP_AUDIO has no backend on this platform"
@@ -201,6 +233,8 @@ typedef struct {
   UINT32 monitor_count;
   char usb[MAX_USB][10];
   UINT32 usb_count;
+  // Load the channel although nothing is redirected yet.
+  BOOL drive_hotplug, usb_hotplug;
 } AtermConfig;
 
 typedef struct {
@@ -209,6 +243,10 @@ typedef struct {
   UINT32 ssh_tunnel_port;
   UINT32 revision, clipboard_revision, files_revision;
   UINT32 buttons;
+  // Sound (see "sound" below): set from two threads, read with Interlocked.
+  volatile LONG audio_gain, audio_devices, audio_negotiated, audio_failed, audio_session;
+  BOOL audio_local;
+  UINT64 audio_checked;
   BOOL connected, pin_set, disp_ready, certificate_rejected;
   BOOL clipboard_enabled, clipboard_ready, files_enabled, server_files;
   BYTE pin[32], rejected_certificate[32];
@@ -253,6 +291,12 @@ typedef struct {
   UINT32 cursor_revision, cursor_kind, cursor_width, cursor_height;
   UINT32 cursor_hot_x, cursor_hot_y, pointer_revision, pointer_x, pointer_y;
   UINT32 server_os;  // see aterm_rdp_server_os
+#if defined(ATERMIUS_RDP_DEVICES)
+  RdpdrClientContext* rdpdr;  // drives added while connected
+#endif
+#if defined(ATERMIUS_RDP_USB)
+  URBDRC_PLUGIN* urbdrc;  // while its channel can take devices
+#endif
 } AtermContext;
 
 // FreeRDP owns the pointer cache. Keep its decoded shape separate from the
@@ -348,6 +392,58 @@ static BOOL end_paint(rdpContext* c) {
   }
   return TRUE;
 }
+// ---- sound ----------------------------------------------------------------
+// Called by FreeRDP's rdpsnd channel (freerdp_audio.cmake), from its playing
+// thread. The mute and volume of this device, 0..1000:
+UINT32 atermius_audio_gain(void* context);
+UINT32 atermius_audio_devices(void* context);
+void atermius_audio_event(void* context, UINT32 event);
+UINT32 atermius_audio_gain(void* context) {
+  return (UINT32)InterlockedCompareExchange(&((AtermContext*)context)->audio_gain, 0, 0);
+}
+// 0 while a Windows client has no output device; a change reopens the output.
+UINT32 atermius_audio_devices(void* context) {
+  return (UINT32)InterlockedCompareExchange(&((AtermContext*)context)->audio_devices, 0, 0);
+}
+// 1 the server negotiated sound, 2 the output opened, 3 it did not.
+void atermius_audio_event(void* context, UINT32 event) {
+  AtermContext* c = (AtermContext*)context;
+  InterlockedExchange(&c->audio_negotiated, 1);
+  if (event != 1) InterlockedExchange(&c->audio_failed, event == 3);
+#if defined(ATERMIUS_IOS_AUDIO)
+  if (event == 2 && InterlockedExchange(&c->audio_session, 1) == 0) aterm_ios_audio_begin();
+#endif
+}
+static void refresh_audio_devices(AtermContext* c) {
+  LONG devices = 1;
+#if defined(_WIN32) && defined(ATERMIUS_RDP_AUDIO)
+  devices = waveOutGetNumDevs() > 0;
+#endif
+  InterlockedExchange(&c->audio_devices, devices);
+}
+// Thread safe and valid at any time, also before the server opens the channel.
+// Silence is written like sound, so the channel keeps running; the server's own
+// volume is multiplied by this one.
+API int aterm_rdp_set_audio_gain(void* handle, UINT32 gain) {
+  if (!handle) return 0;
+  InterlockedExchange(&((AtermContext*)handle)->audio_gain, (LONG)(gain > 1000 ? 1000 : gain));
+  return 1;
+}
+// 0 nothing known (not asked for, or the server has not negotiated sound),
+// 1 sound plays here, 2 this device has no output. For the worker's tick.
+API int aterm_rdp_audio_state(void* handle) {
+  AtermContext* c = (AtermContext*)handle;
+  if (!c || !c->audio_local) return 0;
+  const UINT64 now = GetTickCount64();
+  if (now - c->audio_checked >= 1000) {
+    c->audio_checked = now;
+    refresh_audio_devices(c);
+  }
+  if (!atermius_audio_devices(c)) return 2;
+  if (InterlockedCompareExchange(&c->audio_failed, 0, 0)) return 2;
+  return InterlockedCompareExchange(&c->audio_negotiated, 0, 0) ? 1 : 0;
+}
+
 static BOOL desktop_size_valid(UINT32 w, UINT32 h) {
   return w && h && w <= MAX_DESKTOP_SIDE && h <= MAX_DESKTOP_SIDE &&
          (UINT64)w * h <= MAX_DESKTOP_PIXELS;
@@ -852,6 +948,13 @@ static void channel_connected(void* ctx, const ChannelConnectedEventArgs* event)
     LeaveCriticalSection(&c->lock);
   }
 #endif
+#if defined(ATERMIUS_RDP_DEVICES)
+  if (strcmp(event->name, RDPDR_SVC_CHANNEL_NAME) == 0) {
+    EnterCriticalSection(&c->lock);
+    c->rdpdr = (RdpdrClientContext*)event->pInterface;
+    LeaveCriticalSection(&c->lock);
+  }
+#endif
   if (strcmp(event->name, DISP_DVC_CHANNEL_NAME) == 0) {
     c->disp = (DispClientContext*)event->pInterface;
     c->disp->custom = c; c->disp->DisplayControlCaps = disp_caps;
@@ -887,6 +990,13 @@ static void channel_disconnected(void* ctx, const ChannelDisconnectedEventArgs* 
     c->touch = NULL;
     c->touch_ready = FALSE;
     memset(c->contacts, 0, sizeof(c->contacts));
+    LeaveCriticalSection(&c->lock);
+  }
+#endif
+#if defined(ATERMIUS_RDP_DEVICES)
+  if (strcmp(event->name, RDPDR_SVC_CHANNEL_NAME) == 0) {
+    EnterCriticalSection(&c->lock);
+    c->rdpdr = NULL;
     LeaveCriticalSection(&c->lock);
   }
 #endif
@@ -970,6 +1080,17 @@ static BOOL safe_text(const char* v, size_t max) {
     if (*p < 32 || *p == 127 || *p == '|') return FALSE;
   return TRUE;
 }
+// A folder mapping by name and path. A longer path would be silently truncated
+// by FreeRDP's drive channel; "*" (every local drive, with hotplug) and "%"
+// (home) are FreeRDP wildcards; only explicit folders are mapped.
+static BOOL drive_text_valid(const char* name, const char* path) {
+  if (!safe_text(name, 31) || !safe_text(path, MAX_DRIVE_PATH) || strcmp(path, "*") == 0 ||
+      strcmp(path, "%") == 0)
+    return FALSE;
+  for (const char* q = name; *q; q++)
+    if (!isalnum((unsigned char)*q) && *q != ' ' && *q != '_' && *q != '-') return FALSE;
+  return TRUE;
+}
 // Strict line parser; unknown keys or malformed values reject the session so
 // a UI/engine mismatch cannot silently drop a user's choice.
 static BOOL parse_config(const char* text, AtermConfig* cfg) {
@@ -1027,14 +1148,7 @@ static BOOL parse_config(const char* text, AtermConfig* cfg) {
       if (!bar || cfg->drive_count >= MAX_DRIVES) return FALSE;
       *bar = '\0';
       const char* name = v; const char* path = bar + 1;
-      // A longer path would be silently truncated by FreeRDP's drive channel.
-      // "*" (every local drive, with hotplug) and "%" (home) are FreeRDP
-      // wildcards; only explicit folders are mapped.
-      if (!safe_text(name, 31) || !safe_text(path, MAX_DRIVE_PATH) ||
-          strcmp(path, "*") == 0 || strcmp(path, "%") == 0)
-        return FALSE;
-      for (const char* q = name; *q; q++)
-        if (!isalnum((unsigned char)*q) && *q != ' ' && *q != '_' && *q != '-') return FALSE;
+      if (!drive_text_valid(name, path)) return FALSE;
       DriveConfig* d = &cfg->drives[cfg->drive_count];
       strcpy(d->name, name);
       d->path = _strdup(path);
@@ -1059,6 +1173,8 @@ static BOOL parse_config(const char* text, AtermConfig* cfg) {
       m->width = (INT32)w; m->height = (INT32)h; m->primary = primary == 1;
       cfg->monitor_count++;
     }
+    else if (strcmp(k, "drive_hotplug") == 0) { if (!parse_bool(v, &cfg->drive_hotplug)) return FALSE; }
+    else if (strcmp(k, "usb_hotplug") == 0) { if (!parse_bool(v, &cfg->usb_hotplug)) return FALSE; }
     else if (strcmp(k, "usb") == 0) {
       if (cfg->usb_count >= MAX_USB || strlen(v) != 9 || v[4] != ':') return FALSE;
       for (int i = 0; i < 9; i++)
@@ -1078,7 +1194,7 @@ static BOOL parse_config(const char* text, AtermConfig* cfg) {
   return TRUE;
 }
 
-static BOOL add_device(rdpSettings* s, UINT32 type, size_t count, const char* const args[]) {
+static BOOL add_redirection(rdpSettings* s, UINT32 type, size_t count, const char* const args[]) {
   RDPDR_DEVICE* device = freerdp_device_new(type, count, args);
   if (!device) return FALSE;
   if (!freerdp_device_collection_add(s, device)) { freerdp_device_free(device); return FALSE; }
@@ -1117,7 +1233,7 @@ static BOOL apply_monitors(rdpSettings* s, const AtermConfig* cfg) {
 API UINT32 aterm_rdp_features(void) {
   UINT32 bits = FEATURE_CONFIG_V1 | FEATURE_FILE_CLIPBOARD | FEATURE_SSH_TUNNEL;
 #if defined(ATERMIUS_RDP_DEVICES)
-  bits |= FEATURE_DRIVE;
+  bits |= FEATURE_DRIVE | FEATURE_DRIVE_HOTPLUG;
 #endif
 #if defined(ATERMIUS_RDP_PRINTER)
   bits |= FEATURE_PRINTER;
@@ -1126,7 +1242,10 @@ API UINT32 aterm_rdp_features(void) {
   bits |= FEATURE_SMARTCARD;
 #endif
 #if defined(ATERMIUS_RDP_AUDIO)
-  bits |= FEATURE_AUDIO_OUT | FEATURE_AUDIO_IN;
+  bits |= FEATURE_AUDIO_OUT;
+#endif
+#if defined(ATERMIUS_RDP_AUDIO_IN)
+  bits |= FEATURE_AUDIO_IN;
 #endif
   bits |= FEATURE_MULTIMON;
 #if defined(ATERMIUS_RDP_CAMERA)
@@ -1160,7 +1279,8 @@ API void* aterm_rdp_create_ex(const char* host, int port, const char* user,
       (cfg.audio == 0 && !(features & FEATURE_AUDIO_OUT)) ||
       (cfg.microphone && !(features & FEATURE_AUDIO_IN)) ||
       (cfg.cameras && !(features & FEATURE_CAMERA)) ||
-      (cfg.usb_count && !(features & FEATURE_USB))) {
+      ((cfg.usb_count || cfg.usb_hotplug) && !(features & FEATURE_USB)) ||
+      (cfg.drive_hotplug && !(features & FEATURE_DRIVE))) {
     // Refuse instead of silently dropping a requested redirection.
     config_free(&cfg);
     return NULL;
@@ -1180,6 +1300,7 @@ API void* aterm_rdp_create_ex(const char* host, int port, const char* user,
   c->clipboard_enabled = cfg.clipboard;
   c->files_enabled = cfg.clipboard && cfg.clipboard_files;
   c->scale = cfg.scale;
+  c->audio_gain = 1000;
   rdpSettings* s = c->context.settings;
   if (*pin) {
     if (strlen(pin) != 64) goto fail;
@@ -1282,21 +1403,21 @@ API void* aterm_rdp_create_ex(const char* host, int port, const char* user,
   BOOL devices = FALSE;
   for (UINT32 i = 0; i < cfg.drive_count; i++) {
     const char* args[] = { cfg.drives[i].name, cfg.drives[i].path };
-    if (!add_device(s, RDPDR_DTYP_FILESYSTEM, 2, args)) goto fail;
+    if (!add_redirection(s, RDPDR_DTYP_FILESYSTEM, 2, args)) goto fail;
     devices = TRUE;
   }
   if (cfg.printers == 1) {
     const char* args[] = { cfg.printer_name, "", "default" };
-    if (!add_device(s, RDPDR_DTYP_PRINT, 3, args)) goto fail;
+    if (!add_redirection(s, RDPDR_DTYP_PRINT, 3, args)) goto fail;
     devices = TRUE;
   } else if (cfg.printers == 2) {
     const char* args[] = { "" };  // empty name: enumerate every local printer
-    if (!add_device(s, RDPDR_DTYP_PRINT, 1, args)) goto fail;
+    if (!add_redirection(s, RDPDR_DTYP_PRINT, 1, args)) goto fail;
     devices = TRUE;
   }
   if (cfg.smartcards) {
     const char* args[] = { "" };
-    if (!add_device(s, RDPDR_DTYP_SMARTCARD, 1, args)) goto fail;
+    if (!add_redirection(s, RDPDR_DTYP_SMARTCARD, 1, args)) goto fail;
     devices = TRUE;
   }
 #if defined(ATERMIUS_RDP_NATIVE_TOUCH)
@@ -1304,13 +1425,14 @@ API void* aterm_rdp_create_ex(const char* host, int port, const char* user,
     if (!freerdp_client_add_dynamic_channel(s, 1, params)) goto fail;
   }
 #endif
-  BOOLVAL(DeviceRedirection, devices);
+  BOOLVAL(DeviceRedirection, devices || cfg.drive_hotplug);
   BOOL play_local = cfg.audio == 0;
   BOOL capture = cfg.microphone ? TRUE : FALSE;
 #if defined(_WIN32) && defined(ATERMIUS_RDP_AUDIO)
-  if (play_local && !win_audio_out_available()) play_local = FALSE;
   if (capture && !win_audio_in_available()) capture = FALSE;
 #endif
+  c->audio_local = play_local;
+  refresh_audio_devices(c);
   BOOLVAL(AudioPlayback, play_local);
   BOOLVAL(RemoteConsoleAudio, cfg.audio == 1);
   BOOLVAL(AudioCapture, capture);
@@ -1324,10 +1446,12 @@ API void* aterm_rdp_create_ex(const char* host, int port, const char* user,
     if (!freerdp_client_add_static_channel(s, 2, params)) goto fail;
     if (!freerdp_client_add_dynamic_channel(s, 2, params)) goto fail;
   }
+#if defined(ATERMIUS_RDP_AUDIO_IN)
   if (capture) {
     const char* params[] = { "audin", AUDIO_SUBSYSTEM };
     if (!freerdp_client_add_dynamic_channel(s, 2, params)) goto fail;
   }
+#endif
 #endif
 #if defined(ATERMIUS_RDP_CAMERA)
   // A camera that does not open (e.g. no camera permission) fails only the
@@ -1338,14 +1462,14 @@ API void* aterm_rdp_create_ex(const char* host, int port, const char* user,
   }
 #endif
 #if defined(ATERMIUS_RDP_USB)
-  if (cfg.usb_count) {
+  if (cfg.usb_count || cfg.usb_hotplug) {
     char list[MAX_USB * 10 + 8] = "dev:";
     for (UINT32 i = 0; i < cfg.usb_count; i++) {
       if (i) strcat(list, "#");
       strcat(list, cfg.usb[i]);
     }
     const char* params[] = { "urbdrc", "id", list };
-    if (!freerdp_client_add_dynamic_channel(s, 3, params)) goto fail;
+    if (!freerdp_client_add_dynamic_channel(s, cfg.usb_count ? 3 : 2, params)) goto fail;
   }
 #endif
   if (cfg.monitor_count && !apply_monitors(s, &cfg)) goto fail;
@@ -1741,6 +1865,129 @@ API int aterm_rdp_request_file(void* handle, UINT32 stream, UINT32 index, UINT32
   request.cbRequested = size;
   return c->clip->ClientFileContentsRequest(c->clip, &request) == CHANNEL_RC_OK;
 }
+// Drives and USB devices while connected, on the thread that polls. 1 done,
+// 0 the channel is not ready yet (try again), -1 it cannot be done.
+#if defined(ATERMIUS_RDP_DEVICES)
+API int aterm_rdp_drive_add(void* handle, const char* name, const char* path) {
+  AtermContext* c = (AtermContext*)handle;
+  if (!c || !name || !path || !drive_text_valid(name, path)) return -1;
+  if (!c->connected) return 0;
+  int result = 0;
+  EnterCriticalSection(&c->lock);
+  RdpdrClientContext* rdpdr = c->rdpdr;
+  if (rdpdr && rdpdr->RdpdrRegisterDevice) {
+    const char* args[] = { name, path };
+    RDPDR_DEVICE* device = NULL;
+    if (rdpdr->AtermiusFindDrive(rdpdr, name)) result = -1;
+    else if ((device = freerdp_device_new(RDPDR_DTYP_FILESYSTEM, 2, args)) == NULL) result = -1;
+    else {
+      uint32_t id = 0;
+      const UINT rc = rdpdr->RdpdrRegisterDevice(rdpdr, device, &id);
+      result = rc == CHANNEL_RC_OK ? 1 : rc == ERROR_INVALID_STATE ? 0 : -1;
+      freerdp_device_free(device);
+    }
+  }
+  LeaveCriticalSection(&c->lock);
+  return result;
+}
+API int aterm_rdp_drive_remove(void* handle, const char* name) {
+  AtermContext* c = (AtermContext*)handle;
+  if (!c || !name) return -1;
+  if (!c->connected) return 0;
+  int result = 0;
+  EnterCriticalSection(&c->lock);
+  RdpdrClientContext* rdpdr = c->rdpdr;
+  if (rdpdr && rdpdr->RdpdrUnregisterDevice) {
+    const uint32_t id = rdpdr->AtermiusFindDrive(rdpdr, name);
+    result = id && rdpdr->RdpdrUnregisterDevice(rdpdr, 1, &id) == CHANNEL_RC_OK ? 1 : -1;
+  }
+  LeaveCriticalSection(&c->lock);
+  return result;
+}
+#endif
+#if defined(ATERMIUS_RDP_USB)
+// Called by urbdrc (freerdp_patches.cmake 11) once it listens, and before it is freed.
+void atermius_urbdrc_plugin(rdpContext* context, void* plugin, BOOL attached) {
+  AtermContext* c = (AtermContext*)context;
+  if (!c) return;
+  EnterCriticalSection(&c->lock);
+  if (attached) c->urbdrc = (URBDRC_PLUGIN*)plugin;
+  else if (c->urbdrc == plugin) c->urbdrc = NULL;
+  LeaveCriticalSection(&c->lock);
+}
+#if defined(__ANDROID__)
+// The descriptor the app opened for the device being added: urbdrc asks for it
+// on this thread (freerdp_patches.cmake 12).
+static WINPR_TLS int usb_fd = -1;
+static WINPR_TLS UINT16 usb_fd_vendor, usb_fd_product;
+int atermius_usb_fd(UINT16 vendor, UINT16 product) {
+  return usb_fd >= 0 && vendor == usb_fd_vendor && product == usb_fd_product ? dup(usb_fd) : -1;
+}
+#endif
+static BOOL usb_redirected(IUDEVMAN* manager, UINT16 vendor, UINT16 product) {
+  BOOL found = FALSE;
+  manager->loading_lock(manager);
+  manager->rewind(manager);
+  while (!found && manager->has_next(manager)) {
+    IUDEVICE* device = manager->get_next(manager);
+    found = device->query_device_descriptor(device, ID_VENDOR) == vendor &&
+            device->query_device_descriptor(device, ID_PRODUCT) == product;
+  }
+  manager->loading_unlock(manager);
+  return found;
+}
+// [fd] is the open device on Android (the caller keeps and closes it), -1 elsewhere.
+API int aterm_rdp_usb_add(void* handle, UINT32 vendor, UINT32 product, int fd) {
+  AtermContext* c = (AtermContext*)handle;
+  if (!c || vendor > 0xffff || product > 0xffff) return -1;
+  if (!c->connected) return 0;
+  int result = 0;
+  EnterCriticalSection(&c->lock);
+  IUDEVMAN* manager = c->urbdrc ? c->urbdrc->udevman : NULL;
+  // The server opens the control channel first; before that nothing is announced.
+  if (manager && manager->controlChannel) {
+    result = 1;
+    if (!usb_redirected(manager, (UINT16)vendor, (UINT16)product)) {
+#if defined(__ANDROID__)
+      usb_fd = fd;
+      usb_fd_vendor = (UINT16)vendor;
+      usb_fd_product = (UINT16)product;
+#endif
+      (void)add_device(manager,
+                       DEVICE_ADD_FLAG_VENDOR | DEVICE_ADD_FLAG_PRODUCT | DEVICE_ADD_FLAG_REGISTER,
+                       0, 0, (UINT16)vendor, (UINT16)product);
+#if defined(__ANDROID__)
+      usb_fd = -1;
+#endif
+      if (!usb_redirected(manager, (UINT16)vendor, (UINT16)product)) result = -1;
+    }
+  }
+  LeaveCriticalSection(&c->lock);
+  WINPR_UNUSED(fd);
+  return result;
+}
+API int aterm_rdp_usb_remove(void* handle, UINT32 vendor, UINT32 product) {
+  AtermContext* c = (AtermContext*)handle;
+  if (!c || vendor > 0xffff || product > 0xffff) return -1;
+  int result = 0;
+  EnterCriticalSection(&c->lock);
+  IUDEVMAN* manager = c->urbdrc ? c->urbdrc->udevman : NULL;
+  if (manager) {
+    result = 1;
+    // One of them at a time: several devices can have the same ids.
+    for (int i = 0; i < 16 && usb_redirected(manager, (UINT16)vendor, (UINT16)product); i++)
+      (void)del_device(manager, DEVICE_ADD_FLAG_VENDOR | DEVICE_ADD_FLAG_PRODUCT, 0, 0,
+                       (UINT16)vendor, (UINT16)product);
+  }
+  LeaveCriticalSection(&c->lock);
+  return result;
+}
+#if defined(_WIN32)
+API int aterm_rdp_usb_list(char* out, UINT32 capacity) {
+  return out ? aterm_usb_list_windows(out, capacity) : -1;
+}
+#endif
+#endif
 // header: type, stream, a, b, c, length. Returns -1 when empty, else length.
 // When capacity is too small, the event stays queued and the length returns.
 API int aterm_rdp_next_event(void* handle, UINT32* header, BYTE* out, UINT32 capacity) {
@@ -1766,6 +2013,9 @@ API void aterm_rdp_free(void* handle) {
   AtermContext* c = (AtermContext*)handle;
   freerdp* instance = c->context.instance;
   freerdp_disconnect(instance);
+#if defined(ATERMIUS_IOS_AUDIO)
+  if (c->audio_session) aterm_ios_audio_end();
+#endif
 #if defined(ATERMIUS_RDP_WINDOWS_AVC)
   aterm_gpu_desktop_free(c->gpu_desktop);
   c->gpu_desktop = NULL;

@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:intl/intl.dart';
 
 import '../api/api_client.dart';
 import '../api/instance_security_api.dart';
@@ -10,6 +9,8 @@ import '../app_controller.dart';
 import '../l10n/l10n.dart';
 import 'app_motion.dart';
 import 'ascii_input_formatter.dart';
+import 'admin_table.dart';
+import 'app_theme.dart';
 import 'settings_scaffold.dart';
 
 class InstanceAdminSecurityPanel extends StatefulWidget {
@@ -263,29 +264,18 @@ class _InstanceAdminSecurityPanelState
     final policy = _policy;
     final busy = _loadingPolicy || _saving;
     final bansBusy = _loadingBans || _unblocking != null;
-    final textTheme = Theme.of(context).textTheme;
-    final dates = DateFormat.yMMMd(l10n.localeName).add_jm();
     return SettingsCards(
       children: [
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.instanceSecurityPolicyTitle,
-                      style: textTheme.titleMedium,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l10n.refresh,
-                    onPressed: busy ? null : _loadPolicy,
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                ],
-              ),
+        AdminCard(
+          title: l10n.instanceSecurityPolicyTitle,
+          actions: [
+            AdminRefreshButton(
+              tooltip: l10n.refresh,
+              busy: false,
+              onPressed: busy ? null : _loadPolicy,
+            ),
+          ],
+          children: [
               if (busy) const LinearProgressIndicator(),
               if (_policyError case final error?) _feedback(error, error: true),
               if (_policyNotice case final notice?)
@@ -299,13 +289,13 @@ class _InstanceAdminSecurityPanelState
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(l10n.deviceCodeSignInTitle),
-                        subtitle: Text(l10n.instanceSecurityDeviceCodeHelp),
                         value: _deviceLoginEnabled,
                         onChanged: busy
                             ? null
                             : (value) =>
                                   setState(() => _deviceLoginEnabled = value),
                       ),
+                      const SizedBox(height: 10),
                       _numberField(
                         controller: _codeTtl,
                         label: l10n.instanceSecurityDeviceCodeLifetime,
@@ -316,11 +306,6 @@ class _InstanceAdminSecurityPanelState
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(l10n.instanceSecurityNetworkProtection),
-                        subtitle: Text(
-                          l10n.instanceSecurityNetworkHelp(
-                            policy.failureWindowSeconds,
-                          ),
-                        ),
                         value: _networkProtectionEnabled,
                         onChanged: busy
                             ? null
@@ -328,13 +313,14 @@ class _InstanceAdminSecurityPanelState
                                 () => _networkProtectionEnabled = value,
                               ),
                       ),
+                      const SizedBox(height: 10),
                       _numberField(
                         controller: _failures,
                         label: l10n.instanceSecurityFailureThreshold,
                         range: InstanceSecurityPolicy.failureThresholdRange,
                         enabled: !busy,
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 18),
                       _numberField(
                         controller: _banDuration,
                         label: l10n.instanceSecurityBanDuration,
@@ -350,52 +336,68 @@ class _InstanceAdminSecurityPanelState
                     ],
                   ),
                 ),
-            ],
-          ),
+          ],
         ),
-        SettingsCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.instanceSecurityBansTitle,
-                      style: textTheme.titleMedium,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: l10n.refresh,
-                    onPressed: bansBusy ? null : _loadBans,
-                    icon: const Icon(Icons.refresh_rounded),
-                  ),
-                ],
-              ),
+        AdminCard(
+          title: l10n.instanceSecurityBansTitle,
+          actions: [
+            AdminRefreshButton(
+              tooltip: l10n.refresh,
+              busy: false,
+              onPressed: bansBusy ? null : _loadBans,
+            ),
+          ],
+          children: [
               if (bansBusy) const LinearProgressIndicator(),
               if (_bansError case final error?) _feedback(error, error: true),
               if (_bans?.items.isEmpty == true)
-                Text(l10n.instanceSecurityNoBans),
-              for (final ban in _bans?.items ?? const <NetworkBan>[])
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: SelectableText(ban.network),
-                  subtitle: Text(
-                    l10n.instanceSecurityBanDetails(
-                      ban.failures,
-                      dates.format(ban.expires),
-                    ),
-                  ),
-                  trailing: IconButton(
-                    tooltip: l10n.instanceSecurityUnblock,
-                    onPressed: bansBusy ? null : () => _unblock(ban.network),
-                    icon: const Icon(Icons.lock_open_outlined),
-                  ),
+                Text(
+                  l10n.instanceSecurityNoBans,
+                  style: TextStyle(color: context.palette.muted, fontSize: 12),
                 ),
+              if (_bans?.items case final bans? when bans.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                AdminTable(
+                  columns: [
+                    AdminColumn(l10n.instanceSecurityBansTitle),
+                  ],
+                  compactBelow: double.infinity,
+                  rows: [
+                    for (final ban in bans)
+                      AdminRow(
+                        key: ValueKey('admin_ban_${ban.network}'),
+                        cells: const [],
+                        compact: [
+                          SelectableText(
+                            ban.network,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          adminCell(
+                            context,
+                            l10n.instanceSecurityBanDetails(
+                              ban.failures,
+                              adminDate(context, ban.expires, time: true),
+                            ),
+                            muted: true,
+                          ),
+                        ],
+                        action: IconButton(
+                          tooltip: l10n.instanceSecurityUnblock,
+                          onPressed: bansBusy
+                              ? null
+                              : () => _unblock(ban.network),
+                          icon: const Icon(Icons.lock_open_outlined),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
               if (_bans?.truncated == true)
                 Text(l10n.instanceSecurityBansTruncated),
-            ],
-          ),
+          ],
         ),
       ],
     );

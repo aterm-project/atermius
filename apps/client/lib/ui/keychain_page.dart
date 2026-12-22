@@ -66,7 +66,8 @@ String certificateProblemLabel(
   OpenSshCertificateProblem.privateKeyUnreadable => l10n.r7NavCertKeyUnreadable,
 };
 
-final _date = DateFormat('yyyy-MM-dd HH:mm');
+String _date(DateTime value) =>
+    DateFormat.yMMMd(currentL10n.localeName).add_Hm().format(value.toLocal());
 
 /// Short validity text: "Valid until …", "Expired …", "Not valid before …".
 String certificateValidityLabel(
@@ -76,17 +77,17 @@ String certificateValidityLabel(
 ]) {
   final at = now ?? DateTime.now();
   if (certificate.isExpiredAt(at)) {
-    return l10n.r7NavCertExpired(_date.format(certificate.validBefore!.toLocal()));
+    return l10n.r7NavCertExpired(_date(certificate.validBefore!));
   }
   if (certificate.isNotYetValidAt(at)) {
     return l10n.r7NavCertNotYetValid(
-      _date.format(certificate.validAfter!.toLocal()),
+      _date(certificate.validAfter!),
     );
   }
   final before = certificate.validBefore;
   return before == null
       ? l10n.r7NavCertValidForever
-      : l10n.r7NavCertValidUntil(_date.format(before.toLocal()));
+      : l10n.r7NavCertValidUntil(_date(before));
 }
 
 /// Reads a small text file chosen by the user (private key / certificate).
@@ -682,13 +683,14 @@ class _KeychainPageState extends State<KeychainPage> {
                       l10n.r7NavKeychain,
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
-                    Text(
-                      widget.scopeLabel ?? l10n.r7NavKeychainSubtitle,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: context.palette.muted,
+                    if (widget.scopeLabel != null)
+                      Text(
+                        widget.scopeLabel!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: context.palette.muted,
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -1010,7 +1012,9 @@ class _IosKeychainRow extends StatelessWidget {
               }
               final maxW =
                   (MediaQuery.sizeOf(ctx).width - 40).clamp(240.0, 360.0);
+              // A Center that fills the height would leave the menu none.
               return Center(
+                heightFactor: 1,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: maxW),
                   child: ClipRSuperellipse(

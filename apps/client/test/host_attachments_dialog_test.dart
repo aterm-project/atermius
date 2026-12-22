@@ -39,7 +39,7 @@ void main() {
     try {
       await _openDialog(tester, app);
       expect(find.text('deploy-notes.txt'), findsOneWidget);
-      expect(find.text('text/plain · 2.0 KB'), findsOneWidget);
+      expect(find.text('2.0 KB'), findsOneWidget);
       expect(find.text('Attach file'), findsOneWidget);
       expect(find.byTooltip('Download attachment'), findsOneWidget);
       expect(find.byTooltip('Remove attachment'), findsOneWidget);
@@ -107,7 +107,7 @@ void main() {
     ];
     try {
       await _openDialog(tester, app);
-      expect(find.text('failed · 1% · 17 B / 2.0 KB'), findsOneWidget);
+      expect(find.text('Failed · 1% · 17 B / 2.0 KB'), findsOneWidget);
       await tester.tap(find.byTooltip('Resume upload'));
       await tester.pumpAndSettle();
       expect(app.resumedBlobId, _blobId);

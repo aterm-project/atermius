@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../attachments/attachment_file_saver.dart';
+import '../desktop/desktop_view.dart' show formatTransferBytes;
 import '../domain/sftp_entries.dart';
 import '../ssh/scp_transfer_service.dart';
 import '../ssh/scp_transfer_activity.dart';
@@ -370,7 +371,7 @@ class _TransferDialogState extends State<_TransferDialog> {
                       ? context.l10n.downloadingWithSftpCompatibilityModeUp
                       : _progress == null
                       ? context.l10n.preparingTransfer
-                      : '${_progress!.transferred} / ${_progress!.total} bytes${_progress!.phase == SshTransferPhase.committing ? ' · Finishing…' : ''}',
+                      : '${formatTransferBytes(_progress!.transferred)} / ${formatTransferBytes(_progress!.total)}${_progress!.phase == SshTransferPhase.committing ? ' · ${context.l10n.transferFinishing}' : ''}',
                 ),
               ],
               if (_error != null) ...[

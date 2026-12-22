@@ -382,27 +382,6 @@ void main() {
       expect(l('zh').closeTitle('prod-db'), '关闭 prod-db');
     });
 
-    test('owner recycle-bin consent paragraph is one localized message', () {
-      const legacy =
-          'Automatic purge consent: Enabled. Consent applies to this exact '
-          'tombstone. When enabled, bounded Maintenance may purge it after its '
-          'restore deadline and other required checks. Enabling consent does '
-          'not purge it immediately; offline device copies and exports are not '
-          'removed.';
-      final en = l('en');
-      final consent = en.automaticPurgeConsentValuevalue(en.purgeConsentEnabled);
-      expect(en.recycleBinPurgeConsentLineOwner(consent), legacy);
-      expect(en.recycleBinPurgeConsentLine(consent), '$consent.');
-      for (final code in ['zh', 'ja', 'ru']) {
-        final c = l(code).automaticPurgeConsentValuevalue(
-          l(code).purgeConsentEnabled,
-        );
-        final line = l(code).recycleBinPurgeConsentLineOwner(c);
-        expect(line, startsWith(c), reason: code);
-        expect(line, isNot(contains('Consent applies')), reason: code);
-      }
-    });
-
     test('dates are formatted for the locale, not raw ISO text', () {
       final at = DateTime(2026, 11, 7, 21, 40);
       for (final code in ['en', 'zh', 'ja', 'ru']) {

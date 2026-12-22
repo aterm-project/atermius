@@ -73,6 +73,7 @@ class _CloudShareHostPanelState extends State<CloudShareHostPanel> {
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                   ),
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -85,16 +86,28 @@ class _CloudShareHostPanelState extends State<CloudShareHostPanel> {
           ),
           const SizedBox(height: 8),
           SegmentedButton<_ShareTab>(
+            // Icons leave the labels no room on a phone.
+            showSelectedIcon: MediaQuery.sizeOf(context).width >= 500,
             segments: [
               ButtonSegment(
                 value: _ShareTab.members,
-                icon: const Icon(Icons.group_outlined, size: 16),
-                label: Text(l10n.cloudAccessTabMembers),
+                icon: MediaQuery.sizeOf(context).width < 500
+                    ? null
+                    : const Icon(Icons.group_outlined, size: 16),
+                label: Text(
+                  l10n.cloudAccessTabMembers,
+                  textAlign: TextAlign.center,
+                ),
               ),
               ButtonSegment(
                 value: _ShareTab.links,
-                icon: const Icon(Icons.link, size: 16),
-                label: Text(l10n.cloudAccessTabLinks),
+                icon: MediaQuery.sizeOf(context).width < 500
+                    ? null
+                    : const Icon(Icons.link, size: 16),
+                label: Text(
+                  l10n.cloudAccessTabLinks,
+                  textAlign: TextAlign.center,
+                ),
               ),
             ],
             selected: {tab},
@@ -222,8 +235,6 @@ class _LinksTabState extends State<_LinksTab> {
       _LinksView.list => ListView(
         shrinkWrap: true,
         children: [
-          const SizedBox(height: 10),
-          const CloudAccessTrustNotice(),
           if (blocker != null)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -319,6 +330,8 @@ class _LinksTabState extends State<_LinksTab> {
                 ),
             ],
           ),
+          const SizedBox(height: 10),
+          const CloudAccessTrustNotice(),
         ],
       ),
     };
@@ -627,48 +640,65 @@ class _LinkEditorState extends State<_LinkEditor> {
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Text(
-            l10n.cloudAccessWindowSummary(
-              window.from == null
-                  ? l10n.cloudAccessStartsNow
-                  : cloudAccessShortTime(
+            window.from == null
+                ? l10n.cloudAccessWindowUntil(
+                    cloudAccessShortTime(
+                      context,
+                      window.until.toUtc().toIso8601String(),
+                    ),
+                  )
+                : l10n.cloudAccessWindowSummary(
+                    cloudAccessShortTime(
                       context,
                       window.from!.toUtc().toIso8601String(),
                     ),
-              cloudAccessShortTime(
-                context,
-                window.until.toUtc().toIso8601String(),
-              ),
-              window.until
-                  .toUtc()
-                  .toIso8601String()
-                  .substring(0, 16)
-                  .replaceFirst('T', ' '),
-            ),
+                    cloudAccessShortTime(
+                      context,
+                      window.until.toUtc().toIso8601String(),
+                    ),
+                  ),
             style: TextStyle(color: context.palette.muted, fontSize: 12),
           ),
         ),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: redemptions,
-                enabled: !unlimitedRedemptions,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: InputDecoration(
-                  labelText: l10n.cloudAccessMaxRedemptions,
-                  helperText: l10n.cloudAccessMaxRedemptionsHelp,
-                ),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final field = TextField(
+              controller: redemptions,
+              enabled: !unlimitedRedemptions,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(
+                labelText: l10n.cloudAccessMaxRedemptions,
+                helperText: l10n.cloudAccessMaxRedemptionsHelp,
+                helperMaxLines: 6,
               ),
-            ),
-            const SizedBox(width: 8),
-            FilterChip(
+            );
+            final unlimited = FilterChip(
               label: Text(l10n.cloudAccessUnlimited),
               selected: unlimitedRedemptions,
               onSelected: (value) =>
                   setState(() => unlimitedRedemptions = value),
-            ),
-          ],
+            );
+            if (constraints.maxWidth < 360) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  field,
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: unlimited,
+                  ),
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: field),
+                const SizedBox(width: 8),
+                unlimited,
+              ],
+            );
+          },
         ),
         TextField(
           controller: connections,
@@ -677,6 +707,7 @@ class _LinkEditorState extends State<_LinkEditor> {
           decoration: InputDecoration(
             labelText: l10n.cloudAccessMaxConnections,
             helperText: l10n.cloudAccessMaxConnectionsHelp,
+            helperMaxLines: 6,
           ),
         ),
         const SizedBox(height: 8),
@@ -700,7 +731,6 @@ class _LinkEditorState extends State<_LinkEditor> {
           dense: true,
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.cloudAccessViewOnly),
-          subtitle: Text(l10n.cloudAccessViewOnlyHelp),
           value: viewOnly,
           onChanged: (value) => setState(() => viewOnly = value),
         ),
@@ -732,6 +762,7 @@ class _LinkEditorState extends State<_LinkEditor> {
           decoration: InputDecoration(
             labelText: l10n.cloudAccessCustomSlug,
             helperText: l10n.cloudAccessCustomSlugHelp,
+            helperMaxLines: 6,
             prefixText: '/s/',
           ),
         ),
@@ -739,7 +770,6 @@ class _LinkEditorState extends State<_LinkEditor> {
           controller: title,
           decoration: InputDecoration(
             labelText: l10n.cloudAccessGuestTitle,
-            helperText: l10n.cloudAccessGuestTitleHelp,
           ),
         ),
         const SizedBox(height: 10),
@@ -905,9 +935,11 @@ class _ActivityViewState extends State<_ActivityView> {
               icon: const Icon(Icons.arrow_back),
               tooltip: l10n.cloudAccessBack,
             ),
-            Text(
-              l10n.cloudAccessActivityFor('/s/${widget.link['slug']}'),
-              style: const TextStyle(fontWeight: FontWeight.w600),
+            Expanded(
+              child: Text(
+                l10n.cloudAccessActivityFor('/s/${widget.link['slug']}'),
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
             ),
           ],
         ),
@@ -920,10 +952,8 @@ class _ActivityViewState extends State<_ActivityView> {
                 style: TextStyle(color: context.palette.muted),
               ),
             for (final session in sessions)
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
+              CloudRow(
+                icon: Icon(
                   (session['live_connections'] as int? ?? 0) > 0
                       ? Icons.desktop_windows
                       : Icons.person_outline,
@@ -940,23 +970,30 @@ class _ActivityViewState extends State<_ActivityView> {
                             session['created_at'] as String?,
                           ),
                         )
-                      : l10n.cloudAccessSessionEnded(
-                          '${session['end_reason'] ?? ''}',
-                        ),
+                      : _endReason(l10n, session['end_reason']),
                 ),
-                trailing: session['active'] == true
-                    ? TextButton(
+                actions: [
+                  if (session['active'] == true)
+                    TextButton(
                         onPressed: () async {
+                        try {
                           await widget.service.api.terminate(
                             vaultId,
                             linkId,
                             session['guest_session_id'] as String,
                           );
-                          await _load();
-                        },
+                        } catch (e) {
+                          if (context.mounted) {
+                            AppNotices.maybeOf(
+                              context,
+                            )?.show(cloudAccessErrorText(context, e));
+                          }
+                        }
+                        await _load();
+                      },
                         child: Text(l10n.cloudAccessTerminate),
-                      )
-                    : null,
+                      ),
+                ],
               ),
           ],
         ),
@@ -964,15 +1001,49 @@ class _ActivityViewState extends State<_ActivityView> {
           title: l10n.cloudAccessAuditEvents,
           children: [
             for (final event in events.take(50))
-              Text(
-                '${cloudAccessShortTime(context, event['occurred_at'] as String?)}  ${event['action']}  ${event['result']}',
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  '${cloudAccessShortTime(context, event['occurred_at'] as String?)} · ${_eventLabel(l10n, event)}',
+                  style: const TextStyle(fontSize: 12),
+                ),
               ),
           ],
         ),
       ],
     );
   }
+}
+
+String _endReason(AppLocalizations l10n, Object? reason) => switch (reason) {
+  'terminated_by_owner' => l10n.cloudAccessEndedByOwner,
+  'guest_logout' => l10n.cloudAccessEndedByGuest,
+  'replaced' => l10n.cloudAccessEndedReplaced,
+  'secret_rotated' => l10n.cloudAccessEndedNewSecret,
+  _ => l10n.cloudAccessSessionOver,
+};
+
+/// The server sends identifiers; an unknown one is shown as it is.
+String _eventLabel(AppLocalizations l10n, Map event) {
+  final action = switch (event['action']) {
+    'share_link.created' => l10n.cloudAccessEventLinkCreated,
+    'share_link.updated' => l10n.cloudAccessEventLinkUpdated,
+    'share_link.revoked' => l10n.cloudAccessEventLinkRevoked,
+    'share_link.secret_rotated' => l10n.cloudAccessEventLinkRotated,
+    'share_link.redeemed' => l10n.cloudAccessEventRedeemed,
+    'share_link.redeem_denied' => l10n.cloudAccessEventRedeemDenied,
+    'guest_session.terminated' => l10n.cloudAccessEventGuestTerminated,
+    'gateway.connection_started' => l10n.cloudAccessEventConnected,
+    'gateway.connection_ended' => l10n.cloudAccessEventDisconnected,
+    'gateway.host_key_rejected' => l10n.cloudAccessEventHostKeyRejected,
+    'host.capsule_set' => l10n.cloudAccessEventLoginSealed,
+    'host.capsule_deleted' => l10n.cloudAccessEventLoginRemoved,
+    'host.capsule_mismatch' => l10n.cloudAccessEventLoginMismatch,
+    final other => '$other',
+  };
+  return event['result'] == 'failure'
+      ? '$action · ${l10n.cloudAccessEventFailed}'
+      : action;
 }
 
 // ---------------------------------------------------------------------------
@@ -1052,10 +1123,6 @@ class _MembersTabState extends State<_MembersTab> {
       shrinkWrap: true,
       children: [
         const SizedBox(height: 10),
-        Text(
-          l10n.cloudAccessMembersExplainer,
-          style: TextStyle(color: context.palette.muted, fontSize: 12.5),
-        ),
         // credential-visibility: shared-Vault admin notice.
         CredentialVisibilitySharedVaultNotice(
           app: service.app,
@@ -1067,11 +1134,6 @@ class _MembersTabState extends State<_MembersTab> {
           CloudAccessSection(
             title: l10n.cloudAccessDedicatedVault,
             children: [
-              Text(
-                l10n.cloudAccessDedicatedVaultHelp,
-                style: const TextStyle(fontSize: 12.5),
-              ),
-              const SizedBox(height: 8),
               TextField(
                 controller: vaultName,
                 decoration: InputDecoration(
@@ -1282,15 +1344,11 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
       return CloudAccessSection(
         title: l10n.cloudAccessAttachOrg,
         children: [
-          Text(
-            l10n.cloudAccessAttachOrgHelp,
-            style: const TextStyle(fontSize: 12.5),
-          ),
           for (final o in managed)
-            ListTile(
-              dense: true,
+            CloudRow(
               title: Text(o['name'] as String),
-              trailing: TextButton(
+              actions: [
+                TextButton(
                 onPressed: busy
                     ? null
                     : () => _run(
@@ -1300,7 +1358,8 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
                         ),
                       ),
                 child: Text(l10n.cloudAccessAttach),
-              ),
+                ),
+              ],
             ),
           Align(
             alignment: Alignment.centerRight,
@@ -1370,19 +1429,15 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
             ),
             children: [
               for (final grant in (g['grants'] as List).cast<Map>())
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
+                CloudRow(
+                  icon: Icon(
                     grant['principal_type'] == 'team'
                         ? Icons.groups_outlined
                         : Icons.person_outline,
                     size: 18,
                   ),
                   title: Text('${grant['name'] ?? grant['principal_id']}'),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
+                  actions: [
                       DropdownWell(
                         child: DropdownButton<String>(
                           isDense: true,
@@ -1425,7 +1480,6 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
                         icon: const Icon(Icons.close, size: 18),
                       ),
                     ],
-                  ),
                 ),
             ],
           ),
@@ -1450,10 +1504,6 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
           CloudAccessSection(
             title: l10n.cloudAccessKeyDistribution,
             children: [
-              Text(
-                l10n.cloudAccessKeyDistributionHelp,
-                style: const TextStyle(fontSize: 12.5),
-              ),
               for (final pending
                   in (dist['pending_additions'] as List).cast<Map>())
                 _PendingAddition(
@@ -1477,19 +1527,15 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
                 ),
               for (final removal
                   in (dist['pending_removals'] as List).cast<Map>())
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
+                CloudRow(
+                  icon: Icon(
                     Icons.block,
                     size: 18,
                     color: context.palette.red,
                   ),
                   title: Text('${removal['username'] ?? removal['user_id']}'),
                   subtitle: Text(l10n.cloudAccessRemovalPending),
-                  trailing: Wrap(
-                    spacing: 4,
-                    children: [
+                  actions: [
                       if (!managerOnly)
                         TextButton(
                           onPressed: busy
@@ -1524,8 +1570,7 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
                               },
                         child: Text(l10n.cloudAccessRotateToRemove),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
               for (final restricted
                   in (dist['restricted_to_viewer'] as List? ?? const [])
@@ -1643,10 +1688,12 @@ class _PendingAddition extends StatelessWidget {
               ),
             if (status == 'waiting_for_owner')
               for (final card in cards)
-                Row(
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
                   children: [
-                    Expanded(
-                      child: Text(
+                    Text(
                         l10n.cloudAccessDeviceFingerprint(
                           service.cardFingerprint(
                             Map<String, dynamic>.from(card['card'] as Map),
@@ -1657,7 +1704,6 @@ class _PendingAddition extends StatelessWidget {
                           fontSize: 12,
                         ),
                       ),
-                    ),
                     TextButton(
                       onPressed: busy
                           ? null

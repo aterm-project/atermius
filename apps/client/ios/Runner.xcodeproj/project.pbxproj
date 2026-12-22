@@ -16,6 +16,7 @@
 		B7D0F1E12F1A000100C0FFEE /* FileDragOut.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D0F1E02F1A000100C0FFEE /* FileDragOut.swift */; };
 		B7D0F1E32F1A000100C0FFEE /* FileDragOutInteraction.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D0F1E22F1A000100C0FFEE /* FileDragOutInteraction.swift */; };
 		B7D0F1E52F1A000100C0FFEE /* FileDragOutChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D0F1E42F1A000100C0FFEE /* FileDragOutChannel.swift */; };
+		B7D0F1F12F1A000100C0FFEE /* PcmAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D0F1F02F1A000100C0FFEE /* PcmAudio.swift */; };
 		D9C0B2042F3C000100C0FFEE /* ICloudSyncChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9C0B2032F3C000100C0FFEE /* ICloudSyncChannel.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
@@ -65,6 +66,7 @@
 		B7D0F1E02F1A000100C0FFEE /* FileDragOut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDragOut.swift; sourceTree = "<group>"; };
 		B7D0F1E22F1A000100C0FFEE /* FileDragOutInteraction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDragOutInteraction.swift; sourceTree = "<group>"; };
 		B7D0F1E42F1A000100C0FFEE /* FileDragOutChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileDragOutChannel.swift; sourceTree = "<group>"; };
+		B7D0F1F02F1A000100C0FFEE /* PcmAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PcmAudio.swift; sourceTree = "<group>"; };
 		D9C0B2032F3C000100C0FFEE /* ICloudSyncChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ICloudSyncChannel.swift; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
@@ -177,6 +179,7 @@
 				B7D0F1E02F1A000100C0FFEE /* FileDragOut.swift */,
 				B7D0F1E22F1A000100C0FFEE /* FileDragOutInteraction.swift */,
 				B7D0F1E42F1A000100C0FFEE /* FileDragOutChannel.swift */,
+				B7D0F1F02F1A000100C0FFEE /* PcmAudio.swift */,
 				D9C0B2032F3C000100C0FFEE /* ICloudSyncChannel.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -444,6 +447,7 @@
 				B7D0F1E12F1A000100C0FFEE /* FileDragOut.swift in Sources */,
 				B7D0F1E32F1A000100C0FFEE /* FileDragOutInteraction.swift in Sources */,
 				B7D0F1E52F1A000100C0FFEE /* FileDragOutChannel.swift in Sources */,
+				B7D0F1F12F1A000100C0FFEE /* PcmAudio.swift in Sources */,
 				D9C0B2042F3C000100C0FFEE /* ICloudSyncChannel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

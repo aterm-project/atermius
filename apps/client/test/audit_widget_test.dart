@@ -43,6 +43,13 @@ void main() {
 
       try {
         await tester.pumpWidget(AtermiusApp(controller: controller));
+        // The app reads the remembered server before it builds its first page.
+        for (var i = 0; i < 20; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
         final pendingLoad = controller.loadAudit();
         expect(controller.auditLoading, isTrue);
         expect(controller.auditPageEvents, isEmpty);
@@ -98,7 +105,7 @@ void main() {
             reason: 'missing Vault action label: $label',
           );
         }
-        expect(find.textContaining('当前显示 Personal vault 的事件'), findsOneWidget);
+        expect(find.textContaining('Showing events for'), findsOneWidget);
 
         api.errors.add(
           const ApiException(
@@ -114,7 +121,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text("Couldn't load audit records"), findsOneWidget);
         expect(find.bySemanticsLabel("Couldn't load audit records"), findsOneWidget);
-        expect(find.textContaining('游标已过期'), findsOneWidget);
+        expect(find.textContaining('The audit cursor expired.'), findsOneWidget);
 
         await tester.tap(find.text('Retry from the first page'));
         await tester.pumpAndSettle();

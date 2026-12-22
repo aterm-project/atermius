@@ -192,6 +192,37 @@ void main() {
     );
   });
 
+  test('a device choice saves only what the session shares', () async {
+    final current = await repository.updateHost(
+      host: original.copyWith(
+        manifest: const RdpSettings(
+          resolution: RdpResolutionMode.fixed,
+          width: 1920,
+          height: 1080,
+          clipboardFiles: true,
+        ).applyTo(original.manifest),
+      ),
+      baseRevisionId: original.revisionId!,
+    );
+    // The session's copy is older: its display values must not come back.
+    await DesktopDisplayPersistence.saveLocal(
+      repository: repository,
+      updated: original.copyWith(
+        manifest: const RdpSettings(
+          microphone: true,
+          printers: RdpPrinterMode.all,
+        ).applyTo(original.manifest),
+      ),
+      isCurrent: () => true,
+      devices: true,
+    );
+    final saved = RdpSettings.of((await repository.getHost(current.id))!);
+    expect(saved.microphone, isTrue);
+    expect(saved.printers, RdpPrinterMode.all);
+    expect(saved.width, 1920);
+    expect(saved.clipboardFiles, isTrue);
+  });
+
   test('a stale session resolution change never re-enables redirections disabled since', () async {
     // The Host as it was when the session connected: everything redirected.
     const permissive = RdpSettings(

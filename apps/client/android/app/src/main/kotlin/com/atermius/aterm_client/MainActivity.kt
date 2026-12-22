@@ -16,6 +16,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var pcmAudio: PcmAudio? = null
     private var fullscreenChannel: MethodChannel? = null
     private var fullscreenRequested = false
     private var savedSystemUiFlags: Int? = null
@@ -26,6 +27,7 @@ class MainActivity : FlutterActivity() {
     private var resumed = false
     private var rdpStorage: RdpStorageAccess? = null
     private var rdpPermissions: RdpDevicePermissions? = null
+    private var rdpUsb: RdpUsbAccess? = null
     private var externalFileOpener: ExternalFileOpener? = null
     private var fileDragOut: FileDragOut? = null
     private var keyboardCapture: KeyboardCapture? = null
@@ -170,8 +172,10 @@ class MainActivity : FlutterActivity() {
         EngineChannels.attach(flutterEngine, applicationContext)
         EngineHolder.activityAttached(this)
         loadRdpEngine()
+        pcmAudio = PcmAudio(flutterEngine.dartExecutor.binaryMessenger)
         rdpStorage = RdpStorageAccess(this, flutterEngine.dartExecutor.binaryMessenger) { resumed }
         rdpPermissions = RdpDevicePermissions(this, flutterEngine.dartExecutor.binaryMessenger) { resumed }
+        rdpUsb = RdpUsbAccess(this, flutterEngine.dartExecutor.binaryMessenger) { resumed }
         externalFileOpener = ExternalFileOpener(this, flutterEngine.dartExecutor.binaryMessenger)
         fileDragOut = FileDragOut(this, flutterEngine.dartExecutor.binaryMessenger)
         appUpdate = AppUpdateInstaller(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -336,10 +340,14 @@ class MainActivity : FlutterActivity() {
         // Reads still waiting for a download fail; the copies are Dart's.
         fileDragOut?.close()
         fileDragOut = null
+        pcmAudio?.close()
+        pcmAudio = null
         rdpStorage?.close()
         rdpStorage = null
         rdpPermissions?.close()
         rdpPermissions = null
+        rdpUsb?.close()
+        rdpUsb = null
         transferChannel?.setMethodCallHandler(null)
         transferChannel = null
         sshKeepaliveChannel?.setMethodCallHandler(null)

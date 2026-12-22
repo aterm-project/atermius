@@ -87,9 +87,9 @@ class SshKeepaliveSetting extends StatelessWidget {
     final hours = minutes ~/ 60;
     final base = _t(
       context,
-      zh: '每 $hours 小时轮换会话密钥',
+      zh: '每 $hours 小时',
       en: hours == 1 ? 'Every 1 hour' : 'Every $hours hours',
-      ja: '$hours 時間ごとに鍵更新',
+      ja: '$hours 時間ごと',
       ru: hours == 1 ? 'Каждый час' : 'Каждые $hours ч',
     );
     return minutes == sshKeepaliveRekeyMinutesDefault
@@ -113,11 +113,6 @@ class SshKeepaliveSetting extends StatelessWidget {
       listenable: Listenable.merge([keepalive, pasteSafety]),
       builder: (context, _) {
         final policy = keepalive.policy;
-        final secondary = TextStyle(
-          color: context.palette.muted,
-          fontSize: 12,
-          height: 1.35,
-        );
         return Column(
           key: const ValueKey('ssh_keepalive_setting'),
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,17 +253,6 @@ class SshKeepaliveSetting extends StatelessWidget {
               ),
               value: pasteSafety.enabled,
               onChanged: (value) => unawaited(pasteSafety.setEnabled(value)),
-            ),
-            Text(
-              _t(
-                context,
-                zh: '保活设置仅对新建 SSH 连接和跳板链生效。',
-                en: 'Keepalive settings apply to new SSH connections and jump chains.',
-                ja: 'キープアライブ設定は新規 SSH 接続と踏み台チェーンに適用されます。',
-                ru: 'Настройки keepalive применяются к новым SSH-подключениям и цепочкам переходов.',
-              ),
-              key: const ValueKey('ssh_keepalive_note'),
-              style: secondary,
             ),
             if (keepalive.writeFailed || pasteSafety.writeFailed)
               Padding(

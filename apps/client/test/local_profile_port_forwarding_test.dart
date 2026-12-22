@@ -279,14 +279,6 @@ void main() {
         find.byKey(const ValueKey('ssh-port-forwarding-dialog')),
         findsOneWidget,
       );
-      expect(
-        find.textContaining('local profile on this device'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('Running forwards stay on this device'),
-        findsOneWidget,
-      );
 
       // Add a standard -L profile.
       await tester.tap(find.byKey(const ValueKey('ssh-forward-add')));

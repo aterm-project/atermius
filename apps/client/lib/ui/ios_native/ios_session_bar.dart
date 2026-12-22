@@ -104,7 +104,6 @@ class IosSessionBar extends StatelessWidget {
     List<WorkspaceTab> live,
   ) async {
     final l10n = context.l10n;
-    final isZh = Localizations.localeOf(context).languageCode == 'zh';
     final toolActions = <WorkspaceAction>[
       if (onToggleTools != null)
         WorkspaceAction(
@@ -116,12 +115,7 @@ class IosSessionBar extends StatelessWidget {
       if (onProbeHealth != null && current != null && current.isConnected)
         WorkspaceAction(
           'ios_session_probe_health',
-          switch (Localizations.localeOf(context).languageCode) {
-            'zh' => '立即探活链路',
-            'ja' => '接続を即時確認',
-            'ru' => 'Проверить канал сейчас',
-            _ => 'Probe Link Health',
-          },
+          l10n.iosProbeLink,
           Icons.network_check_rounded,
           onProbeHealth!,
         ),
@@ -133,7 +127,7 @@ class IosSessionBar extends StatelessWidget {
       if (live.length >= 2)
         WorkspaceAction(
           'ios_session_switch',
-          isZh ? '切换会话 (${live.length})' : 'Switch Session (${live.length})',
+          l10n.iosSwitchSession(live.length),
           Icons.layers_rounded,
           () => showIosSessionSwitcher(
             context,

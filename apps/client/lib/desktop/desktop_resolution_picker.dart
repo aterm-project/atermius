@@ -137,7 +137,7 @@ class _DesktopResolutionPickerState extends State<DesktopResolutionPicker> {
           decoration: InputDecoration(
             labelText: context.l10n.remoteResolution,
             helperText: widget.helper,
-            helperMaxLines: 3,
+            helperMaxLines: 8,
           ),
           items: [
             if (widget.allowServer)
@@ -206,7 +206,7 @@ class _DesktopResolutionPickerState extends State<DesktopResolutionPicker> {
           decoration: InputDecoration(
             labelText: context.l10n.localDisplay,
             helperText: context.l10n.scalesThisWindowOnlyTheRemote,
-            helperMaxLines: 2,
+            helperMaxLines: 4,
           ),
           items: [
             DropdownMenuItem(

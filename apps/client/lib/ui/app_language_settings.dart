@@ -146,17 +146,9 @@ class AppLanguageSettings extends StatelessWidget with IosFlushSettingsChild {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                Icon(Icons.translate, size: 20, color: context.palette.muted),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    l10n.languageSettingTitle,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-              ],
+            Text(
+              l10n.languageSettingTitle,
+              style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
             for (final language in AppLanguage.values)

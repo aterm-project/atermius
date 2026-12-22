@@ -198,7 +198,15 @@ class DesktopKeyboardSettings extends StatelessWidget
       children: [
         if (mobile) const _DesktopSoftKeyboardSettings(),
         if (mobile && capture) const SizedBox(height: 24),
-        if (capture) const KeyboardCaptureSettings(),
+        // The section is flush in its iPhone card (the rows above run to the
+        // edges), so what is not a row brings its own margin.
+        if (capture && isIosPhone(context))
+          const Padding(
+            padding: EdgeInsets.all(IosMetrics.rowPaddingH),
+            child: KeyboardCaptureSettings(),
+          )
+        else if (capture)
+          const KeyboardCaptureSettings(),
       ],
     );
   }
@@ -214,7 +222,6 @@ class _DesktopSoftKeyboardSettings extends StatelessWidget {
       if (isIosPhone(context)) {
         final l10n = context.l10n;
         final colors = IosColors.of(context);
-        final hairline = IosMetrics.hairline(context);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -235,40 +242,14 @@ class _DesktopSoftKeyboardSettings extends StatelessWidget {
               ],
               onChanged: (value) => unawaited(controller.select(value)),
             ),
-            SizedBox(
-              height: hairline,
-              child: ColoredBox(color: colors.separator),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                IosMetrics.rowPaddingH,
-                10,
-                IosMetrics.rowPaddingH,
-                12,
+            if (controller.writeFailed)
+              Padding(
+                padding: const EdgeInsets.all(IosMetrics.rowPaddingH),
+                child: Text(
+                  l10n.desktopKeyboardSaveFailed,
+                  style: IosType.footnote.copyWith(color: colors.destructive),
+                ),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    controller.mode == DesktopKeyboardMode.overlay
-                        ? l10n.desktopKeyboardOverlayDescription
-                        : l10n.desktopKeyboardResizeDescription,
-                    style: IosType.footnote.copyWith(
-                      color: colors.secondaryLabel,
-                    ),
-                  ),
-                  if (controller.writeFailed) ...[
-                    const SizedBox(height: 6),
-                    Text(
-                      l10n.desktopKeyboardSaveFailed,
-                      style: IosType.footnote.copyWith(
-                        color: colors.destructive,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
           ],
         );
       }
@@ -300,12 +281,6 @@ class _DesktopSoftKeyboardSettings extends StatelessWidget {
             onChanged: (value) {
               if (value != null) unawaited(controller.select(value));
             },
-          ),
-          const SizedBox(height: 8),
-          Text(
-            controller.mode == DesktopKeyboardMode.overlay
-                ? context.l10n.desktopKeyboardOverlayDescription
-                : context.l10n.desktopKeyboardResizeDescription,
           ),
           if (controller.writeFailed)
             Text(context.l10n.desktopKeyboardSaveFailed),

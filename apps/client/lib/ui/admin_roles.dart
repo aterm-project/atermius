@@ -5,7 +5,6 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 import '../app_controller.dart';
 import '../cloud/cloud_access_service.dart';
@@ -14,11 +13,10 @@ import '../l10n/l10n.dart';
 import 'admin_offboarding.dart';
 import 'admin_panel.dart';
 import 'admin_reauth.dart';
-import 'app_density.dart';
+import 'admin_table.dart';
 import 'app_theme.dart';
 import 'cloud_access/cloud_access_common.dart';
 import 'settings_scaffold.dart';
-import 'surfaces.dart';
 
 @immutable
 class InstanceRoleEntry {
@@ -366,12 +364,13 @@ class _AdminRolesSectionState extends State<AdminRolesSection> {
   }
 }
 
-String _grantedText(InstanceRoleEntry entry, AppLocalizations l10n) {
+String _grantedText(InstanceRoleEntry entry, BuildContext context) {
+  final l10n = context.l10n;
   if (entry.isRoot) return l10n.adminRoleServerConfigured;
   return [
     ?entry.grantedBy,
     if (entry.grantedAt case final at?)
-      DateFormat.yMMMd().format(at.toLocal()),
+      adminDate(context, at),
   ].join(' · ');
 }
 
@@ -417,136 +416,41 @@ class _RolesTable extends StatelessWidget {
   final String? openId;
   final ValueChanged<InstanceRoleEntry> onOpen;
 
-  /// Below this each row becomes a block of lines.
-  static const double _compactBelow = 620;
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final palette = context.palette;
-    final head = TextStyle(
-      fontSize: 11,
-      fontWeight: FontWeight.w600,
-      color: palette.muted,
-    );
-    final muted = TextStyle(fontSize: 12, color: palette.muted);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < _compactBelow;
-        return Container(
-          key: const ValueKey('admin_roles_table'),
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: palette.blockFill(SurfaceScope.depthOf(context) + 1),
-            borderRadius: BorderRadius.circular(
-              AppDensity.of(context).radiusMd,
-            ),
+    return AdminTable(
+      key: const ValueKey('admin_roles_table'),
+      columns: [
+        AdminColumn(l10n.adminUsersColumnUser, flex: 3),
+        AdminColumn(l10n.adminRoleColumnRole, flex: 2),
+        AdminColumn(l10n.adminRoleColumnTwoStep, flex: 2),
+        AdminColumn(l10n.adminRoleColumnGranted, flex: 3),
+      ],
+      rows: [
+        for (final entry in roles)
+          AdminRow(
+            key: ValueKey('admin_role_${entry.userId}'),
+            open: entry.userId == openId,
+            onTap: () => onOpen(entry),
+            cells: [
+              adminCellTitle(entry.username),
+              adminCell(context, instanceRoleLabel(l10n, entry.role)),
+              _TwoStepState(entry: entry),
+              adminCell(context, _grantedText(entry, context), muted: true),
+            ],
+            compact: [
+              adminCellTitle(entry.username),
+              const SizedBox(height: 3),
+              adminCell(
+                context,
+                instanceRoleLabel(l10n, entry.role),
+                muted: true,
+              ),
+              if (!entry.mfaEnabled) _TwoStepState(entry: entry),
+            ],
           ),
-          child: Material(
-            type: MaterialType.transparency,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (!compact)
-                  Container(
-                    color: palette.surfaceSoft,
-                    padding: const EdgeInsets.fromLTRB(14, 9, 10, 9),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: Text(l10n.adminUsersColumnUser, style: head),
-                        ),
-                        Expanded(
-                          flex: 2,
-                          child: Text(l10n.adminRoleColumnRole, style: head),
-                        ),
-                        Expanded(
-                          flex: 2,
-                          child: Text(
-                            l10n.adminRoleColumnTwoStep,
-                            style: head,
-                          ),
-                        ),
-                        Expanded(
-                          flex: 3,
-                          child: Text(
-                            l10n.adminRoleColumnGranted,
-                            style: head,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                for (final entry in roles)
-                  InkWell(
-                    key: ValueKey('admin_role_${entry.userId}'),
-                    onTap: () => onOpen(entry),
-                    child: Container(
-                      color: entry.userId == openId
-                          ? palette.lime.withValues(alpha: .14)
-                          : null,
-                      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-                      child: compact
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  entry.username,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                Text(
-                                  instanceRoleLabel(l10n, entry.role),
-                                  style: muted,
-                                ),
-                                if (!entry.mfaEnabled)
-                                  _TwoStepState(entry: entry),
-                              ],
-                            )
-                          : Row(
-                              children: [
-                                Expanded(
-                                  flex: 3,
-                                  child: Text(
-                                    entry.username,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                Expanded(
-                                  flex: 2,
-                                  child: Text(
-                                    instanceRoleLabel(l10n, entry.role),
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                ),
-                                Expanded(
-                                  flex: 2,
-                                  child: _TwoStepState(entry: entry),
-                                ),
-                                Expanded(
-                                  flex: 3,
-                                  child: Text(
-                                    _grantedText(entry, l10n),
-                                    overflow: TextOverflow.ellipsis,
-                                    style: muted,
-                                  ),
-                                ),
-                              ],
-                            ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
+      ],
     );
   }
 }
@@ -639,7 +543,7 @@ class _RoleDetailsState extends State<_RoleDetails> {
         if (!entry.mfaEnabled && !entry.isRoot)
           Text(l10n.adminRoleInactive, style: muted),
         const SizedBox(height: 6),
-        Text(_grantedText(entry, l10n), style: muted),
+        Text(_grantedText(entry, context), style: muted),
         const SizedBox(height: 10),
         if (_error case final error?)
           Text(

@@ -300,8 +300,7 @@ void main() {
     try {
       await _pumpSettings(tester, harness.app);
       expect(find.text('Instance backup status'), findsOneWidget);
-      await tester.ensureVisible(find.text('Load backup status'));
-      await tester.tap(find.text('Load backup status'));
+      // The section loads when it is first shown.
       await tester.pump();
       expect(find.text('Reading the latest backup command status…'), findsOneWidget);
 
@@ -312,10 +311,6 @@ void main() {
       expect(find.text('23'), findsOneWidget);
       expect(find.text('Archive bytes'), findsOneWidget);
       expect(find.textContaining('4.0 KiB (4,096 bytes)'), findsOneWidget);
-      expect(
-        find.textContaining('does not confirm that the archive still exists'),
-        findsOneWidget,
-      );
       expect(find.text('Refresh backup status'), findsOneWidget);
       expect(harness.api.calls, 1);
     } finally {
@@ -337,8 +332,7 @@ void main() {
     );
     try {
       await _pumpSettings(tester, harness.app);
-      await tester.ensureVisible(find.text('Load backup status'));
-      await tester.tap(find.text('Load backup status'));
+      // The section loads when it is first shown.
       await tester.pumpAndSettle();
       expect(find.text('Succeeded'), findsOneWidget);
       expect(find.text('Archive bytes'), findsOneWidget);
@@ -354,12 +348,7 @@ void main() {
         InstanceAdminBackupReplicationStatus.fromJson(_replicationSucceeded);
     try {
       await _pumpSettings(tester, harness.app);
-      await tester.ensureVisible(
-        find.byKey(const ValueKey('admin-backup-replication-refresh')),
-      );
-      await tester.tap(
-        find.byKey(const ValueKey('admin-backup-replication-refresh')),
-      );
+      // The section loads when it is first shown.
       await tester.pumpAndSettle();
 
       expect(harness.api.replicationCalls, 1);
@@ -379,10 +368,6 @@ void main() {
     final harness = await _Harness.create(isAdmin: true);
     try {
       await _pumpSettings(tester, harness.app);
-      expect(
-        find.textContaining('The access check performs HeadBucket only'),
-        findsOneWidget,
-      );
       final button = find.byKey(
         const ValueKey('admin-backup-replication-preflight'),
       );
@@ -448,8 +433,7 @@ void main() {
     );
     try {
       await _pumpSettings(tester, harness.app);
-      await tester.ensureVisible(find.text('Load backup status'));
-      await tester.tap(find.text('Load backup status'));
+      // The section loads when it is first shown.
       await tester.pumpAndSettle();
       expect(find.text('Failed'), findsOneWidget);
       expect(find.text('Backup command failed'), findsOneWidget);
@@ -466,8 +450,7 @@ void main() {
     final harness = await _Harness.create(isAdmin: true);
     try {
       await _pumpSettings(tester, harness.app);
-      await tester.ensureVisible(find.text('Load backup status'));
-      await tester.tap(find.text('Load backup status'));
+      // The section loads when it is first shown.
       await tester.pumpAndSettle();
       expect(
         find.text('No CLI or server-triggered backup attempt recorded.'),

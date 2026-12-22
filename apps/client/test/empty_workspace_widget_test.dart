@@ -121,7 +121,7 @@ void main() {
       await tester.tap(find.text('Accept invitation'));
       await tester.pumpAndSettle();
       expect(find.text('Accept Vault invitation'), findsOneWidget);
-      expect(find.text('Current account'), findsOneWidget);
+      expect(find.textContaining('Current account: '), findsOneWidget);
       expect(find.text('Accept and unlock Vault'), findsOneWidget);
 
       await tester.tap(find.text('Cancel'));

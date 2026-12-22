@@ -116,6 +116,8 @@ Future<void> main(List<String> arguments) async {
   arguments = await appUpdateStartup(arguments);
   WidgetsFlutterBinding.ensureInitialized();
   serializeSecureStorageCalls();
+  // Bounded browser-drop policy + central drop cleanup before any root runs.
+  initializeFileDrop();
   if (RdpAcceleration.supported) await RdpAcceleration.instance.initialized;
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     initializeAndroidTrackpad();
@@ -165,8 +167,6 @@ Future<void> main(List<String> arguments) async {
       }
     },
   );
-  // Bounded browser-drop policy + central drop cleanup before any root runs.
-  initializeFileDrop();
   // Background Service: Atermius may already run hidden behind its
   // notification-area icon. An ordinary start then brings that window back
   // and ends here, before anything of this one is shown.

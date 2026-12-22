@@ -42,8 +42,6 @@ class IosEmptyState extends StatelessWidget {
               Text(
                 message!,
                 textAlign: TextAlign.center,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
                 style: IosType.subheadline.copyWith(color: c.secondaryLabel),
               ),
             ],

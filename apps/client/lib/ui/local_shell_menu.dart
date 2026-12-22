@@ -150,12 +150,17 @@ class _LocalShellOptionsDialogState extends State<_LocalShellOptionsDialog> {
             DropdownButtonFormField<LocalShellKind>(
               key: const ValueKey('local_shell_kind'),
               initialValue: _kind,
+              isExpanded: true,
               decoration: InputDecoration(labelText: l10n.shellLocalShellLabel),
               items: [
                 for (final kind in widget.kinds)
                   DropdownMenuItem(
                     value: kind,
-                    child: Text(localShellKindLabel(l10n, kind)),
+                    child: Text(
+                      localShellKindLabel(l10n, kind),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
               ],
               onChanged: (value) {

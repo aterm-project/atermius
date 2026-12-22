@@ -17,6 +17,12 @@ import '../platform/local_clipboard.dart';
 import '../ssh/ssh_service.dart';
 import '../ssh/port_forward_runtime_contract.dart';
 import '../ssh/ssh_transport.dart' as transport;
+import 'audio/gateway_sound.dart';
+import 'audio/pcm_player.dart';
+import 'desktop_audio.dart';
+import 'desktop_device_controller.dart';
+import 'desktop_devices.dart';
+import 'rdp_usb.dart';
 import 'desktop_clipboard_sync.dart';
 import 'desktop_display.dart';
 import 'direct/connection.dart';
@@ -56,7 +62,194 @@ class DesktopSession extends ChangeNotifier {
     this.permissions,
     this.permissionViewWait = const Duration(seconds: 2),
     this.localClipboard,
+    this.serverSound,
+    this.pcmPlayerForTesting,
   });
+
+  /// Whether the server's desktop gateway carries sound (its instance
+  /// capability `desktop_audio_v1`; older servers refuse the request).
+  final bool Function()? serverSound;
+
+  @visibleForTesting
+  final PcmPlayer Function()? pcmPlayerForTesting;
+
+  /// Sound of the current gateway connection; the built-in engine plays its
+  /// own.
+  GatewaySound? _sound;
+
+  /// Prepares the sound of a gateway connection and returns what to ask the
+  /// gateway for: `local` (play it here), `remote` (leave it on the remote
+  /// computer) or null (no sound).
+  String? _gatewaySound(HostRecord host, {required bool carried}) {
+    _sound?.close();
+    _sound = null;
+    if (host.protocol != HostProtocol.rdp) {
+      audio.state = DesktopSoundState.unsupported;
+      return null;
+    }
+    final mode = RdpSettings.of(host).audio;
+    if (mode != RdpAudioMode.local) {
+      audio.state = DesktopSoundState.disabledByHost;
+      return carried && mode == RdpAudioMode.remote ? 'remote' : null;
+    }
+    if (!carried) {
+      audio.state = DesktopSoundState.unsupported;
+      return null;
+    }
+    audio.state = DesktopSoundState.unknown;
+    _sound = GatewaySound(
+      audio: audio,
+      send: send,
+      createPlayer: pcmPlayerForTesting,
+    );
+    return 'local';
+  }
+
+  /// Mute, volume and why there may be no sound.
+  final audio = DesktopAudio();
+
+  /// Sound of the built-in RDP engine: what is known before it reports, and
+  /// where mute and volume go. They apply before the server opens its channel.
+  void _directSound(DirectDesktopConnection connection, RdpFeatures features) {
+    _sound?.close();
+    _sound = null;
+    audio.state = _rdp.audio != RdpAudioMode.local
+        ? DesktopSoundState.disabledByHost
+        : features.has(RdpFeatures.audioOut)
+        ? DesktopSoundState.unknown
+        : DesktopSoundState.unsupported;
+    var sent = 1000; // the engine starts at full
+    audio.output = (gain) {
+      final value = (gain * 1000).round();
+      if (value != sent) connection.send(['audioGain', sent = value]);
+    };
+  }
+
+  /// Local disks and USB devices of this session.
+  final devices = DesktopDevices();
+
+  /// Saves what an RDP session shares (microphone, camera, printers, smart
+  /// cards) to its Host; null where the session cannot change its Host.
+  Future<HostRecord> Function(HostRecord updated)? saveDeviceSettings;
+
+  /// What the running connection was made with: a different choice applies
+  /// only after a reconnect.
+  RdpSettings? _connectedRdp;
+  bool? _connectedLocalDisks;
+
+  DesktopDeviceController? _deviceController;
+  RdpDriveExpansion? _connectedDrives;
+
+  /// What this connection lets change while running.
+  bool _driveHotplug = false, _usbHotplug = false;
+
+  @visibleForTesting
+  RdpUsbSource? rdpUsbSourceForTesting;
+  RdpUsbSource? get _usbSource =>
+      rdpUsbSourceForTesting ?? platformRdpUsbSource();
+
+  void _attachDevices() {
+    final connection = _direct;
+    if (connection is! DesktopDeviceConnection) return;
+    if (!_driveHotplug && !_usbHotplug) return;
+    final expansion = _connectedDrives, id = _host?.id;
+    final drives = expansion?.drives ?? const [];
+    final folderCount = drives.length - (expansion?.mapped.length ?? 0);
+    final changes = platformRdpDeviceChanges();
+    final controller = _deviceController = DesktopDeviceController(
+      devices: devices,
+      connection: connection as DesktopDeviceConnection,
+      volumes: _driveHotplug ? _localDrives.source : null,
+      automatic: () => _localDrives.enabled(id),
+      folders: drives.sublist(0, folderCount),
+      connected: drives.sublist(folderCount),
+      switchChanges: _localDrives,
+      usb: _usbHotplug ? _usbSource : null,
+      savedUsb: _connectedRdp?.usbDevices ?? const [],
+      askPermission: _userStarted,
+    );
+    unawaited(controller.start(changes: changes, poll: changes == null));
+  }
+
+  void _detachDevices() {
+    _deviceController?.dispose();
+    _deviceController = null;
+  }
+
+  /// What the RDP engine of this device can share.
+  RdpFeatures get engineFeatures =>
+      rdpFeaturesForTesting ?? rdpEngineFeatures();
+
+  RdpLocalDrivesController get localDrivesController => _localDrives;
+
+  /// The saved Host of this session.
+  String? get savedHostId => _host?.id;
+
+  bool get canChangeRdpDevices =>
+      saveDeviceSettings != null && _host?.protocol == HostProtocol.rdp;
+
+  bool get devicesPendingReconnect {
+    final connected = _connectedRdp;
+    if (connected == null) return false;
+    final id = _host?.id;
+    return connected.microphone != _rdp.microphone ||
+        connected.cameras != _rdp.cameras ||
+        connected.printers != _rdp.printers ||
+        connected.smartCards != _rdp.smartCards ||
+        (_connectedLocalDisks != null &&
+            id != null &&
+            _connectedLocalDisks != _localDrives.enabled(id));
+  }
+
+  /// False when the Host could not be saved; nothing changed then.
+  Future<bool> changeRdpDevices({
+    bool? microphone,
+    bool? cameras,
+    bool? smartCards,
+    RdpPrinterMode? printers,
+  }) async {
+    final host = _host, save = saveDeviceSettings;
+    if (host == null || save == null || !canChangeRdpDevices) return false;
+    final next = _rdp.copyWith(
+      microphone: microphone,
+      cameras: cameras,
+      smartCards: smartCards,
+      printers: printers,
+    );
+    final manifest = next.applyTo(host.manifest);
+    try {
+      final saved = await save(
+        host.copyWith(manifest: manifest, clearManifest: manifest == null),
+      );
+      if (_disposed) return true;
+      if (saved.id == _host?.id) _host = saved;
+      _rdp = next;
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// The "Map local disks" choice of this device; applies on reconnect.
+  Future<void> setMapLocalDisks(bool value) async {
+    final id = _host?.id;
+    if (id == null) return;
+    await _localDrives.setEnabled(id, value);
+    if (!_disposed) notifyListeners();
+  }
+
+  /// [reconnect] of a session that is still up, asked for by the user to
+  /// apply a change.
+  Future<void> reconnectNow() async {
+    if (!canReconnect || _reconnecting) return;
+    if (state != 'disconnected') {
+      await close();
+      if (_disposed) return;
+      state = 'disconnected';
+    }
+    await reconnect();
+  }
 
   /// Latest saved revision of a Host by id; null when it no longer exists or
   /// the caller cannot tell. "Restore connection" and recovery use it, so
@@ -618,8 +811,10 @@ class DesktopSession extends ChangeNotifier {
       return;
     }
     channel.sink.add(ticket);
+    final sound = _gatewaySound(host, carried: serverSound?.call() ?? false);
     channel.sink.add(
       jsonEncode({
+        'audio': ?sound,
         'protocol': host.protocol.name,
         if (host.rdpCertificateSha256 != null)
           'certificate_sha256': host.rdpCertificateSha256,
@@ -655,6 +850,8 @@ class DesktopSession extends ChangeNotifier {
     int height = 800,
     void Function(Map<String, dynamic> frame)? onControl,
   }) async {
+    // Links are silent on purpose (docs/CLOUD-SHARING.md).
+    audio.state = DesktopSoundState.unsupported;
     try {
       final channel = WebSocketChannel.connect(socketUri);
       _channel = channel;
@@ -748,6 +945,10 @@ class DesktopSession extends ChangeNotifier {
   }
 
   Future<void> _startLocal(HostRecord host, int attempt, int? gatewayPort) async {
+    _detachDevices();
+    _connectedDrives = null;
+    _driveHotplug = _usbHotplug = false;
+    devices.unsupported = false;
     if (directConnectionForTesting == null &&
         gatewayPort == null &&
         host.protocol == HostProtocol.rdp &&
@@ -905,6 +1106,16 @@ class DesktopSession extends ChangeNotifier {
         const Duration(seconds: 35),
         () => _fail(currentL10n.theRemoteDesktopConnectionTimedOut),
       );
+      if (host.protocol == HostProtocol.rdp) {
+        _directSound(
+          _direct!,
+          directConnectionForTesting == null
+              ? rdpEngineFeatures()
+              : rdpFeaturesForTesting ?? rdpEngineFeatures(),
+        );
+      } else {
+        audio.state = DesktopSoundState.unsupported;
+      }
       _directSubscription = _direct!.events.listen(
         (event) {
           if (_closed || attempt != _directAttempt) {
@@ -1017,6 +1228,8 @@ class DesktopSession extends ChangeNotifier {
             final saved = event.savedPaths;
             if (saved != null) onFilesSaved?.call(saved);
             notifyListeners();
+          } else if (event is DesktopAudioState) {
+            audio.state = event.state;
           } else if (event is DesktopNotice) {
             _notice(event.text);
           }
@@ -1078,6 +1291,7 @@ class DesktopSession extends ChangeNotifier {
           if (!_closed && state != 'connected') {
             _setupTimeout?.cancel();
             state = 'connected';
+            _attachDevices();
             notifyListeners();
             // Like mstsc, each connection starts with the local text; remote
             // text from before this point never replaces it. A connection
@@ -1120,13 +1334,21 @@ class DesktopSession extends ChangeNotifier {
   }
 
   void _listen(Stream<List<int>> bytes, {HostRecord? localHost}) {
+    // A gateway carries no disks or USB devices.
+    devices.unsupported = true;
     display.send = send;
     _setupTimeout = Timer(
       const Duration(seconds: 30),
       () => _fail(currentL10n.remoteDesktopSetupTimedOutCheck),
     );
     var handshakePending = localHost != null;
-    _subscription = decodeGuacamole(bytes)
+    final localSound = localHost == null
+        ? null
+        : _gatewaySound(localHost, carried: true);
+    var instructions = decodeGuacamole(bytes);
+    final sound = _sound;
+    if (sound != null) instructions = separateSound(instructions, sound.take);
+    _subscription = instructions
         .asyncMap((v) async {
           if (handshakePending) {
             if (v.first != 'args')
@@ -1138,7 +1360,7 @@ class DesktopSession extends ChangeNotifier {
               );
             handshakePending = false;
             send(['size', 1280, 800, 96]);
-            send(['audio']);
+            send(['audio', if (localSound == 'local') 'audio/L16']);
             send(['video']);
             send(['image', 'image/png', 'image/jpeg']);
             final options = <String, String>{
@@ -1152,7 +1374,8 @@ class DesktopSession extends ChangeNotifier {
               'security': 'any',
               'resize-method': 'display-update',
               'force-lossless': 'true',
-              'disable-audio': 'true',
+              'disable-audio': localSound == 'local' ? 'false' : 'true',
+              'console-audio': localSound == 'remote' ? 'true' : 'false',
               'disable-gfx': 'true',
               'ignore-cert': 'false',
               if (localHost.rdpCertificateSha256 != null)
@@ -1315,7 +1538,13 @@ class DesktopSession extends ChangeNotifier {
         _notice(currentL10n.rdpMapLocalDisksUnreadable);
       }
     }
+    _driveHotplug =
+        drives && local.offered && engine.has(RdpFeatures.driveHotplug);
+    _usbHotplug = engine.has(RdpFeatures.usb) && _usbSource != null;
+    _connectedDrives = expansion;
     final config = effective.toNativeConfig(
+      driveHotplug: _driveHotplug,
+      usbHotplug: _usbHotplug,
       features: engine,
       initialWidth: 1280,
       initialHeight: 800,
@@ -1325,6 +1554,11 @@ class DesktopSession extends ChangeNotifier {
           : null,
     );
     rdpConfig = config;
+    _connectedRdp = settings;
+    // With hot-plug the switch applies at once, not after a reconnect.
+    _connectedLocalDisks = drives && local.offered && !_driveHotplug
+        ? local.enabled(host.id)
+        : null;
     if (expansion != null) _driveNotices(host, expansion);
     _permissionNotices(grants);
     if (config.unavailable.isNotEmpty) {
@@ -1466,11 +1700,16 @@ class DesktopSession extends ChangeNotifier {
     final cancellation = _tunnelCancellation;
     _tunnel = null;
     _tunnelCancellation = null;
+    _detachDevices();
     await _settle(tunnel?.close());
     await _settle(cancellation?.cancel());
     await _settle(_directSubscription?.cancel());
     await _settle(_direct?.close());
     _setupTimeout?.cancel();
+    _sound?.close();
+    _sound = null;
+    audio.output = null;
+    audio.state = DesktopSoundState.unknown;
     display.send = null;
     display.resetCursor();
     await _settle(_subscription?.cancel());
@@ -1493,6 +1732,8 @@ class DesktopSession extends ChangeNotifier {
     unawaited(_frameUpdates.close());
     unawaited(close());
     display.dispose();
+    audio.dispose();
+    devices.dispose();
     super.dispose();
   }
 }

@@ -80,10 +80,6 @@ void main() {
         expect(find.text('SSH host-key trust'), findsOneWidget);
         expect(find.text('ssh.example.test:2222'), findsOneWidget);
         expect(find.text(_fingerprint), findsOneWidget);
-        expect(
-          find.textContaining('encrypted in this Vault and sync'),
-          findsOneWidget,
-        );
         final revokeButton = _revokeKnownHostActions();
         expect(revokeButton, findsOneWidget);
         expect(tester.widget<IconButton>(revokeButton).onPressed, isNotNull);

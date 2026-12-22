@@ -1513,8 +1513,9 @@ void main() {
       );
       try {
         await app.saveHost(host);
+        // Saving a Host is silent; the sync status shows what still waits.
         expect(app.hosts.single.name, 'Queued host');
-        expect(app.noticeMessage, contains('本地待同步队列'));
+        expect(app.errorMessage, isNull);
         expect(await database.countPending(_vaultId), 1);
 
         (app as _RefreshFailingGroupApp).failNextRefresh = true;

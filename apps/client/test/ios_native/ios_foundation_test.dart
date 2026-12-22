@@ -2,8 +2,10 @@
 import 'package:aterm_client/ui/app_theme.dart';
 import 'package:aterm_client/ui/home_sidebar.dart';
 import 'package:aterm_client/ui/ios_native/ios_native.dart';
+import 'package:aterm_client/ui/password_field.dart';
 import 'package:aterm_client/ui/workspace_controls.dart';
 import 'package:aterm_client/ui/workspace_tab_bar.dart';
+import 'package:flutter/cupertino.dart' show CupertinoTextField;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,6 +30,40 @@ void _iphoneAir(WidgetTester tester, {bool landscape = false}) {
 }
 
 void main() {
+  testWidgets('a secret row shows its password again on request', (
+    tester,
+  ) async {
+    _iphoneAir(tester);
+    final controller = TextEditingController(text: 'saved-secret');
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _app(
+        ListView(
+          children: [
+            IosTextFieldRow(
+              label: 'Password',
+              fieldKey: const ValueKey('secret'),
+              controller: controller,
+              secret: true,
+            ),
+          ],
+        ),
+      ),
+    );
+    bool hidden() => tester
+        .widget<CupertinoTextField>(find.byKey(const ValueKey('secret')))
+        .obscureText;
+    expect(hidden(), isTrue);
+    await tester.tap(find.byKey(passwordRevealKey('secret')));
+    await tester.pump();
+    expect(hidden(), isFalse);
+    await tester.tap(find.byKey(passwordRevealKey('secret')));
+    await tester.pump();
+    expect(hidden(), isTrue);
+    expect(controller.text, 'saved-secret');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('isIosPhone：iOS 手机视口为 true，横屏仍为 true，Android 为 false', (
     tester,
   ) async {

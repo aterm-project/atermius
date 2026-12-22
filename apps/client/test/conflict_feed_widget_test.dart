@@ -135,7 +135,7 @@ void main() {
 
         await tester.ensureVisible(find.text('Branch actions'));
         await tester.pump();
-        expect(find.text('delete edit'), findsOneWidget);
+        expect(find.text('Edited and deleted'), findsOneWidget);
         expect(find.text('Branch actions'), findsOneWidget);
         expect(find.text('Change'), findsOneWidget);
         expect(find.text('Current server version'), findsOneWidget);

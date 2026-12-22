@@ -781,6 +781,9 @@ class _SshForwardingPageState extends State<SshForwardingPage> {
             ),
             FilledButton(
               key: const ValueKey('r7fwd-delete-accept'),
+              style: FilledButton.styleFrom(
+                backgroundColor: context.palette.red,
+              ),
               onPressed: () => Navigator.pop(context, true),
               child: Text(context.l10n.delete),
             ),
@@ -997,8 +1000,6 @@ class _SshForwardingPageState extends State<SshForwardingPage> {
         children: [
           PageHeader(
             title: l10n.r7ForwardTitle,
-            subtitle:
-                '${_source.storageDescription} ${l10n.r7ForwardNoAutoStart}',
             actions: [
               FilledButton.icon(
                 key: const ValueKey('r7fwd-new-rule'),
@@ -1207,8 +1208,8 @@ class _SshForwardingPageState extends State<SshForwardingPage> {
           if (!savedIds.contains(profile.id)) (session, profile),
     ];
     final endpoint = host.username.isEmpty
-        ? '${host.address}:${host.port}'
-        : '${host.username}@${host.address}:${host.port}';
+        ? host.endpoint
+        : '${host.username}@${host.endpoint}';
     final avatarTone = live.isNotEmpty
         ? palette.teal
         : (connecting || pendingAny)
@@ -2496,7 +2497,9 @@ class _SshForwardingPageState extends State<SshForwardingPage> {
                 240.0,
                 360.0,
               );
+              // A Center that fills the height would leave the menu none.
               return Center(
+                heightFactor: 1,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(maxWidth: maxW),
                   child: ClipRSuperellipse(
@@ -3053,7 +3056,7 @@ class _HostPickerState extends State<_HostPicker> {
                     key: ValueKey('r7fwd-pick-${host.id}'),
                     leading: IosIconTile(icon: IosIcons.hosts, color: c.tint),
                     title: Text(host.name),
-                    subtitle: Text('${host.address}:${host.port}'),
+                    subtitle: Text(host.endpoint),
                     monoSubtitle: true,
                     accessory: IosRowAccessory.chevron,
                     onTap: () {
@@ -3093,7 +3096,7 @@ class _HostPickerState extends State<_HostPicker> {
                       key: ValueKey('r7fwd-pick-${host.id}'),
                       leading: const Icon(Icons.dns_outlined),
                       title: Text(host.name),
-                      subtitle: Text('${host.address}:${host.port}'),
+                      subtitle: Text(host.endpoint),
                       onTap: () => Navigator.pop(context, host),
                     ),
                 ],

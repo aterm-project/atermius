@@ -138,6 +138,15 @@ class TerminalPalettePreview extends StatelessWidget {
   }
 }
 
+/// Two tiles side by side wherever two of the common width do not fit, and
+/// everywhere with [fill].
+double _tileWidth(BoxConstraints constraints, {bool fill = false}) {
+  const common = 172.0;
+  final width = constraints.maxWidth;
+  if (!width.isFinite || (!fill && width >= common * 2 + 10)) return common;
+  return math.max(96.0, (width - 10) / 2);
+}
+
 /// One selectable palette card with a preview and its name.
 class TerminalPaletteTile extends StatelessWidget {
   const TerminalPaletteTile({
@@ -359,9 +368,7 @@ class TerminalSyncedThemeSelector extends StatelessWidget {
         final iosPhone = isIosPhone(context);
         return LayoutBuilder(
           builder: (context, constraints) {
-            final tileWidth = iosPhone && constraints.maxWidth.isFinite
-                ? math.max(120.0, (constraints.maxWidth - 10) / 2)
-                : 172.0;
+            final tileWidth = _tileWidth(constraints, fill: iosPhone);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -618,9 +625,7 @@ class _TerminalPaletteGalleryState extends State<TerminalPaletteGallery> {
           else
             LayoutBuilder(
               builder: (context, constraints) {
-                final tileWidth = constraints.maxWidth.isFinite
-                    ? math.max(120.0, (constraints.maxWidth - 10) / 2)
-                    : 172.0;
+                final tileWidth = _tileWidth(constraints, fill: true);
                 return Wrap(
                   spacing: 10,
                   runSpacing: 10,
@@ -732,31 +737,36 @@ class _TerminalPaletteGalleryState extends State<TerminalPaletteGallery> {
                   ),
                 ),
               ),
-              SegmentedButton<_PaletteFilter>(
-                key: const ValueKey('terminal_palette_filter'),
-                showSelectedIcon: false,
-                style: const ButtonStyle(
-                  visualDensity: VisualDensity.compact,
+              // A narrow card scales the row down instead of breaking words.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: SegmentedButton<_PaletteFilter>(
+                  key: const ValueKey('terminal_palette_filter'),
+                  showSelectedIcon: false,
+                  style: const ButtonStyle(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  segments: [
+                    ButtonSegment(
+                      value: _PaletteFilter.all,
+                      label: Text(l10n.r7UiPaletteFilterAll),
+                    ),
+                    ButtonSegment(
+                      value: _PaletteFilter.dark,
+                      icon: const Icon(Icons.dark_mode_outlined, size: 16),
+                      label: Text(l10n.r7UiPaletteFilterDark),
+                    ),
+                    ButtonSegment(
+                      value: _PaletteFilter.light,
+                      icon: const Icon(Icons.light_mode_outlined, size: 16),
+                      label: Text(l10n.r7UiPaletteFilterLight),
+                    ),
+                  ],
+                  selected: {_filter},
+                  onSelectionChanged: (value) =>
+                      setState(() => _filter = value.single),
                 ),
-                segments: [
-                  ButtonSegment(
-                    value: _PaletteFilter.all,
-                    label: Text(l10n.r7UiPaletteFilterAll),
-                  ),
-                  ButtonSegment(
-                    value: _PaletteFilter.dark,
-                    icon: const Icon(Icons.dark_mode_outlined, size: 16),
-                    label: Text(l10n.r7UiPaletteFilterDark),
-                  ),
-                  ButtonSegment(
-                    value: _PaletteFilter.light,
-                    icon: const Icon(Icons.light_mode_outlined, size: 16),
-                    label: Text(l10n.r7UiPaletteFilterLight),
-                  ),
-                ],
-                selected: {_filter},
-                onSelectionChanged: (value) =>
-                    setState(() => _filter = value.single),
               ),
             ],
           ),
@@ -771,7 +781,8 @@ class _TerminalPaletteGalleryState extends State<TerminalPaletteGallery> {
               ),
             )
           else
-            Wrap(
+            LayoutBuilder(
+              builder: (context, constraints) => Wrap(
               spacing: 10,
               runSpacing: 10,
               children: [
@@ -780,6 +791,7 @@ class _TerminalPaletteGalleryState extends State<TerminalPaletteGallery> {
                     key: const ValueKey('terminal_palette_option_synced'),
                     theme: buildTerminalColorTheme(widget.synced),
                     name: l10n.r7UiPaletteFollowSynced(widget.synced.label),
+                    width: _tileWidth(constraints),
                     selected: active == null,
                     onSelected: () => unawaited(_palettes.select(null)),
                   ),
@@ -788,11 +800,12 @@ class _TerminalPaletteGalleryState extends State<TerminalPaletteGallery> {
                     key: ValueKey('terminal_palette_option_${spec.id}'),
                     theme: _palettes.presetTheme(spec),
                     name: spec.name,
+                    width: _tileWidth(constraints),
                     selected: active?.id == spec.id,
                     onSelected: () => unawaited(_palettes.select(spec.id)),
                   ),
               ],
-            ),
+            )),
         ],
       );
     },

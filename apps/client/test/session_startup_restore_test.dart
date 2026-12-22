@@ -330,6 +330,17 @@ void main() {
           serverInitializer: () async => controller,
         ),
       );
+      // The first launch tries to make a local profile, which needs real time.
+      for (
+        var i = 0;
+        i < 100 && find.text('No local profiles yet').evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       await tester.pumpAndSettle();
       expect(find.text('No local profiles yet'), findsOneWidget);
       expect(api.profiles, 0);

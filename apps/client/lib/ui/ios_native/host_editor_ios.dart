@@ -43,7 +43,6 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
     final l10n = context.l10n;
     final canEdit = widget.canEdit;
     final prefix = widget.keyPrefix;
-    final lang = Localizations.localeOf(context).languageCode;
 
     final eligibleJumpHosts = jumpHostCandidates(
       widget.hosts,
@@ -240,9 +239,11 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
                 label: _protocol == HostProtocol.ssh
                     ? l10n.sshPasswordLabel
                     : l10n.passwordOptionalLabel,
-                placeholder: '••••••••',
+                placeholder: widget.existing == null
+                    ? l10n.password
+                    : '••••••••',
                 controller: _password,
-                obscureText: true,
+                secret: true,
                 enabled: canEdit,
               ),
             if (showInlineAuth && _kind == AuthKind.privateKey) ...[
@@ -252,7 +253,7 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
                 label: l10n.keyPassphraseOptional,
                 placeholder: l10n.keyPassphraseOptional,
                 controller: _passphrase,
-                obscureText: true,
+                secret: true,
                 enabled: canEdit,
               ),
             ],
@@ -315,7 +316,7 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
           children: [
             IosListRow(
               key: ValueKey('${prefix}_ios_advanced_toggle'),
-              title: Text(lang == 'zh' ? '高级选项' : 'Advanced'),
+              title: Text(l10n.advanced),
               value: _iosAdvancedExpanded || advancedSummaryParts.isEmpty
                   ? null
                   : advancedSummaryParts.join(' · '),

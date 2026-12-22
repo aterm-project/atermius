@@ -491,7 +491,7 @@ web-02 ansible_host=198.51.100.12 ansible_user=deploy
       expect(app.savedHosts, hasLength(1));
       expect(app.savedHosts.single.name, 'web-01');
       expect(
-        find.textContaining('1 Host(s) were saved before an error'),
+        find.textContaining('1 host was saved before an error'),
         findsOneWidget,
       );
     } finally {

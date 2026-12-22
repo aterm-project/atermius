@@ -371,24 +371,32 @@ class _IosUnlockViewState extends State<IosUnlockView> {
             key: widget.unlockButtonKey,
             pressedScale: 0.97,
             onTap: canSubmit ? _submit : null,
-            child: SizedBox(
-              height: 50,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 50),
               child: DecoratedBox(
                 decoration: ShapeDecoration(
                   color: canSubmit ? c.tint : c.fill,
                   shape: const StadiumBorder(),
                 ),
-                child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 8,
+                  ),
+                  child: Center(
+                  heightFactor: 1,
                   child: widget.busy
                       ? CupertinoActivityIndicator(color: c.onTint)
                       : Text(
                           widget.unlockLabel,
-                          maxLines: 1,
+                          maxLines: 2,
+                          textAlign: TextAlign.center,
                           overflow: TextOverflow.ellipsis,
                           style: IosType.headline.copyWith(
                             color: canSubmit ? c.onTint : c.tertiaryLabel,
                           ),
                         ),
+                ),
                 ),
               ),
             ),

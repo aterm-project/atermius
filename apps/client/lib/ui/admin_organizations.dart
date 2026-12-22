@@ -9,6 +9,7 @@ import '../cloud/cloud_access_service.dart';
 import '../domain/instance_access.dart';
 import '../l10n/l10n.dart';
 import 'admin_reauth.dart';
+import 'admin_table.dart';
 import 'app_density.dart';
 import 'app_motion.dart';
 import 'app_theme.dart';
@@ -533,7 +534,7 @@ class _OrganizationsTable extends StatelessWidget {
                     SizedBox(
                       width: _createdWidth,
                       child: Text(
-                        DateFormat.yMMMd().format(org.createdAt.toLocal()),
+                        adminDate(context, org.createdAt),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: muted,
@@ -805,7 +806,7 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
       const SizedBox(height: 4),
       Text(
         '${l10n.adminUsersColumnCreated} '
-        '${DateFormat.yMMMd().add_jm().format(org.createdAt.toLocal())}',
+        '${adminDate(context, org.createdAt, time: true)}',
         style: muted,
       ),
       if (org.activeOwnerCount == 0) ...[

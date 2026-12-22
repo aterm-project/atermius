@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../../l10n/l10n.dart';
+import '../desktop_audio.dart';
 
 sealed class DesktopEvent {}
 
@@ -113,6 +114,12 @@ class DesktopPointerPosition extends DesktopEvent {
   final int x, y;
 }
 
+/// What the built-in engine says about the sound of this session.
+class DesktopAudioState extends DesktopEvent {
+  DesktopAudioState(this.state);
+  final DesktopSoundState state;
+}
+
 class DesktopNotice extends DesktopEvent {
   DesktopNotice(this.text);
   final String text;
@@ -136,4 +143,15 @@ abstract interface class DirectDesktopConnection {
   void send(List<Object> command);
   void paste(String text);
   Future<void> close();
+}
+
+/// An engine connection that can change disks and USB devices while running.
+/// Each call answers false when it did not happen; none ends the session.
+abstract interface class DesktopDeviceConnection {
+  Future<bool> addDrive(String name, String path);
+  Future<bool> removeDrive(String name);
+
+  /// [fd] is an open descriptor of the device (Android), -1 elsewhere.
+  Future<bool> addUsb(int vendor, int product, int fd);
+  Future<bool> removeUsb(int vendor, int product);
 }

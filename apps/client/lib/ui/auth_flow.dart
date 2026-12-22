@@ -182,11 +182,8 @@ class _AuthFlowState extends State<AuthFlow> {
     _bootstrap.dispose();
     _deviceName.dispose();
     _vaultName.dispose();
-    _recoveryUsername.clear();
-    _recoveryCode.clear();
-    _recoveryNewPassword.clear();
-    _recoveryConfirmation.clear();
-    _recoveryDeviceName.clear();
+    // Not cleared here: a recovery dialog still open over this page would
+    // redraw mid-teardown. [_recoverAccount] clears them when it closes.
     _recoveryUsername.dispose();
     _recoveryCode.dispose();
     _recoveryNewPassword.dispose();
@@ -206,6 +203,7 @@ class _AuthFlowState extends State<AuthFlow> {
       body: LayoutBuilder(
         builder: (context, bounds) {
           final compact = bounds.maxWidth < 850;
+          final narrow = bounds.maxWidth < 420;
           return Stack(
             children: [
               Positioned.fill(
@@ -239,15 +237,28 @@ class _AuthFlowState extends State<AuthFlow> {
                     constraints: const BoxConstraints(maxWidth: 1160),
                     child: Padding(
                       padding: EdgeInsets.symmetric(
-                        horizontal: compact ? 20 : 48,
-                        vertical: 28,
+                        horizontal: narrow
+                            ? 12
+                            : compact
+                            ? 20
+                            : 48,
+                        vertical: narrow ? 16 : 28,
                       ),
                       child: compact
                           ? _compactContent(stage, minimal: minimal)
                           : Row(
                               children: [
                                 if (!minimal) ...[
-                                  Expanded(flex: 6, child: _brandPanel()),
+                                  // Scrolls in a window too short for it.
+                                  Expanded(
+                                    flex: 6,
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: SingleChildScrollView(
+                                        child: _brandPanel(),
+                                      ),
+                                    ),
+                                  ),
                                   const SizedBox(width: 56),
                                 ],
                                 Expanded(
@@ -321,22 +332,28 @@ class _AuthFlowState extends State<AuthFlow> {
             ),
           ),
           const SizedBox(width: 13),
-          // Flexible so the brand row cannot overflow a narrow sign-in page.
-          const Flexible(
-            child: Text(
-              'Atermius',
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.fade,
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -.4,
-              ),
+          // The badge moves under the name rather than cutting it off.
+          Flexible(
+            child: Wrap(
+              spacing: 9,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text(
+                  'Atermius',
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.fade,
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -.4,
+                  ),
+                ),
+                _Pill(label: context.l10n.selfHosted),
+              ],
             ),
           ),
-          const SizedBox(width: 9),
-          _Pill(label: context.l10n.selfHosted),
         ],
       ),
       if (showHero) ...[
@@ -406,16 +423,6 @@ class _AuthFlowState extends State<AuthFlow> {
           style: Theme.of(context).textTheme.headlineSmall
               ?.copyWith(fontWeight: FontWeight.w600),
         ),
-        const SizedBox(height: 7),
-        if (!minimal)
-          Text(
-            stage == ClientStage.server
-                ? context.l10n.enterTheUrlOfYourSelf
-                : stage == ClientStage.register
-                ? context.l10n.theFirstAccountCreatesItsVault
-                : context.l10n.yourPasswordUnlocksTheAccountKey,
-            style: TextStyle(color: context.palette.muted, height: 1.5),
-          ),
         const SizedBox(height: 24),
         if (app.insecureServerOrigin case final insecureOrigin?) ...[
           InsecureServerIndicator(
@@ -436,35 +443,10 @@ class _AuthFlowState extends State<AuthFlow> {
           _MessageBox(text: app.noticeMessage!, error: false),
         ],
         const SizedBox(height: 18),
-        if (minimal)
-          Align(
-            alignment: Alignment.centerRight,
-            child: const AppLanguageMenuButton(),
-          )
-        else ...[
-          // A gap, not a rule, sets the footer apart from the form.
-          const SizedBox(height: 17),
-          Row(
-            children: [
-              Icon(
-                Icons.shield_outlined,
-                color: context.palette.teal,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  context.l10n.secretsAreEncryptedInThisClient,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: context.palette.muted.withValues(alpha: .95),
-                  ),
-                ),
-              ),
-              const AppLanguageMenuButton(),
-            ],
-          ),
-        ],
+        Align(
+          alignment: Alignment.centerRight,
+          child: const AppLanguageMenuButton(),
+        ),
       ],
     );
     final needsDesktopScroll = !compact;
@@ -529,7 +511,9 @@ class _AuthFlowState extends State<AuthFlow> {
       constraints: BoxConstraints(maxWidth: appDialogWidth(context, 460)),
       child: Card(
         child: Padding(
-          padding: const EdgeInsets.all(28),
+          padding: EdgeInsets.all(
+            MediaQuery.sizeOf(context).width < 420 ? 20 : 28,
+          ),
           child: needsDesktopScroll
               ? SingleChildScrollView(child: formContent)
               : formContent,
@@ -600,15 +584,6 @@ class _AuthFlowState extends State<AuthFlow> {
           _allowInsecure
               ? context.l10n.insecureServerConnect
               : context.l10n.connectSecurely,
-        ),
-      ),
-      const SizedBox(height: 12),
-      Text(
-        context.l10n.remoteServersRequireHttpsHttpIs,
-        style: TextStyle(
-          color: context.palette.muted,
-          fontSize: 12,
-          height: 1.5,
         ),
       ),
     ],
@@ -693,19 +668,14 @@ class _AuthFlowState extends State<AuthFlow> {
             ],
           ),
           const SizedBox(height: 6),
-          TextButton.icon(
-            onPressed: app.busy || app.accountLifecycleBusy
-                ? null
-                : _cancelAccountDeletion,
-            icon: const Icon(Icons.restore_rounded, size: 17),
-            label: Text(context.l10n.cancelScheduledAccountDeletion),
-          ),
-          Text(
-            context.l10n.useTheAccountNameAndMaster,
-            style: TextStyle(
-              color: context.palette.muted,
-              fontSize: 12,
-              height: 1.45,
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: app.busy || app.accountLifecycleBusy
+                  ? null
+                  : _cancelAccountDeletion,
+              icon: const Icon(Icons.restore_rounded, size: 17),
+              label: Text(context.l10n.cancelScheduledAccountDeletion),
             ),
           ),
         ],
@@ -889,24 +859,31 @@ class _AuthFlowState extends State<AuthFlow> {
           icon: Icons.key_rounded,
         ),
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _text(
-                _deviceName,
-                context.l10n.deviceName,
-                icon: Icons.devices_rounded,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _text(
-                _vaultName,
-                context.l10n.firstVault,
-                icon: Icons.folder_outlined,
-              ),
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, bounds) {
+            final device = _text(
+              _deviceName,
+              context.l10n.deviceName,
+              icon: Icons.devices_rounded,
+            );
+            final vault = _text(
+              _vaultName,
+              context.l10n.firstVault,
+              icon: Icons.folder_outlined,
+            );
+            return bounds.maxWidth < 380
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [device, const SizedBox(height: 12), vault],
+                  )
+                : Row(
+                    children: [
+                      Expanded(child: device),
+                      const SizedBox(width: 10),
+                      Expanded(child: vault),
+                    ],
+                  );
+          },
         ),
         const SizedBox(height: 17),
         FilledButton.icon(
@@ -916,17 +893,6 @@ class _AuthFlowState extends State<AuthFlow> {
             isBootstrap
                 ? context.l10n.createOwnerAccount
                 : context.l10n.createInvitedAccount,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          isBootstrap
-              ? context.l10n.theBootstrapTokenIsOneUse
-              : context.l10n.thisOneUseInvitationIsBound,
-          style: TextStyle(
-            color: context.palette.muted,
-            fontSize: 12,
-            height: 1.5,
           ),
         ),
       ],
@@ -1137,54 +1103,69 @@ class _AuthFlowState extends State<AuthFlow> {
     try {
       input = await showAppDialog<_RecoveryInput>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
+        builder: (dialogContext) {
+          void submit() => Navigator.pop(
+            dialogContext,
+            _RecoveryInput(
+              username: _recoveryUsername.text,
+              recoveryCode: _recoveryCode.text,
+              newPassword: _recoveryNewPassword.text,
+              confirmationPassword: _recoveryConfirmation.text,
+              deviceName: _recoveryDeviceName.text,
+            ),
+          );
+          return AlertDialog(
+          scrollable: true,
           title: Text(context.l10n.recoverAccount),
           content: SizedBox(
             width: appDialogWidth(context, 470),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(context.l10n.useTheSaved256BitRecovery),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: _recoveryUsername,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      labelText: context.l10n.accountName,
-                    ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: _recoveryUsername,
+                  autofocus: true,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.accountName,
                   ),
-                  PasswordField(
-                    fieldKey: const ValueKey('account_recovery_code'),
-                    controller: _recoveryCode,
-                    decoration: InputDecoration(
-                      labelText: context.l10n.recoveryCode,
-                    ),
+                ),
+                const SizedBox(height: 10),
+                PasswordField(
+                  fieldKey: const ValueKey('account_recovery_code'),
+                  controller: _recoveryCode,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.recoveryCode,
                   ),
-                  PasswordField(
-                    fieldKey: const ValueKey('account_recovery_new_password'),
-                    controller: _recoveryNewPassword,
-                    decoration: InputDecoration(
-                      labelText: context.l10n.newMasterPassword12Characters,
-                    ),
+                ),
+                const SizedBox(height: 10),
+                PasswordField(
+                  fieldKey: const ValueKey('account_recovery_new_password'),
+                  controller: _recoveryNewPassword,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.newMasterPassword12Characters,
                   ),
-                  PasswordField(
-                    fieldKey: const ValueKey(
-                      'account_recovery_confirm_password',
-                    ),
-                    controller: _recoveryConfirmation,
-                    decoration: InputDecoration(
-                      labelText: context.l10n.confirmNewMasterPassword,
-                    ),
+                ),
+                const SizedBox(height: 10),
+                PasswordField(
+                  fieldKey: const ValueKey('account_recovery_confirm_password'),
+                  controller: _recoveryConfirmation,
+                  textInputAction: TextInputAction.next,
+                  decoration: InputDecoration(
+                    labelText: context.l10n.confirmNewMasterPassword,
                   ),
-                  TextField(
-                    controller: _recoveryDeviceName,
-                    decoration: InputDecoration(
-                      labelText: context.l10n.newDeviceName,
-                    ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _recoveryDeviceName,
+                  onSubmitted: (_) => submit(),
+                  decoration: InputDecoration(
+                    labelText: context.l10n.newDeviceName,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           actions: [
@@ -1193,22 +1174,12 @@ class _AuthFlowState extends State<AuthFlow> {
               child: Text(context.l10n.cancel2),
             ),
             FilledButton(
-              onPressed: () {
-                Navigator.pop(
-                  dialogContext,
-                  _RecoveryInput(
-                    username: _recoveryUsername.text,
-                    recoveryCode: _recoveryCode.text,
-                    newPassword: _recoveryNewPassword.text,
-                    confirmationPassword: _recoveryConfirmation.text,
-                    deviceName: _recoveryDeviceName.text,
-                  ),
-                );
-              },
+              onPressed: submit,
               child: Text(context.l10n.verifyRecoveryCode),
             ),
           ],
-        ),
+          );
+        },
       );
     } finally {
       _recoveryUsername.clear();
@@ -1285,6 +1256,7 @@ class _AuthFlowState extends State<AuthFlow> {
           barrierDismissible: false,
           builder: (dialogContext) => StatefulBuilder(
             builder: (dialogContext, setDialogState) => AlertDialog(
+              scrollable: true,
               title: Text(context.l10n.storeTheNewRecoveryCode),
               content: SizedBox(
                 width: appDialogWidth(context, 440),
@@ -1430,6 +1402,7 @@ class _AuthFlowState extends State<AuthFlow> {
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
+          scrollable: true,
           title: Text(context.l10n.requestThisDevice),
           content: SizedBox(
             width: appDialogWidth(context, 480),
@@ -1437,8 +1410,6 @@ class _AuthFlowState extends State<AuthFlow> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(context.l10n.aDeviceKeyPairIsGenerated),
-                const SizedBox(height: 16),
                 TextField(
                   controller: email,
                   decoration: InputDecoration(
@@ -1515,6 +1486,7 @@ class _AuthFlowState extends State<AuthFlow> {
     await showAppDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(context.l10n.importApprovedDevice),
         content: SizedBox(
           width: appDialogWidth(context, 500),
@@ -1645,7 +1617,11 @@ class _MessageBox extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: TextStyle(color: color, height: 1.4, fontSize: 12),
+              style: TextStyle(
+                color: context.palette.text,
+                height: 1.4,
+                fontSize: 12,
+              ),
             ),
           ),
         ],

@@ -56,6 +56,10 @@ class HostCardMetrics {
   /// Smallest comfortable tile width at text scale 1.
   static const minTileWidth = 220.0;
   static const maxTileWidth = 300.0;
+
+  /// The same where a finger hits the card: two 48 px buttons take so much of
+  /// a 220 px tile that no address can be read.
+  static const minTouchTileWidth = 264.0;
   static const spacing = 8.0;
 
   static const titleStrut = StrutStyle(
@@ -207,10 +211,23 @@ class HostCardMetrics {
   /// Russian or Japanese labels keep their ellipsis budget.
   int columnsFor(double width) {
     final scale = textScale.clamp(1.0, 1.6);
-    final minWidth = minTileWidth * scale;
+    final minWidth = (touch ? minTouchTileWidth : minTileWidth) * scale;
     final count = ((width + spacing) / (minWidth + spacing)).floor();
     return math.max(1, count);
   }
+
+  /// Width of one card of [gridDelegate] in [width].
+  double tileWidth(double width) {
+    final columns = columnsFor(width);
+    return (width - spacing * (columns - 1)) / columns;
+  }
+
+  /// Whether a card [tileWidth] wide has too little room for name and address
+  /// beside two 48 px buttons; the favorite then moves into the card's menu.
+  bool foldsFavorite(double tileWidth) =>
+      touch &&
+      tileWidth - padding.horizontal - iconBox - 8 - buttonExtent * 2 <
+          120 * textScale.clamp(1.0, 1.6);
 
   SliverGridDelegate gridDelegate(double width, {bool withMeta = true}) =>
       SliverGridDelegateWithFixedCrossAxisCount(

@@ -96,8 +96,11 @@ const _springLoadDelay = Duration(seconds: 1);
 const double _toolExtent = 36;
 const double _toolGap = 4;
 
-/// Listing rows have a fixed height (keyboard navigation scrolls by it).
+/// Listing rows have a fixed height (keyboard navigation scrolls by it). A
+/// narrow pane puts date and size under the name in a taller row.
 const double _rowExtent = 36;
+const double _compactRowExtent = 52;
+const double _compactWidth = 440;
 
 /// Extensions a double click opens in the built-in text editor where no
 /// external application can open files (the browser).
@@ -176,13 +179,13 @@ Future<RemoteFileConflictChoice> _fileConflictAt(
           ),
           TextButton(
             onPressed: () =>
-                Navigator.pop(context, RemoteFileConflictChoice.keepBoth),
-            child: Text(context.l10n.fileManagerKeepBoth),
+                Navigator.pop(context, RemoteFileConflictChoice.replace),
+            child: Text(context.l10n.fileManagerReplace),
           ),
           FilledButton(
             onPressed: () =>
-                Navigator.pop(context, RemoteFileConflictChoice.replace),
-            child: Text(context.l10n.fileManagerReplace),
+                Navigator.pop(context, RemoteFileConflictChoice.keepBoth),
+            child: Text(context.l10n.fileManagerKeepBoth),
           ),
         ],
       ),
@@ -307,6 +310,10 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
   final _searchFocus = FocusNode(debugLabel: 'Remote file search');
   final _listScroll = ScrollController();
   bool _editingPath = false;
+
+  /// Set by the last layout of the listing.
+  bool _compact = false;
+  double _extent = _rowExtent;
   bool _searching = false;
   FileWorkspaceController get model => widget.controller;
 
@@ -571,8 +578,8 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
   void _reveal(int index) {
     if (!_listScroll.hasClients) return;
     final position = _listScroll.position;
-    final top = index * _rowExtent;
-    final bottom = top + _rowExtent;
+    final top = index * _extent;
+    final bottom = top + _extent;
     if (top < position.pixels) {
       position.jumpTo(top);
     } else if (bottom > position.pixels + position.viewportDimension) {
@@ -822,10 +829,8 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
                   const Icon(Icons.folder_open_outlined, size: 16),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
+                    child: TailPathText(
                       model.path,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 13),
                     ),
                   ),
@@ -1464,6 +1469,7 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
               ),
               modified: _modifiedTime(item.attr.modifyTime),
               size: directory ? '—' : _fileSize(item.attr.size),
+              compact: _compact,
               trailing: PopupMenuButton<_FileAction>(
                 popUpAnimationStyle: AppMotion.menuStyle(context),
                 enabled: !disabled,
@@ -1616,6 +1622,8 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
       GestureDetector(
         key: const ValueKey('remote_file_background'),
         behavior: HitTestBehavior.opaque,
+        // The toolbar's buttons offer the same actions to screen readers.
+        excludeFromSemantics: true,
         onSecondaryTapUp: disabled
             ? null
             : (details) => _showMenuAt(details.globalPosition),
@@ -1805,6 +1813,9 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
         disabled: disabled,
         child: Center(child: Text(context.l10n.thisFolderIsEmpty)),
       );
+    } else if (model.entries.isEmpty && model.error != null) {
+      // The message above says what happened; no column titles under it.
+      listing = _background(disabled: disabled, child: const SizedBox.expand());
     } else if (entries.isEmpty && _query.isNotEmpty && !model.loading) {
       listing = _background(
         disabled: disabled,
@@ -1817,39 +1828,40 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
       );
     } else {
       listing = LayoutBuilder(
-        builder: (context, constraints) => SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(
-            width: constraints.maxWidth < 360 ? 360 : constraints.maxWidth,
-            child: Column(
-              children: [
+        builder: (context, constraints) {
+          _compact = constraints.maxWidth < _compactWidth;
+          _extent = _compact
+              ? MediaQuery.textScalerOf(context).scale(_compactRowExtent)
+              : _rowExtent;
+          return Column(
+            children: [
+              if (!_compact)
                 _FileDetailsRow(
                   name: Text(context.l10n.name),
                   modified: context.l10n.modified,
                   size: context.l10n.size,
                   header: true,
                 ),
-                Expanded(
-                  child: _background(
-                    disabled: disabled,
-                    child: ListView.builder(
-                      // A new folder starts at its top.
-                      key: ValueKey((model, model.path)),
-                      controller: _listScroll,
-                      // Bottom room so the last row stays reachable for a
-                      // background long-press/right-click.
-                      padding: const EdgeInsets.only(bottom: 48),
-                      itemExtent: _rowExtent,
-                      itemCount: entries.length,
-                      itemBuilder: (context, index) =>
-                          _row(entries[index], disabled),
-                    ),
+              Expanded(
+                child: _background(
+                  disabled: disabled,
+                  child: ListView.builder(
+                    // A new folder starts at its top.
+                    key: ValueKey((model, model.path)),
+                    controller: _listScroll,
+                    // Bottom room so the last row stays reachable for a
+                    // background long-press/right-click.
+                    padding: const EdgeInsets.only(bottom: 48),
+                    itemExtent: _extent,
+                    itemCount: entries.length,
+                    itemBuilder: (context, index) =>
+                        _row(entries[index], disabled),
                   ),
                 ),
-              ],
-            ),
-          ),
-        ),
+              ),
+            ],
+          );
+        },
       );
     }
     final mac = defaultTargetPlatform == TargetPlatform.macOS;
@@ -1959,6 +1971,7 @@ class _NameDialogState extends State<_NameDialog> {
       autofocus: true,
       decoration: InputDecoration(
         labelText: context.l10n.name,
+        errorMaxLines: 4,
         errorText: _value.isEmpty || _valid
             ? null
             : context.l10n.fileManagerInvalidName,
@@ -2044,7 +2057,7 @@ class _FileManagerBar extends StatelessWidget {
                                 RemoteFileActivityKind.download =>
                                   l10n.fileManagerDownloading(activity.name),
                               },
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 12),
                             ),
@@ -2065,44 +2078,56 @@ class _FileManagerBar extends StatelessWidget {
                   ),
                 ),
               if (clip != null)
-                Row(
-                  children: [
-                    Icon(
-                      clip.mode == RemoteFileClipboardMode.cut
-                          ? Icons.content_cut
-                          : Icons.content_copy,
-                      size: 18,
-                      color: colors.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Tooltip(
-                        message: clip.path,
-                        child: Text(
-                          clip.mode == RemoteFileClipboardMode.cut
-                              ? l10n.fileManagerClipboardCut(clip.name)
-                              : l10n.fileManagerClipboardCopied(clip.name),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
-                    ),
-                    TextButton(
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final narrow = constraints.maxWidth < _compactWidth;
+                    final paste = TextButton(
                       key: const ValueKey('file_manager_paste_here'),
                       onPressed:
                           onPaste != null && model.canPasteInto(model.path)
                           ? onPaste
                           : null,
                       child: Text(l10n.fileManagerPasteHere),
-                    ),
-                    IconButton(
-                      tooltip: l10n.fileManagerClearClipboard,
-                      visualDensity: VisualDensity.compact,
-                      onPressed: model.clearClipboard,
-                      icon: const Icon(Icons.close, size: 18),
-                    ),
-                  ],
+                    );
+                    final row = Row(
+                      children: [
+                        Icon(
+                          clip.mode == RemoteFileClipboardMode.cut
+                              ? Icons.content_cut
+                              : Icons.content_copy,
+                          size: 18,
+                          color: colors.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Tooltip(
+                            message: clip.path,
+                            child: Text(
+                              clip.mode == RemoteFileClipboardMode.cut
+                                  ? l10n.fileManagerClipboardCut(clip.name)
+                                  : l10n.fileManagerClipboardCopied(clip.name),
+                              maxLines: narrow ? 2 : 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        ),
+                        if (!narrow) paste,
+                        IconButton(
+                          tooltip: l10n.fileManagerClearClipboard,
+                          visualDensity: VisualDensity.compact,
+                          onPressed: model.clearClipboard,
+                          icon: const Icon(Icons.close, size: 18),
+                        ),
+                      ],
+                    );
+                    if (!narrow) return row;
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [row, paste],
+                    );
+                  },
                 ),
             ],
           ),
@@ -2139,44 +2164,74 @@ class _FileDetailsRow extends StatelessWidget {
     required this.size,
     this.trailing,
     this.header = false,
+    this.compact = false,
   });
   final Widget name;
   final String modified, size;
   final Widget? trailing;
   final bool header;
 
+  /// Date and size on a second line instead of in columns.
+  final bool compact;
+
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: header ? 30 : 36,
-    child: DefaultTextStyle(
-      style: TextStyle(
-        fontSize: 12,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 12, right: 4),
-        child: Row(
-          children: [
-            Expanded(child: name),
-            const SizedBox(width: 12),
-            SizedBox(
-              width: 124,
-              child: Text(
-                modified,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+  // Merged, so the rows keep the app's font and its CJK fallback.
+  Widget build(BuildContext context) => DefaultTextStyle.merge(
+    style: TextStyle(
+      fontSize: 12,
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    child: compact ? _twoLines() : _columns(),
+  );
+
+  Widget _twoLines() => Padding(
+    padding: const EdgeInsets.only(left: 12),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              name,
+              Padding(
+                // Under the name, past its icon.
+                padding: const EdgeInsets.only(left: 26, top: 2),
+                // Without the dash of whichever is unknown.
+                child: Text(
+                  modified == '—'
+                      ? size
+                      : size == '—'
+                      ? modified
+                      : '$modified · $size',
+                ),
               ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 66,
-              child: Text(size, textAlign: TextAlign.right, maxLines: 1),
-            ),
-            SizedBox(width: 32, child: trailing),
-          ],
+            ],
+          ),
         ),
+        SizedBox(width: 40, child: trailing),
+      ],
+    ),
+  );
+
+  Widget _columns() => SizedBox(
+    height: header ? 30 : _rowExtent,
+    child: Padding(
+      padding: const EdgeInsets.only(left: 12, right: 4),
+      child: Row(
+        children: [
+          Expanded(child: name),
+          const SizedBox(width: 12),
+          SizedBox(width: 124, child: Text(modified)),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 66,
+            child: Text(size, textAlign: TextAlign.right),
+          ),
+          SizedBox(width: 32, child: trailing),
+        ],
       ),
     ),
   );

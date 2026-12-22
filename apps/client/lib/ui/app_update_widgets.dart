@@ -255,13 +255,14 @@ class AppUpdateBanner extends StatelessWidget {
                 ),
               ),
               if (actions.isNotEmpty || onDismiss != null)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
+                // Wraps: two buttons do not fit a narrow phone side by side.
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
                   children: [
-                    for (final (index, action) in actions.indexed) ...[
-                      if (index > 0) const SizedBox(width: 8),
-                      action,
-                    ],
+                    ...actions,
                     if (onDismiss != null)
                       IconButton(
                         key: const ValueKey('app_update_dismiss'),
@@ -386,7 +387,6 @@ class AppUpdateSettingsCard extends StatelessWidget {
                   onChanged: (value) =>
                       unawaited(controller.setAutomatic(value)),
                   title: Text(l10n.appUpdateAutomatic),
-                  subtitle: Text(l10n.appUpdateAutomaticHelp),
                 ),
                 const SizedBox(height: 4),
                 Wrap(

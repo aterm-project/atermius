@@ -102,7 +102,9 @@ void main() {
         shellMounted = true;
         await tester.pump();
 
-        await tester.tap(find.byTooltip('Enable Bash command history'));
+        await openTerminalMenu(tester);
+        await tester.tap(find.text('Enable Bash command history'));
+        await _settle(tester);
         await tester.pump(const Duration(milliseconds: 300));
         expect(
           find.textContaining('It does not edit shell startup files'),
@@ -231,4 +233,28 @@ class _RecordingConnection implements SshConnection {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// The pane's handle holds the terminal menu.
+Future<void> openTerminalMenu(WidgetTester tester) async {
+  await tester.tap(
+    find
+        .byWidgetPredicate(
+          (widget) =>
+              widget.key is ValueKey<String> &&
+              (widget.key! as ValueKey<String>).value.startsWith(
+                'pane-handle-',
+              ),
+        )
+        .first,
+  );
+  await _settle(tester);
+  await tester.tap(find.byKey(const ValueKey('terminal_function_menu')).first);
+  await _settle(tester);
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 8; i++) {
+    await tester.pump(const Duration(milliseconds: 80));
+  }
 }

@@ -535,7 +535,7 @@ class SessionLogBook extends ChangeNotifier {
       id: const Uuid().v4(),
       hostId: host.id,
       hostName: host.name,
-      endpoint: '${host.username.isEmpty ? '' : '${host.username}@'}${host.address}:${host.port}',
+      endpoint: '${host.username.isEmpty ? '' : '${host.username}@'}${host.endpoint}',
       protocol: protocol ?? host.protocol.name,
       startedAt: now,
       status: SessionLogStatus.connecting,

@@ -71,12 +71,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _openWorkspaceMenu(tester);
       final openButton = find.byKey(const ValueKey('recycle_bin_open'));
       await tester.ensureVisible(openButton);
       await tester.tap(openButton);
       await tester.pumpAndSettle();
 
-      expect(find.text('Recycle bin'), findsNWidgets(2));
+      expect(find.text('Recycle bin'), findsOneWidget);
       expect(find.text('Production edge'), findsOneWidget);
       expect(find.textContaining('Restore deadline'), findsOneWidget);
 
@@ -121,6 +122,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await _openWorkspaceMenu(tester);
         final openButton = find.byKey(const ValueKey('recycle_bin_open'));
         await tester.ensureVisible(openButton);
         await tester.tap(openButton);
@@ -166,6 +168,7 @@ void main() {
             const Duration(days: 1),
           ),
         );
+        await _openWorkspaceMenu(tester);
         final reopenButton = find.byKey(const ValueKey('recycle_bin_open'));
         await tester.ensureVisible(reopenButton);
         await tester.tap(reopenButton);
@@ -220,6 +223,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _openWorkspaceMenu(tester);
       final openButton = find.byKey(const ValueKey('recycle_bin_open'));
       await tester.ensureVisible(openButton);
       await tester.tap(openButton);
@@ -236,8 +240,8 @@ void main() {
       final error = tester.widget<Text>(
         find.byKey(const ValueKey('recycle_bin_restore_error')),
       );
-      expect(error.data, contains('超过服务端恢复期限'));
-      expect(error.data, contains('新的 ID'));
+      expect(error.data, contains('past the server restore deadline'));
+      expect(error.data, contains('a new ID'));
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       app.dispose();
@@ -264,6 +268,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await _openWorkspaceMenu(tester);
         final openButton = find.byKey(const ValueKey('recycle_bin_open'));
         await tester.ensureVisible(openButton);
         await tester.tap(openButton);
@@ -332,6 +337,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _openWorkspaceMenu(tester);
       final openButton = find.byKey(const ValueKey('recycle_bin_open'));
       await tester.ensureVisible(openButton);
       await tester.tap(openButton);
@@ -370,17 +376,13 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await _openWorkspaceMenu(tester);
         final openButton = find.byKey(const ValueKey('recycle_bin_open'));
         await tester.ensureVisible(openButton);
         await tester.tap(openButton);
         await tester.pumpAndSettle();
 
-        expect(
-          find.textContaining(
-            'Consent applies to this exact tombstone. When enabled, bounded Maintenance may purge it after its restore deadline and other required checks.',
-          ),
-          findsOneWidget,
-        );
+        expect(find.text('Automatic purge consent: Off.'), findsOneWidget);
         await tester.tap(
           find.byKey(const ValueKey('recycle_bin_auto_purge-$_recordId')),
         );
@@ -442,14 +444,8 @@ void main() {
         expect(app.entries.single.autoPurgeEnabled, isTrue);
         expect(find.textContaining('consent recorded'), findsOneWidget);
         expect(
-          find.textContaining(
-            'Automatic purge consent: Enabled. Consent applies to this exact tombstone.',
-          ),
+          find.text('Automatic purge consent: Enabled.'),
           findsOneWidget,
-        );
-        expect(
-          find.textContaining('offline device copies and exports'),
-          findsWidgets,
         );
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -481,6 +477,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _openWorkspaceMenu(tester);
       final openButton = find.byKey(const ValueKey('recycle_bin_open'));
       await tester.ensureVisible(openButton);
       await tester.tap(openButton);
@@ -525,6 +522,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _openWorkspaceMenu(tester);
       final openButton = find.byKey(const ValueKey('recycle_bin_open'));
       await tester.ensureVisible(openButton);
       await tester.tap(openButton);
@@ -566,6 +564,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _openWorkspaceMenu(tester);
       final openButton = find.byKey(const ValueKey('recycle_bin_open'));
       await tester.ensureVisible(openButton);
       await tester.tap(openButton);
@@ -612,6 +611,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _openWorkspaceMenu(tester);
       final openButton = find.byKey(const ValueKey('recycle_bin_open'));
       await tester.ensureVisible(openButton);
       await tester.tap(openButton);
@@ -663,6 +663,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await _openWorkspaceMenu(tester);
         final openButton = find.byKey(const ValueKey('recycle_bin_open'));
         await tester.ensureVisible(openButton);
         await tester.tap(openButton);
@@ -744,6 +745,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        await _openWorkspaceMenu(tester);
         final openButton = find.byKey(const ValueKey('recycle_bin_open'));
         await tester.ensureVisible(openButton);
         await tester.tap(openButton);
@@ -813,6 +815,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _openWorkspaceMenu(tester);
       final openButton = find.byKey(const ValueKey('recycle_bin_open'));
       await tester.ensureVisible(openButton);
       await tester.tap(openButton);
@@ -867,6 +870,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _openWorkspaceMenu(tester);
       final openButton = find.byKey(const ValueKey('recycle_bin_open'));
       await tester.ensureVisible(openButton);
       await tester.tap(openButton);
@@ -1126,4 +1130,10 @@ class _RecycleBinController extends AppController {
       autoPurgeRevision: nextRevision,
     );
   }
+}
+
+/// The recycle bin is an entry of the menu in the top left corner.
+Future<void> _openWorkspaceMenu(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('workspace_host_menu')));
+  await tester.pumpAndSettle();
 }

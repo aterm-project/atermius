@@ -163,7 +163,10 @@ class HomeAddSharingRow extends StatelessWidget {
       actions: _actions(context),
       borderRadius: buttonRadius,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 40, minWidth: 88),
+        constraints: BoxConstraints(
+          minHeight: _controlHeight(platform),
+          minWidth: 88,
+        ),
         child: DecoratedBox(
           decoration: ShapeDecoration(
             color: scheme.primaryContainer,
@@ -782,6 +785,12 @@ class _CloudHomeSharingStatusState extends State<CloudHomeSharingStatus> {
   }
 }
 
+/// Height of the row's two controls: a full touch target where fingers tap.
+double _controlHeight(TargetPlatform platform) =>
+    platform == TargetPlatform.android || platform == TargetPlatform.iOS
+    ? 48
+    : 40;
+
 /// Avatars + status label. Tapping opens [onOpenDetails].
 class HomeSharingCluster extends StatelessWidget {
   const HomeSharingCluster({
@@ -878,7 +887,9 @@ class HomeSharingCluster extends StatelessWidget {
               onOpenDetails();
             },
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
+              constraints: BoxConstraints(
+                minHeight: _controlHeight(Theme.of(context).platform),
+              ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                 child: Row(
@@ -930,15 +941,18 @@ class HomeSharingCluster extends StatelessWidget {
                       ),
                     const SizedBox(width: 8),
                     Flexible(
-                      child: Text(
-                        status,
-                        key: ValueKey('${idPrefix}_home_sharing_status'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: context.palette.muted,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
+                      // The capsule's own label already says it.
+                      child: ExcludeSemantics(
+                        child: Text(
+                          status,
+                          key: ValueKey('${idPrefix}_home_sharing_status'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: context.palette.muted,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),

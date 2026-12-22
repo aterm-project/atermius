@@ -39,7 +39,11 @@ void main() {
         expect(harness.api.deleteBody?['login_verifier'], isA<String>());
         expect(response.purgeAfter, _purgeAfter);
         expect(harness.app.accountDeletionPurgeAfter, _purgeAfter);
-        expect(harness.app.noticeMessage, contains(_purgeAfter));
+        expect(harness.app.noticeMessage, isNot(contains(_purgeAfter)));
+        expect(
+          harness.app.noticeMessage,
+          contains('${DateTime.parse(_purgeAfter).toLocal().day}'),
+        );
         expect(harness.app.session, isNull);
         expect(harness.app.account, isNull);
         expect(harness.app.identity, isNull);

@@ -33,6 +33,7 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
             title: session.host.name,
             isConnected: session.connected.value,
             needsAttention: session.progress.question != null,
+            audio: session.desktop?.audio,
             canDisconnect:
                 session.console == null &&
                 session.desktop == null &&
@@ -94,9 +95,6 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
     UnlockedLocalProfile active,
   ) {
     final l10n = context.l10n;
-    final isZh = Localizations.localeOf(context).languageCode
-        .toLowerCase()
-        .startsWith('zh');
     final repository = _repository;
 
     return IosWorkspaceData(
@@ -144,7 +142,7 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
       copyAddress: (host) {
         final endpoint = formatIosHostEndpoint(host);
         unawaited(Clipboard.setData(ClipboardData(text: endpoint)));
-        _showMessage(isZh ? '已复制主机地址' : 'Copied host address');
+        _showMessage(l10n.iosHostAddressCopied);
       },
       // The host row offers "Open with" for each other protocol itself.
       hostActions: (host) => _hostActions(host, openWith: false),
@@ -355,8 +353,6 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
       addButtonKey: const ValueKey('local_credential_add'),
       rowKeyPrefix: 'local_credential_',
       emptyText: context.l10n.noCredentialsYet,
-      scopeLabel:
-          '${context.l10n.r7NavKeychainSubtitle} · ${context.l10n.profileSubstring(profile.record.profileId.substring(0, 8))}',
       onOpenKnownHosts: _busy ? null : _manageLocalKnownHosts,
       onAdd: _addCredential,
       onEdit: (entry) {
@@ -633,9 +629,6 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
   Widget _buildProfilesIos(BuildContext context) {
     final l10n = context.l10n;
     final c = IosColors.of(context);
-    final isZh = Localizations.localeOf(context).languageCode
-        .toLowerCase()
-        .startsWith('zh');
 
     if (_profileListError != null) {
       return IosUnlockView(
@@ -763,7 +756,7 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
             ),
       secondaryActions: [
         IosUnlockAction(
-          label: isZh ? '新建配置库' : l10n.createNewProfile,
+          label: l10n.createNewProfile,
           icon: IosIcons.add,
           onPressed: _busy ? null : () => _showIosCreateProfileSheet(context),
         ),
@@ -845,7 +838,7 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
                 fieldKey: const ValueKey('local_profile_create_password'),
                 controller: _createPassword,
                 placeholder: l10n.masterPasswordAtLeast12Characters,
-                obscureText: true,
+                secret: true,
                 autofocus: true,
                 autofillHints: const [AutofillHints.newPassword],
               ),
@@ -1211,7 +1204,7 @@ class _IosLocalArchivePasswordSheetState
               fieldKey: const ValueKey('local_archive_password'),
               controller: _password,
               placeholder: l10n.localArchivePassphrase,
-              obscureText: true,
+              secret: true,
               autofocus: true,
               errorText: !widget.confirm ? _error : null,
             ),
@@ -1220,7 +1213,7 @@ class _IosLocalArchivePasswordSheetState
                 fieldKey: const ValueKey('local_archive_password_confirm'),
                 controller: _confirmation,
                 placeholder: l10n.confirmLocalArchivePassphrase,
-                obscureText: true,
+                secret: true,
                 errorText: _error,
               ),
           ],
@@ -1335,7 +1328,7 @@ class _IosLocalGroupEditorSheetState extends State<_IosLocalGroupEditorSheet> {
     return IosSheetScaffold(
       title: widget.existing == null ? l10n.addLocalGroup : l10n.editLocalGroup,
       cancelKey: const ValueKey('local_group_cancel'),
-      actionLabel: l10n.saveGroup,
+      actionLabel: l10n.save2,
       actionKey: const ValueKey('local_group_save'),
       onAction: _save,
       isDirty: () => _isDirty,
@@ -1556,7 +1549,12 @@ class _IosLocalSnippetEditorSheetState
       }
       Navigator.pop(context, candidate);
     } on Object catch (error) {
-      setState(() => _error = error.toString());
+      // The messages of a FormatException are written for people.
+      setState(
+        () => _error = error is FormatException
+            ? error.message
+            : error.toString(),
+      );
     }
   }
 
@@ -1569,7 +1567,7 @@ class _IosLocalSnippetEditorSheetState
           ? l10n.addLocalSnippet
           : l10n.editLocalSnippet,
       cancelKey: const ValueKey('local_snippet_cancel'),
-      actionLabel: l10n.saveEncryptedSnippet,
+      actionLabel: l10n.save2,
       actionKey: const ValueKey('local_snippet_save'),
       onAction: _save,
       isDirty: () => _isDirty,
@@ -1803,7 +1801,7 @@ class _IosLocalCredentialEditorSheetState
           ? l10n.addLocalCredential
           : l10n.editLocalCredential,
       cancelKey: const ValueKey('local_credential_cancel'),
-      actionLabel: l10n.saveEncryptedCredential,
+      actionLabel: l10n.save2,
       actionKey: const ValueKey('local_credential_save'),
       onAction: _save,
       isDirty: () => _isDirty,
@@ -1849,7 +1847,7 @@ class _IosLocalCredentialEditorSheetState
                 fieldKey: const ValueKey('local_credential_secret'),
                 controller: _secret,
                 placeholder: l10n.password2,
-                obscureText: true,
+                secret: true,
               )
             else ...[
               IosTextFieldRow(
@@ -1878,7 +1876,7 @@ class _IosLocalCredentialEditorSheetState
                 label: l10n.privateKeyPassphraseOptional,
                 fieldKey: const ValueKey('local_credential_passphrase'),
                 controller: _passphrase,
-                obscureText: true,
+                secret: true,
               ),
             ],
           ],

@@ -24,13 +24,13 @@ import 'surfaces.dart';
 class PageHeader extends StatelessWidget {
   const PageHeader({
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     this.actions = const [],
     super.key,
   });
 
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final List<Widget> actions;
 
   @override
@@ -49,11 +49,13 @@ class PageHeader extends StatelessWidget {
             color: palette.text,
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          subtitle,
-          style: TextStyle(color: palette.muted, height: 1.45, fontSize: 12),
-        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 4),
+          Text(
+            subtitle!,
+            style: TextStyle(color: palette.muted, height: 1.45, fontSize: 12),
+          ),
+        ],
       ],
     );
     if (actions.isEmpty) return heading;
@@ -448,13 +450,13 @@ class EmptyRow extends StatelessWidget {
   const EmptyRow({
     required this.icon,
     required this.title,
-    required this.body,
+    this.body,
     super.key,
   });
 
   final IconData icon;
   final String title;
-  final String body;
+  final String? body;
 
   @override
   Widget build(BuildContext context) {
@@ -491,15 +493,17 @@ class EmptyRow extends StatelessWidget {
                       color: palette.text,
                     ),
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    body,
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.5,
-                      color: palette.muted,
+                  if (body case final body?) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      body,
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.5,
+                        color: palette.muted,
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
@@ -604,12 +608,16 @@ class StatusChip extends StatelessWidget {
           decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
         ),
         const SizedBox(width: 6),
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: tone,
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: tone,
+            ),
           ),
         ),
       ],

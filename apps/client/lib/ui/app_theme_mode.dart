@@ -376,17 +376,9 @@ class AppThemeSettings extends StatelessWidget with IosFlushSettingsChild {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                Icon(Icons.palette_outlined, size: 20, color: palette.muted),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    l10n.themeSettingTitle,
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-              ],
+            Text(
+              l10n.themeSettingTitle,
+              style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
             Semantics(

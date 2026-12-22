@@ -372,39 +372,49 @@ class _RemoteAccessSettingsViewState extends State<RemoteAccessSettingsView> {
               title: Text(l10n.remoteAccessSettingsSessionSync),
             ),
             SizedBox(height: density.space5),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: TextField(
-                    key: const ValueKey('remote_access_device_name'),
-                    controller: _deviceName,
-                    enabled: !_busy,
-                    inputFormatters: [
-                      FilteringTextInputFormatter.deny(
-                        RegExp(r'[\u0000-\u001f\u007f-\u009f]'),
-                      ),
-                      LengthLimitingTextInputFormatter(64),
-                    ],
-                    textInputAction: TextInputAction.done,
-                    decoration: InputDecoration(
-                      labelText: l10n.remoteAccessSettingsDeviceName,
-                      errorText: _nameError,
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final field = TextField(
+                  key: const ValueKey('remote_access_device_name'),
+                  controller: _deviceName,
+                  enabled: !_busy,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.deny(
+                      RegExp(r'[\u0000-\u001f\u007f-\u009f]'),
                     ),
-                    onChanged: (_) => setState(() => _nameError = null),
-                    onSubmitted: canSave ? (_) => _saveName(api) : null,
+                    LengthLimitingTextInputFormatter(64),
+                  ],
+                  textInputAction: TextInputAction.done,
+                  decoration: InputDecoration(
+                    labelText: l10n.remoteAccessSettingsDeviceName,
+                    errorText: _nameError,
                   ),
-                ),
-                const SizedBox(width: 12),
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: OutlinedButton(
-                    key: const ValueKey('remote_access_device_name_save'),
-                    onPressed: canSave ? () => unawaited(_saveName(api)) : null,
-                    child: Text(l10n.save),
-                  ),
-                ),
-              ],
+                  onChanged: (_) => setState(() => _nameError = null),
+                  onSubmitted: canSave ? (_) => _saveName(api) : null,
+                );
+                final save = OutlinedButton(
+                  key: const ValueKey('remote_access_device_name_save'),
+                  onPressed: canSave ? () => unawaited(_saveName(api)) : null,
+                  child: Text(l10n.save),
+                );
+                if (constraints.maxWidth < 320) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [field, const SizedBox(height: 8), save],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: field),
+                    const SizedBox(width: 12),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: save,
+                    ),
+                  ],
+                );
+              },
             ),
             if (api.keyFingerprint.isNotEmpty)
               Padding(

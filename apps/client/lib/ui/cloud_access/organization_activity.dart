@@ -116,7 +116,9 @@ class _OrganizationActivityPageState extends State<OrganizationActivityPage> {
               child: TextButton(
                 key: const ValueKey('org-activity-more'),
                 onPressed: _more,
-                child: Text(l10n.orgManageActivityMore),
+                child: Text(
+                  error != null ? l10n.retry : l10n.orgManageActivityMore,
+                ),
               ),
             ),
         ],

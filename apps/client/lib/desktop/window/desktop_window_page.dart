@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../platform/window_geometry.dart';
 import '../../ui/window_caption.dart';
+import '../desktop_sound_controls.dart';
 import '../desktop_view.dart';
 import 'desktop_window.dart';
 import '../../l10n/l10n.dart';
@@ -72,6 +73,8 @@ class _DesktopWindowPageState extends State<DesktopWindowPage> {
         // Captioned windows keep one navigation row: the menu sits in the
         // caption next to the window controls instead of over the desktop.
         embeddedMenu: _covering,
+        // The close button below sits left of the menu.
+        floatingGap: 44,
       );
       if (_covering) {
         return Scaffold(
@@ -119,6 +122,7 @@ class _DesktopWindowPageState extends State<DesktopWindowPage> {
                     return state.menuButton();
                   },
                 ),
+                DesktopSoundButton(session: session, extent: 40),
               ],
             ),
             Expanded(child: view),

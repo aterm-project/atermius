@@ -123,14 +123,17 @@ void main() {
           _page([_event()]),
         ]);
 
-        await tester.ensureVisible(find.byTooltip('Load admin audit'));
-        await tester.tap(find.byTooltip('Load admin audit'));
+        // The section loads when it is first shown.
         await tester.pump();
         expect(find.text('Reading instance admin audit records…'), findsOneWidget);
         pendingPage.complete(_page([_event()]));
         await tester.pumpAndSettle();
         expect(find.text('An administrator changed the Vault quota'), findsOneWidget);
         expect(find.text('admin.vault_quota_set'), findsNothing);
+        expect(find.text('Failed'), findsOneWidget);
+        // Identifiers are in the event's side sheet.
+        await tester.tap(find.text('An administrator changed the Vault quota'));
+        await tester.pumpAndSettle();
         expect(find.text(_actorUserId), findsOneWidget);
         expect(find.text(_actorDeviceId), findsOneWidget);
         expect(find.text(_resourceHmac), findsOneWidget);
@@ -138,9 +141,10 @@ void main() {
         expect(find.text('Occurred at'), findsOneWidget);
         expect(find.text('Source'), findsOneWidget);
         expect(find.text('API'), findsOneWidget);
-        expect(find.text('Failed'), findsOneWidget);
         expect(find.text('failure'), findsNothing);
         expect(find.text(_rawVaultId), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('admin_sheet_close')));
+        await tester.pumpAndSettle();
         expect(harness.api.requests, [(100, null)]);
 
         await tester.ensureVisible(find.text('Next').first);
@@ -223,8 +227,7 @@ void main() {
     );
     try {
       await _pumpSettings(tester, harness.app);
-      await tester.ensureVisible(find.byTooltip('Load admin audit'));
-      await tester.tap(find.byTooltip('Load admin audit'));
+      // The section loads when it is first shown.
       await tester.pumpAndSettle();
       for (final (action, label) in actions) {
         expect(find.text(label), findsOneWidget, reason: action);
@@ -248,8 +251,7 @@ void main() {
     );
     try {
       await _pumpSettings(tester, harness.app);
-      await tester.ensureVisible(find.byTooltip('Load admin audit'));
-      await tester.tap(find.byTooltip('Load admin audit'));
+      // The section loads when it is first shown.
       await tester.pumpAndSettle();
       expect(find.textContaining('Couldn\'t load instance admin audit records:'), findsOneWidget);
       expect(

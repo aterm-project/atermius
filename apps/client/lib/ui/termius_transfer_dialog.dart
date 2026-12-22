@@ -603,7 +603,7 @@ class _TermiusTransferDialogState extends State<TermiusTransferDialog> {
       final catalog = await target.loadCatalog();
       if (mounted) setState(() => _exportCatalog = catalog);
     } on Object {
-      if (mounted) setState(() => _error = context.l10n.r7ImportFileUnreadable);
+      if (mounted) setState(() => _error = context.l10n.exportHostsUnavailable);
     }
   }
 
@@ -1146,11 +1146,7 @@ class _TermiusTransferDialogState extends State<TermiusTransferDialog> {
                 ],
               ),
               const SizedBox(height: 6),
-              Text(
-                l10n.termiusLocalDetectedBody,
-                style: theme.textTheme.bodySmall,
-              ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 4),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -1170,9 +1166,7 @@ class _TermiusTransferDialogState extends State<TermiusTransferDialog> {
                         : () => _importFromLocalTermiusApp(onlyLabeled: true),
                     icon: const Icon(Icons.bookmark_added_outlined),
                     label: Text(
-                      Localizations.localeOf(context).languageCode == 'zh'
-                          ? '仅导入/更新有备注主机'
-                          : 'Import & Update Labeled Only',
+                      l10n.termiusImportLabeledOnly,
                     ),
                   ),
                 ],
@@ -1182,14 +1176,6 @@ class _TermiusTransferDialogState extends State<TermiusTransferDialog> {
         ),
         const SizedBox(height: 14),
       ],
-      Text(l10n.r7ImportIntro),
-      const SizedBox(height: 6),
-      Text(l10n.r7ImportTemplateColumns, style: theme.textTheme.bodySmall),
-      const SizedBox(height: 6),
-      Text(l10n.r7ImportNativeUnsupported, style: theme.textTheme.bodySmall),
-      const SizedBox(height: 6),
-      Text(l10n.mobaXtermImportHelp, style: theme.textTheme.bodySmall),
-      const SizedBox(height: 12),
       Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -1416,8 +1402,6 @@ class _TermiusTransferDialogState extends State<TermiusTransferDialog> {
     final secrets =
         _exportOptions.includePasswords || _exportOptions.includePrivateKeys;
     return [
-      Text(l10n.r7ImportExportIntro),
-      const SizedBox(height: 10),
       RadioGroup<TermiusExportFormat>(
         groupValue: _exportFormat,
         onChanged: (value) {
@@ -1447,7 +1431,6 @@ class _TermiusTransferDialogState extends State<TermiusTransferDialog> {
               dense: true,
               value: TermiusExportFormat.openSshBundle,
               title: Text(l10n.r7ImportExportFormatBundle),
-              subtitle: Text(l10n.r7ImportExportBundleHelp),
             ),
           ],
         ),
@@ -1721,9 +1704,7 @@ class _TermiusTransferDialogState extends State<TermiusTransferDialog> {
             IosListActionRow(
               key: const ValueKey('termius_one_click_labeled_import'),
               icon: Icons.bookmark_added_rounded,
-              label: lang == 'zh'
-                  ? '仅导入/更新有备注主机'
-                  : 'Import & Update Labeled Only',
+              label: l10n.termiusImportLabeledOnly,
               onTap: _busy
                   ? null
                   : () => _importFromLocalTermiusApp(onlyLabeled: true),

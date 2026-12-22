@@ -175,14 +175,14 @@ void main() {
     for (final name in ['English', '简体中文', '日本語', 'Русский']) {
       expect(find.text(name), findsOneWidget);
     }
-    expect(find.text('System default · currently English'), findsOneWidget);
+    expect(find.text('Currently English'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('app_language_ja')));
     await tester.pumpAndSettle();
     expect(store.value, 'ja');
     expect(controller.preference, AppLanguage.japanese);
     expect(find.text('言語'), findsOneWidget);
-    expect(find.text('システムの既定 · 現在はEnglish'), findsOneWidget);
+    expect(find.text('現在はEnglish'), findsOneWidget);
     expect(find.text('English'), findsOneWidget, reason: 'native names stay');
 
     await tester.tap(find.byKey(const ValueKey('app_language_system')));
@@ -224,17 +224,17 @@ void main() {
     tester.platformDispatcher.localesTestValue = const [Locale('ja', 'JP')];
     await tester.pumpAndSettle();
     expect(controller.locale, const Locale('zh'));
-    expect(find.text('跟随系统 · 当前为日本語'), findsOneWidget);
+    expect(find.text('当前为日本語'), findsOneWidget);
 
     tester.platformDispatcher.localesTestValue = const [Locale('de', 'DE')];
     await tester.pumpAndSettle();
     expect(controller.locale, const Locale('zh'));
-    expect(find.text('跟随系统 · 当前为English'), findsOneWidget);
+    expect(find.text('当前为English'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('app_language_system')));
     await tester.pumpAndSettle();
     expect(controller.locale, const Locale('en'));
-    expect(find.text('System default · currently English'), findsOneWidget);
+    expect(find.text('Currently English'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   });

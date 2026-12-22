@@ -888,12 +888,6 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
           style: Theme.of(context).textTheme.labelMedium
               ?.copyWith(color: palette.muted),
         ),
-        const SizedBox(height: 4),
-        Text(
-          l10n.mpUiProtocolsHelp,
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: palette.muted),
-        ),
         const SizedBox(height: 6),
         Wrap(
           spacing: 6,
@@ -957,7 +951,6 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
           controller: _rdpFingerprint,
           decoration: InputDecoration(
             labelText: l10n.rdpCertificateSha256Optional,
-            helperText: l10n.pinTheCertificateFingerprintSuppliedBy,
           ),
         ),
         fieldGap,
@@ -1052,20 +1045,23 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
           'host_login_passphrase',
         ),
       ],
-      SizedBox(height: density.space3),
-      Text(_signInHint(l10n), style: const TextStyle(fontSize: 12)),
+      if (_signInHint(l10n) case final hint?) ...[
+        SizedBox(height: density.space3),
+        Text(hint, style: const TextStyle(fontSize: 12)),
+      ],
       fieldGap,
     ];
   }
 
-  String _signInHint(AppLocalizations l10n) => _protocol == HostProtocol.ssh
-      ? l10n.loginDetailsBelongToThisHost
-      : _protocol == HostProtocol.telnet
-      ? l10n.telnetLoginInteractiveHint
+  /// What a remote desktop sign-in passes through; SSH and Telnet need no
+  /// note (Telnet carries its own warning block).
+  String? _signInHint(AppLocalizations l10n) =>
+      _protocol == HostProtocol.ssh || _protocol == HostProtocol.telnet
+      ? null
       // Direct desktops (Android VNC/RDP, Windows) have no gateway; the
       // gateway notice stays for web and gateway-routed clients.
       : _jumpHostId != null
-      ? (kIsWeb ? l10n.desktopJumpNativeRequired : l10n.desktopJumpTunnelHint)
+      ? (kIsWeb ? l10n.desktopJumpNativeRequired : null)
       : DesktopSession.supportsDirect(_protocol)
       ? l10n.directDesktopSignInHint
       : l10n.signInDetailsAreStoredEncrypted;
@@ -1138,7 +1134,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
         : '${selected.name} · ${selected.endpoint}';
     final hint = unavailable
         ? l10n.thisSavedJumpHostIsUnavailable
-        : l10n.routeThroughUpTo8Hosts;
+        : null;
     return Semantics(
       key: ValueKey(prefix),
       button: true,

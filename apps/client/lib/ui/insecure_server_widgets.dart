@@ -92,15 +92,14 @@ Future<bool> confirmAllowInsecureServer(
         color: dialogContext.palette.orange,
       ),
       title: Text(dialogContext.l10n.allowInsecureServerConfirmTitle),
+      scrollable: true,
       content: SizedBox(
         width: appDialogWidth(dialogContext, 440),
-        child: SingleChildScrollView(
-          child: Text(
-            web
-                ? dialogContext.l10n.allowInsecureServerConfirmBodyWeb(origin)
-                : dialogContext.l10n.allowInsecureServerConfirmBody(origin),
-            style: const TextStyle(height: 1.45),
-          ),
+        child: Text(
+          web
+              ? dialogContext.l10n.allowInsecureServerConfirmBodyWeb(origin)
+              : dialogContext.l10n.allowInsecureServerConfirmBody(origin),
+          style: const TextStyle(height: 1.45),
         ),
       ),
       actions: [
@@ -112,8 +111,8 @@ Future<bool> confirmAllowInsecureServer(
         FilledButton(
           key: const ValueKey('allow_insecure_server_confirm'),
           style: FilledButton.styleFrom(
-            backgroundColor: dialogContext.palette.red,
-            foregroundColor: Colors.white,
+            backgroundColor: Theme.of(dialogContext).colorScheme.error,
+            foregroundColor: Theme.of(dialogContext).colorScheme.onError,
           ),
           onPressed: () => Navigator.pop(dialogContext, true),
           child: Text(dialogContext.l10n.allowInsecureServerConfirmAction),

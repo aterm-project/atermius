@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../console/usb_serial_console.dart';
 import '../domain/quick_connect.dart';
 import '../l10n/l10n.dart';
+import 'app_density.dart';
 import 'app_theme.dart';
 import 'app_motion.dart';
 
@@ -276,17 +277,12 @@ class _UsbSerialConsoleDialogState extends State<UsbSerialConsoleDialog> {
       key: const ValueKey('usb_serial_console_dialog'),
       title: Text(l10n.homeAddSerialConsoleTitle),
       content: SizedBox(
-        width: 400,
+        width: appDialogWidth(context, 400),
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                l10n.usbSerialDialogDetail,
-                style: TextStyle(color: context.palette.muted, height: 1.4),
-              ),
-              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(

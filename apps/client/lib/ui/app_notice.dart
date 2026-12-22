@@ -425,7 +425,8 @@ class _AppNoticeCardState extends State<AppNoticeCard>
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 visualDensity: VisualDensity.compact,
-                textStyle: const TextStyle(
+                // From the text theme: it carries the CJK fallback.
+                textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
                 ),

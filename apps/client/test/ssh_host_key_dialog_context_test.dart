@@ -69,9 +69,10 @@ void main() {
           find.textContaining('diffie-hellman-group1-sha1, ssh-rsa, aes128-cbc'),
           findsOneWidget,
         );
+        // How the trust is stored is not explained in the question.
         expect(
           find.textContaining('encrypted record in the current Vault'),
-          findsOneWidget,
+          findsNothing,
         );
         expect(find.text('SHA256:verified-host-fingerprint'), findsOneWidget);
         final fingerprintSemantics = tester.getSemantics(

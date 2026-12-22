@@ -294,10 +294,6 @@ void main() {
           page.source.storageDescription,
           l10n.profilesAreEncryptedInsideThisHost2,
         );
-        expect(
-          find.textContaining(l10n.profilesAreEncryptedInsideThisHost2),
-          findsOneWidget,
-        );
         expect(tester.takeException(), isNull);
       }
     },
@@ -1550,7 +1546,7 @@ void main() {
 
       await attemptDelete(
         hostCredentialId,
-        '此凭据仍被Host“Reference host identity”引用。请先更改或移除该引用，再删除。',
+        '此凭据仍被主机“Reference host identity”引用。请先更改或移除该引用，再删除。',
       );
       expect(find.text(hostSecret), findsNothing);
       expect(

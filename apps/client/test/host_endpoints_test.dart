@@ -160,6 +160,19 @@ void main() {
     expect(host.forProtocol(HostProtocol.ssh).legacySshEnabled, isFalse);
   });
 
+  test('a shown IPv6 endpoint has one pair of brackets', () {
+    String shown(String address) => HostRecord(
+      id: 'h',
+      name: 'h',
+      address: address,
+      username: 'u',
+      port: 22,
+    ).endpoint;
+    expect(shown('fe80::1'), '[fe80::1]:22');
+    expect(shown('[fe80::1]'), '[fe80::1]:22');
+    expect(shown('192.0.2.7'), '192.0.2.7:22');
+  });
+
   test('address identity ignores port, case and brackets', () {
     expect(hostAddressIdentity(' Box.Example. '), 'box.example');
     expect(hostAddressIdentity('[FE80::1]'), 'fe80::1');

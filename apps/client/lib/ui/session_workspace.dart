@@ -1131,7 +1131,11 @@ class _SessionPaneDropTargetState extends State<_SessionPaneDropTarget> {
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(3),
                   boxShadow: const [
-                    BoxShadow(color: Color(0x55000000), blurRadius: 3),
+                    BoxShadow(
+                      color: Color(0x80000000),
+                      blurRadius: 3,
+                      spreadRadius: 1,
+                    ),
                   ],
                 ),
               ),

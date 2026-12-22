@@ -235,6 +235,7 @@ class _LocalVaultImportCardState extends State<LocalVaultImportCard> {
             key: ValueKey('migration_profile_${_import.selectedProfileId}'),
             child: DropdownButtonFormField<String>(
               key: const ValueKey('migration_profile_select'),
+              isExpanded: true,
               initialValue: _import.selectedProfileId,
               decoration: InputDecoration(labelText: l10n.localProfile),
               items: [
@@ -243,10 +244,9 @@ class _LocalVaultImportCardState extends State<LocalVaultImportCard> {
                     value: profile.profileId,
                     child: Text(
                       l10n.localProfileSubstring(
-                        profile.createdAt.toLocal().toIso8601String().substring(
-                          0,
-                          10,
-                        ),
+                        MaterialLocalizations.of(
+                          context,
+                        ).formatShortDate(profile.createdAt.toLocal()),
                       ),
                     ),
                   ),
@@ -504,6 +504,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
     title: Text(context.l10n.localImportPasswordTitle),
     content: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 420),

@@ -78,7 +78,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('server_group_color')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('#4DB6AC').last);
+      await tester.tap(find.text('Teal').last);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('server_group_save')));
       await tester.pumpAndSettle();

@@ -13,10 +13,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get rdpHardwareAcceleration => 'RDP ハードウェアアクセラレーション';
 
   @override
-  String get rdpAccelerationHint =>
-      '利用可能な場合は GPU でデコードと表示を行います。変更後はアプリの再起動が必要です。';
-
-  @override
   String get rdpAccelerationPending =>
       '保存しました。システムトレイからも Atermius を終了し、再起動して変更を適用してください。';
 
@@ -35,7 +31,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String languageSettingSystemResolved(Object language) {
-    return 'システムの既定 · 現在は$language';
+    return '現在は$language';
   }
 
   @override
@@ -70,7 +66,7 @@ class AppLocalizationsJa extends AppLocalizations {
     ).add_jm();
     final String expiresAtString = expiresAtDateFormat.format(expiresAt);
 
-    return '続行するには、認証アプリの 6 桁のコードを入力してください。このチャレンジは $expiresAtString に期限切れになります。';
+    return '$expiresAtString までに確認してください。';
   }
 
   @override
@@ -80,7 +76,7 @@ class AppLocalizationsJa extends AppLocalizations {
     ).add_jm();
     final String expiresAtString = expiresAtDateFormat.format(expiresAt);
 
-    return '続行するには、使い捨ての復旧コードを入力してください。このチャレンジは $expiresAtString に期限切れになります。';
+    return '$expiresAtString までに確認してください。';
   }
 
   @override
@@ -122,10 +118,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get forwardRuntimeDisconnected =>
       '未接続です。プロファイルは今すぐ編集できます。開始するには、このホストに SSH で接続してください。';
-
-  @override
-  String get forwardRuntimeRunningNote =>
-      '実行中の転送はこのデバイス上に残り、この SSH 接続が終了すると自動的に停止します。';
 
   @override
   String forwardStatusRunning(int active, int total) {
@@ -218,6 +210,26 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get passwordOptionalLabel => 'パスワード（任意）';
+
+  @override
+  String get knownHostTrusted => '信頼済み';
+
+  @override
+  String get knownHostRevoked => '取り消し済み';
+
+  @override
+  String get archivePasswordsDontMatch => 'アーカイブのパスワードが一致しません。';
+
+  @override
+  String get termiusImportLabeledOnly => 'ラベル付きホストのみインポート・更新';
+
+  @override
+  String get exportHostsUnavailable => 'エクスポートするホストを読み込めませんでした。';
+
+  @override
+  String importSavedBeforeError(int count) {
+    return 'エラーの前に $count 件のホストを保存しました。再試行する前にホスト一覧を確認してください。';
+  }
 
   @override
   String quotedHostName(Object name) {
@@ -373,11 +385,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String recycleBinPurgeConsentLine(Object consent) {
     return '$consent。';
-  }
-
-  @override
-  String recycleBinPurgeConsentLineOwner(Object consent) {
-    return '$consent。同意はこの削除マーカーにのみ適用されます。有効にすると、制限付きのメンテナンスが復元期限とその他の必要なチェックの後に完全削除する場合があります。同意しても直ちには削除されず、オフラインのデバイスのコピーやエクスポートしたファイルは削除されません。';
   }
 
   @override
@@ -3064,7 +3071,7 @@ class AppLocalizationsJa extends AppLocalizations {
     String valueValue,
     String valueValue2,
   ) {
-    return 'アカウントは削除の猶予期間に入りました。サーバーの purge_after：$deadline。現在のセッションとこのデバイスのロック解除キーは消去されました。猶予期間中はサインインページで取り消すことができ、取り消した後は再度サインインが必要です。$valueValue$valueValue2';
+    return 'アカウントは $deadline に削除されます。それまではサインインページで取り消せます。$valueValue$valueValue2';
   }
 
   @override
@@ -4434,11 +4441,11 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get theServerSupportsLiveResizingDisplay =>
-      'サーバーはリアルタイムの解像度の変更に対応しています（ディスプレイ制御チャネル）。';
+      'サーバーはリアルタイムの解像度の変更に対応しています。';
 
   @override
   String get theServerSupportsResizingExtendeddesktopsize =>
-      'サーバーは解像度の変更に対応しています（ExtendedDesktopSize）。';
+      'サーバーは解像度の変更に対応しています。';
 
   @override
   String get theServerDoesntOfferDisplayControl =>
@@ -4836,23 +4843,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get defaultPrinter => '既定のプリンター';
 
   @override
-  String get displayClipboardAndLocalResources => '画面、クリップボード、ローカルリソース';
-
-  @override
   String get doNotPlay => '再生しない';
-
-  @override
-  String get eachMonitorCanBeOpenedIn => '各モニターを個別のウィンドウで開けます';
 
   @override
   String get leaveOnRemoteComputer => 'リモートコンピューターに残す';
 
   @override
   String get off2 => 'オフ';
-
-  @override
-  String get onlyDevicesAlreadyUsingTheWinusb =>
-      'すでに WinUSB ドライバーを使用しているデバイスのみ。ドライバーはインストールされません。';
 
   @override
   String get playOnThisComputer => 'このコンピューターで再生';
@@ -4889,9 +4886,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get savedRdpOptionsWereWrittenBy =>
       '保存済みの RDP オプションは新しいバージョンで書き込まれたため無視されます。保存すると置き換えられます。';
-
-  @override
-  String get usbDevicesVendorProduct => 'USB デバイス（vendor:product）';
 
   @override
   String get vncDisplay => 'VNC の画面';
@@ -4978,10 +4972,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get remoteDesktopsUsePasswordLoginWithout =>
       'リモートデスクトップにはパスワードでサインインします。保存する SSH 転送ルールは SSH ホストに設定してください。';
-
-  @override
-  String get desktopJumpTunnelHint =>
-      '接続時に、選択した SSH 踏み台ホスト経由で一時的なローカルポートを開きます。セッションを閉じると解放されます。';
 
   @override
   String get desktopJumpNativeRequired =>
@@ -5547,7 +5537,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get addThisAccountInYourAuthenticator =>
-      '認証アプリにこのアカウントを追加し、現在の 6 桁のコードを入力してください。セットアップシークレットは一時的なもので、このクライアントが保存することはありません。';
+      '認証アプリにこのアカウントを追加し、6 桁のコードを入力してください。';
 
   @override
   String get authenticatorCode => '認証アプリのコード';
@@ -5562,8 +5552,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get disabled => '無効';
 
   @override
-  String get eachCodeCanBeUsedOnce =>
-      '認証アプリを使えなくなった場合、各コードは 1 回だけ使用できます。パスワードマネージャーなどの安全な場所に保管してください。すべてのコードが表示されるのは今回だけです。このクライアントはコードを保存もコピーもしません。';
+  String get eachCodeCanBeUsedOnce => '各コードは 1 回だけ使え、表示されるのは今回だけです。';
 
   @override
   String get enabled => '有効';
@@ -5642,10 +5631,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get twoFactorSignIn => '2 要素サインイン';
-
-  @override
-  String get useAnAuthenticatorAppOrA =>
-      '2 つ目のサインイン要素として、認証アプリまたは使い捨ての復旧コードを使用します。サーバーは TOTP シードを暗号化して保存し、クライアントはセットアップシークレットと復旧コードを表示に必要な間だけ保持します。';
 
   @override
   String get verifyAndEnable => '確認して有効化';
@@ -5813,10 +5798,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get aRandomRecoveryCodeEncryptsA =>
-      'ランダムな復旧コードは、別の復旧用 ID を暗号化します。この ID には保管庫のエポック鍵の封印済みコピーが保存されます。アカウント鍵は保管庫の鍵ではありません。コードはこのデバイス以外の場所に保管してください。';
-
-  @override
   String get aSplitWorkspaceNeedsAtLeast => '分割ワークスペースには 2 つ以上のペインが必要です';
 
   @override
@@ -5853,17 +5834,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get accountDeletion => 'アカウントの削除';
 
   @override
-  String get accountDeletionImmediatelyRevokesAllSessions =>
-      'アカウントを削除すると、すべてのセッションとデバイスが直ちに失効します。サーバーの期限になると、個人用保管庫とアカウントのデータが完全に削除され、他の人の保管庫におけるメンバーシップと鍵へのアクセスも削除されます。他のメンバーの共有保管庫のデータは削除されません。他のアクティブなメンバーまたは招待中のメンバーがいる共有保管庫のオーナーは、先にそのメンバーシップを解決する必要があります。';
-
-  @override
   String get accountDeletionScheduledByTheServer => 'サーバーがアカウントの削除を予約しました。';
 
   @override
   String accountDeletionScheduledServerPurgeAfter(
     Object accountDeletionPurgeAfter,
   ) {
-    return 'アカウントの削除を予約しました。サーバーの purge_after：$accountDeletionPurgeAfter。';
+    return 'アカウントの削除予定：$accountDeletionPurgeAfter';
   }
 
   @override
@@ -5957,9 +5934,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get addCredentialSecretParameter => '認証情報のシークレットパラメーターを追加';
 
   @override
-  String get addAPasswordOrPrivateKey => 'パスワードまたは秘密鍵の ID を追加し、ホストに関連付けてください。';
-
-  @override
   String get addCredential2 => '認証情報を追加';
 
   @override
@@ -5977,13 +5951,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get addYourFirstHost => '最初のホストを追加';
-
-  @override
-  String get adjustTheSearchOrGroupFilter => '検索やグループの絞り込みを調整すると、他のホストも表示されます。';
-
-  @override
-  String get afterConfirmationThisFingerprintIsSaved =>
-      '確認後、このフィンガープリントは現在の保管庫に暗号化して保存され、オフラインでもすぐに使用できます。同期が利用可能になったら他のデバイスに同期されます。後で鍵が変わると、クライアントは接続を拒否します。';
 
   @override
   String algorithmAlgorithm(String algorithm) {
@@ -6108,24 +6075,12 @@ class AppLocalizationsJa extends AppLocalizations {
       'Bash の非対話実行 · POSIX 互換のログインシェルと Bash が必要';
 
   @override
-  String get bashOnlyEachArgvItemIs =>
-      'Bash のみ。argv の各項目はリテラルまたはパラメーター参照で、1 つのシェル単語として引用符で囲まれます。';
-
-  @override
   String get batchCommandExecution => '一括コマンド実行';
 
   @override
   String bindingsAreEncryptedInCurrentvaultnameAnd(String currentVaultName) {
     return 'キー割り当ては $currentVaultName で暗号化され、この保管庫にアクセスできるデバイスに同期されます。';
   }
-
-  @override
-  String get bindingsSyncAsSemanticActionsMod =>
-      'ショートカットは保管庫と同期し、ターミナル入力中に有効です。mod は Apple では Command、その他では Control です。';
-
-  @override
-  String get bothRevisionsStayEncryptedInLocal =>
-      'どちらのリビジョンもローカルストレージに暗号化されたまま保持されます。現在のリモートの先頭に基づく新しいリビジョンにするブランチを選択してください。';
 
   @override
   String branchShortauditid(String shortAuditId) {
@@ -6234,20 +6189,8 @@ class AppLocalizationsJa extends AppLocalizations {
       'アクティブな保管庫からホストを選択してください。置き換えは暗号化されたレイアウト更新として保存され、接続はしません。';
 
   @override
-  String get chooseALocalEncryptedArchiveOr =>
-      'ローカルの暗号化アーカイブまたはそのリモートのレプリカを選択し、サービスをオンラインのまま別のコピーを準備します。リモートのバイトは、ステージを公開する前にダイジェストとアーカイブの認証で確認されます。この操作でコピーが有効化されたり稼働中のデータが置き換えられたりすることはありません。その後のオフラインでの切り替えは運用者が行います。';
-
-  @override
-  String get chooseALocalEncryptedArchiveTo =>
-      'ローカルの暗号化アーカイブを選択し、サービスをオンラインのまま別のコピーを準備します。ステージを公開する前にアーカイブを再度確認します。この操作でコピーが有効化されたり稼働中のデータが置き換えられたりすることはありません。その後のオフラインでの切り替えは運用者が行います。';
-
-  @override
   String get chooseANewMasterPasswordDifferent =>
       '現在とは異なる新しいマスターパスワードを選んでください。';
-
-  @override
-  String get chooseASourceForEachChanged =>
-      '変更された各フィールドのソースを選択してください。競合ブランチは検証済みの不採用バージョンで、現在の保管庫のバージョンは確定済みの最新版です。';
 
   @override
   String get chooseActiveVaultDevicesThatMay =>
@@ -6255,10 +6198,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get chooseConnectedHosts => '接続済みのホストを選択';
-
-  @override
-  String get chooseHowOftenThisServerCreates =>
-      'このサーバーが暗号化バックアップを作成する頻度を選択します。アーカイブの保存先と暗号鍵はサーバー上で非公開に保たれます。';
 
   @override
   String get chooseOneDeviceAlreadyApprovedFor =>
@@ -6326,10 +6265,6 @@ class AppLocalizationsJa extends AppLocalizations {
       '各値とレコード ID を比較してください。選択したレコード ID は有効なまま残り、他のレコードは暗号化された削除マーカーで削除されます。';
 
   @override
-  String get compareThisPublicFingerprintWithAnother =>
-      'この公開フィンガープリントを、別の経路で他のデバイスまたは信頼できる管理者と照合し、インスタンスの ID を確認してください。';
-
-  @override
   String get compatibilityReportNotReported => '互換性レポート · 未報告';
 
   @override
@@ -6381,10 +6316,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get connectAnSshHostToBrowse => 'リモートファイルを参照するには SSH ホストに接続してください。';
-
-  @override
-  String get connectionSettingsAreKeptAsOne =>
-      '接続設定は 1 つのまとまりとして保持されます。元のベースと検証済みの 2 つのブランチを確認してから、1 つの完全なまとまりを選択してください。アドレス、ポート、SSH ユーザー名、認証方式、選択した認証情報、経路、プロキシ、転送ルール、ホストの信頼設定が含まれます。';
 
   @override
   String connectionsToEndpointUsingAlgorithmWill(
@@ -6530,13 +6461,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get createVault => '保管庫を作成';
 
   @override
-  String get createADedicatedReadOnlyBearer =>
-      'GET /api/v1/admin/metrics 専用の読み取り専用 Bearer 認証情報を作成します。シークレットは一度だけ表示され、このアプリが保存することはありません。';
-
-  @override
-  String get createAGroupToOrganizeRelated => 'グループを作成して関連するサーバーを整理します。';
-
-  @override
   String get createAnotherVault => '別の保管庫を作成';
 
   @override
@@ -6564,15 +6488,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get createSplitWorkspace => '分割ワークスペースを作成';
 
   @override
-  String get createUsernameBoundInvitationsAndReview =>
-      'ユーザー名に紐付いた招待を作成し、その状態を確認します。';
-
-  @override
   String get createYourFirstGroup => '最初のグループを作成';
-
-  @override
-  String get createYourFirstHostAndAttach =>
-      '最初のホストを作成し、クライアント側で暗号化された SSH 認証情報を添付してください。ここにはサンプルやデモのデータはありません。';
 
   @override
   String get created => '作成日時';
@@ -6612,10 +6528,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String credentialReferenceNameWasNotFound(String name) {
     return '認証情報の参照 $name がこの保管庫に見つかりません';
   }
-
-  @override
-  String get credentialSelectionProxySettingsForwardingDetails =>
-      '認証情報の選択、プロキシ設定、転送の詳細、ホストの信頼情報はマスクされ、選択したブランチから引き継がれます。';
 
   @override
   String get credentialStatus => '認証情報の状態';
@@ -6708,10 +6620,6 @@ class AppLocalizationsJa extends AppLocalizations {
       'アカウントを削除中 · 管理操作は利用できません';
 
   @override
-  String get deletingThisVaultStartsTheServer =>
-      'この保管庫を削除すると、サーバーで設定された猶予期間が始まります。メンバーはすぐに読み取り専用になり、完全削除の正確な期限はサーバーから返されます。';
-
-  @override
   String get deletionCanceledPendingEncryptedSyncCan =>
       '削除を取り消しました。保留中の暗号化同期を再開できます。';
 
@@ -6794,10 +6702,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get disableAccount2 => 'アカウントを無効にしますか？';
 
   @override
-  String get disableOrReEnableAccountsAnd =>
-      'アカウントの無効化や再有効化、アクティブなセッションの失効を行います。';
-
-  @override
   String get disableRecovery => '復旧を無効化';
 
   @override
@@ -6859,10 +6763,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get dynamicForwardingIsALoopbackOnly =>
       'ダイナミックフォワーディングは、ループバック限定で SOCKS 認証のない SOCKS5 CONNECT プロキシです。信頼できるデバイスでのみ使用してください。';
-
-  @override
-  String get eachDeviceKeepsItsPrivateSigning =>
-      '各デバイスは署名用と暗号化用の秘密鍵をローカルに保持します。承認時に送信されるのは、このデバイスがアクセスできる各保管庫の鍵エポックを含む不透明な封印済みエンベロープだけです。自分がリクエストしていない登録は決して承認しないでください。';
 
   @override
   String get eachSelectedHostReceivesReferencedCredential =>
@@ -6940,10 +6840,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get encryptedBackup => '暗号化バックアップ';
 
   @override
-  String get encryptedBackupsAreCreatedOnThe =>
-      '運用者がインスタンスのデータディレクトリの外に、オーナーのみアクセス可能な ATERMIUS_BACKUP_ARCHIVE_DIR と ATERMIUS_BACKUP_KEY_FILE のパスを設定すると、サーバーで暗号化バックアップが作成されます。このクライアントがアーカイブや鍵のパスを送信することはありません。';
-
-  @override
   String encryptedObjectBlocksCount(int count) {
     return '暗号化オブジェクトブロック：$count';
   }
@@ -7004,10 +6900,6 @@ class AppLocalizationsJa extends AppLocalizations {
       'このレコードを完全に削除するには、アクティブな保管庫のすべてのデバイスが秘匿化 v1 に対応している必要があります。対応していないデバイスを更新または廃止してから再試行してください。';
 
   @override
-  String get everyRoleChangeAndRevocationCommits =>
-      'ロールの変更や失効のたびに、新しい鍵エポックを伴う署名付きのメンバーシップ更新が確定されます。オーナーと残っているすべてのアクティブなメンバーデバイスが新しい鍵を受け取ります。';
-
-  @override
   String get executionMode => '実行モード';
 
   @override
@@ -7041,10 +6933,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get exportArchive => 'アーカイブをエクスポート';
 
   @override
-  String get exportTheFixedServerHistoryCurrent =>
-      '確定済みのサーバー履歴、現在の削除マーカー、ローカルの送信トレイ／競合ブランチ、暗号化オブジェクトブロックをエクスポートします。ファイルは別のアーカイブパスワードにより Argon2id と XChaCha20-Poly1305 で保護されます。';
-
-  @override
   String get failed2 => '失敗';
 
   @override
@@ -7058,10 +6946,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get filterCommands => 'コマンドを絞り込み';
-
-  @override
-  String get fingerprintsApprovedDuringSshConnectionAre =>
-      'SSH 接続中に承認したフィンガープリントは、この保管庫で暗号化され、そのデバイスに同期されます。失効も暗号化され、承認の履歴は表示されたまま残ります。古いデバイス限定のピン留めは保管庫の信頼としてインポートされません。';
 
   @override
   String get finish => '完了';
@@ -7167,10 +7051,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get hostsWithoutAnOverrideInheritThe =>
-      '上書きしていないホストは、最も近いグループの既定値を継承します。';
-
-  @override
   String get iStoredThisCodeSecurely => 'このコードを安全に保管しました';
 
   @override
@@ -7227,10 +7107,6 @@ class AppLocalizationsJa extends AppLocalizations {
       '入力はホスト宛てに暗号化され、ホストが承認したリースの期限とともに失効します。サイズ変更は引き続き無効で、ライブ出力のみ利用できます。';
 
   @override
-  String get installationWideEventsSeparateFromAccount =>
-      'インストール全体のイベントです。アカウントや保管庫の監査ページとは別に表示されます。';
-
-  @override
   String get instance => 'インスタンス';
 
   @override
@@ -7257,10 +7133,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get instanceSigningKeyFingerprintSha256 =>
       'インスタンス署名鍵のフィンガープリント · SHA-256';
-
-  @override
-  String get instanceWideBootstrapAndNetworkPolicy =>
-      'インスタンス全体のブートストラップとネットワークポリシーは、セルフホストサーバーの運用者が管理します。';
 
   @override
   String get interrupted => '中断';
@@ -7343,10 +7215,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get keepCurrentOwner => '現在のオーナーを維持';
-
-  @override
-  String get keepRepeatableCommandsInTheSame =>
-      '繰り返し使うコマンドを、ホストと同じ暗号化保管庫に保存します。';
 
   @override
   String get keepScheduledDeletion => '予定された削除を維持';
@@ -7491,10 +7359,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get maintenance => 'メンテナンス';
 
   @override
-  String get maintenanceRunsTheConfiguredRetentionAnd =>
-      'メンテナンスでは、設定された保持期間の処理と期限切れオブジェクトのクリーンアップを実行します。利用可能なインスタンス操作はサーバーが報告します。';
-
-  @override
   String get makeEditor => '編集者にする';
 
   @override
@@ -7507,9 +7371,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get manageVaultMembers => '保管庫のメンバーを管理';
-
-  @override
-  String get masterPasswordIsUsedOnlyFor => 'マスターパスワードはクライアント側の鍵導出にのみ使用されます。';
 
   @override
   String get maxRelayConnectionsPerUser => 'ユーザーあたりの最大リレー接続数';
@@ -7533,7 +7394,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get moveEncryptedLocalHostsCredentialsGroups =>
-      '暗号化されたローカルのホスト、認証情報、グループ、スニペット、対応するワークスペースの設定を、新しい空の同期保管庫に移動します。ローカルプロファイルはそのまま残り、ステージしたすべてのレコードがサーバーで確認されるまで、移行中はローカルの編集が一時停止されます。';
+      'ローカルプロファイルは残ります。インポート中は編集できません。';
 
   @override
   String moveOrUnassignHostcountHostS(
@@ -7679,9 +7540,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get noInvitationsOnThisPage => 'このページに招待はありません。';
 
   @override
-  String get noJobs => 'ジョブはありません';
-
-  @override
   String get noMatchingHosts2 => '一致するホストはありません';
 
   @override
@@ -7797,10 +7655,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get onlineStatusUnavailable => 'オンライン状態を利用できません';
 
   @override
-  String get onlyASignedEnrollmentFromAn =>
-      'このアカウントに参加できるのは、アクティブなデバイスからの署名付き登録のみです。デバイスは、アクセスできる保管庫があればその封印済みの鍵を受け取ります。';
-
-  @override
   String get onlyAlreadyConnectedSshSessionsAre =>
       '使用できるのは接続済みの SSH セッションのみです。2 台以上のホストを選択してください。コマンドを送信する前に各ホストを確認します。';
 
@@ -7839,9 +7693,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get optionalBackgroundSyncHintsForThis =>
       'このデバイスのオプションのバックグラウンド同期のヒントです。iOS では利用可能な場合 APNs が優先されます。';
-
-  @override
-  String get organizeYourHostsIntoGroups => 'ホストをグループに整理します。';
 
   @override
   String get otherSyncIssue => 'その他の同期の問題';
@@ -7922,10 +7773,6 @@ class AppLocalizationsJa extends AppLocalizations {
       '新しいブラウザの公開リクエストを貼り付けてください。秘密鍵が含まれることはありません。';
 
   @override
-  String get pasteTheRecipientsSignedPublicDevice =>
-      '受信者の署名付き公開デバイスカードを貼り付けてください。アカウントがこのインスタンスにすでに存在し、カードが招待を承諾するアクティブなデバイスと一致している必要があります。';
-
-  @override
   String get pending => '保留中';
 
   @override
@@ -7986,10 +7833,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get previewOnly => 'プレビューのみ';
 
   @override
-  String get previewStructuredCommandsOrReviewAnd =>
-      '構造化コマンドをプレビューするか、アクティブなターミナルに送信する前にスクリプトを確認して確定します。';
-
-  @override
   String get previous => '前へ';
 
   @override
@@ -8000,10 +7843,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get privateKey => '秘密鍵';
-
-  @override
-  String get privateSigningAndEncryptionKeysStay =>
-      '署名用と暗号化用の秘密鍵は、このデバイスのセキュアストレージに保持されます。';
 
   @override
   String get profileName => 'プロファイル名';
@@ -8046,10 +7885,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get publicDeviceCardJson => '公開デバイスカード JSON';
 
   @override
-  String get pushIsABestEffortWake =>
-      'プッシュはベストエフォートの起動ヒントであり、配信や同期を保証するものではありません。';
-
-  @override
   String get pushProviderHealth => 'プッシュプロバイダーの状態';
 
   @override
@@ -8081,15 +7916,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get readOnlyGracePeriodAllMembers =>
-      '読み取り専用の猶予期間 · すべてのメンバーは引き続き読み取れますが、書き込みとメンバーの変更は一時停止しています。「設定」で別のパスワードで保護された暗号化アーカイブを作成できます。';
-
-  @override
-  String get readOnlyInstanceIdentityUsageAnd =>
-      '読み取り専用のインスタンス ID、使用状況、リレーの状態。';
-
-  @override
-  String get readOnlyProviderConfigurationAggregateQueue =>
-      '読み取り専用のプロバイダー設定、キューの集計数、アダプターの結果です。';
+      '読み取り専用の猶予期間 · すべてのメンバーは引き続き読み取れますが、書き込みとメンバーの変更は一時停止しています。「データと移行」で暗号化アーカイブを書き出せます。';
 
   @override
   String get ready => '準備完了';
@@ -8129,10 +7956,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get recordsAndConflictsRemainEncryptedExisting =>
       'レコードと競合は暗号化されたままです。既存のローカルブランチと他の保管庫は保持されます。スペース間の移行や ID の再マッピングには対応していません。';
-
-  @override
-  String get recordsAreDecryptedOnlyOnThis =>
-      'レコードはこのデバイス上でのみ復号されます。同じ削除マーカーがまだ最新であれば、復元すると新しい署名付きリビジョンが作成されます。';
 
   @override
   String get recoveryInProgress => '復旧中';
@@ -8404,14 +8227,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get restoreDefaults => '既定値に戻す';
-
-  @override
-  String get restoreIsRestrictedToTheSame =>
-      '復元は同じサーバースペースと保管庫に限られます。サーバーで完全に削除されたデータは含まれません。ダウンロードしたアーカイブとパスワードは、このデバイスとは別に保管してください。';
-
-  @override
-  String get restorePreparesAnIsolatedCopyWhile =>
-      '復元では、サービスをオンラインのまま隔離コピーを準備します。その後のオフラインでの切り替えは運用者が行います。';
 
   @override
   String get restoreStaging => '復元のステージ';
@@ -8705,10 +8520,6 @@ class AppLocalizationsJa extends AppLocalizations {
       'SSH exec は送信後に失敗しました。コマンドは開始されている可能性があり、リモートでの完了は不明です。再試行はしていません。';
 
   @override
-  String get sshHostKeyChangesAreRejected =>
-      '初回に検証して信頼した後は、SSH ホスト鍵の変更は拒否されます。';
-
-  @override
   String sshHostKeyFingerprintFingerprint(String fingerprint) {
     return 'SSH ホスト鍵のフィンガープリント：$fingerprint';
   }
@@ -8820,10 +8631,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get savingAndPreviewingDoNotConnect =>
-      '保存とプレビューでは接続しません。任意のペインを選択し、分割して別のホストを追加してください。';
-
-  @override
   String get scheduleVaultDeletion => '保管庫の削除を予約';
 
   @override
@@ -8860,9 +8667,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get secureTerminalWorkspace => 'セキュアなターミナルワークスペース';
 
   @override
-  String get securityPolicy => 'セキュリティポリシー';
-
-  @override
   String get selectAnActiveVaultBeforeEnabling =>
       '同期を有効にする前にアクティブな保管庫を選択してください。';
 
@@ -8896,9 +8700,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get sessionId => 'セッション ID';
-
-  @override
-  String get setTheIntervalBelowThenSave => '下で間隔を設定してから、変更を保存してください。';
 
   @override
   String setTheSharedTerminalTextSize(
@@ -8985,10 +8786,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get showsTheLatestCompletedBackupAttempt =>
-      'このサーバーが記録した直近の完了済みバックアップの試行を表示します。このノードでアーカイブを利用できなくなった場合、サイズは不明になることがあります。アーカイブがまだ存在することや、隔離された復元が成功することを保証するものではありません。';
-
-  @override
   String get sideBySide => '左右に並べる';
 
   @override
@@ -9051,11 +8848,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get splitWorkspaceSavedEncryptedToThis =>
       '分割ワークスペースをこの保管庫に暗号化して保存しました。';
-
-  @override
-  String splitControlsCountDividersEachRatio(int count) {
-    return '分割の操作 · 区切り線 $count 本 · 各比率で最初の子要素のサイズを決定';
-  }
 
   @override
   String get splitSelectedPane => '選択したペインを分割';
@@ -9301,10 +9093,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get theDefaultPreferenceWasConfirmedAfter => '既定の設定は保管庫の同期後に確認されました。';
 
   @override
-  String get theFullScriptIsReviewedBefore =>
-      'スクリプト全体はアクティブな PTY に送信する前に確認されます。';
-
-  @override
   String get theLastResponseWasNotConfirmed =>
       '前回の応答は確認されませんでした。サーバーですでにパスワードが変更されている可能性があります。再試行ではまったく同じリクエストが送信され、再試行のためにパスワードが保存されることはありません。新しいパスワードを覚えておいてください。サインアウトするとこの再試行リクエストは消去されます。';
 
@@ -9315,10 +9103,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get theLocalLayoutBranchWasSaved =>
       'ローカルのレイアウトのブランチを新しい暗号化ワークスペースとして保存しました。';
-
-  @override
-  String get theOperatingSystemWillAskFor =>
-      'これをオンにしたときにのみ、OS が通知の権限を求めます。保管庫のデータは引き続き認証済みの WebSocket またはポーリングで同期されます。';
 
   @override
   String get theOptInRemoteBashHook =>
@@ -9338,10 +9122,6 @@ class AppLocalizationsJa extends AppLocalizations {
       '前回のコードは保存済みとして確認されていません。復旧を更新して代わりのコードを表示してください。';
 
   @override
-  String get theSecretIsReadFromThe =>
-      'シークレットはこのスニペットの実行時に暗号化された認証情報から読み取られ、スニペットのレコードやプレビューにコピーされることはありません。';
-
-  @override
   String get theSelectedDefaultPreferenceWasConfirmed =>
       '選択した既定の設定は保管庫の同期後に確認されました。';
 
@@ -9358,19 +9138,11 @@ class AppLocalizationsJa extends AppLocalizations {
       '選択したターミナルのテーマは保管庫の同期後に確認されました。';
 
   @override
-  String get theServerCanCopyEncryptedInstance =>
-      'サーバーは、暗号化されたインスタンスアーカイブを運用者が設定した S3 互換の保存先にコピーできます。保存先と認証情報はサーバー上に保持されます。アクセスチェックは HeadBucket のみを実行し、アップロード、マルチパート操作、復元、プロバイダー全体の互換性は検証しません。';
-
-  @override
   String get theServerDidNotRequestA => 'サーバーは応答を要求しませんでした。';
 
   @override
   String get theServerFirstValidatesThatThis =>
       'サーバーはまず、このコピーと受領情報がこの復元ジョブに属することを検証し、検証できない場合はファイルに手を加えません。クリーンアップを確定すると、この隔離コピーだけが完全に削除され、元の暗号化アーカイブと稼働中のサービスデータは変更されません。後で元のアーカイブから別の隔離コピーを準備できます。';
-
-  @override
-  String get theServerReceivesPasswordDerivedVerifiers =>
-      'サーバーが受け取るのは、パスワードから導出した検証値と新たに暗号化されたアカウント鍵のエンベロープです。マスターパスワードとアカウント鍵はこのデバイスに残ります。';
 
   @override
   String get theServerRequiresANewerWeb => 'サーバーには新しい Web クライアントのプロトコルが必要です。';
@@ -9466,8 +9238,7 @@ class AppLocalizationsJa extends AppLocalizations {
       'このカードにはアカウントとデバイスの公開鍵、自己証明の署名が含まれます。秘密鍵や保管庫の鍵は含まれません。信頼できる経路で保管庫のオーナーに送ってください。';
 
   @override
-  String get thisCodeIsShownOnceAnyone =>
-      'このコードは一度だけ表示されます。このコードを持つ人は誰でも、このアカウントの保管庫の鍵を復旧できます。パスワードマネージャーなどの安全な場所に保管してください。このクライアントが保存することはありません。';
+  String get thisCodeIsShownOnceAnyone => '表示は一度だけです。このコードがあれば保管庫の鍵を復元できます。';
 
   @override
   String get thisConflictNoLongerSupportsPassword =>
@@ -9483,10 +9254,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get thisExactFingerprintWasRevokedBefore =>
       'このフィンガープリントは以前に失効しています。再承認すると、この保管庫に新しい暗号化された信頼レコードが作成され、デバイスに同期されます。続行する前に別の経路で確認してください。';
-
-  @override
-  String get thisFormNeverSubmitsCredentialText =>
-      'このフォームが認証情報のテキストをサーバーに直接送信することはありません。';
 
   @override
   String thisGrantsRoleAccessToAll(String role) {
@@ -9523,9 +9290,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get thisMobileAppBuildHasNo =>
       'このモバイルアプリのビルドには Firebase プロジェクトが設定されていません。プロバイダーのトークン登録を有効にするには、このアプリの Firebase オプションでビルドしてください。FCM で配信するには、Firebase プロジェクトがサーバーのサービスアカウントのプロジェクトと一致している必要があります。iOS の APNs 配信にはサーバーの APNs 設定が使われます。WebSocket とポーリングによる同期は引き続き利用できます。';
-
-  @override
-  String get thisPasswordIsUsedOnlyTo => 'このパスワードはこのアーカイブの復号にのみ使用されます。';
 
   @override
   String thisRecordsConsentForThisExact(String recordDisplayName) {
@@ -9710,8 +9474,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get uploadAFileOrCreateA => 'ファイルをアップロードするかフォルダーを作成して始めましょう。';
 
   @override
-  String get useAtLeast12CharactersIf =>
-      '12 文字以上を使用してください。応答が失われた場合でも、クライアントがメモリに保持するのは同一の再試行リクエストだけで、どちらのパスワードも保持しません。';
+  String get useAtLeast12CharactersIf => '12 文字以上。';
 
   @override
   String get useConflictBranch => '競合ブランチを使用';
@@ -9721,10 +9484,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get useSyncedVersion => '同期済みのバージョンを使用';
-
-  @override
-  String get useTheAccountAndApprovedDevice =>
-      '招待で指定されたアカウントと承認済みデバイスを使用してください。トークンは認証済みリクエストの本文で送信され、URL に追加されることはありません。';
 
   @override
   String get useTheConflictBranchTuple => '競合ブランチのまとまりを使用';
@@ -9804,15 +9563,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get vaultKeyState => '保管庫の鍵の状態';
 
   @override
-  String get vaultMetadataAndStorageLimitsEncrypted =>
-      '保管庫のメタデータとストレージの制限です。暗号化された名前や内容が表示されることはありません。';
-
-  @override
   String get vaultName => '保管庫名';
-
-  @override
-  String get vaultNameHostsCredentialsAndSnippets =>
-      '保管庫の名前、ホスト、認証情報、スニペットは同期前に暗号化されます。';
 
   @override
   String get vaultPreferenceDataNeedsAttentionBefore =>
@@ -10035,15 +9786,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String labelforIdSubstringDeletedFormat(
-    String labelFor,
-    String substring,
-    String format,
-  ) {
-    return '$labelFor · ID $substring · 削除 $format';
-  }
-
-  @override
   String missingcountMissing(int missingCount) {
     return '$missingCount 件不足';
   }
@@ -10064,15 +9806,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String pendingcountEncryptedLocalChangeSAre(int pendingCount) {
     return '暗号化されたローカルの変更 $pendingCount 件がまだ送信トレイにあります。保管庫が読み取り専用の間は送信されず、このブラウザに残ります。期限前に削除が取り消された場合にのみ同期を再開できます。';
-  }
-
-  @override
-  String roleKeyEpochActivekeyepochMembershipMembershipversion(
-    String role,
-    String activeKeyEpoch,
-    String membershipVersion,
-  ) {
-    return '$role · 鍵エポック $activeKeyEpoch · メンバーシップ $membershipVersion';
   }
 
   @override
@@ -10105,10 +9838,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get configuredMeansThisServerProcessLoaded =>
-      '「設定済み」は、このサーバープロセスがプロバイダーのアダプターを読み込んだことを意味し、接続性やワーカーの稼働を保証するものではありません。プッシュはベストエフォートの起動ヒントであり、配信や同期の証明にはなりません。正しい状態は認証済みの WebSocket またはポーリングで判断されます。';
-
-  @override
   String get previousPage => '前のページ';
 
   @override
@@ -10132,10 +9861,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get hosts => 'ホスト';
-
-  @override
-  String get onlyTheHostIdTabOrder =>
-      '同期されるのはホスト ID、タブの順序、分割の向きと比率のみです。認証情報、実行中の SSH セッション、ターミナル出力、SFTP パス、ファイルの状態はワークスペースレコードに書き込まれません。';
 
   @override
   String get retryFromTheFirstPage => '最初のページから再試行';
@@ -10166,8 +9891,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get change => '変更';
 
   @override
-  String get openOneOrMoreTabsOn =>
-      '先にターミナルページで 1 つ以上のタブを開いてから、名前付きレイアウトとして保存してください。';
+  String get openOneOrMoreTabsOn => 'ホストに接続してから、開いたタブをレイアウトとして保存します。';
 
   @override
   String get conflictResolved => '競合を解決しました。';
@@ -10207,15 +9931,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get refresh => '更新';
 
   @override
-  String get namedTerminalLayoutsSyncEncryptedIncluding =>
-      '名前付きのターミナルレイアウトは、タブの順序や分割の向きと比率を含めて暗号化して同期されます。プレビューでは接続せず、各ペインで個別に「接続」を確認する必要があります。';
-
-  @override
   String get encryptedBackupJobSubmitted => '暗号化バックアップのジョブを送信しました';
-
-  @override
-  String get readOnlyViewOfCommittedAccount =>
-      '確定済みのアカウント操作と現在の保管庫の管理操作を読み取り専用で表示します。SSH コマンド、ホスト名、認証情報は記録されません。';
 
   @override
   String get syncAndConflicts => '同期と競合';
@@ -10291,10 +10007,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get bashRecordingIsOnUpTo =>
-      'Bash の記録が有効です（最大 500 件）。クリックで入力し、Enter で実行します。';
-
-  @override
   String get multiFactorAuthenticationEnabled => '多要素認証を有効にしました';
 
   @override
@@ -10302,10 +10014,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get committed => '確定済み';
-
-  @override
-  String get committedAdminActionsAppearHereNew =>
-      '確定済みの管理操作がここに表示されます。新しいイベントは閲覧中のページカーソルには挿入されません。';
 
   @override
   String get sshRelayConnectionTicketIssued => 'SSH Relay の接続チケットを発行しました';
@@ -10328,7 +10036,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String showingEventsForCurrentvaultnameSwitchingThe(String currentVaultName) {
-    return '$currentVaultName のイベントを表示しています。上部で保管庫を切り替えると、最初のページから再読み込みします。';
+    return '$currentVaultName のイベントを表示しています';
   }
 
   @override
@@ -10396,9 +10104,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get fileEngineChoiceMessage => 'このウィンドウで使うファイル転送プロトコルを選んでください。';
-
-  @override
   String get filesSearchHint => 'ファイルを開く SSH ホストを検索';
 
   @override
@@ -10413,9 +10118,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get fileManager => 'ファイル管理';
-
-  @override
-  String get passwordsAndKeysForNewHosts2 => '新しいホストのパスワードと鍵はホストの詳細で設定します。';
 
   @override
   String get newLabel => '新規';
@@ -10954,10 +10656,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get needsANewChoice => '再選択が必要です';
 
   @override
-  String get aDeviceKeyPairIsGenerated =>
-      'デバイスの鍵ペアはこのブラウザ内でのみ生成・保存されます。公開リクエストを承認済みのデバイスに送ってください。';
-
-  @override
   String get aPrivateSshWorkspaceThatSyncs =>
       '暗号化された接続、認証情報、スニペットをデバイス間で同期するプライベート SSH ワークスペース。';
 
@@ -11040,9 +10738,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get enterAValidRecoveryCodeAnd =>
       '有効な復旧コードと、一致する新しいマスターパスワードを入力してください。';
-
-  @override
-  String get enterTheUrlOfYourSelf => 'セルフホストの Atermius インスタンスの URL を入力してください。';
 
   @override
   String get fingerprintReturnedByThisServerSha =>
@@ -11135,10 +10830,6 @@ class AppLocalizationsJa extends AppLocalizations {
       '復旧をキャンセルしました。アカウントの変更は確定されていません。';
 
   @override
-  String get remoteServersRequireHttpsHttpIs =>
-      'リモートサーバーには HTTPS が必要です。HTTP は localhost、127.0.0.1、::1 での開発時のみ使用できます。';
-
-  @override
   String get requestThisDevice => 'このデバイスをリクエスト';
 
   @override
@@ -11149,9 +10840,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get selfHosted => 'セルフホスト';
-
-  @override
-  String get secretsAreEncryptedInThisClient => '秘密情報は同期前にこのクライアントで暗号化されます。';
 
   @override
   String get serverUrl => 'サーバー URL';
@@ -11166,19 +10854,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get storeTheNewRecoveryCode => '新しい復旧コードを保管';
 
   @override
-  String get theBootstrapTokenIsOneUse =>
-      'ブートストラップトークンは 1 回限りです。サーバーがマスターパスワードや生成された保管庫の鍵を受け取ることはありません。';
-
-  @override
-  String get theFirstAccountCreatesItsVault => '最初のアカウントは、このデバイスで保管庫の鍵を作成します。';
-
-  @override
   String get theServerReturnedADifferentSigning =>
       'サーバーが同じインスタンスに対して異なる署名鍵を返しました。候補のフィンガープリントを、別の経路で管理者または他の信頼済みデバイスと照合してください。確認するまで、アカウントへのサインインや認証リクエストは送信されません。';
-
-  @override
-  String get thisOneUseInvitationIsBound =>
-      'このワンタイムの招待は上に表示されたメールアドレスに紐付いています。サーバーがマスターパスワードや生成された保管庫の鍵を受け取ることはありません。';
 
   @override
   String get thisReplacesTheOldCodeStore =>
@@ -11197,14 +10874,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get useAuthenticatorCode => '認証アプリのコードを使用';
 
   @override
-  String get useTheAccountNameAndMaster =>
-      'アカウント名とマスターパスワードを使用します。この復旧ではセッションは復元されないため、後でもう一度サインインしてください。';
-
-  @override
-  String get useTheSaved256BitRecovery =>
-      '保存しておいた 256 ビットの復旧コードを使って保管庫の鍵へのアクセスを復元し、このデバイスを登録します。新しいマスターパスワードを設定してください。サーバーが復旧コードや平文の保管庫鍵を受け取ることはありません。';
-
-  @override
   String get verifyAndUnlock => '確認してロック解除';
 
   @override
@@ -11212,9 +10881,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get verifyYourIdentity => '本人確認';
-
-  @override
-  String get yourPasswordUnlocksTheAccountKey => 'パスワードでアカウントの鍵をローカルでロック解除します。';
 
   @override
   String get yourServersYourKeysYourWorkspace =>
@@ -11382,10 +11048,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get encryptingAndTransferring => '暗号化して転送しています…';
 
   @override
-  String get filesAreEncryptedOnThisDevice =>
-      'ファイルはアップロード前にこのデバイスで暗号化されます。名前、種類、ファイル鍵、内容はすべて暗号化されたホストレコード内に保持されます。';
-
-  @override
   String get noAttachmentsSavedForThisHost => 'このホストには添付ファイルが保存されていません。';
 
   @override
@@ -11468,9 +11130,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get jumpHost => '踏み台ホスト';
-
-  @override
-  String get loginDetailsBelongToThisHost => 'サインイン情報はこのホストに属し、ホストとともに暗号化されます。';
 
   @override
   String get noGroup => 'グループなし';
@@ -12046,9 +11705,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get savingTheLocalEncryptedArchiveWas => 'ローカルの暗号化アーカイブの保存をキャンセルしました。';
 
   @override
-  String get bashRecordingIsOnClickTo => 'Bash の記録が有効です。クリックで入力し、Enter で実行します。';
-
-  @override
   String get revoked => '失効済み';
 
   @override
@@ -12333,7 +11989,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get thisPassphraseIsSeparateFromThe =>
-      'このパスフレーズはローカルプロファイルのマスターパスワードとは別のものです。別途保管してください。アーカイブの内容は Argon2id と XChaCha20-Poly1305 で暗号化されます。';
+      'このパスフレーズは別に保管してください。ローカルプロファイルのパスワードとは別で、復元できません。';
 
   @override
   String get thisWorkspaceIsProtectedByThe =>
@@ -12646,11 +12302,6 @@ class AppLocalizationsJa extends AppLocalizations {
       '一部の独立ウィンドウまたはウィンドウの位置を復元できませんでした。セッションは現在のウィンドウに残ります。';
 
   @override
-  String profileSubstring(String substring) {
-    return 'プロファイル $substring';
-  }
-
-  @override
   String get profileHostAndCredentialRecordsAre =>
       'プロファイル、ホスト、認証情報のレコードはローカルの暗号鍵で保護されています。';
 
@@ -12803,10 +12454,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get workspaceLocked => 'ワークスペースはロックされています';
-
-  @override
-  String get yourAccountStaysSignedInWhile =>
-      'アカウントはサインインしたままです。ロック中、このデバイスは署名済みの暗号文を受信・保存できますが、レコードの復号や、変更の作成・アップロードはできません。';
 
   @override
   String get allowExternalAiToPerformActions => '外部 AI による操作を許可';
@@ -13069,6 +12716,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get fileName => 'ファイル名';
 
   @override
+  String get fileCompareOriginal => '元の内容';
+
+  @override
+  String get transferFinishing => '仕上げ中…';
+
+  @override
   String get latestRemote => '最新のリモート';
 
   @override
@@ -13089,10 +12742,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get theRemoteFileChangedAfterYou =>
       '開いた後にリモートファイルが変更されました。下書きはまだ保存されていません。バージョンを比較するか、新しいコピーとして保存するか、最新版を明示的に上書きしてください。';
-
-  @override
-  String get utf8TextUpTo10 =>
-      '最大 10 MiB の UTF-8 テキスト。下書きはメモリ上にのみ保持され、同期されません。SFTP では、リモートパスが同時に変更された場合の比較交換やシンボリックリンクを辿らないオープンを保証できません。共有の書き込み可能なディレクトリ内のファイルは編集しないでください。';
 
   @override
   String get yourDraft => 'あなたの下書き';
@@ -13249,9 +12898,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get refreshQuickCommands => 'クイックコマンドを更新';
 
   @override
-  String get saveEncryptedAsSnippets => 'スニペットとして暗号化保存';
-
-  @override
   String get singleLineCommand => '1 行のコマンド';
 
   @override
@@ -13291,8 +12937,10 @@ class AppLocalizationsJa extends AppLocalizations {
       'クイックコマンドを読み込めませんでした。更新してから、もう一度お試しください。';
 
   @override
-  String get showsCommandsCompletedOnTheCurrent =>
-      '現在のホストで完了したコマンドを表示します。クリックで入力され、自動では実行されません。';
+  String get terminalNoQuickCommands => 'クイックコマンドはまだありません';
+
+  @override
+  String get terminalNoHistory => '記録されたコマンドはまだありません';
 
   @override
   String get noMatchingEntries => '一致する項目はありません';
@@ -13305,10 +12953,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get clearLocalHistory => 'ローカル履歴を消去';
-
-  @override
-  String get clickToInsertPressEnterTo =>
-      'クリックで入力し、Enter で実行します。パラメーターのない 1 行の Bash コマンドを表示します。';
 
   @override
   String get removeSearchTerm => '検索語を削除';
@@ -13357,8 +13001,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get fileExceeds1GibTransferLimit => 'ファイルが転送上限の 1 GiB を超えています。';
 
   @override
-  String get mobileDownloadsUpTo16Mib =>
-      'モバイルでは最大 16 MiB までダウンロードできます。ファイル全体の検証後に保存先の選択画面が開きます。';
+  String get mobileDownloadsUpTo16Mib => 'モバイルでは最大 16 MiB までダウンロードできます。';
 
   @override
   String get preparingTransfer => '転送を準備しています…';
@@ -13368,11 +13011,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get sftpCompatibilityDownloadsUpTo16 =>
-      'SFTP の互換モードでは最大 16 MiB までダウンロードできます。このプラットフォームでは、SCP にストリーミングの保存先が必要です。';
+      'SFTP の互換モードでは最大 16 MiB までダウンロードできます。';
 
   @override
-  String get singleFilesUpTo1Gib =>
-      '1 ファイルあたり最大 1 GiB。既存の保存先が置き換えられることはありません。SFTP のファイルはアップロード中も表示されます。';
+  String get singleFilesUpTo1Gib => '1 ファイルあたり最大 1 GiB。既存のファイルは置き換えません。';
 
   @override
   String get streamingFileSavesAreUnavailableOn =>
@@ -13566,10 +13208,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get desktopRdpMultimonResolutionHelp =>
       '「すべてのローカルモニターを使用」が有効な場合、この設定は無視され、各モニターのサイズが維持されます。';
-
-  @override
-  String get desktopRdpAutomaticResolutionHelp =>
-      '自動では RDP の表示制御でウィンドウサイズに追従します。固定サイズは接続時に要求されます。';
 
   @override
   String get desktopUseAllLocalMonitors => 'すべてのローカルモニターを使用';
@@ -15011,10 +14649,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get telnetInteractiveLogin => 'ターミナルで対話的にログイン（保存済み情報は送信しません）';
 
   @override
-  String get telnetLoginInteractiveHint =>
-      'Telnet のログインは対話式です。ターミナルでユーザー名とパスワードを入力してください。保存済みのパスワード、鍵、キーチェーン項目が Telnet で送信されることはありません。';
-
-  @override
   String get telnetPlaintextWarningTitle => 'Telnet は暗号化されません';
 
   @override
@@ -15160,7 +14794,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String themeSettingSystemResolved(Object theme) {
-    return 'システムに合わせる · 現在は$theme';
+    return '現在は$theme';
   }
 
   @override
@@ -15182,9 +14816,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get appAnimationsTitle => 'アニメーション';
-
-  @override
-  String get appAnimationsDescription => 'ページ、ダイアログ、メニューを開閉するときの動き。';
 
   @override
   String get appAnimationsLowMemory => 'このコンピューターのメモリは 16 GB 未満のため、既定でオフです。';
@@ -15797,10 +15428,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get cloudAccessGatewayTrustNotice =>
-      'ゲストはこのサーバーのゲートウェイ経由で接続します。そのため、この Host のログイン情報はリンクが取り消されるか期限切れになるまでサーバーのゲートウェイ鍵で封印されます。サーバー運営者（またはサーバーを侵害した者）はそれを開き、セッションを見ることができます。ゲストはこの機能でパスワードや鍵を受け取りませんが、セッション内ではそのアカウントで許される操作を何でも行えます。専用の低権限アカウントを使用してください。';
+      'ゲストはこのサーバーのゲートウェイ経由で接続します。そのため、このホストのログイン情報はリンクが取り消されるか期限切れになるまでサーバーのゲートウェイ鍵で封印されます。サーバー運営者（またはサーバーを侵害した者）はそれを開き、セッションを見ることができます。ゲストはこの機能でパスワードや鍵を受け取りませんが、セッション内ではそのアカウントで許される操作を何でも行えます。専用の低権限アカウントを使用してください。';
 
   @override
-  String get cloudAccessLinksHeading => 'この Host のリンク';
+  String get cloudAccessLinksHeading => 'このホストのリンク';
 
   @override
   String get cloudAccessNewLink => '新しいリンク';
@@ -15864,7 +15495,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get cloudAccessRevokeLinkMessage =>
-      'リンクはすぐに無効になり、アクティブなゲストセッションは数秒以内に閉じられます。ゲストがすでに Host 上で行った操作は取り消せません。';
+      'リンクはすぐに無効になり、アクティブなゲストセッションは数秒以内に閉じられます。ゲストがすでにホスト上で行った操作は取り消せません。';
 
   @override
   String get cloudAccessRotateTitle => '新しいシークレットを発行しますか？';
@@ -15898,8 +15529,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cloudAccessCustom => 'カスタム…';
 
   @override
-  String cloudAccessWindowSummary(String start, String end, String utc) {
-    return '$start から $end まで（ローカル時刻、UTC $utc）。サーバーの時計が基準です。';
+  String cloudAccessWindowUntil(String end) {
+    return '$end まで。';
+  }
+
+  @override
+  String cloudAccessWindowSummary(String start, String end) {
+    return '$start から $end まで。';
   }
 
   @override
@@ -15934,13 +15570,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cloudAccessViewOnly => '閲覧のみ';
 
   @override
-  String get cloudAccessViewOnlyHelp => 'キーボード、マウス、貼り付けはサーバーがブロックします。';
+  String get cloudAccessClipboardToRemote => 'ホストへの貼り付けを許可';
 
   @override
-  String get cloudAccessClipboardToRemote => 'Host への貼り付けを許可';
-
-  @override
-  String get cloudAccessClipboardFromRemote => 'Host からのコピーを許可';
+  String get cloudAccessClipboardFromRemote => 'ホストからのコピーを許可';
 
   @override
   String get cloudAccessFilesLocked => 'ゲストのファイル転送、ドライブ、印刷、録画はオフです。';
@@ -15954,9 +15587,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get cloudAccessGuestTitle => 'ゲストに表示するタイトル（任意）';
-
-  @override
-  String get cloudAccessGuestTitleHelp => 'リンクのシークレットで暗号化され、サーバーは読めません。';
 
   @override
   String get cloudAccessCancel => 'キャンセル';
@@ -16004,29 +15634,16 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String cloudAccessSessionEnded(String reason) {
-    return '終了（$reason）';
-  }
-
-  @override
   String get cloudAccessTerminate => 'セッションを終了';
 
   @override
   String get cloudAccessAuditEvents => '監査（メタデータのみ）';
 
   @override
-  String get cloudAccessMembersExplainer =>
-      'メンバーは暗号化された Vault を通じてこの Host を受け取ります。受信者が Vault 鍵を受け取るのは、あなたが各デバイスを確認した後だけです。組織管理者が単独で入手することはできません。';
+  String get cloudAccessDedicatedVault => 'このホストだけを共有';
 
   @override
-  String get cloudAccessDedicatedVault => 'この Host だけを共有';
-
-  @override
-  String get cloudAccessDedicatedVaultHelp =>
-      'この Host のコピーと下記の項目だけを含む新しい共有 Vault を作成します。現在の Vault の他の Host や認証情報は非公開のままです。';
-
-  @override
-  String get cloudAccessSharingVaultName => '共有 Vault の名前';
+  String get cloudAccessSharingVaultName => '共有保管庫の名前';
 
   @override
   String cloudAccessSharingVaultDefaultName(String name) {
@@ -16058,12 +15675,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String cloudAccessBlockerMissingJump(String name) {
-    return '$name はこの Vault にない踏み台ホストを使います。';
+    return '$name はこの保管庫にない踏み台ホストを使います。';
   }
 
   @override
   String cloudAccessBlockerMissingCredential(String name) {
-    return '$name はこの Vault にない認証情報を参照しています。';
+    return '$name はこの保管庫にない認証情報を参照しています。';
   }
 
   @override
@@ -16072,26 +15689,23 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get cloudAccessConsentCopy => '上記の項目だけを新しい Vault にコピーすることを承認します。';
+  String get cloudAccessConsentCopy => '上記の項目だけを新しい保管庫にコピーすることを承認します。';
 
   @override
-  String get cloudAccessCreateSharingVault => '共有 Vault を作成';
+  String get cloudAccessCreateSharingVault => '共有保管庫を作成';
 
   @override
-  String get cloudAccessWholeVaultHeading => 'または Vault 全体を共有';
+  String get cloudAccessWholeVaultHeading => 'または保管庫全体を共有';
 
   @override
   String get cloudAccessWholeVaultHelp =>
-      '受信者は現在の Vault のすべての Host、認証情報、スニペットを見られます。';
+      '受信者は現在の保管庫のすべてのホスト、認証情報、スニペットを見られます。';
 
   @override
-  String get cloudAccessManageWholeVault => 'Vault 全体のアクセスを管理';
+  String get cloudAccessManageWholeVault => '保管庫全体のアクセスを管理';
 
   @override
   String get cloudAccessAttachOrg => '組織を選択';
-
-  @override
-  String get cloudAccessAttachOrgHelp => '付与は、あなたが管理する組織のメンバーとチームに対して行います。';
 
   @override
   String get cloudAccessAttach => '使用';
@@ -16125,10 +15739,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cloudAccessKeyDistribution => '鍵の配布待ち';
 
   @override
-  String get cloudAccessKeyDistributionHelp =>
-      'Vault 鍵を配布する前に、別の経路で受信者と各フィンガープリントを照合してください。';
-
-  @override
   String get cloudAccessWaitingForDevice => '受信者がデバイスで「組織」を開くのを待っています';
 
   @override
@@ -16151,7 +15761,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String cloudAccessConfirmFingerprintMessage(String user, String fingerprint) {
-    return '$user のデバイス $fingerprint に Vault 鍵を配布しますか？ $user がこのフィンガープリントを確認した場合のみ続行してください。';
+    return '$user のデバイス $fingerprint に保管庫の鍵を配布しますか？ $user がこのフィンガープリントを確認した場合のみ続行してください。';
   }
 
   @override
@@ -16159,7 +15769,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get cloudAccessRemovalPending =>
-      'サーバーアクセスはすでにブロックされています。暗号的に削除するには Vault 鍵をローテーションし、相手が見た認証情報を変更してください。';
+      'サーバーアクセスはすでにブロックされています。暗号的に削除するには保管庫の鍵をローテーションし、相手が見た認証情報を変更してください。';
 
   @override
   String get cloudAccessKeepDirect => '直接メンバーとして残す';
@@ -16175,10 +15785,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get cloudAccessOrganizationsSubtitle => 'メンバー、チーム、招待';
-
-  @override
-  String get cloudAccessOrganizationsExplainer =>
-      '組織名、メンバー、役割、チームはこのサーバーから見えます。組織に参加するだけで Vault 鍵が得られることはありません。';
 
   @override
   String get cloudAccessPendingJoin => '組織の招待を開きました — 確認してください';
@@ -16205,25 +15811,21 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get cloudAccessJoined =>
-      '参加しました。共有 Vault を受け取るには、Vault 所有者があなたのデバイスを確認する必要があります。';
+      '参加しました。共有保管庫を受け取るには、保管庫所有者があなたのデバイスを確認する必要があります。';
 
   @override
-  String get cloudAccessSharedVaultKeys => '共有 Vault の鍵';
+  String get cloudAccessSharedVaultKeys => '共有保管庫の鍵';
 
   @override
-  String get cloudAccessSharedVaultKeysHelp =>
-      'このデバイスの公開鍵を公開し、所有者がこのデバイスを確認した Vault を受け入れます。';
-
-  @override
-  String get cloudAccessCheckDeliveries => '共有 Vault を確認';
+  String get cloudAccessCheckDeliveries => '共有保管庫を確認';
 
   @override
   String cloudAccessDeliveriesAccepted(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '共有 Vault を $count 件追加しました。',
-      zero: '新しい共有 Vault はありません。',
+      other: '共有保管庫を $count 件追加しました。',
+      zero: '新しい共有保管庫はありません。',
     );
     return '$_temp0';
   }
@@ -16267,10 +15869,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cloudAccessInviteUsername => 'ユーザー名（任意）';
 
   @override
-  String get cloudAccessInviteUsernameHelp =>
-      '招待を既存の 1 アカウントに限定します。新しい人は先にインスタンス管理者からアカウント招待を受ける必要があります。';
-
-  @override
   String get cloudAccessRole => '役割';
 
   @override
@@ -16296,7 +15894,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get cloudAccessRemoveMemberMessage =>
-      '組織の付与によるアクセスは直ちにブロックされます。その後、Vault 所有者は影響を受ける Vault の鍵をローテーションしてください。';
+      '組織の付与によるアクセスは直ちにブロックされます。その後、保管庫所有者は影響を受ける保管庫の鍵をローテーションしてください。';
 
   @override
   String get cloudAccessTeams => 'チーム';
@@ -16330,39 +15928,38 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get cloudAccessErrorProtocolUnavailable =>
-      'この Host のプロトコルはこのサーバーでは共有できません。';
+      'このホストのプロトコルはこのサーバーでは共有できません。';
 
   @override
-  String get cloudAccessErrorOwnerRequired => 'リンクで共有できるのは Vault の所有者だけです。';
+  String get cloudAccessErrorOwnerRequired => 'リンクで共有できるのは保管庫の所有者だけです。';
 
   @override
-  String get cloudAccessErrorJumpHost => '踏み台ホストを使う Host はゲートウェイで共有できません。';
+  String get cloudAccessErrorJumpHost => '踏み台ホストを使うホストはゲートウェイで共有できません。';
 
   @override
-  String get cloudAccessErrorPortForward =>
-      'ポート転送プロファイルを持つ Host はゲートウェイで共有できません。';
+  String get cloudAccessErrorPortForward => 'ポート転送プロファイルを持つホストはゲートウェイで共有できません。';
 
   @override
   String get cloudAccessErrorHostKeyRequired =>
-      '共有する前に一度接続し、この Host の SSH 鍵を信頼してください。';
+      '共有する前に一度接続し、このホストの SSH 鍵を信頼してください。';
 
   @override
   String get cloudAccessErrorCertificateRequired =>
-      '共有する前に一度接続し、この Host の RDP 証明書を信頼してください。';
+      '共有する前に一度接続し、このホストの RDP 証明書を信頼してください。';
 
   @override
-  String get cloudAccessErrorLoginRequired => '共有する前にこの Host にログイン情報を保存してください。';
+  String get cloudAccessErrorLoginRequired => '共有する前にこのホストにログイン情報を保存してください。';
 
   @override
   String get cloudAccessErrorHostChanged =>
-      'Host が変更されたか、まだ同期されていません。同期してから再試行してください。';
+      'ホストが変更されたか、まだ同期されていません。同期してから再試行してください。';
 
   @override
   String get cloudAccessErrorPlanBlocked => '先に一覧の問題を解決してください。';
 
   @override
   String get cloudAccessErrorTargetDenied =>
-      'この Host のアドレスはサーバーの共有ポリシーで許可されていません。';
+      'このホストのアドレスはサーバーの共有ポリシーで許可されていません。';
 
   @override
   String get cloudAccessErrorSlugTaken => 'このアドレスは使用できません。';
@@ -16497,20 +16094,20 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String cloudAccessApplyRoleMessage(String user, String role) {
-    return '$user は$roleになります。このデバイスから新しいメンバー一覧に署名し、Vault 鍵をローテーションします。';
+    return '$user は$roleになります。このデバイスから新しいメンバー一覧に署名し、保管庫の鍵をローテーションします。';
   }
 
   @override
   String get cloudAccessErrorScopeChanged =>
-      'この操作中にアカウント、サーバー、または選択中の Vault が変わりました。何も送信していません。もう一度お試しください。';
+      'この操作中にアカウント、サーバー、または選択中の保管庫が変わりました。何も送信していません。もう一度お試しください。';
 
   @override
   String get cloudAccessErrorNotSynced =>
-      '共有 Vault は作成されましたがまだ同期されていません。メンバーを追加する前に同期してください。';
+      '共有保管庫は作成されましたがまだ同期されていません。メンバーを追加する前に同期してください。';
 
   @override
   String get cloudAccessErrorScopeEndedCommitted =>
-      'サーバーがこの操作の一部（Vault や招待の作成など）を完了した後に、アカウント、サーバー、または選択中の Vault が変わりました。その部分は取り消されていません。確認してから再試行してください。';
+      'サーバーがこの操作の一部（保管庫や招待の作成など）を完了した後に、アカウント、サーバー、または選択中の保管庫が変わりました。その部分は取り消されていません。確認してから再試行してください。';
 
   @override
   String get mcpAccessModeDenied => '拒否';
@@ -16627,8 +16224,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get mcpAndroidForwardingHint =>
-      'USB デバッグで接続したパソコンでこのコマンドを実行し、そのパソコンで接続設定を使ってください。';
+  String get mcpAndroidForwardingHint => 'USB 接続したパソコンで実行';
 
   @override
   String get mcpForegroundNotificationTitle => '外部 AI 連携がオンです';
@@ -16734,18 +16330,126 @@ class AppLocalizationsJa extends AppLocalizations {
   String get desktopKeyboardModeTitle => 'リモートデスクトップのキーボード';
 
   @override
-  String get desktopKeyboardOverlay => '重ねて表示（解像度を維持）';
+  String get desktopKeyboardOverlay => '重ねて表示';
+
+  @override
+  String get terminalShortcutsSaved => 'ショートカットを保存しました';
+
+  @override
+  String get syncConflictsPending => '要確認の競合があります';
+
+  @override
+  String get conflictKindConcurrentEdit => '2か所で編集';
+
+  @override
+  String get conflictKindDeleteEdit => '編集と削除';
+
+  @override
+  String get conflictKindIdReuse => 'IDの再利用';
+
+  @override
+  String get conflictKindOtherDevice => '別の端末から';
+
+  @override
+  String get conflictKindOther => '競合';
+
+  @override
+  String get mergeColumnBase => '元の版';
+
+  @override
+  String get mergeColumnConflict => '競合版';
+
+  @override
+  String get mergeColumnCurrent => '現在の版';
+
+  @override
+  String get mergeLoading => '読み込み中…';
+
+  @override
+  String get mergeReviewing => '確認中…';
+
+  @override
+  String get mergeFieldProtocol => 'プロトコル';
+
+  @override
+  String get mergeFieldRdpCertificate => 'RDP 証明書 SHA-256';
+
+  @override
+  String get mergeFieldAddress => 'アドレス';
+
+  @override
+  String get mergeFieldPort => 'ポート';
+
+  @override
+  String get mergeFieldSshUsername => 'SSH ユーザー名';
+
+  @override
+  String get mergeFieldAuthentication => '認証方式';
+
+  @override
+  String get mergeFieldHostLogin => 'ホストのログイン';
+
+  @override
+  String get mergeFieldCredentialOverride => 'SSH 認証情報の上書き';
+
+  @override
+  String get mergeFieldProxy => 'プロキシ設定';
+
+  @override
+  String get mergeFieldJumpRoute => '踏み台の経路';
+
+  @override
+  String get mergeFieldForwarding => 'ポート転送';
+
+  @override
+  String get mergeFieldHostTrust => 'ホストの信頼';
+
+  @override
+  String get mergeValueInvalid => '無効または利用不可';
+
+  @override
+  String get mergeValueNotConfigured => '未設定';
+
+  @override
+  String get mergeValueNone => 'なし';
+
+  @override
+  String get mergeValueConfigured => '設定済み';
+
+  @override
+  String get mergeValueNoOverride => '上書きなし';
+
+  @override
+  String get mergeValueSelected => '••••••••（選択済み）';
+
+  @override
+  String get mergeValueTrusted => '••••••••（設定済み）';
+
+  @override
+  String get mergeValueNoTrust => '信頼の記録なし';
+
+  @override
+  String mergeValueDefault(String value) {
+    return '$value（既定）';
+  }
+
+  @override
+  String mergeValueHost(String id) {
+    return 'ホスト $id…';
+  }
+
+  @override
+  String mergeValueRouteSteps(int count) {
+    return '経路 $count 段';
+  }
+
+  @override
+  String mergeValueRules(int count) {
+    return '転送ルール $count 件';
+  }
 
   @override
   String get desktopKeyboardResize => 'キーボードに合わせてサイズ変更';
-
-  @override
-  String get desktopKeyboardOverlayDescription =>
-      'キーボードと特殊キーを画面に重ねて表示し、リモートの解像度と表示倍率を維持します。';
-
-  @override
-  String get desktopKeyboardResizeDescription =>
-      'キーボードの上の領域にデスクトップを縮小します。ウィンドウサイズに追従する接続ではリモート解像度も変更します。';
 
   @override
   String get desktopKeyboardSaveFailed =>
@@ -16762,26 +16466,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get keyboardCaptureFocused => 'セッションにフォーカスがあるとき';
-
-  @override
-  String get keyboardCaptureWindowsDescription =>
-      'リモートデスクトップにキーボードフォーカスがあり、ポインターがその上にある間は、Windows キー、Alt+Tab、Ctrl+Esc、Alt+F4、Print Screen などのシステムショートカットをリモートコンピューターに送信します。ローカルで使うには、ポインターをリモートデスクトップの外に移動してください。';
-
-  @override
-  String get keyboardCaptureMacDescription =>
-      'リモートデスクトップにキーボードフォーカスがあり、ポインターがその上にある間は、Command+Tab、Command+Space、Control+矢印キーなどのシステムショートカットをリモートコンピューターに送信します。ローカルで使うには、ポインターをリモートデスクトップの外に移動してください。';
-
-  @override
-  String get keyboardCaptureAndroidDescription =>
-      'Android が対応している場合、Atermius が最前面のアクティブなウィンドウで、リモートデスクトップにフォーカスがある間は、ハードウェアキーボードの Meta キーや Alt+Tab などのシステムショートカットをリモートコンピューターに送信します。ホーム、最近使ったアプリなどの予約済みキーは常にこのデバイスで処理されます。';
-
-  @override
-  String get keyboardCaptureIosDescription =>
-      'Atermius がアクティブなウィンドウで、リモートデスクトップにフォーカスがある間は、ハードウェアキーボードの Tab、Space、矢印キーの組み合わせを、キーボード操作で使われる場合でもリモートコンピューターに送信します。Command+Tab、Command+Space、Command+H、地球儀キー、スクリーンショットなどの iPadOS ショートカットは常にこのデバイスで処理されます。';
-
-  @override
-  String get keyboardCaptureCtrlAltDelete =>
-      'Ctrl+Alt+End で Ctrl+Alt+Delete を送信します。Ctrl+Alt+Home でセッションメニューを開きます。';
 
   @override
   String get keyboardCapturePermissionRequired =>
@@ -16823,10 +16507,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get rdpStoragePickerFailed =>
       'ローカルフォルダーを選択できません。このデバイス上の別のフォルダーをお試しください。';
-
-  @override
-  String get rdpDriveMappingHelp =>
-      '共有ドライブとフォルダーはリモートセッションの \\\\tsclient に表示されます。変更は再接続後に反映されます。Android のライブ共有にはファイルアクセスの許可が必要です。';
 
   @override
   String get rdpRenameMapping => '共有名を変更';
@@ -17141,10 +16821,6 @@ class AppLocalizationsJa extends AppLocalizations {
       'このサーバーの新規アカウントは既定で「管理者に表示」です。管理者は、保存したホストのパスワード、秘密鍵、パスフレーズを閲覧できます。マスターパスワードはサーバーに送信されません。招待で別のモードが指定されている場合は、サインイン後に通知されます。';
 
   @override
-  String get cvAdminDescription =>
-      '新規アカウントをプライベートにするか「管理者に表示」にするかを選び、エスクロー鍵を管理し、エスクローされた認証情報を閲覧します。閲覧はすべて記録され、ユーザーに表示されます。';
-
-  @override
   String get cvAdminLoad => '認証情報の可視性を読み込む';
 
   @override
@@ -17436,9 +17112,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get wallpaperOverlayAuto => '自動';
 
   @override
-  String get wallpaperOverlayHint => '自動で文字のコントラストを調整します。値を下げると壁紙がよく見えます。';
-
-  @override
   String get mcpListenScope => '待ち受け範囲';
 
   @override
@@ -17676,14 +17349,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get terminalScrollbackTitle => 'スクロールバック';
 
   @override
-  String get terminalScrollbackDescription =>
-      '履歴はメモリ内で圧縮されます。収まらない分は暗号化した一時ファイルに保存し、タブを閉じると削除します。履歴は同期されません。';
-
-  @override
-  String get terminalScrollbackDescriptionMemoryOnly =>
-      '履歴はメモリ内で圧縮されます。履歴は同期されません。';
-
-  @override
   String get terminalScrollbackFieldLabel => 'ターミナルごとの保持行数';
 
   @override
@@ -17695,9 +17360,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String terminalScrollbackLinesDefault(String count) {
     return '$count 行（既定）';
   }
-
-  @override
-  String get terminalScrollbackAppliesToNew => '新しく開くターミナルにのみ適用されます。';
 
   @override
   String get connecting => '接続中';
@@ -17720,10 +17382,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get sessionReconnectTitle => '自動再接続';
-
-  @override
-  String get sessionReconnectDescription =>
-      '切断された SSH/Telnet セッションを再試行します。入力は再送されません。';
 
   @override
   String get sessionReconnectSwitch => '切断されたセッションを自動的に再接続する';
@@ -17751,9 +17409,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String sessionReconnectChoiceDefault(String choice) {
     return '$choice（既定）';
   }
-
-  @override
-  String get sessionReconnectNote => '制限時間後も手動で再接続できます。変更は再試行中の接続にも適用されます。';
 
   @override
   String get keybarResetTextSize => '文字サイズを戻す';
@@ -17811,9 +17466,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get adminUserDetailsTitle => 'ユーザーの詳細';
-
-  @override
-  String get adminUsersSelectHint => 'ユーザーを選択すると、詳細と操作が表示されます。';
 
   @override
   String get adminUserNoLongerListed => 'このアカウントは一覧にありません。';
@@ -17908,10 +17560,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get waDescriptor => '公開登録 JSON';
 
   @override
-  String get waDescriptorHelp =>
-      'provision.py enroll --prepare-only が生成した .public.json を読み込むか、内容を貼り付けます。';
-
-  @override
   String get waChooseFile => '公開 JSON を選択';
 
   @override
@@ -17983,10 +17631,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get waTarget => '移行先ノード';
 
   @override
-  String get waMigrationHelp =>
-      '移行中はワークスペースと SSH セッションを停止します。ファイル、SSH アドレス、ホスト鍵は保持され、同じイメージと送信ネットワークが必要です。';
-
-  @override
   String get waAbort => '移行を取り消す';
 
   @override
@@ -18029,10 +17673,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String waRetrying(String node) {
     return '$node が操作を再試行中です。詳細はエージェントログを確認してください。';
   }
-
-  @override
-  String get desktopClipboardTextSyncHelp =>
-      '接続中は、どちら側でコピーしたテキストも自動で同期されます。シークレットはセッションメニューの「ローカルのクリップボードのテキストを貼り付け」でのみ送信されます。';
 
   @override
   String get desktopClipboardRemoteTooLarge =>
@@ -18080,9 +17720,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get vncClipboardLatin1Only =>
       'VNC のクリップボードは Latin-1 のテキストしか扱えないため、このテキストは送信できません。';
-
-  @override
-  String get vncDisplayAndClipboard => '解像度、ローカルのスケーリング、クリップボード';
 
   @override
   String get hostSortRecentRequested => '最近接続を要求した順';
@@ -18143,30 +17780,29 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String teamVaultPutTitle(String name) {
-    return '$name を Vault に入れる';
+    return '$name を保管庫に入れる';
   }
 
   @override
   String teamVaultPutTitleMany(String count) {
-    return '$count 台のホストを Vault に入れる';
+    return '$count 台のホストを保管庫に入れる';
   }
 
   @override
-  String get teamVaultTarget => '移動先の Vault';
+  String get teamVaultTarget => '移動先の保管庫';
 
   @override
-  String get teamVaultNew => 'チーム Vault を作成';
+  String get teamVaultNew => 'チーム保管庫を作成';
 
   @override
-  String get teamVaultNoTargets =>
-      '書き込める Vault がほかにありません。先にチーム Vault を作成してください。';
+  String get teamVaultNoTargets => '書き込める保管庫がほかにありません。先にチーム保管庫を作成してください。';
 
   @override
-  String get teamVaultPersonal => '個人 Vault';
+  String get teamVaultPersonal => '個人保管庫';
 
   @override
   String teamVaultTeamOf(String org) {
-    return 'チーム Vault · $org';
+    return 'チーム保管庫 · $org';
   }
 
   @override
@@ -18177,7 +17813,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String teamVaultModeMoveHelp(String source) {
-    return '移動先の Vault でコピーの同期が完了すると、ホストは $source から削除されます。使用している認証情報と踏み台ホストはコピーされ、$source にも残ります。';
+    return '移動先の保管庫でコピーの同期が完了すると、ホストは $source から削除されます。使用している認証情報と踏み台ホストはコピーされ、$source にも残ります。';
   }
 
   @override
@@ -18195,7 +17831,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get teamVaultVisibleNotice =>
-      '移動先の Vault にアクセスできる全員が、これらのホストに接続し、保存されたログイン情報を使用できます。';
+      '移動先の保管庫にアクセスできる全員が、これらのホストに接続し、保存されたログイン情報を使用できます。';
 
   @override
   String teamVaultTransferDone(String count, String vault) {
@@ -18204,14 +17840,14 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get teamVaultErrorCopiedNotRemoved =>
-      'ホストは移動先の Vault にコピーされましたが、元のホストを削除できませんでした。不要な場合はここで削除してください。';
+      'ホストは移動先の保管庫にコピーされましたが、元のホストを削除できませんでした。不要な場合はここで削除してください。';
 
   @override
-  String get teamVaultErrorTargetReadOnly => 'この Vault にはホストを追加できません。';
+  String get teamVaultErrorTargetReadOnly => 'この保管庫にはホストを追加できません。';
 
   @override
   String get teamVaultErrorSourceReadOnly =>
-      'この Vault は読み取り専用のため、ホストはコピーのみ可能で移動はできません。';
+      'この保管庫は読み取り専用のため、ホストはコピーのみ可能で移動はできません。';
 
   @override
   String get teamVaultErrorMoveBlocked =>
@@ -18219,34 +17855,26 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get teamVaultErrorNotSynced =>
-      'ホストは移動先の Vault に書き込まれましたが、まだ同期されていません。何も削除していません。同期してから移動先を確認してください。';
+      'ホストは移動先の保管庫に書き込まれましたが、まだ同期されていません。何も削除していません。同期してから移動先を確認してください。';
 
   @override
-  String get teamVaultErrorOtherOrganization => 'この Vault はすでに別の組織に属しています。';
+  String get teamVaultErrorOtherOrganization => 'この保管庫はすでに別の組織に属しています。';
 
   @override
-  String get teamVaultNewTitle => 'チーム Vault を作成';
+  String get teamVaultNewTitle => 'チーム保管庫を作成';
 
   @override
-  String get teamVaultNewHelp =>
-      'チーム Vault は組織に属する暗号化された Vault です。入れたホストは、アクセスを許可したチームやメンバーが利用できます。';
-
-  @override
-  String get teamVaultName => 'Vault 名';
+  String get teamVaultName => '保管庫名';
 
   @override
   String get teamVaultOrganization => '組織';
 
   @override
   String get teamVaultNoManagedOrg =>
-      'チーム Vault を作成できるのは組織の所有者または管理者のみです。先に組織を作成するか、管理者にしてもらってください。';
+      'チーム保管庫を作成できるのは組織の所有者または管理者のみです。先に組織を作成するか、管理者にしてもらってください。';
 
   @override
   String get teamVaultAccessHeading => '利用できるメンバー';
-
-  @override
-  String get teamVaultAccessHelp =>
-      'チームまたは個々のメンバーの役割を選択します。各メンバーは、次の手順であなたがデバイスを確認した後に Vault の鍵を受け取ります。';
 
   @override
   String get teamVaultNoAccess => 'アクセスなし';
@@ -18258,24 +17886,20 @@ class AppLocalizationsJa extends AppLocalizations {
   String get teamVaultCreate => '作成';
 
   @override
-  String get teamVaultCreatedHelp =>
-      'チーム Vault を作成しました。下で各メンバーのデバイスを確認して鍵を渡してください。デバイス未登録のメンバーはサインイン後に表示されます。';
-
-  @override
   String teamVaultAccessTitle(String name) {
     return 'アクセス · $name';
   }
 
   @override
-  String get teamVaultsHeading => 'チーム Vault';
+  String get teamVaultsHeading => 'チーム保管庫';
 
   @override
   String get teamVaultsEmpty =>
-      'この組織にはまだ利用できるチーム Vault がありません。所有者がアクセスを許可しデバイスを確認すると、ここに表示されます。';
+      'この組織にはまだ利用できるチーム保管庫がありません。所有者がアクセスを許可しデバイスを確認すると、ここに表示されます。';
 
   @override
   String get teamVaultsEmptyManager =>
-      'チーム Vault はまだありません。作成してから、ホストのメニューでホストを入れてください。';
+      'チーム保管庫はまだありません。作成してから、ホストのメニューでホストを入れてください。';
 
   @override
   String get teamVaultCurrent => '現在開いています';
@@ -18291,7 +17915,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String teamVaultReceived(String count) {
-    return '$count 件のチーム Vault がこのデバイスに追加されました。';
+    return '$count 件のチーム保管庫がこのデバイスに追加されました。';
   }
 
   @override
@@ -18482,10 +18106,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get syncPolicyTitle => 'レコードのバージョン履歴';
 
   @override
-  String get syncPolicyDescription =>
-      '2 台のデバイスが同じレコードを編集した場合は最新のバージョンが採用され、以前のバージョンはサーバーに残ります。サーバーが各レコードについて保持するバージョン数を設定します。超過分は古いものから削除されます。';
-
-  @override
   String get syncPolicyLimitLabel => 'レコードごとに保持するバージョン数';
 
   @override
@@ -18672,10 +18292,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get logsRecordSubtitle =>
-      '有効にした後に開いたセッションにのみ適用されます。ターミナルに表示された内容（サーバーがエコーした文字を含む）を保存し、キー入力や非表示のパスワード入力は保存しません。';
-
-  @override
   String logsRecordKeepCount(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -18832,10 +18448,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get rdpPermissionOpenSettings => 'アプリの設定を開く';
-
-  @override
-  String get usbSerialDialogDetail =>
-      'USB OTG でこのデバイスに接続した USB シリアル変換アダプターを、8N1・フロー制御なしで使用します。対応: CDC-ACM、FTDI、Silicon Labs CP210x、WCH CH340/CH341、Prolific PL2303。サーバー上では何も実行されません。';
 
   @override
   String get usbSerialAdaptersHeading => 'USB シリアルアダプター';
@@ -19060,10 +18672,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get appUpdateAutomatic => '更新を自動でダウンロード';
-
-  @override
-  String get appUpdateAutomaticHelp =>
-      '新しいバージョンはバックグラウンドでダウンロードされ、インストールの準備ができると通知されます。';
 
   @override
   String get appUpdateStatusCurrent => 'Atermius は最新です。';
@@ -19295,10 +18903,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get tabDuplicateSwitchToCopy => '複製したタブに切り替える';
 
   @override
-  String get tabDuplicateSwitchToCopyOff =>
-      'オフのときは、タブを複製してもタブバーにコピーが追加されるだけで、切り替わりません。';
-
-  @override
   String get settingsTerminalDescription =>
       'ターミナルの文字サイズ、配色、スクロール履歴、キーワードの強調表示を設定します。';
 
@@ -19491,8 +19095,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get deviceCodeSignInTitle => 'デバイスコードでログイン';
 
   @override
-  String get deviceCodeSignInHelp =>
-      'Atermius のログインを開始したターミナルに表示されたコードを入力します。ご自身が管理するターミナルのリクエストだけを承認してください。';
+  String get deviceCodeSignInHelp => '自分が管理する端末だけを承認してください。';
 
   @override
   String get deviceCodeFieldLabel => 'デバイスコード';
@@ -19541,19 +19144,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get instanceSecurityPolicyTitle => 'インスタンスのセキュリティポリシー';
 
   @override
-  String get instanceSecurityDeviceCodeHelp =>
-      '無効にすると、未使用のコードは失効します。ログイン済みのターミナルは引き続きログアウトできます。';
-
-  @override
   String get instanceSecurityDeviceCodeLifetime => 'デバイスコードの有効期間（秒）';
 
   @override
   String get instanceSecurityNetworkProtection => 'ネットワークの自動ブロック';
-
-  @override
-  String instanceSecurityNetworkHelp(int seconds) {
-    return 'IPv4 の /24 または IPv6 の /48 ネットワークごとに、$seconds 秒間の認証失敗回数を数えます。';
-  }
 
   @override
   String get instanceSecurityFailureThreshold => 'ブロックまでの認証失敗回数';
@@ -20988,7 +20582,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String orgManageDetachTitle(String name) {
-    return 'この Vault を「$name」から外しますか？';
+    return 'この保管庫を「$name」から外しますか？';
   }
 
   @override
@@ -21001,7 +20595,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get orgManageStatusAccepted => '承諾済み';
 
   @override
-  String get orgManageErrorHasVaults => '先にすべての Vault を組織から外してください。';
+  String get orgManageErrorHasVaults => '先にすべての保管庫を組織から外してください。';
 
   @override
   String get orgManageErrorOrgConflict => '組織が変更されたか、名前が使用されています。';
@@ -21067,22 +20661,22 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String orgManageEventVaultAttached(String actor, String subject) {
-    return '$actor が Vault $subject を追加';
+    return '$actor が保管庫 $subject を追加';
   }
 
   @override
   String orgManageEventVaultDetached(String actor, String subject) {
-    return '$actor が Vault $subject を除外';
+    return '$actor が保管庫 $subject を除外';
   }
 
   @override
   String orgManageEventGrantSet(String actor, String subject) {
-    return '$actor が $subject の Vault アクセス権を設定';
+    return '$actor が $subject の保管庫アクセス権を設定';
   }
 
   @override
   String orgManageEventGrantRemoved(String actor, String subject) {
-    return '$actor が $subject の Vault アクセス権を削除';
+    return '$actor が $subject の保管庫アクセス権を削除';
   }
 
   @override
@@ -21190,6 +20784,45 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get teamKeyLastOrgOwner =>
       'このアカウントは、他のメンバーがいる組織の唯一のオーナーです。別のメンバーをオーナーにしてから、もう一度お試しください。';
+
+  @override
+  String get auditInstanceRoleSet => 'インスタンスのロールを設定しました';
+
+  @override
+  String get auditInstanceRoleRemoved => 'インスタンスのロールを削除しました';
+
+  @override
+  String get auditOrganizationOwnerSet => '組織の所有者を設定しました';
+
+  @override
+  String get auditOrganizationMemberRemoved => '組織のメンバーを削除しました';
+
+  @override
+  String get auditEscrowKeyCreated => 'エスクロー鍵を作成しました';
+
+  @override
+  String get auditEscrowKeyReset => 'エスクロー鍵をリセットしました';
+
+  @override
+  String get auditEscrowKeyWrapStored => '管理者がエスクロー鍵を使えるようにしました';
+
+  @override
+  String get auditEscrowListed => 'エスクロー済みの保管庫を一覧表示しました';
+
+  @override
+  String get auditEscrowViewed => 'ユーザーの認証情報を表示しました';
+
+  @override
+  String get auditCredentialPolicyChanged => '認証情報の既定の公開範囲を変更しました';
+
+  @override
+  String get auditCredentialVisibilityChanged => 'アカウントの認証情報の公開範囲を変更しました';
+
+  @override
+  String get auditSecurityPolicyUpdated => 'セキュリティポリシーを変更しました';
+
+  @override
+  String get auditSecurityNetworkUnblocked => 'ネットワークのブロックを解除しました';
 
   @override
   String get adminRoleSection => 'ロール';
@@ -21369,7 +21002,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get offboardTodoColumnIssue => '項目';
 
   @override
-  String get offboardTodoColumnVault => 'Vault';
+  String get offboardTodoColumnVault => '保管庫';
 
   @override
   String get offboardTodoColumnPeople => '関係者';
@@ -21696,4 +21329,358 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get adminRoleNoTwoStepServer =>
       'このサーバーには2段階認証が設定されていないため、管理者と監査担当はロールを使えません。';
+
+  @override
+  String get hostSearchHintShort => 'ホストを検索';
+
+  @override
+  String hostsDeleteConfirmBody(String name) {
+    return '「$name」はすべてのデバイスから削除されます。';
+  }
+
+  @override
+  String get adminStatusInactive => '無効';
+
+  @override
+  String adminAccountCounts(
+    String total,
+    String active,
+    String disabled,
+    String deleting,
+  ) {
+    return '全 $total · 有効 $active · 無効 $disabled · 削除中 $deleting';
+  }
+
+  @override
+  String adminVaultCountLine(String active, String deleting) {
+    return '有効 $active · 削除中 $deleting';
+  }
+
+  @override
+  String adminStorageLine(String used, String reserved, String quota) {
+    return '使用中 $used · 予約 $reserved · 割り当て $quota';
+  }
+
+  @override
+  String get adminConfigured => '設定済み';
+
+  @override
+  String adminLocalTime(String time) {
+    return '$time（現地時間）';
+  }
+
+  @override
+  String get adminIsolatedCopy => '隔離コピー';
+
+  @override
+  String get adminSubmitting => '送信中…';
+
+  @override
+  String get adminArchiveManual => '手動';
+
+  @override
+  String get adminArchiveScheduled => 'スケジュール';
+
+  @override
+  String get adminReenableTitle => 'アカウントを再有効化しますか？';
+
+  @override
+  String adminReenableBody(String username) {
+    return '$username を再有効化して、再びサインインできるようにしますか？';
+  }
+
+  @override
+  String get adminReenableAction => 'アカウントを再有効化';
+
+  @override
+  String get adminColumnOwner => '所有者';
+
+  @override
+  String get adminColumnTime => '日時';
+
+  @override
+  String get adminColumnAction => '操作';
+
+  @override
+  String get adminColumnType => '種類';
+
+  @override
+  String get adminVaultDetails => '保管庫の詳細';
+
+  @override
+  String get adminEventDetails => 'イベントの詳細';
+
+  @override
+  String get adminJobDetails => 'ジョブの詳細';
+
+  @override
+  String get adminInvitationDetails => '招待の詳細';
+
+  @override
+  String get vaultMemberInvited => '招待中';
+
+  @override
+  String get vaultMemberExpired => '期限切れ';
+
+  @override
+  String get vaultStatusUnavailable => '利用不可';
+
+  @override
+  String get vaultDeletionScheduling => '予約中…';
+
+  @override
+  String get vaultDeletionCanceling => '取り消し中…';
+
+  @override
+  String vaultDevicesOnline(int count, String time) {
+    return '$count 台がオンライン · 最終確認 $time';
+  }
+
+  @override
+  String get orgManageNoTeams => 'チームはまだありません。';
+
+  @override
+  String get orgManageNoInvitations => '招待はまだありません。';
+
+  @override
+  String get cloudAccessSessionOver => '終了';
+
+  @override
+  String get cloudAccessEndedByOwner => '所有者が終了';
+
+  @override
+  String get cloudAccessEndedByGuest => 'ゲストが退出';
+
+  @override
+  String get cloudAccessEndedReplaced => '新しいセッションに置き換え';
+
+  @override
+  String get cloudAccessEndedNewSecret => '新しいリンクを発行';
+
+  @override
+  String get cloudAccessEventLinkCreated => 'リンクを作成';
+
+  @override
+  String get cloudAccessEventLinkUpdated => 'リンクを変更';
+
+  @override
+  String get cloudAccessEventLinkRevoked => 'リンクを取り消し';
+
+  @override
+  String get cloudAccessEventLinkRotated => 'リンクを再発行';
+
+  @override
+  String get cloudAccessEventRedeemed => 'リンクを開いた';
+
+  @override
+  String get cloudAccessEventRedeemDenied => '開くのを拒否';
+
+  @override
+  String get cloudAccessEventGuestTerminated => 'ゲストセッションを終了';
+
+  @override
+  String get cloudAccessEventConnected => '接続を開始';
+
+  @override
+  String get cloudAccessEventDisconnected => '接続が終了';
+
+  @override
+  String get cloudAccessEventHostKeyRejected => 'ホスト鍵を拒否';
+
+  @override
+  String get cloudAccessEventLoginSealed => 'リンク用のログイン情報を保存';
+
+  @override
+  String get cloudAccessEventLoginRemoved => 'ログイン情報を削除';
+
+  @override
+  String get cloudAccessEventLoginMismatch => 'ホストがリンクと一致しません';
+
+  @override
+  String get cloudAccessEventFailed => '失敗';
+
+  @override
+  String hostsRecycleDeletedLine(String type, String time) {
+    return '$type · $time に削除';
+  }
+
+  @override
+  String get hostsRecycleUnknownRecord => '読み取れない過去のレコード';
+
+  @override
+  String get hostsRecycleNoRevision => '削除前の利用できるバージョンがありません。';
+
+  @override
+  String get hostsRecycleRevisionGone => '以前のバージョンは利用できなくなりました。';
+
+  @override
+  String get hostsRecycleRestorePending => '復元は同期待ちです。';
+
+  @override
+  String get hostsRecycleSyncFirst => '復元する前にこの保管庫を同期してください。';
+
+  @override
+  String get hostsRecyclePendingChange => 'このレコードには未同期のローカル変更があります。';
+
+  @override
+  String get hostsRecycleReadOnly => 'この保管庫は現在読み取り専用です。';
+
+  @override
+  String get mfaStatusLoading => '読み込み中…';
+
+  @override
+  String get mfaEnabledNotice => '2 要素サインインを有効にしました。';
+
+  @override
+  String get mfaEnabledCodesUnsaved =>
+      '2 要素サインインは有効ですが、復旧コードの保存が確認されていません。コードを再発行して表示してください。';
+
+  @override
+  String get mfaDisabledNotice => '2 要素サインインを無効にしました。';
+
+  @override
+  String adminDaysCount(int count) {
+    return '$count日';
+  }
+
+  @override
+  String get hostsTransferFailed => '失敗';
+
+  @override
+  String get hostsTransferDone => '完了';
+
+  @override
+  String get hostsTransferReady => '保存できます';
+
+  @override
+  String get hostsTransferWaiting => '待機中';
+
+  @override
+  String get hostsTransferRunning => '処理中';
+
+  @override
+  String get hostsColorBlue => '青';
+
+  @override
+  String get hostsColorTeal => '青緑';
+
+  @override
+  String get hostsColorGreen => '緑';
+
+  @override
+  String get hostsColorYellow => '黄';
+
+  @override
+  String get hostsColorOrange => 'オレンジ';
+
+  @override
+  String get hostsColorPurple => '紫';
+
+  @override
+  String get desktopSoundMute => 'ミュート';
+
+  @override
+  String get desktopSoundUnmute => 'ミュート解除';
+
+  @override
+  String get desktopSoundOn => '音声オン';
+
+  @override
+  String get desktopSoundMuted => 'ミュート中';
+
+  @override
+  String get desktopSoundVolume => '音量';
+
+  @override
+  String get desktopSoundOffForHost => 'このホストは音声がオフです';
+
+  @override
+  String get desktopSoundNoDevice => 'この端末に音声出力がありません';
+
+  @override
+  String get desktopSoundUnsupported => 'この接続では音声を使えません';
+
+  @override
+  String get desktopDevicesDisks => 'ディスク';
+
+  @override
+  String get desktopDevicesUsb => 'USB デバイス';
+
+  @override
+  String get desktopDevicesNoUsb => 'USB デバイスはありません';
+
+  @override
+  String get desktopDevicesAfterReconnect => '再接続後に反映されます';
+
+  @override
+  String get desktopDevicesReconnect => '再接続';
+
+  @override
+  String get desktopDevicesSaveFailed => 'ホストに保存できませんでした';
+
+  @override
+  String get desktopDevicesReadOnly => 'このセッションでは変更できません';
+
+  @override
+  String desktopDevicesChangeFailed(String name) {
+    return '「$name」を切り替えられません';
+  }
+
+  @override
+  String get desktopUsbSystemDriver => 'このシステムが使用中';
+
+  @override
+  String get desktopUsbInput => '使用中のキーボードまたはマウス';
+
+  @override
+  String get desktopUsbHub => 'USB ハブ';
+
+  @override
+  String get desktopUsbStorage => 'ディスクとして共有';
+
+  @override
+  String get desktopUsbPermission => '許可されていません';
+
+  @override
+  String get desktopUsbFailed => '開けません';
+
+  @override
+  String get desktopUsbAbsent => '接続されていません';
+
+  @override
+  String get iosQuickConnect => 'クイック接続';
+
+  @override
+  String get iosAllHosts => 'すべてのホスト';
+
+  @override
+  String get iosUngrouped => '未分類';
+
+  @override
+  String get iosGroupBySection => 'グループ別に表示';
+
+  @override
+  String get iosSubgroups => 'サブグループ';
+
+  @override
+  String get iosDiscardChanges => '変更を破棄';
+
+  @override
+  String get iosCopyAddress => 'アドレスをコピー';
+
+  @override
+  String iosCopiedValue(String value) {
+    return '$value をコピーしました';
+  }
+
+  @override
+  String get iosHostAddressCopied => 'ホストのアドレスをコピーしました';
+
+  @override
+  String iosSwitchSession(int count) {
+    return 'セッションを切り替え（$count）';
+  }
+
+  @override
+  String get iosProbeLink => '接続を今すぐ確認';
 }

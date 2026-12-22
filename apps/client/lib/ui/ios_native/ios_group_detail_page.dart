@@ -42,13 +42,6 @@ class _IosGroupDetailPageState extends State<IosGroupDetailPage> {
     super.dispose();
   }
 
-  bool get _isZh =>
-      Localizations.localeOf(context).languageCode
-          .toLowerCase()
-          .startsWith('zh');
-
-  String get _subgroupsHeader => _isZh ? '子分组' : 'Subgroups';
-
   List<List<WorkspaceAction>> _buildGroupMoreMenu(
     IosWorkspaceData scope,
     GroupRecord group,
@@ -239,7 +232,7 @@ class _IosGroupDetailPageState extends State<IosGroupDetailPage> {
         slivers.add(
           SliverToBoxAdapter(
             child: IosListSection(
-              header: _subgroupsHeader,
+              header: l10n.iosSubgroups,
               separatorIndent: IosListSection.indentForIcon(),
               children: [
                 for (final sub in subGroups)
