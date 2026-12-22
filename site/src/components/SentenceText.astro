@@ -5,7 +5,13 @@ const { text, lang } = Astro.props as { text: string; lang: Lang };
 const clauses = lang === 'zh'
   ? text.match(/[^，。！？；]+[，。！？；]*[”’」』）】]*|[，。！？；]+/gu) ?? []
   : [...new Intl.Segmenter('en', { granularity: 'sentence' }).segment(text)]
-    .flatMap(({ segment }) => segment.match(/[^,]+,?\s*|,/gu) ?? []);
+    .flatMap(({ segment }) => (segment.match(/[^,]+,?\s*|,/gu) ?? [])
+      // A short piece such as "Use deny," would be left alone on a narrow line.
+      .reduce<string[]>((out, piece) => {
+        if (out.length && out[out.length - 1].length < 16) out[out.length - 1] += piece;
+        else out.push(piece);
+        return out;
+      }, []));
 ---
 {clauses.map((clause) => {
   const phrase = clause.trimEnd();

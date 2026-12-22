@@ -445,7 +445,8 @@
 @container (max-width: 402px) {
   .mcp-client-tools { gap: 8px; }
   .mcp-client-tools > svg:first-child { display: none; }
-  .mcp-client-home-tab { flex-basis: 65px; }
+  .mcp-client-home-tab { flex: 0 0 auto; }
+  .mcp-client-home-tab > span { display: none; }
   .mcp-client-home-tools > span:nth-child(2) { display: none; }
 }
 @container (max-width: 290px) {

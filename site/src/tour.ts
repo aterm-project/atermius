@@ -574,23 +574,23 @@ export const tour = {
       },
     },
     {
-      id: 'cloud-ssh', doc: 'docs/FEATURES.md#cloud-ssh-windows--云端-ssh-窗口',
+      id: 'cloud-ssh', doc: 'docs/FEATURES.md#server-sync-ssh--服务端同步-ssh',
       en: {
         title: 'Cloud SSH windows',
         summary: 'Run a supported SSH terminal on your server and rejoin the same live session from a second device.',
         details: [
-          detail('Open from cloud', 'Once Cloud SSH is enabled on a supported SQLite deployment, choose it when connecting to a supported host or make it your device’s default.'),
-          detail('Resume on another device', 'Home groups running cloud windows by host. Open a window from another device signed in to the same account and Vault to recover its current screen.'),
-          detail('End the shared session', 'Closing a local tab leaves the session running on the server. To end it for all devices, choose Close cloud window.'),
+          detail('Open from cloud', 'On a SQLite server with Cloud SSH enabled, set a host’s Connection source to Server, or choose Connect via cloud from its menu for one session.'),
+          detail('Resume on another device', 'Home lists hosts with running cloud windows first. Open one from another device signed in to the same account and Vault to recover its current screen.'),
+          detail('End the shared session', 'Closing a local tab leaves the session running on the server. To end it for all devices, expand the pane’s white handle and choose End SSH.'),
         ],
       },
       zh: {
         title: '云端 SSH 窗口',
         summary: '把受支持的 SSH 会话运行在自托管服务端，然后用第二台设备接回同一个运行中的终端。',
         details: [
-          detail('从云端打开', '在支持的 SQLite 服务端启用云端 SSH 后，连接支持的主机时即可选用，也可设为此设备的默认方式。'),
-          detail('在另一台设备接续', '主页按主机列出正在运行的云端窗口。在另一台已登录同一账号并解锁同一保险库的设备上打开窗口，即可恢复当前画面。'),
-          detail('结束会话', '关闭本地标签后，服务端会话继续运行。选择「关闭云端窗口」可结束所有设备共享的会话。'),
+          detail('从云端打开', '在启用了云端 SSH 的 SQLite 服务端上，把主机的「连接来源」设为「服务器」，或在主机菜单里选「通过云端连接」单次使用。'),
+          detail('在另一台设备接续', '有云端窗口在运行的主机排在主页最前。在另一台已登录同一账号并解锁同一保险库的设备上打开窗口，即可恢复当前画面。'),
+          detail('结束会话', '关闭本地标签后，服务端会话继续运行。展开窗格顶部的小白条，点「结束 SSH」可结束所有设备共享的会话。'),
         ],
       },
     },
@@ -1053,7 +1053,7 @@ export const tour = {
     {
       id: 'built-in-prompts', doc: 'docs/MCP.md#内置文档给-ai-读',
       en: {
-        title: 'Begin with a built-in task template',
+        title: 'Begin with a built\u2011in task template',
         summary: 'The workspace MCP server publishes tool documentation and prompt templates. A compatible client can use them to give a task clearer boundaries.',
         details: [
           detail('Discover available tools', 'Read the built-in guide or tool reference to check inputs and permissions before making a call.'),

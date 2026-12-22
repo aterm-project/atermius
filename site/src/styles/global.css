@@ -176,7 +176,7 @@ html.is-changing.is-animating .transition-page { opacity: 0; }
 .button-secondary, .button-compact { background-color: color-mix(in srgb, var(--wash) 66%, var(--surface)); }
 .button-secondary:hover, .button-compact:hover { background-color: color-mix(in srgb, var(--tone) 17%, var(--raised)); }
 .button-compact { min-height: 36px; padding: 7px 11px; font-size: 12px; }
-.text-link { display: inline-flex; width: fit-content; align-items: center; gap: 8px; color: var(--tone); font-size: 14px; font-weight: 610; }
+.text-link { display: inline-flex; width: fit-content; min-height: 24px; align-items: center; gap: 8px; color: var(--tone); font-size: 14px; font-weight: 610; }
 .text-link:hover { color: var(--tone-next); text-decoration: underline; text-underline-offset: 4px; }
 
 .hero { position: relative; isolation: isolate; overflow: clip; }
@@ -223,7 +223,7 @@ html.is-changing.is-animating .transition-page { opacity: 0; }
     background-clip: text;
     color: transparent;
   }
-  .spectrum-text .copy-clause { background-image: inherit; background-clip: text; }
+  .spectrum-text .copy-clause { padding-bottom: .1em; margin-bottom: -.1em; background-image: inherit; background-clip: text; }
 }
 :lang(zh-CN) .hero h1 { font-size: clamp(31px, 5.3vw, 76px); line-height: 1.18; }
 .hero-intro { max-width: 558px; margin: 22px auto 0; color: #deddf4; font-size: clamp(15px, 1.4vw, 18px); line-height: 1.65; text-wrap: pretty; }
@@ -429,7 +429,7 @@ html.is-changing.is-animating .transition-page { opacity: 0; }
 .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: 23px; padding-block: 26px; }
 .footer p { margin-top: 7px; color: var(--quiet); font-size: 13px; }
 .footer nav { display: flex; flex-wrap: wrap; gap: 10px 21px; }
-.footer nav a { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 13px; }
+.footer nav a { display: inline-flex; min-height: 24px; align-items: center; gap: 5px; color: var(--muted); font-size: 13px; }
 .footer nav a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
 
 .lightbox {
