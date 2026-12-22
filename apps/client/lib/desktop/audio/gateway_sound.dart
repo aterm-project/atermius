@@ -18,6 +18,12 @@ import 'pcm_player.dart';
 
 final _pcm = RegExp(r'^audio/L16;rate=([0-9]{4,6}),channels=([12])$');
 
+/// What is known about the first stream of a connection.
+enum _FirstStream { silent, heard, goesOn, announced }
+
+/// Instructions that open a stream for something other than sound.
+const _naming = {'img', 'video', 'file', 'pipe', 'clipboard', 'argv'};
+
 /// The sound streams of one gateway connection. guacd sends PCM in `audio`,
 /// `blob` and `end` instructions and reopens the stream when the format
 /// changes.
@@ -33,6 +39,14 @@ class GatewaySound {
   final PcmPlayer Function() _createPlayer;
 
   final _streams = <int>{};
+
+  /// guacd (seen with 1.6.0) sometimes starts the sound while this client is
+  /// still joining and then never announces it here, though every chunk
+  /// arrives. It opens the sound before any other stream of a session, so the
+  /// first stream is taken for sound when nothing announced it and it goes on
+  /// from one frame to the next, which a picture never does.
+  static const _first = 1, _firstFormat = (rate: 44100, channels: 2);
+  var _firstStream = _FirstStream.silent;
   PcmPlayer? _player;
   ({int rate, int channels})? _format;
   bool _ready = false, _closed = false;
@@ -40,17 +54,26 @@ class GatewaySound {
   /// Whether [instruction] belonged to sound and is done with. Everything else,
   /// including audio it cannot play, is the display's.
   bool take(List<String> instruction) {
-    if (_closed || instruction.length < 2) return false;
+    if (_closed) return false;
     final opcode = instruction[0];
-    if (opcode != 'audio' &&
-        opcode != 'blob' &&
-        opcode != 'end' &&
-        opcode != 'img' &&
-        opcode != 'clipboard') {
+    if (opcode == 'sync' || opcode == 'nop') {
+      if (_firstStream == _FirstStream.heard) {
+        _firstStream = _FirstStream.goesOn;
+      }
+      return false;
+    }
+    if (instruction.length < 2) return false;
+    final names = _naming.contains(opcode);
+    if (!names && opcode != 'audio' && opcode != 'blob' && opcode != 'end') {
       return false;
     }
     final index = int.tryParse(instruction[1]);
-    if (opcode == 'img' || opcode == 'clipboard') {
+    if (index == _first && opcode != 'blob') {
+      _firstStream = opcode == 'end'
+          ? _FirstStream.silent
+          : _FirstStream.announced;
+    }
+    if (names) {
       // A stream number that names something else now.
       _streams.remove(index);
       return false;
@@ -70,7 +93,16 @@ class GatewaySound {
       send(['ack', index, 'OK', 0]);
       return true;
     }
-    if (!_streams.contains(index)) return false;
+    if (!_streams.contains(index)) {
+      if (index != _first || opcode != 'blob') return false;
+      if (_firstStream == _FirstStream.silent) {
+        _firstStream = _FirstStream.heard;
+      }
+      if (_firstStream != _FirstStream.goesOn) return false;
+      _firstStream = _FirstStream.announced;
+      _streams.add(index);
+      _open(_firstFormat);
+    }
     if (opcode == 'end') {
       _streams.remove(index);
       return true;

@@ -162,6 +162,68 @@ void main() {
     expect(player.closed, true);
   });
 
+  test('sound that guacd never announced plays all the same', () async {
+    for (final frame in [
+      ['sync', '5'],
+      ['nop'],
+    ]) {
+      final audio = DesktopAudio();
+      final player = _Player();
+      final sound = GatewaySound(
+        audio: audio,
+        send: (_) {},
+        createPlayer: () => player,
+      );
+      expect(sound.take(['blob', '1', 'AAAA']), false, reason: 'a picture?');
+      expect(sound.take(frame), false);
+      expect(sound.take(['blob', '1', 'AAAA']), true);
+      await Future<void>.delayed(Duration.zero);
+      expect(audio.state, DesktopSoundState.playing);
+      expect(sound.take(['blob', '1', 'AAAA']), true);
+      expect(player.chunks, hasLength(1));
+      sound.close();
+    }
+  });
+
+  test('a picture on the first stream is not taken for sound', () {
+    GatewaySound make() => GatewaySound(
+      audio: DesktopAudio(),
+      send: (_) {},
+      createPlayer: _Player.new,
+    );
+    // Ended before the next frame.
+    var sound = make();
+    for (final v in [
+      ['blob', '1', 'AAAA'],
+      ['end', '1'],
+      ['sync', '5'],
+      ['blob', '1', 'AAAA'],
+    ]) {
+      expect(sound.take(v), false);
+    }
+    // Announced as a picture.
+    sound = make();
+    for (final v in [
+      ['img', '1', '14', '0', 'image/png', '0', '0'],
+      ['blob', '1', 'AAAA'],
+      ['sync', '5'],
+      ['blob', '1', 'AAAA'],
+      ['sync', '6'],
+      ['blob', '1', 'AAAA'],
+    ]) {
+      expect(sound.take(v), false);
+    }
+    // Any other stream.
+    sound = make();
+    for (final v in [
+      ['blob', '3', 'AAAA'],
+      ['sync', '5'],
+      ['blob', '3', 'AAAA'],
+    ]) {
+      expect(sound.take(v), false);
+    }
+  });
+
   test('the schedule starts with a buffer and never falls far behind', () {
     final schedule = PcmSchedule(lead: 0.1, maxAhead: 0.35);
     var next = schedule.add(1, 0.1);

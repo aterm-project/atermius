@@ -15,11 +15,28 @@ const HOLD: Duration = Duration::from_secs(3);
 const HOLD_MAX: Duration = Duration::from_secs(30);
 const SOUND_RECENT: Duration = Duration::from_secs(2);
 
+/// What is known about the first stream. guacd (seen with 1.6.0) sometimes
+/// starts the sound while the client is still joining and then never announces
+/// it, though every chunk arrives. It opens the sound before any other stream
+/// of a session, so the first stream counts as sound when nothing announced it
+/// and it goes on from one frame to the next, which a picture never does. The
+/// client does the same (`gateway_sound.dart`).
+#[derive(Default, PartialEq)]
+enum FirstStream {
+    #[default]
+    Silent,
+    Heard,
+    GoesOn,
+    Announced,
+}
+const FIRST_STREAM: &str = "1";
+
 #[derive(Default)]
 pub(crate) struct SoundShedder {
     /// The start of an instruction whose end has not arrived.
     partial: Vec<u8>,
     streams: Vec<String>,
+    first: FirstStream,
     /// Set for good when guacd's output cannot be followed: forward as is,
     /// because sound must never end a session.
     passthrough: bool,
@@ -128,23 +145,41 @@ impl SoundShedder {
     }
 
     fn drops(&mut self, values: &[String], now: Instant) -> bool {
+        let opcode = values[0].as_str();
+        if matches!(opcode, "sync" | "nop") && self.first == FirstStream::Heard {
+            self.first = FirstStream::GoesOn;
+        }
         let Some(stream) = values.get(1) else {
             return false;
         };
-        match values[0].as_str() {
-            "audio" => {
-                if !self.streams.contains(stream) && self.streams.len() < 8 {
+        let first = stream == FIRST_STREAM;
+        match opcode {
+            "audio" | "img" | "video" | "file" | "pipe" | "clipboard" | "argv" | "end" => {
+                if first {
+                    self.first = if opcode == "end" {
+                        FirstStream::Silent
+                    } else {
+                        FirstStream::Announced
+                    };
+                }
+                if opcode != "audio" {
+                    // Closed, or the index names something else now.
+                    self.streams.retain(|open| open != stream);
+                } else if !self.streams.contains(stream) && self.streams.len() < 8 {
                     self.streams.push(stream.clone());
                 }
             }
-            // The index is free again and now names something else.
-            "img" | "video" | "file" | "pipe" | "clipboard" | "argv" => {
-                self.streams.retain(|open| open != stream);
-            }
-            "end" => self.streams.retain(|open| open != stream),
-            "blob" if self.streams.contains(stream) => {
-                self.sound_at = Some(now);
-                return self.shedding(now);
+            "blob" => {
+                if first && self.first == FirstStream::Silent {
+                    self.first = FirstStream::Heard;
+                } else if first && self.first == FirstStream::GoesOn {
+                    self.first = FirstStream::Announced;
+                    self.streams.push(stream.clone());
+                }
+                if self.streams.contains(stream) {
+                    self.sound_at = Some(now);
+                    return self.shedding(now);
+                }
             }
             _ => {}
         }
@@ -183,6 +218,34 @@ mod tests {
             shedder.filter(blob.as_bytes(), start + Duration::from_millis(50)),
             blob.as_bytes()
         );
+    }
+
+    #[test]
+    fn sound_that_was_never_announced_counts_as_sound() {
+        let start = Instant::now();
+        let blob = encode(&["blob", "1", "AAAA"]);
+        let next = encode(&["sync", "5"]) + &blob;
+        for frame in [next.clone(), encode(&["nop"]) + &blob] {
+            let mut shedder = SoundShedder::default();
+            assert_eq!(shedder.filter(blob.as_bytes(), start), blob.as_bytes());
+            assert!(shedder.ping_due(start).is_none(), "may be a picture");
+            assert_eq!(shedder.filter(frame.as_bytes(), start), frame.as_bytes());
+            let ping = shedder.ping_due(start).expect("sound is flowing");
+            shedder.pong(&ping, start);
+            shedder.shed(start);
+            assert!(shedder.filter(blob.as_bytes(), start).is_empty());
+        }
+        // Pictures: ended before the next frame, or announced.
+        let mut shedder = SoundShedder::default();
+        shedder.filter(
+            (blob.clone() + &encode(&["end", "1"]) + &next).as_bytes(),
+            start,
+        );
+        assert!(shedder.ping_due(start).is_none());
+        let mut shedder = SoundShedder::default();
+        let img = encode(&["img", "1", "14", "0", "image/png", "0", "0"]);
+        shedder.filter((img + &blob + &next).as_bytes(), start);
+        assert!(shedder.ping_due(start).is_none());
     }
 
     #[test]
