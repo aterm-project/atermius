@@ -22,6 +22,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/rdp_local_volumes_fake.dart';
+import 'support/fake_local_clipboard.dart';
 
 class _Remote implements DirectDesktopConnection {
   final stream = StreamController<DesktopEvent>();
@@ -95,6 +96,7 @@ Future<(DesktopSession, List<_Remote>)> _connect(
     );
     final session = DesktopSession(
       localDrives: local,
+      localClipboard: FakeLocalClipboard(),
       permissions: RdpConnectPermissions(),
       permissionViewWait: Duration.zero,
       directConnectionForTesting: (_) {

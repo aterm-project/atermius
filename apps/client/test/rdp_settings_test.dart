@@ -652,6 +652,21 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('host_rdp_clipboard_files')));
       await tester.pump();
       expect(changed?.clipboardFiles, isTrue);
+
+      // A desktop gateway plays sound without an engine on this device.
+      final audio = find.byKey(const ValueKey('host_rdp_audio'));
+      await tester.ensureVisible(audio);
+      expect(
+        tester
+            .widget<DropdownButtonFormField<RdpAudioMode>>(audio)
+            .initialValue,
+        RdpAudioMode.local,
+      );
+      await tester.tap(audio);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Do not play').last);
+      await tester.pumpAndSettle();
+      expect(changed?.audio, RdpAudioMode.off);
     });
 
     testWidgets('the Android engine bits enable microphone and camera', (tester) async {

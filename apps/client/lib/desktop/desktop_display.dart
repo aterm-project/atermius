@@ -465,7 +465,12 @@ class DesktopDisplay extends ChangeNotifier {
         await Future.wait([for (final l in layers.values.toList()) l.settle()]);
       case 'name':
       case 'ready':
+        break;
       case 'nop':
+        // guacd sends one every few seconds while nothing changes and ends a
+        // session it has not heard from for 15 seconds. Answering keeps a
+        // still picture open, also in a background tab whose timers sleep.
+        send?.call(['nop']);
       case 'ack':
       case 'msg':
         break;
@@ -476,9 +481,14 @@ class DesktopDisplay extends ChangeNotifier {
       case 'argv':
         send?.call(['ack', v[1], 'Unsupported', 256]);
       case 'error':
-        throw StateError(
-          currentL10n.remoteDesktopConnectionFailedCodeLast(v.last),
-        );
+        throw StateError(switch (v.last) {
+          // Ended by the remote computer (another sign-in, a time limit, a
+          // sign-out) or by a gateway that no longer heard this client:
+          // nothing about credentials or trust.
+          '521' || '522' || '523' => currentL10n.remoteDesktopDisconnected,
+          '776' => currentL10n.remoteDesktopConnectionClosed,
+          final code => currentL10n.remoteDesktopConnectionFailedCodeLast(code),
+        });
       case 'disconnect':
         throw StateError(currentL10n.remoteDesktopDisconnected);
       default:

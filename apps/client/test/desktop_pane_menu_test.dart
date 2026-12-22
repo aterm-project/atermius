@@ -122,6 +122,31 @@ void main() {
           await mouse.addPointer(location: tester.getCenter(_menu));
           await tester.pump();
           expect(_menu, findsOneWidget, reason: 'hovering the actions');
+          // Hovering the handle opens the actions; a click on it keeps them
+          // and the next one puts them away.
+          await mouse.moveTo(const Offset(5, 590));
+          await tester.pump();
+          expect(_menu, findsNothing);
+          final handle = tester.getCenter(
+            find.byKey(const ValueKey('pane-handle-desk')),
+          );
+          for (final (step, shown) in const [
+            ('hover', true),
+            ('first click', true),
+            ('second click', false),
+            ('third click', true),
+          ]) {
+            if (step == 'hover') {
+              await mouse.moveTo(handle);
+            } else {
+              await mouse.down(handle);
+              await mouse.up();
+            }
+            await tester.pump();
+            expect(_menu, shown ? findsOneWidget : findsNothing, reason: step);
+          }
+          await mouse.moveTo(tester.getCenter(_menu));
+          await tester.pump();
           await tester.tap(_menu);
           await tester.pumpAndSettle();
           await mouse.moveTo(const Offset(5, 590));

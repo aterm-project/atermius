@@ -8,10 +8,12 @@ import 'package:aterm_client/desktop/audio/pcm_player.dart';
 import 'package:aterm_client/desktop/audio/pcm_queue.dart';
 import 'package:aterm_client/desktop/audio/pcm_schedule.dart';
 import 'package:aterm_client/desktop/desktop_audio.dart';
+import 'package:aterm_client/desktop/desktop_display.dart';
 import 'package:aterm_client/desktop/desktop_session.dart';
 import 'package:aterm_client/desktop/guacamole_protocol.dart';
 import 'package:aterm_client/desktop/rdp_settings.dart';
 import 'package:aterm_client/domain/models.dart';
+import 'package:aterm_client/l10n/l10n.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Player implements PcmPlayer {
@@ -234,6 +236,54 @@ void main() {
     await subscription.cancel();
     expect(source.hasListener, false);
     await source.close();
+  });
+
+  test('a keep-alive of the gateway is answered', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    final parser = GuacamoleParser(), received = <List<String>>[];
+    Socket? peer;
+    server.listen((socket) {
+      peer = socket;
+      socket.listen((bytes) {
+        for (final v in parser.add(utf8.decode(bytes))) {
+          received.add(v);
+          if (v.first == 'select') {
+            socket.write(guacamoleInstruction(['args', 'VERSION_1_5_0']));
+          } else if (v.first == 'connect') {
+            socket.write(guacamoleInstruction(['nop']));
+          }
+        }
+      });
+    });
+    final session = DesktopSession();
+    addTearDown(() async {
+      peer?.destroy();
+      await server.close();
+      await session.close();
+    });
+    await session.connectLocal(
+      _host(RdpAudioMode.off),
+      guacdPort: server.port,
+    );
+    await _until(() => received.any((v) => v.first == 'nop'));
+    expect(received.last, ['nop']);
+  });
+
+  test('a session the gateway ended does not blame the sign-in', () async {
+    for (final (code, message) in [
+      ('776', currentL10n.remoteDesktopConnectionClosed),
+      ('523', currentL10n.remoteDesktopDisconnected),
+      ('769', currentL10n.remoteDesktopConnectionFailedCodeLast('769')),
+    ]) {
+      final display = DesktopDisplay();
+      addTearDown(display.dispose);
+      await expectLater(
+        display.instruction(['error', 'ended', code]),
+        throwsA(
+          isA<StateError>().having((e) => e.message, 'message', message),
+        ),
+      );
+    }
   });
 
   test('a local guacd is asked for sound as the Host says', () async {

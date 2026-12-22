@@ -464,13 +464,10 @@ class _RdpSettingsEditorState extends State<RdpSettingsEditor>
         DropdownButtonFormField<RdpAudioMode>(
           isExpanded: true,
           key: _k('audio'),
-          initialValue: widget.features.has(RdpFeatures.audioOut)
-              ? v.audio
-              : RdpAudioMode.remote,
-          decoration: InputDecoration(
-            labelText: context.l10n.remoteAudio,
-            helperText: _unavailable(RdpFeatures.audioOut),
-          ),
+          // Not a matter of this device's engine: a desktop gateway plays
+          // sound too, and the Host is used from other devices as well.
+          initialValue: v.audio,
+          decoration: InputDecoration(labelText: context.l10n.remoteAudio),
           items: [
             DropdownMenuItem(
               value: RdpAudioMode.local,
@@ -485,9 +482,7 @@ class _RdpSettingsEditorState extends State<RdpSettingsEditor>
               child: Text(context.l10n.doNotPlay),
             ),
           ],
-          onChanged: widget.features.has(RdpFeatures.audioOut)
-              ? (mode) => _set(v.copyWith(audio: mode))
-              : null,
+          onChanged: (mode) => _set(v.copyWith(audio: mode)),
         ),
         _switch('microphone', context.l10n.desktopMicrophone, v.microphone, (
           on,

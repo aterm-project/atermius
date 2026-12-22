@@ -948,8 +948,10 @@ class _SessionPaneDropTargetState extends State<_SessionPaneDropTarget> {
       final peek = FullscreenTabsPeek.instance;
       peek.visible ? peek.hide() : peek.show();
     }
-    _controlsPinned = !_controlsVisible;
-    _showControls(!_controlsVisible);
+    // A mouse has already opened the actions by hovering: its first click
+    // keeps them open instead of taking them away.
+    _controlsPinned = !(_controlsVisible && _controlsPinned);
+    _showControls(_controlsPinned);
   }
 
   void _afterAction() {

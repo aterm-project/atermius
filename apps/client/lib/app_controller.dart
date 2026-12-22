@@ -5711,7 +5711,14 @@ class AppController extends ChangeNotifier {
       // Keep implementation or platform details out of user-visible startup
       // errors. A storage failure should leave the server onboarding screen
       // available so the user can retry after adjusting browser settings.
-      errorMessage = currentL10n.couldntReadLocalSecuritySettingsCheck;
+      errorMessage = switch (error) {
+        ApiTransportException() ||
+        SyncReadTransportUnavailableException() ||
+        TimeoutException() => currentL10n.couldntConnectToTheServer,
+        ApiException(isRetryable: true) =>
+          currentL10n.couldntConnectToTheServer,
+        _ => currentL10n.couldntReadLocalSecuritySettingsCheck,
+      };
       notifyListeners();
     } finally {
       restoringStoredSession = false;

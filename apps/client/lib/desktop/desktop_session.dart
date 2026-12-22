@@ -395,6 +395,11 @@ class DesktopSession extends ChangeNotifier {
   Future<void> Function()? _closeTransport;
   StreamSubscription<List<String>>? _subscription;
   Timer? _setupTimeout;
+
+  /// Tells a gateway that this client is still here; see `nop` in
+  /// [DesktopDisplay.instruction].
+  Timer? _gatewayAlive;
+  static const _gatewayAliveInterval = Duration(seconds: 5);
   bool _closed = false;
   bool _disposed = false, _reconnecting = false;
   Future<void>? _closing;
@@ -1406,6 +1411,10 @@ class DesktopSession extends ChangeNotifier {
               state != 'connected') {
             _setupTimeout?.cancel();
             state = 'connected';
+            _gatewayAlive ??= Timer.periodic(
+              _gatewayAliveInterval,
+              (_) => send(const ['nop']),
+            );
             notifyListeners();
           }
           return v;
@@ -1706,6 +1715,8 @@ class DesktopSession extends ChangeNotifier {
     await _settle(_directSubscription?.cancel());
     await _settle(_direct?.close());
     _setupTimeout?.cancel();
+    _gatewayAlive?.cancel();
+    _gatewayAlive = null;
     _sound?.close();
     _sound = null;
     audio.output = null;

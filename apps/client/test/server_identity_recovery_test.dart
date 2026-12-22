@@ -35,6 +35,7 @@ void main() {
   late ClientDatabase database;
   late AppController app;
   late List<InstanceInfo> instanceResponses;
+  Object? instanceFailure;
   late List<String> requests;
   late List<_FakeInstanceApi> clients;
   late bool appDisposed;
@@ -51,6 +52,7 @@ void main() {
     secureStore = ClientSecureStore(const FlutterSecureStorage());
     database = ClientDatabase.forTesting(NativeDatabase.memory());
     instanceResponses = [];
+    instanceFailure = null;
     requests = [];
     clients = [];
     appDisposed = false;
@@ -63,7 +65,7 @@ void main() {
           baseUrl: baseUrl,
           instanceResponses: instanceResponses,
           requests: requests,
-        );
+        )..failure = instanceFailure;
         clients.add(client);
         return client;
       },
@@ -183,6 +185,24 @@ void main() {
       expect(requests, ['instance']);
     },
   );
+
+  test('startup with an unreachable server names the server', () async {
+    await secureStore.saveLastServer(_serverUrl);
+    for (final failure in const [
+      ApiException(statusCode: 502, code: 'INVALID_RESPONSE', message: 'x'),
+      ApiTransportException(method: 'GET', path: '/api/v1/instance'),
+    ]) {
+      instanceFailure = failure;
+      await app.restoreLastServer();
+      expect(app.errorMessage, currentL10n.couldntConnectToTheServer);
+    }
+    instanceFailure = StateError('storage');
+    await app.restoreLastServer();
+    expect(
+      app.errorMessage,
+      currentL10n.couldntReadLocalSecuritySettingsCheck,
+    );
+  });
 
   group('server replaced by a new instance', () {
     const replacedInstanceId = '55555555-5555-4555-8555-555555555555';
@@ -895,12 +915,14 @@ class _FakeInstanceApi extends ApiClient {
   final List<InstanceInfo> instanceResponses;
   final List<String> requests;
   bool closed = false;
+  Object? failure;
   Completer<void>? fetchGate;
 
   @override
   Future<InstanceInfo> fetchInstance() async {
     requests.add('instance');
     await fetchGate?.future;
+    if (failure case final failure?) throw failure;
     return instanceResponses.removeAt(0);
   }
 
