@@ -90,8 +90,24 @@ class CloudAccessApi {
     String userId,
     String role,
   ) => _api.put('/api/v1/orgs/$orgId/members/$userId', {'role': role});
-  Future<Map<String, dynamic>> removeMember(String orgId, String userId) =>
-      _api.delete('/api/v1/orgs/$orgId/members/$userId');
+  /// With [keepVaults] the server refuses (409 MEMBER_OWNS_VAULTS) instead of
+  /// taking the member's Vaults out of the organization.
+  Future<Map<String, dynamic>> removeMember(
+    String orgId,
+    String userId, {
+    bool keepVaults = false,
+  }) => _api.delete(
+    '/api/v1/orgs/$orgId/members/$userId',
+    query: keepVaults ? const {'detach_vaults': 'false'} : null,
+  );
+
+  /// What removing a member of this organization still involves.
+  Future<Map<String, dynamic>> memberOffboarding(String orgId, String userId) =>
+      _api.get('/api/v1/orgs/$orgId/members/$userId/offboarding');
+
+  /// What waits in this organization; owners and admins only.
+  Future<Map<String, dynamic>> orgTodo(String orgId) =>
+      _api.get('/api/v1/orgs/$orgId/todo');
   Future<Map<String, dynamic>> invitations(String orgId) =>
       _api.get('/api/v1/orgs/$orgId/invitations');
   Future<Map<String, dynamic>> createInvitation(
@@ -201,10 +217,44 @@ class CloudAccessApi {
       _api.get('/api/v1/admin/organizations/$orgId');
   Future<Map<String, dynamic>> adminSetOrganizationOwner(
     String orgId,
-    String userId,
-  ) => _api.put('/api/v1/admin/organizations/$orgId/owner', {
+    String userId, {
+    String? loginVerifier,
+  }) => _api.put('/api/v1/admin/organizations/$orgId/owner', {
     'user_id': userId,
+    'login_verifier': ?loginVerifier,
   });
+  Future<Map<String, dynamic>> adminRemoveOrganizationMember(
+    String orgId,
+    String userId, {
+    required bool detachVaults,
+    String? loginVerifier,
+  }) => _api.delete(
+    '/api/v1/admin/organizations/$orgId/members/$userId',
+    body: {
+      'detach_vaults': detachVaults,
+      'login_verifier': ?loginVerifier,
+    },
+  );
+
+  // Instance roles and offboarding (instance_roles_v1) -------------------------
+  Future<Map<String, dynamic>> adminRoles() => _api.get('/api/v1/admin/roles');
+  Future<Map<String, dynamic>> adminSetRole(
+    String userId,
+    String role,
+    String loginVerifier,
+  ) => _api.put('/api/v1/admin/roles/$userId', {
+    'role': role,
+    'login_verifier': loginVerifier,
+  });
+  Future<Map<String, dynamic>> adminRemoveRole(
+    String userId,
+    String loginVerifier,
+  ) => _api.delete(
+    '/api/v1/admin/roles/$userId',
+    body: {'login_verifier': loginVerifier},
+  );
+  Future<Map<String, dynamic>> adminOffboarding(String userId) =>
+      _api.get('/api/v1/admin/accounts/$userId/offboarding');
 }
 
 /// Guest-domain client: same-origin requests that rely on the HttpOnly guest

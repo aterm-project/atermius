@@ -35409,6 +35409,594 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This account is the only Owner of an organization with other members. Make another member an Owner, then try again.'**
   String get teamKeyLastOrgOwner;
+
+  /// No description provided for @adminRoleSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Roles'**
+  String get adminRoleSection;
+
+  /// No description provided for @adminRoleRoot.
+  ///
+  /// In en, this message translates to:
+  /// **'Root administrator'**
+  String get adminRoleRoot;
+
+  /// No description provided for @adminRoleAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'Administrator'**
+  String get adminRoleAdmin;
+
+  /// No description provided for @adminRoleAuditor.
+  ///
+  /// In en, this message translates to:
+  /// **'Auditor'**
+  String get adminRoleAuditor;
+
+  /// No description provided for @adminRoleNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No role'**
+  String get adminRoleNone;
+
+  /// No description provided for @adminRoleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Instance role'**
+  String get adminRoleLabel;
+
+  /// No description provided for @adminRoleColumnRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Role'**
+  String get adminRoleColumnRole;
+
+  /// No description provided for @adminRoleColumnTwoStep.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step sign-in'**
+  String get adminRoleColumnTwoStep;
+
+  /// No description provided for @adminRoleColumnGranted.
+  ///
+  /// In en, this message translates to:
+  /// **'Given by'**
+  String get adminRoleColumnGranted;
+
+  /// No description provided for @adminRoleTwoStepOn.
+  ///
+  /// In en, this message translates to:
+  /// **'On'**
+  String get adminRoleTwoStepOn;
+
+  /// No description provided for @adminRoleTwoStepOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set up'**
+  String get adminRoleTwoStepOff;
+
+  /// No description provided for @adminRoleInactive.
+  ///
+  /// In en, this message translates to:
+  /// **'Role inactive until two-step sign-in is set up'**
+  String get adminRoleInactive;
+
+  /// No description provided for @adminRoleServerConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'Configured on the server'**
+  String get adminRoleServerConfigured;
+
+  /// No description provided for @adminRoleMakeAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'Make administrator'**
+  String get adminRoleMakeAdmin;
+
+  /// No description provided for @adminRoleMakeAuditor.
+  ///
+  /// In en, this message translates to:
+  /// **'Make auditor'**
+  String get adminRoleMakeAuditor;
+
+  /// No description provided for @adminRoleRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove role'**
+  String get adminRoleRemove;
+
+  /// No description provided for @adminRoleRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the role of {name}?'**
+  String adminRoleRemoveTitle(String name);
+
+  /// No description provided for @adminRoleRemoveMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Access to the admin console ends.'**
+  String get adminRoleRemoveMessage;
+
+  /// No description provided for @adminRoleGive.
+  ///
+  /// In en, this message translates to:
+  /// **'Give a role'**
+  String get adminRoleGive;
+
+  /// No description provided for @adminRoleDetailsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Role details'**
+  String get adminRoleDetailsTitle;
+
+  /// No description provided for @adminRoleEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No roles yet.'**
+  String get adminRoleEmpty;
+
+  /// No description provided for @adminRoleProtected.
+  ///
+  /// In en, this message translates to:
+  /// **'Only a root administrator can change this account.'**
+  String get adminRoleProtected;
+
+  /// No description provided for @adminRolePasswordTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your password again'**
+  String get adminRolePasswordTitle;
+
+  /// No description provided for @adminRolePasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Master password'**
+  String get adminRolePasswordLabel;
+
+  /// No description provided for @adminRoleUsernameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Account name'**
+  String get adminRoleUsernameLabel;
+
+  /// No description provided for @adminRoleConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get adminRoleConfirm;
+
+  /// No description provided for @adminRoleWrongPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'That password is not right.'**
+  String get adminRoleWrongPassword;
+
+  /// No description provided for @adminRoleWrongAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'That is not the signed-in account.'**
+  String get adminRoleWrongAccount;
+
+  /// No description provided for @adminRoleBlockedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up two-step sign-in to use your role.'**
+  String get adminRoleBlockedTitle;
+
+  /// No description provided for @adminRoleBlockedButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Two-step sign-in'**
+  String get adminRoleBlockedButton;
+
+  /// No description provided for @adminRoleErrorNotAllowed.
+  ///
+  /// In en, this message translates to:
+  /// **'Your role does not allow this.'**
+  String get adminRoleErrorNotAllowed;
+
+  /// No description provided for @adminRoleErrorRoot.
+  ///
+  /// In en, this message translates to:
+  /// **'Root administrators are configured on the server.'**
+  String get adminRoleErrorRoot;
+
+  /// No description provided for @offboardAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this person'**
+  String get offboardAction;
+
+  /// No description provided for @offboardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String offboardTitle(String name);
+
+  /// No description provided for @offboardStepAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get offboardStepAccount;
+
+  /// No description provided for @offboardStepVaults.
+  ///
+  /// In en, this message translates to:
+  /// **'Their Vaults'**
+  String get offboardStepVaults;
+
+  /// No description provided for @offboardStepOrganizations.
+  ///
+  /// In en, this message translates to:
+  /// **'Organizations'**
+  String get offboardStepOrganizations;
+
+  /// No description provided for @offboardStepKeys.
+  ///
+  /// In en, this message translates to:
+  /// **'Keys to rotate'**
+  String get offboardStepKeys;
+
+  /// No description provided for @offboardDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get offboardDone;
+
+  /// No description provided for @offboardPending.
+  ///
+  /// In en, this message translates to:
+  /// **'To do'**
+  String get offboardPending;
+
+  /// No description provided for @offboardSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Active sessions: {sessions} · Devices: {devices}'**
+  String offboardSessions(String sessions, String devices);
+
+  /// No description provided for @offboardKeyHolders.
+  ///
+  /// In en, this message translates to:
+  /// **'Other key holders: {count}'**
+  String offboardKeyHolders(String count);
+
+  /// No description provided for @offboardOnlyKeyHolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Nobody else holds its key'**
+  String get offboardOnlyKeyHolder;
+
+  /// No description provided for @offboardSharedDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared with them directly'**
+  String get offboardSharedDirect;
+
+  /// No description provided for @offboardOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner: {name}'**
+  String offboardOwner(String name);
+
+  /// No description provided for @offboardOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get offboardOpen;
+
+  /// No description provided for @offboardSoleOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Only active owner'**
+  String get offboardSoleOwner;
+
+  /// No description provided for @offboardRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name} from {org}?'**
+  String offboardRemoveTitle(String name, String org);
+
+  /// No description provided for @offboardRemoveMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Their access to the organization’s Vaults ends.'**
+  String get offboardRemoveMessage;
+
+  /// No description provided for @offboardRemoveDetachMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Their Vaults leave the organization: {count}'**
+  String offboardRemoveDetachMessage(String count);
+
+  /// No description provided for @offboardErrorOwnsVaults.
+  ///
+  /// In en, this message translates to:
+  /// **'They own Vaults here. Remove again to take those Vaults out.'**
+  String get offboardErrorOwnsVaults;
+
+  /// No description provided for @offboardNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing'**
+  String get offboardNothing;
+
+  /// No description provided for @offboardTodoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'To do'**
+  String get offboardTodoTitle;
+
+  /// No description provided for @offboardTodoColumnIssue.
+  ///
+  /// In en, this message translates to:
+  /// **'Open item'**
+  String get offboardTodoColumnIssue;
+
+  /// No description provided for @offboardTodoColumnVault.
+  ///
+  /// In en, this message translates to:
+  /// **'Vault'**
+  String get offboardTodoColumnVault;
+
+  /// No description provided for @offboardTodoColumnPeople.
+  ///
+  /// In en, this message translates to:
+  /// **'People'**
+  String get offboardTodoColumnPeople;
+
+  /// No description provided for @offboardTodoWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the owner to share the key'**
+  String get offboardTodoWaiting;
+
+  /// No description provided for @offboardTodoRotation.
+  ///
+  /// In en, this message translates to:
+  /// **'Key to rotate'**
+  String get offboardTodoRotation;
+
+  /// No description provided for @offboardTodoSingleHolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Only one key holder'**
+  String get offboardTodoSingleHolder;
+
+  /// No description provided for @offboardTodoInactiveOwner.
+  ///
+  /// In en, this message translates to:
+  /// **'Owner account is not active'**
+  String get offboardTodoInactiveOwner;
+
+  /// No description provided for @offboardMemberCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 member} other{{count} members}}'**
+  String offboardMemberCount(int count);
+
+  /// No description provided for @hostUsePerson.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · since {time}'**
+  String hostUsePerson(String name, String time);
+
+  /// No description provided for @hostUseInUse.
+  ///
+  /// In en, this message translates to:
+  /// **'In use'**
+  String get hostUseInUse;
+
+  /// No description provided for @hostUseMaintenance.
+  ///
+  /// In en, this message translates to:
+  /// **'Maintenance'**
+  String get hostUseMaintenance;
+
+  /// No description provided for @hostUseMaintenanceMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Maintenance…'**
+  String get hostUseMaintenanceMenu;
+
+  /// No description provided for @hostUseMaintenanceBy.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · until {time}'**
+  String hostUseMaintenanceBy(String name, String time);
+
+  /// No description provided for @hostUseDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get hostUseDuration;
+
+  /// No description provided for @hostUseNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get hostUseNote;
+
+  /// No description provided for @hostUseMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} min'**
+  String hostUseMinutes(int count);
+
+  /// No description provided for @hostUseHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} h'**
+  String hostUseHours(int count);
+
+  /// No description provided for @hostUseDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} d'**
+  String hostUseDays(int count);
+
+  /// No description provided for @hostUseEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'End maintenance'**
+  String get hostUseEnd;
+
+  /// No description provided for @hostUseSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Set'**
+  String get hostUseSet;
+
+  /// No description provided for @hostUseConnectAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect anyway'**
+  String get hostUseConnectAnyway;
+
+  /// No description provided for @sessionJoinCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Join {name}\'s session'**
+  String sessionJoinCard(String name);
+
+  /// No description provided for @sessionJoinWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}\'s session'**
+  String sessionJoinWindow(String name);
+
+  /// No description provided for @sessionJoinWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for {name}…'**
+  String sessionJoinWaiting(String name);
+
+  /// No description provided for @sessionJoinDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Request refused'**
+  String get sessionJoinDenied;
+
+  /// No description provided for @sessionJoinExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'No answer'**
+  String get sessionJoinExpired;
+
+  /// No description provided for @sessionJoinBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Cannot ask right now'**
+  String get sessionJoinBusy;
+
+  /// No description provided for @sessionJoinGone.
+  ///
+  /// In en, this message translates to:
+  /// **'Session ended'**
+  String get sessionJoinGone;
+
+  /// No description provided for @sessionJoinRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'You were removed from the session'**
+  String get sessionJoinRemoved;
+
+  /// No description provided for @sessionJoinAccessEnded.
+  ///
+  /// In en, this message translates to:
+  /// **'Access ended. Ask to join again.'**
+  String get sessionJoinAccessEnded;
+
+  /// No description provided for @sessionJoinParticipants.
+  ///
+  /// In en, this message translates to:
+  /// **'Participants'**
+  String get sessionJoinParticipants;
+
+  /// No description provided for @sessionJoinWatching.
+  ///
+  /// In en, this message translates to:
+  /// **'Watching'**
+  String get sessionJoinWatching;
+
+  /// No description provided for @sessionJoinKeyboard.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} has the keyboard'**
+  String sessionJoinKeyboard(String name);
+
+  /// No description provided for @sessionJoinYourKeyboard.
+  ///
+  /// In en, this message translates to:
+  /// **'You have the keyboard'**
+  String get sessionJoinYourKeyboard;
+
+  /// No description provided for @sessionJoinAsksJoin.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} asks to join'**
+  String sessionJoinAsksJoin(String name);
+
+  /// No description provided for @sessionJoinAsksControl.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} asks for the keyboard'**
+  String sessionJoinAsksControl(String name);
+
+  /// No description provided for @sessionJoinAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow'**
+  String get sessionJoinAllow;
+
+  /// No description provided for @sessionJoinRefuse.
+  ///
+  /// In en, this message translates to:
+  /// **'Refuse'**
+  String get sessionJoinRefuse;
+
+  /// No description provided for @sessionJoinTakeControl.
+  ///
+  /// In en, this message translates to:
+  /// **'Take control'**
+  String get sessionJoinTakeControl;
+
+  /// No description provided for @sessionJoinAskControl.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask for control'**
+  String get sessionJoinAskControl;
+
+  /// No description provided for @sessionJoinAsked.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked'**
+  String get sessionJoinAsked;
+
+  /// No description provided for @sessionJoinGiveBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Give back control'**
+  String get sessionJoinGiveBack;
+
+  /// No description provided for @sessionJoinRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get sessionJoinRemove;
+
+  /// No description provided for @sessionJoinStarter.
+  ///
+  /// In en, this message translates to:
+  /// **'Host of the session'**
+  String get sessionJoinStarter;
+
+  /// No description provided for @sessionJoinYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get sessionJoinYou;
 }
 
 class _AppLocalizationsDelegate

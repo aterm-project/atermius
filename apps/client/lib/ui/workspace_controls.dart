@@ -255,6 +255,7 @@ Future<void> showHostProperties(
   HostRecord host, {
   String? state,
   VoidCallback? onEdit,
+  Map<String, String> extraRows = const {},
 }) => showAppDialog<void>(
   context: context,
   builder: (context) {
@@ -290,6 +291,7 @@ Future<void> showHostProperties(
           ].join(', '),
         if (host.tags.isNotEmpty)
           context.l10n.propertyTags: host.tags.join(', '),
+        ...extraRows,
       }.entries)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_controller.dart';
+import 'account_settings.dart' show accountSecuritySectionId;
 import '../l10n/l10n.dart';
 import 'app_density.dart';
 import 'app_theme.dart';
@@ -56,9 +57,10 @@ class AdminPanelSection {
 /// (`/admin/users`, …; see `web/page_address.dart`). The workspace shell shows
 /// it instead of the workspace, never inside it.
 ///
-/// It renders nothing for an account that is not an instance administrator, so
-/// a stale page selection can never expose administrative controls. The server
-/// independently authorizes every admin endpoint.
+/// It renders nothing for an account without an instance role, so a stale page
+/// selection can never expose administrative controls. A role that waits for
+/// two-step sign-in gets one notice instead. The server independently
+/// authorizes every admin endpoint.
 class AdminPanel extends StatefulWidget {
   const AdminPanel({
     required this.app,
@@ -86,12 +88,12 @@ class AdminPanel extends StatefulWidget {
     requestedSection.value = id;
   }
 
-  /// Sections offered to [app]'s account: none unless it is an instance
-  /// administrator.
+  /// Sections offered to [app]'s account: none without an effective role.
+  /// Which of them it sees is each section's [AdminPanelSection.available].
   static List<AdminPanelSection> sectionsFor(
     AppController app,
     List<AdminPanelSection> sections,
-  ) => !app.isInstanceAdmin
+  ) => app.instanceAccess.role == null
       ? const []
       : [
           for (final section in sections)
@@ -138,8 +140,16 @@ class _AdminPanelState extends State<AdminPanel> {
     return uri.hasPort ? '${uri.host}:${uri.port}' : uri.host;
   }
 
+  void _openTwoStep() {
+    app.showWorkspacePage(WorkspacePage.settings);
+    SettingsScaffold.requestSection(accountSecuritySectionId);
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (app.instanceAccess.blockedByMfa) {
+      return _RoleBlocked(onSetUp: _openTwoStep, onExit: _exit);
+    }
     final offered = AdminPanel.sectionsFor(app, widget.sections);
     if (offered.isEmpty) return const SizedBox.shrink();
     final l10n = context.l10n;
@@ -439,11 +449,53 @@ class _AdminPanelSectionBodyState extends State<_AdminPanelSectionBody> {
     if (onFirstShown == null) return;
     // Loading notifies the controller, which must not happen during build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.app.isInstanceAdmin) onFirstShown(widget.app);
+      if (mounted && widget.app.instanceAccess.role != null) {
+        onFirstShown(widget.app);
+      }
     });
   }
 
   @override
   Widget build(BuildContext context) =>
       widget.section.builder(context, widget.app);
+}
+
+/// A stored role does nothing until the account has two-step sign-in.
+class _RoleBlocked extends StatelessWidget {
+  const _RoleBlocked({required this.onSetUp, required this.onExit});
+
+  final VoidCallback onSetUp;
+  final VoidCallback onExit;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    key: const ValueKey('admin_role_blocked'),
+    color: context.palette.background,
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              context.l10n.adminRoleBlockedTitle,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 14),
+            FilledButton(
+              key: const ValueKey('admin_role_blocked_set_up'),
+              onPressed: onSetUp,
+              child: Text(context.l10n.adminRoleBlockedButton),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              key: const ValueKey('admin_site_exit'),
+              onPressed: onExit,
+              child: Text(context.l10n.adminSiteBackToWorkspace),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

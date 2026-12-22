@@ -4074,7 +4074,8 @@ class ApiClient {
   Future<Map<String, dynamic>> delete(
     String path, {
     Map<String, Object?>? body,
-  }) => _request('DELETE', path, body: body);
+    Map<String, String>? query,
+  }) => _request('DELETE', path, body: body, query: query);
 
   Future<Map<String, dynamic>> putBytes(
     String path,
@@ -4729,6 +4730,7 @@ class ApiClient {
   Future<AdminAccountStatusReceipt> setAdminAccountStatus({
     required String userId,
     required String status,
+    String? loginVerifier,
   }) async {
     if (!_isCanonicalLowercaseUuid(userId)) {
       throw ArgumentError.value(
@@ -4745,7 +4747,10 @@ class ApiClient {
       );
     }
     return AdminAccountStatusReceipt.fromJson(
-      await put('/api/v1/admin/accounts/$userId/status', {'status': status}),
+      await put('/api/v1/admin/accounts/$userId/status', {
+        'status': status,
+        'login_verifier': ?loginVerifier,
+      }),
       expectedAccountId: userId,
       expectedStatus: status,
     );
@@ -4753,6 +4758,7 @@ class ApiClient {
 
   Future<AdminAccountSessionsReceipt> revokeAdminAccountSessions({
     required String userId,
+    String? loginVerifier,
   }) async {
     if (!_isCanonicalLowercaseUuid(userId)) {
       throw ArgumentError.value(
@@ -4762,7 +4768,11 @@ class ApiClient {
       );
     }
     return AdminAccountSessionsReceipt.fromJson(
-      await post('/api/v1/admin/accounts/$userId/sessions/revoke'),
+      loginVerifier == null
+          ? await post('/api/v1/admin/accounts/$userId/sessions/revoke')
+          : await post('/api/v1/admin/accounts/$userId/sessions/revoke', {
+              'login_verifier': loginVerifier,
+            }),
       expectedAccountId: userId,
     );
   }

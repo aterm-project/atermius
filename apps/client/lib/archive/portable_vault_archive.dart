@@ -6,6 +6,7 @@ import 'package:sodium/sodium_sumo.dart';
 
 import '../api/api_client.dart';
 import '../crypto/jcs.dart';
+import '../crypto/membership_rules.dart';
 import '../crypto/vault_crypto.dart';
 import '../storage/client_database.dart';
 import 'archive_codec.dart';
@@ -2182,23 +2183,22 @@ class PortableVaultArchiveService {
     );
   }
 
+  /// The same signing rules as the Vault load, so an archive accepts exactly
+  /// the chains the client accepts.
   void _verifyMembershipOwners(
     List<VerifiedMembership> memberships,
     Map<String, Map<String, dynamic>> directory,
   ) {
-    for (final membership in memberships) {
-      final signer = directory[membership.signerDeviceId];
-      final userId = signer?['user_id'];
-      final isActiveOwner = (membership.manifest['members'] as List).any(
-        (member) =>
-            member is Map &&
-            member['user_id'] == userId &&
-            member['role'] == 'owner' &&
-            member['state'] == 'active',
+    try {
+      validateMembershipChainRules(
+        chain: memberships,
+        signerUserId: (deviceId) {
+          final userId = directory[deviceId]?['user_id'];
+          return userId is String ? userId : null;
+        },
       );
-      if (userId is! String || !isActiveOwner) {
-        throw FormatException(currentL10n.theMembershipSignerWasntAnActive);
-      }
+    } on MembershipRuleException {
+      throw FormatException(currentL10n.theMembershipSignerWasntAnActive);
     }
   }
 
@@ -2669,7 +2669,11 @@ throw FormatException(currentL10n.thisDeviceHasNoVaultEpoch);
         signedManifest,
         const {'key_epoch', 'members', 'signer_device_id'},
         'membership manifest',
-        optional: const {'display_name_envelope'},
+        optional: const {
+          'display_name_envelope',
+          'ownership_transfer',
+          'succession',
+        },
       );
       _positiveInteger(signedManifest['key_epoch'], 'membership key_epoch');
       final nameEnvelope = signedManifest['display_name_envelope'];
@@ -2706,16 +2710,21 @@ throw FormatException(currentL10n.thisDeviceHasNoVaultEpoch);
       final memberIds = <String>{};
       for (final rawMember in signedManifest['members'] as List) {
         final member = Map<String, dynamic>.from(rawMember as Map);
-        _requireKeys(member, const {
-          'user_id',
-          'role',
-          'state',
-          'encryption_key_fingerprint',
-        }, 'membership member');
+        _requireKeys(
+          member,
+          const {'user_id', 'role', 'state', 'encryption_key_fingerprint'},
+          'membership member',
+          optional: const {'manager'},
+        );
         _canonicalUuid(_string(member, 'user_id'), 'membership user_id');
         if (!memberIds.add(member['user_id'] as String) ||
             !const {'owner', 'editor', 'viewer'}.contains(member['role']) ||
-            !const {'active', 'removed', 'invited'}.contains(member['state'])) {
+            !const {
+              'active',
+              'removed',
+              'invited',
+              'revoked',
+            }.contains(member['state'])) {
           throw FormatException(currentL10n.invalidMembershipMemberRoleStateId);
         }
         final fingerprint = _string(member, 'encryption_key_fingerprint');

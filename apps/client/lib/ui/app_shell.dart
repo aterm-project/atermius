@@ -1,7 +1,10 @@
 import 'workspace_chrome_surface.dart';
+import '../cloud/host_activity.dart';
+import '../ssh/cloud_ssh.dart';
 import 'cloud_ssh.dart';
+import 'cloud_ssh_collaboration.dart';
+import 'host_activity_ui.dart';
 import 'device_host_windows.dart';
-import '../ssh/cloud_ssh.dart' show CloudSshSession;
 import '../domain/host_sort.dart';
 import 'app_notice.dart';
 import 'dialog_frames.dart';
@@ -91,6 +94,7 @@ import 'mcp_password_export.dart';
 import '../domain/host_merge.dart';
 import '../domain/models.dart';
 import '../domain/connection_source.dart';
+import '../domain/instance_access.dart';
 import '../remote_access/attach/desktop_attach_client.dart'
     show RemoteMirroredDesktop;
 import '../remote_access/attach/remote_tab_binding.dart' show RemoteTabBinding;
@@ -179,6 +183,8 @@ import 'app_language_settings.dart';
 import 'account_settings.dart';
 import 'admin_organizations.dart';
 import 'admin_panel.dart';
+import 'admin_reauth.dart';
+import 'admin_roles.dart';
 import 'admin_workspace_agents.dart';
 // credential-visibility
 import 'credential_visibility/credential_visibility_admin_ui.dart';
@@ -577,6 +583,7 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
     app.askRemotePin = _remotePrompts.askPin;
     app.askRemoteAllow = _remotePrompts.askAllow;
     app.askServerSourceConfirm = _askServerSourceConfirm;
+    app.askHostMaintenanceConfirm = _askHostMaintenance;
   }
 
   @override
@@ -617,6 +624,9 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
     }
     if (app.askServerSourceConfirm == _askServerSourceConfirm) {
       app.askServerSourceConfirm = null;
+    }
+    if (app.askHostMaintenanceConfirm == _askHostMaintenance) {
+      app.askHostMaintenanceConfirm = null;
     }
     _remotePrompts.dispose();
     super.dispose();
@@ -830,6 +840,12 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
       ),
     );
   }
+
+  /// `AppController.askHostMaintenanceConfirm`: asked in the active pane.
+  Future<bool> _askHostMaintenance(
+    HostRecord host,
+    HostMaintenance mark,
+  ) async => mounted && await confirmHostMaintenance(context, host, mark);
 
   /// `AppController.askServerSourceConfirm` (design I35): before a Host
   /// whose source is Server sends its credentials to the server for the
@@ -1216,6 +1232,8 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
                 tab.closed ||
                 tab.console != null ||
                 tab.isMoved ||
+                // A colleague's window is not this account's to bring back.
+                tab.cloudGuest ||
                 host == null ||
                 (tab.cloudVaultId != null && tab.cloudSession == null)
             ? null
@@ -2378,7 +2396,7 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
         final previous = app.terminalTabs.map((tab) => tab.id).toSet();
         // The new tab exists before its connection settles: split now so the
         // pane shows the real progress, then report a failure afterwards.
-        opening = tab.cloudSession != null
+        opening = tab.cloudSession != null && !tab.cloudGuest
             ? app.openCloudSshTab(newHost)
             : app.openTerminalTab(newHost);
         TerminalTabSession? created() => app.visibleTerminalTabs
@@ -3157,7 +3175,10 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
                                       ?.tryForProtocol(tab.host!.protocol) ??
                                   tab.host,
                         isConnected: tab.state == 'connected',
-                        needsAttention: tab.connectProgress.question != null,
+                        needsAttention:
+                            tab.connectProgress.question != null ||
+                            (tab.cloudRoster.value?.requests.isNotEmpty ??
+                                false),
                         canDisconnect: tab.host?.protocol.isTerminal == true &&
                             (tab.console == null || tab.remoteSpawnedHost) &&
                             (tab.state == 'connected' || tab.state == 'connecting' || tab.recovery?.automaticEnabled == true),
@@ -3900,7 +3921,8 @@ class _SideNavigation extends StatelessWidget {
             ),
           Expanded(
             child: _SideNavScrollArea(
-              itemCount: items.length + (app.isInstanceAdmin ? 1 : 0),
+              itemCount:
+                  items.length + (app.instanceAccess.opensConsole ? 1 : 0),
               itemHeight: itemHeight,
               // Touch rows keep their full tap target; they scroll instead.
               minItemHeight: touch ? itemHeight : 30,
@@ -4015,7 +4037,7 @@ class _SideNavigation extends StatelessWidget {
               }),
                 // Right below Settings, styled like the destinations so
                 // administrators find it at a glance.
-                if (app.isInstanceAdmin)
+                if (app.instanceAccess.opensConsole)
                   Padding(
                     padding: EdgeInsets.symmetric(
                       horizontal: itemInset,
@@ -4145,10 +4167,15 @@ class _SideNavigation extends StatelessWidget {
                         // The only secondary line is the account's role on
                         // this instance. The way into the admin console is
                         // its own sidebar row, below Settings.
-                        if (app.isInstanceAdmin) ...[
+                        if (app.instanceAccess.role != null) ...[
                           const SizedBox(height: 3),
                           Text(
-                            context.l10n.accountSettingsInstanceAdmin,
+                            app.instanceAccess.isRoot
+                                ? context.l10n.accountSettingsInstanceAdmin
+                                : instanceRoleLabel(
+                                    context.l10n,
+                                    app.instanceAccess.role,
+                                  ),
                             key: const ValueKey('home_nav_user_role'),
                             maxLines: 1,
                             softWrap: false,
@@ -4200,6 +4227,24 @@ class _SideNavigation extends StatelessWidget {
 /// Sidebar row into the admin console, shown to instance administrators right
 /// below Settings. It looks like a destination; the trailing arrow marks that
 /// the console is a site of its own that replaces the workspace.
+/// The way to the organizations page above the Vault list.
+class _WithOrganizations extends StatelessWidget {
+  const _WithOrganizations({required this.service, required this.child});
+
+  final CloudAccessService service;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => !service.organizationsAvailable
+      ? child
+      : SettingsCards(
+          children: [
+            CloudAccessAccountCard(service: service),
+            child,
+          ],
+        );
+}
+
 class _AdminConsoleNavRow extends StatelessWidget {
   const _AdminConsoleNavRow({
     required this.app,
@@ -4561,7 +4606,7 @@ List<WorkspaceAction> _cloudAccountActions(
         () => onNavigate(WorkspacePage.sync),
       ),
     if (settings != null) _cloudPageAction(app, settings, onNavigate),
-    if (app.isInstanceAdmin)
+    if (app.instanceAccess.opensConsole)
       WorkspaceAction(
         'cloud_admin_console',
         currentL10n.adminSiteOpen,
@@ -4877,6 +4922,17 @@ class _HostsPageState extends State<_HostsPage>
   RemoteDirectory? get listenedDirectory =>
       widget.files ? null : widget.app.remoteDirectory;
   final _homeSearch = TextEditingController();
+
+  /// Other members' running windows of the Vault they were listed for.
+  List<CloudSshJoinable> _joinable = const [];
+  Object? _joinableScope;
+  Object get _cloudScope => (
+    app,
+    app.api,
+    app.session?.accountId,
+    app.currentVaultId,
+    app.vaultSelectionGeneration,
+  );
   @override
   void dispose() {
     _homeSearch.dispose();
@@ -4889,21 +4945,30 @@ class _HostsPageState extends State<_HostsPage>
   static const _pagePadding = EdgeInsets.fromLTRB(16, 12, 16, 24);
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: HostSortController.instance,
-    builder: (context, _) => widget.files || !app.cloudSshAvailable
-        ? _buildHosts(context, const [])
-        : CloudSshHostList(
-            key: ValueKey((
-              app,
-              app.api,
-              app.session?.accountId,
-              app.currentVaultId,
-              app.vaultSelectionGeneration,
-            )),
-            app: app,
-            builder: _buildHosts,
-          ),
+  Widget build(BuildContext context) => HostActivityWatch(
+    service: app.hostActivity,
+    child: ListenableBuilder(
+      listenable: Listenable.merge([
+        HostSortController.instance,
+        app.hostActivity,
+      ]),
+      builder: (context, _) =>
+          widget.files ||
+              (!app.cloudSshAvailable && !app.cloudSshJoinAvailable)
+          ? _buildHosts(context, const [])
+          : CloudSshHostList(
+              key: ValueKey(_cloudScope),
+              app: app,
+              builder: _buildHosts,
+              onJoinable: (joinable) {
+                if (!mounted) return;
+                setState(() {
+                  _joinable = joinable;
+                  _joinableScope = _cloudScope;
+                });
+              },
+            ),
+    ),
   );
 
   Widget _buildHosts(
@@ -4937,7 +5002,19 @@ class _HostsPageState extends State<_HostsPage>
             selfDeviceId: selfDevice,
             desktopAttach: app.remoteDesktopAttachOpener != null,
           );
-    final runningHosts = {...runningCloudHosts, ...deviceWindows.keys};
+    final joinable = <String, List<CloudSshJoinable>>{};
+    if (!files &&
+        app.cloudSshJoinAvailable &&
+        _joinableScope == _cloudScope) {
+      for (final window in _joinable) {
+        (joinable[window.hostId] ??= []).add(window);
+      }
+    }
+    final runningHosts = {
+      ...runningCloudHosts,
+      ...deviceWindows.keys,
+      ...joinable.keys,
+    };
     final canWrite = app.activeVault?.canWrite == true;
     final jumpHostRouteIssues = app.jumpHostRouteIssues;
     final hostGroupReferenceIssues = app.hostGroupReferenceIssues;
@@ -5300,11 +5377,13 @@ class _HostsPageState extends State<_HostsPage>
                   host,
                   windows: cloudWindows[host.id] ?? const [],
                   deviceWindows: deviceWindows[host.id] ?? const [],
+                  joinable: joinable[host.id] ?? const [],
                 ),
                 // Only where a tap re-enters a window instead of connecting.
                 onConnectNew:
                     !files &&
                         (deviceWindows.containsKey(host.id) ||
+                            joinable.containsKey(host.id) ||
                             (cloudWindows.containsKey(host.id) &&
                                 host.prefersCloudSsh != false))
                     ? () => _connect(host, fresh: true)
@@ -5346,6 +5425,16 @@ class _HostsPageState extends State<_HostsPage>
                 ),
                 onAttachments: () =>
                     showHostAttachmentsDialog(context, app: app, host: host),
+                activity: HostActivitySign(
+                  hostId: host.id,
+                  people: app.hostActivity.othersOn(host.id),
+                  maintenance: app.hostActivity.maintenanceOn(host.id),
+                ),
+                activityRows: (context) =>
+                    hostActivityRows(context, app.hostActivity, host.id),
+                onMaintenance: canWrite && app.hostActivity.available
+                    ? () => showHostMaintenanceDialog(context, app, host)
+                    : null,
                 onHistory: app.recordHistorySupported
                     ? () => showRecordHistoryDialog(
                         context,
@@ -5437,6 +5526,7 @@ class _HostsPageState extends State<_HostsPage>
     bool fresh = false,
     List<CloudSshSession> windows = const [],
     List<DeviceHostWindow> deviceWindows = const [],
+    List<CloudSshJoinable> joinable = const [],
   }) async {
     if (!_connectingHosts.add(host.id)) return;
     final vault = app.currentVaultId, account = app.session?.accountId;
@@ -5457,6 +5547,7 @@ class _HostsPageState extends State<_HostsPage>
         await app.openServerSyncTab(host);
       } else if (!fresh &&
           (deviceWindows.isNotEmpty ||
+              joinable.isNotEmpty ||
               (windows.isNotEmpty && host.prefersCloudSsh != false))) {
         await openRunningCloudSshHost(
           context,
@@ -5464,6 +5555,7 @@ class _HostsPageState extends State<_HostsPage>
           host,
           host.prefersCloudSsh != false ? windows : const [],
           deviceWindows: deviceWindows,
+          joinable: joinable,
         );
       } else {
         await connectHostWithSource(context, app, host);
@@ -7455,7 +7547,17 @@ class _HostCard extends StatelessWidget {
     this.onHistory,
     this.onShare,
     this.onPutInVault,
+    this.activity,
+    this.activityRows,
+    this.onMaintenance,
   });
+
+  /// Who else is connected, and the maintenance mark (`host_activity_v1`).
+  final Widget? activity;
+  final Map<String, String> Function(BuildContext context)? activityRows;
+
+  /// "Maintenance…" (editors and owners of a shared Vault).
+  final VoidCallback? onMaintenance;
   final HostRecord host;
   final bool cloudRunning;
   final bool cloudPreferred;
@@ -7557,8 +7659,19 @@ class _HostCard extends StatelessWidget {
       'host-properties-${host.id}',
       context.l10n.properties,
       Icons.info_outline,
-      () => showHostProperties(context, host),
+      () => showHostProperties(
+        context,
+        host,
+        extraRows: activityRows?.call(context) ?? const {},
+      ),
     ),
+    if (onMaintenance != null)
+      WorkspaceAction(
+        'host-maintenance-${host.id}',
+        context.l10n.hostUseMaintenanceMenu,
+        Icons.build_outlined,
+        onMaintenance!,
+      ),
     WorkspaceAction(
       'host-edit-${host.id}',
       context.l10n.edit,
@@ -7737,6 +7850,7 @@ class _HostCard extends StatelessWidget {
                           ],
                         ),
                       ),
+                      ?activity,
                       if (canWrite)
                         IconButton(
                           tooltip: host.isFavorite
@@ -13416,7 +13530,11 @@ class _TerminalPageState extends State<_TerminalPage> {
             recovery: app.terminalTabFor(id)?.desktop == null
                 ? app.terminalTabFor(id)?.recovery : null,
             onClose: () => widget.onWorkspaceClose(id),
-            child: _temporarySessionPane(id),
+            child: CloudSshSessionOverlay(
+              app: app,
+              tabId: id,
+              child: _temporarySessionPane(id),
+            ),
           ),
         ),
       );
@@ -14048,18 +14166,23 @@ return DesktopView(
             ),
           ),
           Expanded(
-            child: Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerDown: (_) {
-                app.activateTerminalTab(tab.id);
-                if (terminalTouchKeyboardOnDemand) {
-                  // Touch only focuses; the keybar button opens the keyboard.
-                  _focusTerminalWithoutKeyboard(tab.id);
-                } else {
-                  _requestTerminalKeyboard(tab.id, fromUserGesture: true);
-                }
-              },
-              child: WallpaperTerminalBackdrop(child: inputSurface),
+            child: CloudSshSessionOverlay(
+              app: app,
+              tabId: tab.id,
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (_) {
+                  app.activateTerminalTab(tab.id);
+                  if (terminalTouchKeyboardOnDemand) {
+                    // Touch only focuses; the keybar button opens the
+                    // keyboard.
+                    _focusTerminalWithoutKeyboard(tab.id);
+                  } else {
+                    _requestTerminalKeyboard(tab.id, fromUserGesture: true);
+                  }
+                },
+                child: WallpaperTerminalBackdrop(child: inputSurface),
+              ),
             ),
           ),
         ],
@@ -20304,8 +20427,10 @@ class _SettingsPage extends StatelessWidget {
           id: 'vaults',
           title: context.l10n.vaultsAndMembers,
           icon: Icons.folder_shared_outlined,
-          builder: (_) => Card(
-            child: Padding(
+          builder: (_) => _WithOrganizations(
+            service: cloudAccess,
+            child: Card(
+              child: Padding(
               padding: const EdgeInsets.all(17),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -20398,6 +20523,7 @@ class _SettingsPage extends StatelessWidget {
                 ],
               ),
             ),
+          ),
           ),
         ),
         if (app.activeVault != null)
@@ -20593,6 +20719,7 @@ List<AdminPanelSection> _adminPanelSections(
     id: 'instance',
     icon: Icons.dns_outlined,
     title: (l10n) => l10n.instanceOverview,
+    available: (app) => app.canInstance(InstanceCapability.overviewRead),
     onFirstShown: (app) {
       if (app.instanceAdminOverview == null &&
           !app.instanceAdminOverviewLoading) {
@@ -20602,8 +20729,10 @@ List<AdminPanelSection> _adminPanelSections(
     builder: (_, app) => SettingsCards(
       children: [
         _InstanceAdminOverviewCard(app: app),
-        _InstanceAdminPushHealthCard(app: app),
-        _InstanceAdminMetricsCredentialCard(app: app),
+        if (app.isInstanceAdmin) ...[
+          _InstanceAdminPushHealthCard(app: app),
+          _InstanceAdminMetricsCredentialCard(app: app),
+        ],
       ],
     ),
   ),
@@ -20612,6 +20741,7 @@ List<AdminPanelSection> _adminPanelSections(
     icon: Icons.manage_accounts_outlined,
     title: (l10n) => l10n.adminPanelUsersTitle,
     wide: true,
+    available: (app) => app.canInstance(InstanceCapability.accountsRead),
     onFirstShown: (app) {
       if (app.adminAccountsPage == null && !app.adminAccountsLoading) {
         unawaited(app.loadAdminAccounts());
@@ -20625,11 +20755,26 @@ List<AdminPanelSection> _adminPanelSections(
     ),
   ),
   AdminPanelSection(
+    id: 'roles',
+    icon: Icons.badge_outlined,
+    title: (l10n) => l10n.adminRoleSection,
+    wide: true,
+    available: (app) =>
+        app.instanceRolesAvailable &&
+        app.canInstance(InstanceCapability.overviewRead),
+    builder: (_, app) => AdminRolesSection(
+      key: ValueKey((app, app.api, app.authScopeToken)),
+      app: app,
+    ),
+  ),
+  AdminPanelSection(
     id: 'organizations',
     icon: Icons.apartment_outlined,
     title: (l10n) => l10n.adminOrgTitle,
     wide: true,
-    available: (app) => CloudAccessService(app).organizationsV2Available,
+    available: (app) =>
+        CloudAccessService(app).organizationsV2Available &&
+        app.canInstance(InstanceCapability.organizationsRead),
     builder: (_, app) => AdminOrganizationsSection(
       key: ValueKey((app, app.api, app.authScopeToken)),
       app: app,
@@ -20641,7 +20786,8 @@ List<AdminPanelSection> _adminPanelSections(
     title: (l10n) => l10n.adminPanelAccessTitle,
     // Credential visibility is all the section holds; without it there is
     // nothing to show.
-    available: credentialVisibilitySupported,
+    available: (app) =>
+        app.isInstanceAdmin && credentialVisibilitySupported(app),
     builder: (_, app) => SettingsCards(
       children: [
         // credential-visibility: default mode, escrow key, viewer.
@@ -20653,6 +20799,7 @@ List<AdminPanelSection> _adminPanelSections(
     id: 'security',
     icon: Icons.shield_outlined,
     title: (l10n) => l10n.instanceSecurityTitle,
+    available: (app) => app.isInstanceAdmin,
     builder: (_, app) => InstanceAdminSecurityPanel(
       key: ValueKey((app, app.authScopeToken)),
       app: app,
@@ -20663,7 +20810,9 @@ List<AdminPanelSection> _adminPanelSections(
     icon: Icons.hub_outlined,
     title: (l10n) => l10n.waTitle,
     available: (app) =>
-        app.instance?.capabilities.contains('workspace_agent_admin_v1') ?? false,
+        app.isInstanceAdmin &&
+        (app.instance?.capabilities.contains('workspace_agent_admin_v1') ??
+            false),
     builder: (_, app) => WorkspaceAgentsAdmin(
       key: ValueKey((
         app, app.api, app.session?.accountId, app.session?.deviceId,
@@ -20677,10 +20826,11 @@ List<AdminPanelSection> _adminPanelSections(
     id: 'instance-vaults',
     icon: Icons.folder_shared_outlined,
     title: (l10n) => l10n.adminPanelVaultsTitle,
+    available: (app) => app.canInstance(InstanceCapability.vaultsRead),
     builder: (_, app) => SettingsCards(
       children: [
         _AdminVaultsCard(app: app),
-        InstanceAdminSyncPolicyCard(app: app),
+        if (app.isInstanceAdmin) InstanceAdminSyncPolicyCard(app: app),
       ],
     ),
   ),
@@ -20688,6 +20838,7 @@ List<AdminPanelSection> _adminPanelSections(
     id: 'backup',
     icon: Icons.backup_outlined,
     title: (l10n) => l10n.backupRestoreAndMaintenance,
+    available: (app) => app.isInstanceAdmin,
     builder: (_, app) {
       final supportedActions =
           app.adminMaintenanceJobsPage?.supportedActions ?? const <String>[];
@@ -20709,6 +20860,7 @@ List<AdminPanelSection> _adminPanelSections(
     id: 'audit',
     icon: Icons.fact_check_outlined,
     title: (l10n) => l10n.auditLog,
+    available: (app) => app.canInstance(InstanceCapability.auditRead),
     builder: (_, app) =>
         SettingsCards(children: [_InstanceAdminAuditCard(app: app)]),
   ),
@@ -22385,7 +22537,8 @@ class _AdminVaultMetadataTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 5),
-          OutlinedButton.icon(
+          if (app.canInstance(InstanceCapability.vaultsQuota))
+            OutlinedButton.icon(
             onPressed: app.adminVaultQuotaSaving
                 ? null
                 : () => unawaited(_editAdminVaultQuota(context, app, vault)),
@@ -23401,7 +23554,9 @@ class _AdminAccountInvitationIssueDialogState
                       }
                     },
             ),
-            CredentialVisibilityInvitationField(
+            // Credential visibility stays with root administrators.
+            if (app.isInstanceAdmin)
+              CredentialVisibilityInvitationField(
               app: app,
               value: _credentialVisibility,
               onChanged: _submitting
@@ -23686,7 +23841,8 @@ class _AdminAccountInvitationsCardState
               spacing: 8,
               runSpacing: 8,
               children: [
-                OutlinedButton.icon(
+                if (app.canInstance(InstanceCapability.accountsWrite))
+                  OutlinedButton.icon(
                   key: const ValueKey('admin_account_invitation_issue'),
                   onPressed:
                       app.adminAccountInvitationSubmitting ||
@@ -23773,7 +23929,9 @@ class _AdminAccountInvitationsCardState
                   busy:
                       app.adminAccountInvitationBusyId ==
                       invitation.invitationId,
-                  onRevoke: invitation.status == 'pending'
+                  onRevoke:
+                      invitation.status == 'pending' &&
+                          app.canInstance(InstanceCapability.accountsWrite)
                       ? () => unawaited(_confirmRevoke(invitation))
                       : null,
                 ),
@@ -24243,17 +24401,67 @@ class _AdminAccountDrawer extends StatefulWidget {
 class _AdminAccountDrawerState extends State<_AdminAccountDrawer> {
   AppController get app => widget.app;
   ModalRoute<Object?>? _route;
+  late final AdminReauth _reauth = AdminReauth(widget.app);
+
+  /// This account's instance role, on a server that has them. Until it is
+  /// known an admin is offered no action on the account.
+  InstanceRoleEntry? _roleEntry;
+  bool _rolesKnown = false;
+  bool _roleBusy = false;
+  Object? _roleError;
+  int _roleRequest = 0;
 
   bool get _consoleOpen =>
       app.stage == ClientStage.workspace &&
       !app.workspaceLocked &&
-      app.isInstanceAdmin &&
+      app.canInstance(InstanceCapability.accountsRead) &&
       app.page == WorkspacePage.admin;
 
   @override
   void initState() {
     super.initState();
     app.addListener(_onAppChanged);
+    if (app.instanceRolesAvailable) unawaited(_loadRole());
+  }
+
+  Future<void> _loadRole() async {
+    final request = ++_roleRequest;
+    try {
+      final entry = (await loadInstanceRoles(
+        app,
+      )).where((item) => item.userId == widget.userId).firstOrNull;
+      if (!mounted || request != _roleRequest) return;
+      setState(() {
+        _roleEntry = entry;
+        _rolesKnown = true;
+      });
+    } catch (error) {
+      if (!mounted || request != _roleRequest) return;
+      setState(() => _roleError = error);
+    }
+  }
+
+  Future<void> _changeRole(AdminAccountMetadata account, String? role) async {
+    if (_roleBusy) return;
+    setState(() {
+      _roleBusy = true;
+      _roleError = null;
+    });
+    try {
+      await changeInstanceRole(
+        context,
+        app,
+        _reauth,
+        userId: account.userId,
+        username: account.username,
+        role: role,
+      );
+    } catch (error) {
+      if (mounted) setState(() => _roleError = error);
+    }
+    if (!mounted) return;
+    setState(() => _roleBusy = false);
+    await _loadRole();
   }
 
   @override
@@ -24264,6 +24472,7 @@ class _AdminAccountDrawerState extends State<_AdminAccountDrawer> {
 
   @override
   void dispose() {
+    _reauth.forget();
     app.removeListener(_onAppChanged);
     super.dispose();
   }
@@ -24316,7 +24525,45 @@ class _AdminAccountDrawerState extends State<_AdminAccountDrawer> {
               style: TextStyle(color: context.palette.muted),
             ),
           )
-        : _AdminAccountDetails(app: app, account: account);
+        : _AdminAccountDetails(
+            app: app,
+            account: account,
+            reauth: _reauth,
+            actionsAllowed:
+                !app.instanceRolesAvailable ||
+                app.instanceAccess.isRoot ||
+                (_rolesKnown && _roleEntry == null),
+            roleArea: !app.instanceRolesAvailable
+                ? null
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_roleError case final error?)
+                        Text(
+                          adminErrorText(context, error),
+                          style: TextStyle(color: context.palette.red),
+                        ),
+                      if (_rolesKnown)
+                        AdminAccountRoleArea(
+                          app: app,
+                          userId: account.userId,
+                          username: account.username,
+                          entry: _roleEntry,
+                          busy: _roleBusy,
+                          onChange: (role) =>
+                              unawaited(_changeRole(account, role)),
+                          onClosedOffboarding: () {
+                            if (!mounted) return;
+                            unawaited(
+                              app.loadAdminAccounts(
+                                offset: app.adminAccountsPage?.offset ?? 0,
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+          );
     final content = Column(
       key: ValueKey('admin_account_drawer_${widget.userId}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -24346,10 +24593,21 @@ class _AdminAccountDrawerState extends State<_AdminAccountDrawer> {
 
 /// The content of [_AdminAccountDrawer] for an account that is in the list.
 class _AdminAccountDetails extends StatelessWidget {
-  const _AdminAccountDetails({required this.app, required this.account});
+  const _AdminAccountDetails({
+    required this.app,
+    required this.account,
+    required this.reauth,
+    required this.actionsAllowed,
+    this.roleArea,
+  });
 
   final AppController app;
   final AdminAccountMetadata account;
+  final AdminReauth reauth;
+
+  /// False for an account only a root administrator may change.
+  final bool actionsAllowed;
+  final Widget? roleArea;
 
   @override
   Widget build(BuildContext context) {
@@ -24399,7 +24657,7 @@ class _AdminAccountDetails extends StatelessWidget {
                 Expanded(
                   child: Text(
                     '${context.l10n.adminPanelAccountYou} · '
-                    '${context.l10n.accountSettingsInstanceAdmin}',
+                    '${app.instanceAccess.isRoot ? context.l10n.accountSettingsInstanceAdmin : instanceRoleLabel(context.l10n, app.instanceAccess.role)}',
                     style: TextStyle(
                       color: context.palette.lime,
                       fontSize: 12,
@@ -24427,8 +24685,10 @@ class _AdminAccountDetails extends StatelessWidget {
             account.createdAt.toLocal(),
           ),
         ),
+        ?roleArea,
         // credential-visibility: mode, escrow status, view credentials.
-        CredentialVisibilityAdminAccountRow(app: app, account: account),
+        if (app.isInstanceAdmin)
+          CredentialVisibilityAdminAccountRow(app: app, account: account),
         if (isCurrentAccount)
           Text(
             context.l10n.currentSignedInAccountAdministrativeActions,
@@ -24445,6 +24705,8 @@ class _AdminAccountDetails extends StatelessWidget {
             spacing: 8,
             runSpacing: 4,
             children: [
+              if (actionsAllowed &&
+                  app.canInstance(InstanceCapability.accountsWrite)) ...[
               OutlinedButton.icon(
                 onPressed: !actionsEnabled
                     ? null
@@ -24456,6 +24718,7 @@ class _AdminAccountDetails extends StatelessWidget {
                           account.status == 'active'
                               ? 'disabled'
                               : 'active',
+                          reauth,
                         ),
                       ),
                 icon: isBusy
@@ -24483,11 +24746,13 @@ class _AdminAccountDetails extends StatelessWidget {
                           context,
                           app,
                           account,
+                          reauth,
                         ),
                       ),
                 icon: const Icon(Icons.logout_rounded),
                 label: Text(context.l10n.revokeAllSessions),
               ),
+              ],
               OutlinedButton.icon(
                 onPressed:
                     app.adminAccountActionBusyId != null ||
@@ -24509,7 +24774,11 @@ class _AdminAccountDetails extends StatelessWidget {
           ),
         ],
         if (expanded && !isCurrentAccount && !isDeleting)
-          _AdminAccountSessionsPanel(app: app, account: account),
+          _AdminAccountSessionsPanel(
+            app: app,
+            account: account,
+            actionsAllowed: actionsAllowed,
+          ),
       ],
     );
   }
@@ -24526,10 +24795,15 @@ String _adminAccountStatusLabel(BuildContext context, String status) =>
     };
 
 class _AdminAccountSessionsPanel extends StatelessWidget {
-  const _AdminAccountSessionsPanel({required this.app, required this.account});
+  const _AdminAccountSessionsPanel({
+    required this.app,
+    required this.account,
+    required this.actionsAllowed,
+  });
 
   final AppController app;
   final AdminAccountMetadata account;
+  final bool actionsAllowed;
 
   @override
   Widget build(BuildContext context) {
@@ -24618,6 +24892,7 @@ class _AdminAccountSessionsPanel extends StatelessWidget {
                 app: app,
                 account: account,
                 session: session,
+                actionsAllowed: actionsAllowed,
               ),
             ),
             if (value.hasPrevious || value.hasNext) ...[
@@ -24668,7 +24943,10 @@ class _AdminAccountSessionTile extends StatelessWidget {
     required this.app,
     required this.account,
     required this.session,
+    required this.actionsAllowed,
   });
+
+  final bool actionsAllowed;
 
   final AppController app;
   final AdminAccountMetadata account;
@@ -24728,7 +25006,9 @@ class _AdminAccountSessionTile extends StatelessWidget {
                   ? '—'
                   : format(session.revokedAt!),
             ),
-            if (session.active)
+            if (session.active &&
+                actionsAllowed &&
+                app.canInstance(InstanceCapability.accountsWrite))
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton.icon(
@@ -24764,6 +25044,7 @@ Future<void> _confirmAdminAccountStatus(
   AppController app,
   AdminAccountMetadata account,
   String status,
+  AdminReauth reauth,
 ) async {
   final isDisabling = status == 'disabled';
   final confirmed = await showAppDialog<bool>(
@@ -24790,7 +25071,33 @@ Future<void> _confirmAdminAccountStatus(
     ),
   );
   if (confirmed == true && context.mounted) {
-    await app.setAdminAccountStatus(userId: account.userId, status: status);
+    // Re-enabling needs no password.
+    if (!isDisabling) {
+      await app.setAdminAccountStatus(userId: account.userId, status: status);
+      return;
+    }
+    await _withAdminPassword(context, reauth, (verifier) async {
+      await app.setAdminAccountStatus(
+        userId: account.userId,
+        status: status,
+        loginVerifier: verifier,
+      );
+    });
+  }
+}
+
+/// Refusals other than a wrong password are shown as a notice; the
+/// controller shows the rest.
+Future<void> _withAdminPassword(
+  BuildContext context,
+  AdminReauth reauth,
+  Future<void> Function(String? loginVerifier) action,
+) async {
+  final notices = AppNotices.of(context);
+  try {
+    await reauth.run(context, action);
+  } catch (error) {
+    if (context.mounted) notices.show(adminErrorText(context, error));
   }
 }
 
@@ -24798,6 +25105,7 @@ Future<void> _confirmAdminAccountSessionRevocation(
   BuildContext context,
   AppController app,
   AdminAccountMetadata account,
+  AdminReauth reauth,
 ) async {
   final confirmed = await showAppDialog<bool>(
     context: context,
@@ -24819,7 +25127,12 @@ Future<void> _confirmAdminAccountSessionRevocation(
     ),
   );
   if (confirmed == true && context.mounted) {
-    await app.revokeAdminAccountSessions(userId: account.userId);
+    await _withAdminPassword(context, reauth, (verifier) async {
+      await app.revokeAdminAccountSessions(
+        userId: account.userId,
+        loginVerifier: verifier,
+      );
+    });
   }
 }
 

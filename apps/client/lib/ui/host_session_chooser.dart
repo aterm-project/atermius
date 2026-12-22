@@ -42,6 +42,12 @@ class HostSessionDevice extends HostSessionChoice {
   final DeviceHostWindow window;
 }
 
+/// Another member's window, to be asked to join.
+class HostSessionJoin extends HostSessionChoice {
+  const HostSessionJoin(this.window);
+  final CloudSshJoinable window;
+}
+
 /// At most this many thumbnails are opened at once; further sessions are
 /// listed without one.
 const hostSessionPreviewLimit = 8;
@@ -57,6 +63,7 @@ Future<HostSessionChoice?> showHostSessionChooser(
   required List<DeviceHostWindow> deviceWindows,
   required bool offerNew,
   required bool cloudLabels,
+  List<CloudSshJoinable> joinable = const [],
 }) => showAppDialog<HostSessionChoice>(
   context: context,
   builder: (context) => _HostSessionChooser(
@@ -66,6 +73,7 @@ Future<HostSessionChoice?> showHostSessionChooser(
     deviceWindows: deviceWindows,
     offerNew: offerNew,
     cloudLabels: cloudLabels,
+    joinable: joinable,
   ),
 );
 
@@ -77,6 +85,7 @@ class _HostSessionChooser extends StatefulWidget {
     required this.deviceWindows,
     required this.offerNew,
     required this.cloudLabels,
+    required this.joinable,
   });
 
   final AppController app;
@@ -87,6 +96,9 @@ class _HostSessionChooser extends StatefulWidget {
 
   /// Server Sync windows are told apart from device tabs (both are listed).
   final bool cloudLabels;
+
+  /// Other members' windows: no thumbnail, their starter lets people in.
+  final List<CloudSshJoinable> joinable;
 
   @override
   State<_HostSessionChooser> createState() => _HostSessionChooserState();
@@ -173,6 +185,15 @@ class _HostSessionChooserState extends State<_HostSessionChooser> {
           deviceName: window.device.name,
           app: widget.app,
           onTap: () => _choose(HostSessionDevice(window)),
+        ),
+      for (final window in widget.joinable)
+        _SessionCard(
+          key: ValueKey('session-join-${window.sessionId}'),
+          preview: null,
+          icon: Icons.group_add_outlined,
+          title: l10n.sessionJoinCard(window.starter),
+          app: widget.app,
+          onTap: () => _choose(HostSessionJoin(window)),
         ),
     ];
     return AlertDialog(

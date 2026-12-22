@@ -89,7 +89,7 @@ class AccountSettingsPanel extends StatelessWidget {
       describeError: app.friendlyError,
       // The admin console is a site of its own; an administrator's account
       // page links to it.
-      onOpenAdminConsole: app.isInstanceAdmin
+      onOpenAdminConsole: app.instanceAccess.opensConsole
           ? () => app.showWorkspacePage(WorkspacePage.admin)
           : null,
       syncControls: SyncSettingsPanel(app: app),

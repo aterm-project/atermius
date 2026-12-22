@@ -20221,4 +20221,341 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get teamKeyLastOrgOwner => '此账户是某个还有其他成员的组织的唯一所有者。请先将另一名成员设为所有者，然后重试。';
+
+  @override
+  String get adminRoleSection => '角色';
+
+  @override
+  String get adminRoleRoot => '根管理员';
+
+  @override
+  String get adminRoleAdmin => '管理员';
+
+  @override
+  String get adminRoleAuditor => '审计员';
+
+  @override
+  String get adminRoleNone => '无角色';
+
+  @override
+  String get adminRoleLabel => '实例角色';
+
+  @override
+  String get adminRoleColumnRole => '角色';
+
+  @override
+  String get adminRoleColumnTwoStep => '两步验证';
+
+  @override
+  String get adminRoleColumnGranted => '任命人';
+
+  @override
+  String get adminRoleTwoStepOn => '已开启';
+
+  @override
+  String get adminRoleTwoStepOff => '未开启';
+
+  @override
+  String get adminRoleInactive => '开启两步验证后角色才生效';
+
+  @override
+  String get adminRoleServerConfigured => '在服务器上配置';
+
+  @override
+  String get adminRoleMakeAdmin => '设为管理员';
+
+  @override
+  String get adminRoleMakeAuditor => '设为审计员';
+
+  @override
+  String get adminRoleRemove => '移除角色';
+
+  @override
+  String adminRoleRemoveTitle(String name) {
+    return '移除 $name 的角色？';
+  }
+
+  @override
+  String get adminRoleRemoveMessage => '将无法再使用管理端。';
+
+  @override
+  String get adminRoleGive => '任命角色';
+
+  @override
+  String get adminRoleDetailsTitle => '角色详情';
+
+  @override
+  String get adminRoleEmpty => '还没有角色。';
+
+  @override
+  String get adminRoleProtected => '只有根管理员能改动此账号。';
+
+  @override
+  String get adminRolePasswordTitle => '请再次输入密码';
+
+  @override
+  String get adminRolePasswordLabel => '主密码';
+
+  @override
+  String get adminRoleUsernameLabel => '账号名';
+
+  @override
+  String get adminRoleConfirm => '确认';
+
+  @override
+  String get adminRoleWrongPassword => '密码不正确。';
+
+  @override
+  String get adminRoleWrongAccount => '这不是当前登录的账号。';
+
+  @override
+  String get adminRoleBlockedTitle => '开启两步验证后才能使用你的角色。';
+
+  @override
+  String get adminRoleBlockedButton => '两步验证';
+
+  @override
+  String get adminRoleErrorNotAllowed => '你的角色不允许这项操作。';
+
+  @override
+  String get adminRoleErrorRoot => '根管理员在服务器上配置。';
+
+  @override
+  String get offboardAction => '移除此人';
+
+  @override
+  String offboardTitle(String name) {
+    return '移除 $name';
+  }
+
+  @override
+  String get offboardStepAccount => '账号';
+
+  @override
+  String get offboardStepVaults => '此人的仓库';
+
+  @override
+  String get offboardStepOrganizations => '组织';
+
+  @override
+  String get offboardStepKeys => '待轮换的密钥';
+
+  @override
+  String get offboardDone => '已完成';
+
+  @override
+  String get offboardPending => '待处理';
+
+  @override
+  String offboardSessions(String sessions, String devices) {
+    return '活动会话：$sessions · 设备：$devices';
+  }
+
+  @override
+  String offboardKeyHolders(String count) {
+    return '其他密钥持有者：$count';
+  }
+
+  @override
+  String get offboardOnlyKeyHolder => '没有其他人持有密钥';
+
+  @override
+  String get offboardSharedDirect => '直接共享给此人';
+
+  @override
+  String offboardOwner(String name) {
+    return '所有者：$name';
+  }
+
+  @override
+  String get offboardOpen => '打开';
+
+  @override
+  String get offboardSoleOwner => '唯一有效所有者';
+
+  @override
+  String offboardRemoveTitle(String name, String org) {
+    return '将 $name 移出 $org？';
+  }
+
+  @override
+  String get offboardRemoveMessage => '此人将失去组织仓库的访问权限。';
+
+  @override
+  String offboardRemoveDetachMessage(String count) {
+    return '此人拥有的仓库将退出组织：$count';
+  }
+
+  @override
+  String get offboardErrorOwnsVaults => '此人在这里拥有仓库。再次移除即可让这些仓库退出。';
+
+  @override
+  String get offboardNothing => '无';
+
+  @override
+  String get offboardTodoTitle => '待办';
+
+  @override
+  String get offboardTodoColumnIssue => '事项';
+
+  @override
+  String get offboardTodoColumnVault => '仓库';
+
+  @override
+  String get offboardTodoColumnPeople => '相关人员';
+
+  @override
+  String get offboardTodoWaiting => '等待所有者交付密钥';
+
+  @override
+  String get offboardTodoRotation => '待轮换密钥';
+
+  @override
+  String get offboardTodoSingleHolder => '只有一个密钥持有者';
+
+  @override
+  String get offboardTodoInactiveOwner => '所有者账号未启用';
+
+  @override
+  String offboardMemberCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 名成员',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String hostUsePerson(String name, String time) {
+    return '$name · $time 起';
+  }
+
+  @override
+  String get hostUseInUse => '正在使用';
+
+  @override
+  String get hostUseMaintenance => '维护中';
+
+  @override
+  String get hostUseMaintenanceMenu => '维护…';
+
+  @override
+  String hostUseMaintenanceBy(String name, String time) {
+    return '$name · 至 $time';
+  }
+
+  @override
+  String get hostUseDuration => '时长';
+
+  @override
+  String get hostUseNote => '备注';
+
+  @override
+  String hostUseMinutes(int count) {
+    return '$count 分钟';
+  }
+
+  @override
+  String hostUseHours(int count) {
+    return '$count 小时';
+  }
+
+  @override
+  String hostUseDays(int count) {
+    return '$count 天';
+  }
+
+  @override
+  String get hostUseEnd => '结束维护';
+
+  @override
+  String get hostUseSet => '设置';
+
+  @override
+  String get hostUseConnectAnyway => '仍要连接';
+
+  @override
+  String sessionJoinCard(String name) {
+    return '加入 $name 的会话';
+  }
+
+  @override
+  String sessionJoinWindow(String name) {
+    return '$name 的会话';
+  }
+
+  @override
+  String sessionJoinWaiting(String name) {
+    return '等待 $name 同意…';
+  }
+
+  @override
+  String get sessionJoinDenied => '申请被拒绝';
+
+  @override
+  String get sessionJoinExpired => '无人应答';
+
+  @override
+  String get sessionJoinBusy => '暂时无法申请';
+
+  @override
+  String get sessionJoinGone => '会话已结束';
+
+  @override
+  String get sessionJoinRemoved => '你已被移出会话';
+
+  @override
+  String get sessionJoinAccessEnded => '访问已结束，请重新申请加入。';
+
+  @override
+  String get sessionJoinParticipants => '参与者';
+
+  @override
+  String get sessionJoinWatching => '仅观看';
+
+  @override
+  String sessionJoinKeyboard(String name) {
+    return '$name 正在输入';
+  }
+
+  @override
+  String get sessionJoinYourKeyboard => '由你输入';
+
+  @override
+  String sessionJoinAsksJoin(String name) {
+    return '$name 申请加入';
+  }
+
+  @override
+  String sessionJoinAsksControl(String name) {
+    return '$name 请求控制';
+  }
+
+  @override
+  String get sessionJoinAllow => '同意';
+
+  @override
+  String get sessionJoinRefuse => '拒绝';
+
+  @override
+  String get sessionJoinTakeControl => '收回控制';
+
+  @override
+  String get sessionJoinAskControl => '请求控制';
+
+  @override
+  String get sessionJoinAsked => '已请求';
+
+  @override
+  String get sessionJoinGiveBack => '交还控制';
+
+  @override
+  String get sessionJoinRemove => '移出';
+
+  @override
+  String get sessionJoinStarter => '发起人';
+
+  @override
+  String get sessionJoinYou => '你';
 }

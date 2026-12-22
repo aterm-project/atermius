@@ -22460,4 +22460,348 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get teamKeyLastOrgOwner =>
       'This account is the only Owner of an organization with other members. Make another member an Owner, then try again.';
+
+  @override
+  String get adminRoleSection => 'Roles';
+
+  @override
+  String get adminRoleRoot => 'Root administrator';
+
+  @override
+  String get adminRoleAdmin => 'Administrator';
+
+  @override
+  String get adminRoleAuditor => 'Auditor';
+
+  @override
+  String get adminRoleNone => 'No role';
+
+  @override
+  String get adminRoleLabel => 'Instance role';
+
+  @override
+  String get adminRoleColumnRole => 'Role';
+
+  @override
+  String get adminRoleColumnTwoStep => 'Two-step sign-in';
+
+  @override
+  String get adminRoleColumnGranted => 'Given by';
+
+  @override
+  String get adminRoleTwoStepOn => 'On';
+
+  @override
+  String get adminRoleTwoStepOff => 'Not set up';
+
+  @override
+  String get adminRoleInactive =>
+      'Role inactive until two-step sign-in is set up';
+
+  @override
+  String get adminRoleServerConfigured => 'Configured on the server';
+
+  @override
+  String get adminRoleMakeAdmin => 'Make administrator';
+
+  @override
+  String get adminRoleMakeAuditor => 'Make auditor';
+
+  @override
+  String get adminRoleRemove => 'Remove role';
+
+  @override
+  String adminRoleRemoveTitle(String name) {
+    return 'Remove the role of $name?';
+  }
+
+  @override
+  String get adminRoleRemoveMessage => 'Access to the admin console ends.';
+
+  @override
+  String get adminRoleGive => 'Give a role';
+
+  @override
+  String get adminRoleDetailsTitle => 'Role details';
+
+  @override
+  String get adminRoleEmpty => 'No roles yet.';
+
+  @override
+  String get adminRoleProtected =>
+      'Only a root administrator can change this account.';
+
+  @override
+  String get adminRolePasswordTitle => 'Enter your password again';
+
+  @override
+  String get adminRolePasswordLabel => 'Master password';
+
+  @override
+  String get adminRoleUsernameLabel => 'Account name';
+
+  @override
+  String get adminRoleConfirm => 'Confirm';
+
+  @override
+  String get adminRoleWrongPassword => 'That password is not right.';
+
+  @override
+  String get adminRoleWrongAccount => 'That is not the signed-in account.';
+
+  @override
+  String get adminRoleBlockedTitle =>
+      'Set up two-step sign-in to use your role.';
+
+  @override
+  String get adminRoleBlockedButton => 'Two-step sign-in';
+
+  @override
+  String get adminRoleErrorNotAllowed => 'Your role does not allow this.';
+
+  @override
+  String get adminRoleErrorRoot =>
+      'Root administrators are configured on the server.';
+
+  @override
+  String get offboardAction => 'Remove this person';
+
+  @override
+  String offboardTitle(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get offboardStepAccount => 'Account';
+
+  @override
+  String get offboardStepVaults => 'Their Vaults';
+
+  @override
+  String get offboardStepOrganizations => 'Organizations';
+
+  @override
+  String get offboardStepKeys => 'Keys to rotate';
+
+  @override
+  String get offboardDone => 'Done';
+
+  @override
+  String get offboardPending => 'To do';
+
+  @override
+  String offboardSessions(String sessions, String devices) {
+    return 'Active sessions: $sessions · Devices: $devices';
+  }
+
+  @override
+  String offboardKeyHolders(String count) {
+    return 'Other key holders: $count';
+  }
+
+  @override
+  String get offboardOnlyKeyHolder => 'Nobody else holds its key';
+
+  @override
+  String get offboardSharedDirect => 'Shared with them directly';
+
+  @override
+  String offboardOwner(String name) {
+    return 'Owner: $name';
+  }
+
+  @override
+  String get offboardOpen => 'Open';
+
+  @override
+  String get offboardSoleOwner => 'Only active owner';
+
+  @override
+  String offboardRemoveTitle(String name, String org) {
+    return 'Remove $name from $org?';
+  }
+
+  @override
+  String get offboardRemoveMessage =>
+      'Their access to the organization’s Vaults ends.';
+
+  @override
+  String offboardRemoveDetachMessage(String count) {
+    return 'Their Vaults leave the organization: $count';
+  }
+
+  @override
+  String get offboardErrorOwnsVaults =>
+      'They own Vaults here. Remove again to take those Vaults out.';
+
+  @override
+  String get offboardNothing => 'Nothing';
+
+  @override
+  String get offboardTodoTitle => 'To do';
+
+  @override
+  String get offboardTodoColumnIssue => 'Open item';
+
+  @override
+  String get offboardTodoColumnVault => 'Vault';
+
+  @override
+  String get offboardTodoColumnPeople => 'People';
+
+  @override
+  String get offboardTodoWaiting => 'Waiting for the owner to share the key';
+
+  @override
+  String get offboardTodoRotation => 'Key to rotate';
+
+  @override
+  String get offboardTodoSingleHolder => 'Only one key holder';
+
+  @override
+  String get offboardTodoInactiveOwner => 'Owner account is not active';
+
+  @override
+  String offboardMemberCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count members',
+      one: '1 member',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String hostUsePerson(String name, String time) {
+    return '$name · since $time';
+  }
+
+  @override
+  String get hostUseInUse => 'In use';
+
+  @override
+  String get hostUseMaintenance => 'Maintenance';
+
+  @override
+  String get hostUseMaintenanceMenu => 'Maintenance…';
+
+  @override
+  String hostUseMaintenanceBy(String name, String time) {
+    return '$name · until $time';
+  }
+
+  @override
+  String get hostUseDuration => 'Duration';
+
+  @override
+  String get hostUseNote => 'Note';
+
+  @override
+  String hostUseMinutes(int count) {
+    return '$count min';
+  }
+
+  @override
+  String hostUseHours(int count) {
+    return '$count h';
+  }
+
+  @override
+  String hostUseDays(int count) {
+    return '$count d';
+  }
+
+  @override
+  String get hostUseEnd => 'End maintenance';
+
+  @override
+  String get hostUseSet => 'Set';
+
+  @override
+  String get hostUseConnectAnyway => 'Connect anyway';
+
+  @override
+  String sessionJoinCard(String name) {
+    return 'Join $name\'s session';
+  }
+
+  @override
+  String sessionJoinWindow(String name) {
+    return '$name\'s session';
+  }
+
+  @override
+  String sessionJoinWaiting(String name) {
+    return 'Waiting for $name…';
+  }
+
+  @override
+  String get sessionJoinDenied => 'Request refused';
+
+  @override
+  String get sessionJoinExpired => 'No answer';
+
+  @override
+  String get sessionJoinBusy => 'Cannot ask right now';
+
+  @override
+  String get sessionJoinGone => 'Session ended';
+
+  @override
+  String get sessionJoinRemoved => 'You were removed from the session';
+
+  @override
+  String get sessionJoinAccessEnded => 'Access ended. Ask to join again.';
+
+  @override
+  String get sessionJoinParticipants => 'Participants';
+
+  @override
+  String get sessionJoinWatching => 'Watching';
+
+  @override
+  String sessionJoinKeyboard(String name) {
+    return '$name has the keyboard';
+  }
+
+  @override
+  String get sessionJoinYourKeyboard => 'You have the keyboard';
+
+  @override
+  String sessionJoinAsksJoin(String name) {
+    return '$name asks to join';
+  }
+
+  @override
+  String sessionJoinAsksControl(String name) {
+    return '$name asks for the keyboard';
+  }
+
+  @override
+  String get sessionJoinAllow => 'Allow';
+
+  @override
+  String get sessionJoinRefuse => 'Refuse';
+
+  @override
+  String get sessionJoinTakeControl => 'Take control';
+
+  @override
+  String get sessionJoinAskControl => 'Ask for control';
+
+  @override
+  String get sessionJoinAsked => 'Asked';
+
+  @override
+  String get sessionJoinGiveBack => 'Give back control';
+
+  @override
+  String get sessionJoinRemove => 'Remove';
+
+  @override
+  String get sessionJoinStarter => 'Host of the session';
+
+  @override
+  String get sessionJoinYou => 'You';
 }

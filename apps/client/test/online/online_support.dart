@@ -178,14 +178,30 @@ class Device {
 
   String get accountId => app.account!.accountId;
 
-  Future<void> signIn(String url) async {
+  /// [secondStep] gives a one-time code for an account that needs one.
+  Future<void> signIn(
+    String url, {
+    Future<String> Function()? secondStep,
+  }) async {
     await app.configureServer(url);
     check(app.instance != null, 'the instance could not be reached');
     final mfa = await app.login(
       username: credentials.username,
       password: credentials.password,
     );
-    check(mfa == null, 'use test accounts without multi-factor sign-in');
+    if (mfa != null) {
+      check(
+        secondStep != null,
+        'use test accounts without multi-factor sign-in',
+      );
+      await app.completeMfaLogin(
+        username: credentials.username,
+        password: credentials.password,
+        challenge: mfa,
+        code: await secondStep!(),
+        useRecoveryCode: false,
+      );
+    }
     check(app.authenticated, 'sign-in did not open the workspace');
     await idle(app);
   }

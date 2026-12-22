@@ -11,10 +11,12 @@ import '../../cloud/cloud_access_service.dart';
 import '../../cloud/pending_cloud_link.dart';
 import '../../credential_visibility/sensitive_clipboard.dart';
 import '../../l10n/l10n.dart';
+import '../admin_offboarding.dart';
 import '../app_notice.dart';
 import '../app_theme.dart';
 import 'cloud_access_common.dart';
 import 'organization_activity.dart';
+import 'organization_todo.dart';
 import 'team_vaults.dart';
 import '../app_motion.dart';
 
@@ -272,7 +274,7 @@ class _OrganizationsPageState extends State<OrganizationsPage> {
                     leading: const Icon(Icons.apartment_outlined),
                     title: Text('${org['name']}'),
                     subtitle: Text(
-                      '${_orgRole(context, '${org['role']}')} · ${l10n.cloudAccessMemberCount('${org['member_count']}')}',
+                      '${_orgRole(context, '${org['role']}')} · ${l10n.offboardMemberCount(org['member_count'] as int)}',
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () async {
@@ -394,6 +396,10 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
   String? error;
   String? joinLink;
 
+  /// Grows with every read of the organization.
+  int generation = 0;
+  bool creatingTeam = false;
+
   CloudAccessService get service => widget.service;
   bool get manager => org?['role'] == 'owner' || org?['role'] == 'admin';
 
@@ -420,6 +426,7 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
           org = detail;
           invitations = invites;
           error = null;
+          generation++;
         });
     } catch (e) {
       if (mounted) setState(() => error = cloudAccessErrorText(context, e));
@@ -452,6 +459,31 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
       await _load();
       return false;
     }
+  }
+
+  Future<void> _createTeam() async {
+    final l10n = context.l10n;
+    final name = await _askText(
+      context,
+      l10n.cloudAccessNewTeam,
+      l10n.cloudAccessTeamName,
+    );
+    if (name == null || name.isEmpty || !mounted) return;
+    // Busy until the list shows the new team.
+    setState(() => creatingTeam = true);
+    await _run(() => service.api.createTeam(widget.orgId, name));
+    if (mounted) setState(() => creatingTeam = false);
+  }
+
+  Future<void> _offboard(Map member) async {
+    await showOffboardingPanel(
+      context,
+      app: service.app,
+      userId: member['user_id'] as String,
+      username: '${member['username']}',
+      orgId: widget.orgId,
+    );
+    if (mounted) await _load();
   }
 
   Future<void> _renameOrg() async {
@@ -712,6 +744,12 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
               children: [
                 if (error != null)
                   Text(error!, style: TextStyle(color: context.palette.red)),
+                if (manager && service.app.instanceRolesAvailable)
+                  OrganizationTodoSection(
+                    service: service,
+                    orgId: widget.orgId,
+                    generation: generation,
+                  ),
                 if (joinLink != null)
                   Card(
                     child: Padding(
@@ -771,13 +809,15 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                               PopupMenuButton<String>(
                                 tooltip: l10n.cloudAccessRole,
                                 icon: Icon(appMoreIcon(context)),
-                                onSelected: (role) => _run(
-                                  () => service.api.setMemberRole(
-                                    widget.orgId,
-                                    member['user_id'] as String,
-                                    role,
-                                  ),
-                                ),
+                                onSelected: (role) => role == 'offboard'
+                                    ? _offboard(member)
+                                    : _run(
+                                        () => service.api.setMemberRole(
+                                          widget.orgId,
+                                          member['user_id'] as String,
+                                          role,
+                                        ),
+                                      ),
                                 itemBuilder: (context) => [
                                   for (final role in [
                                     'member',
@@ -788,9 +828,20 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                                       value: role,
                                       child: Text(_orgRole(context, role)),
                                     ),
+                                  if (service.app.instanceRolesAvailable &&
+                                      (o['role'] == 'owner' ||
+                                          member['role'] != 'owner'))
+                                    PopupMenuItem(
+                                      value: 'offboard',
+                                      child: Text(l10n.offboardAction),
+                                    ),
                                 ],
                               ),
-                            if (manager || member['user_id'] == myId)
+                            // Removing somebody else goes through the panel
+                            // where the server offers it.
+                            if (member['user_id'] == myId ||
+                                (manager &&
+                                    !service.app.instanceRolesAvailable))
                               IconButton(
                                 tooltip: member['user_id'] == myId
                                     ? l10n.cloudAccessLeave
@@ -826,19 +877,17 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                   title: l10n.cloudAccessTeams,
                   trailing: manager
                       ? TextButton.icon(
-                          onPressed: () async {
-                            final name = await _askText(
-                              context,
-                              l10n.cloudAccessNewTeam,
-                              l10n.cloudAccessTeamName,
-                            );
-                            if (name != null && name.isNotEmpty)
-                              await _run(
-                                () =>
-                                    service.api.createTeam(widget.orgId, name),
-                              );
-                          },
-                          icon: const Icon(Icons.add, size: 18),
+                          key: const ValueKey('org-team-new'),
+                          onPressed: creatingTeam ? null : _createTeam,
+                          icon: creatingTeam
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.add, size: 18),
                           label: Text(l10n.cloudAccessNewTeam),
                         )
                       : null,
@@ -850,8 +899,8 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                         leading: const Icon(Icons.groups_outlined, size: 18),
                         title: Text('${team['name']}'),
                         subtitle: Text(
-                          l10n.cloudAccessMemberCount(
-                            '${(team['member_user_ids'] as List).length}',
+                          l10n.offboardMemberCount(
+                            (team['member_user_ids'] as List).length,
                           ),
                         ),
                         onTap: manager ? () => _editTeam(team) : null,

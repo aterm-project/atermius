@@ -18,12 +18,15 @@
 // It signs both in as new devices, creates only `acceptance-<random>` objects
 // and synthetic Hosts, and removes them and revokes its two devices also when
 // a step fails. The deleted Vault stays in its deletion grace period, empty.
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/cloud/cloud_access_crypto.dart';
+import 'package:aterm_client/cloud/host_activity.dart';
 import 'package:aterm_client/domain/models.dart';
+import 'package:aterm_client/ssh/cloud_ssh.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,6 +92,140 @@ Future<void> saveInVault(Device device, String vaultId, HostRecord host) async {
   check(device.app.pendingCount == 0, 'a Host was not synchronized');
   await device.app.selectVault(previous);
   await idle(device.app);
+}
+
+Future<void> until(bool Function() done, String what) async {
+  for (var i = 0; i < 100 && !done(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  check(done(), what);
+}
+
+/// The owner runs a server session on [target] (address, port, username and
+/// password of a login made for this test); the member joins it, types, loses
+/// the keyboard and is removed. The session is ended in any case.
+Future<void> shareServerSession(
+  Device owner,
+  Device member,
+  String vaultId,
+  HostRecord host,
+  Map<dynamic, dynamic> target,
+) async {
+  final starts = CloudSshApi(owner.app.api!, vaultId);
+  final joins = CloudSshApi(member.app.api!, vaultId);
+  final address = HostRecord(
+    id: host.id,
+    name: host.name,
+    address: target['address'] as String,
+    port: target['port'] as int,
+    protocol: HostProtocol.ssh,
+    username: target['username'] as String,
+  );
+  final probe = await starts.probe(address);
+  final id = const Uuid().v4();
+  await starts.start(
+    id: id,
+    host: address,
+    credential: CredentialRecord(
+      id: const Uuid().v4(),
+      name: 'acceptance',
+      kind: AuthKind.password,
+      username: address.username,
+      secret: target['password'] as String,
+    ),
+    fingerprint: probe['fingerprint'] as String,
+    windowName: 'acceptance',
+  );
+  CloudSshAttachment? starter;
+  CloudSshAttachment? guest;
+  try {
+    final mine = starter = await starts.attach(
+      id,
+      onResize: (_, _) {},
+      collaboration: true,
+    );
+    final ownerScreen = StringBuffer();
+    mine.output.listen(ownerScreen.write);
+    final open = await joins.joinable();
+    check(
+      open.length == 1 && open.single.sessionId == id,
+      'the member does not see the session',
+    );
+
+    final request = await joins.requestJoin(id);
+    check(
+      await joins.joinStatus(id, request.id) == CloudSshJoinStatus.pending,
+      'a request was answered by nobody',
+    );
+    await until(
+      () => mine.roster.value?.requests.length == 1,
+      'the owner is not asked',
+    );
+    mine.decide(mine.roster.value!.requests.single.id, allow: true);
+    var status = CloudSshJoinStatus.pending;
+    for (var i = 0; i < 50 && status == CloudSshJoinStatus.pending; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      status = await joins.joinStatus(id, request.id);
+    }
+    check(status == CloudSshJoinStatus.approved, 'the approval did not arrive');
+    final theirs = guest = await joins.attach(
+      id,
+      onResize: (_, _) {},
+      collaboration: true,
+    );
+    final memberScreen = StringBuffer();
+    theirs.output.listen(memberScreen.write);
+    await until(
+      () => mine.roster.value?.participants.length == 2,
+      'the owner does not see the member in the session',
+    );
+    await until(
+      () => theirs.roster.value != null && !theirs.roster.value!.youControl,
+      'a guest starts with the keyboard',
+    );
+
+    // The answer differs from what is typed, so an echo proves nothing.
+    mine.input('echo owner-\$((40+2))\n');
+    await until(
+      () =>
+          '$ownerScreen'.contains('owner-42') &&
+          '$memberScreen'.contains('owner-42'),
+      'the member does not see what the owner runs',
+    );
+    theirs.requestControl();
+    await until(
+      () => mine.roster.value!.requests.any((r) => r.wantsControl),
+      'the owner is not asked for the keyboard',
+    );
+    mine.decide(
+      mine.roster.value!.requests.firstWhere((r) => r.wantsControl).id,
+      allow: true,
+    );
+    await until(
+      () => theirs.roster.value!.youControl,
+      'the member did not get the keyboard',
+    );
+    theirs.input('echo member-\$((40+3))\n');
+    await until(
+      () =>
+          '$ownerScreen'.contains('member-43') &&
+          '$memberScreen'.contains('member-43'),
+      'what the member types does not run',
+    );
+    mine.input('echo back-\$((40+4))\n');
+    await until(
+      () =>
+          '$ownerScreen'.contains('back-44') &&
+          !theirs.roster.value!.youControl,
+      'typing does not take the keyboard back',
+    );
+    mine.removeGuest(member.accountId);
+    await until(() => theirs.removed, 'the removed member is still inside');
+  } finally {
+    await guest?.close();
+    await starter?.close();
+    await starts.stop(id);
+  }
 }
 
 /// Removes what [created] names, step by step: a failed step is recorded and
@@ -364,8 +501,81 @@ void main() {
           o.app.hosts.any((h) => h.id == second.id),
           'the owner does not see the Host added by the member',
         );
+
+        final activity = o.app.hostActivity;
+        final hasActivity = o.app.instance!.capabilities.contains(
+          hostActivityCapability,
+        );
+        if (hasActivity) {
+          stage = 'show who is using a Host';
+          final connection = {
+            'connection_id': const Uuid().v4(),
+            'host_id': second.id,
+            'via': 'direct',
+            'started_at': DateTime.now().toUtc().toIso8601String(),
+          };
+          final path = '/api/v1/vaults/$vaultId/host-activity';
+          await m.app.api!.put(path, {
+            'client_id': const Uuid().v4(),
+            'connections': [connection],
+          });
+          // Another window of the same login has nothing open, and says so.
+          await m.app.api!.put(path, {
+            'client_id': const Uuid().v4(),
+            'connections': const <Object>[],
+          });
+          await activity.refresh(vaultId);
+          check(activity.available, 'host activity is not shown');
+          final using = activity.othersOn(second.id);
+          check(
+            using.length == 1 &&
+                using.single.userId == m.accountId &&
+                activity.othersOn(first.id).isEmpty,
+            'the owner does not see who is connected',
+          );
+
+          stage = 'mark a Host as under maintenance';
+          await activity.setMaintenance(
+            second.id,
+            DateTime.now().add(const Duration(hours: 1)),
+            note: name,
+          );
+          await openVault(m.app, vaultId);
+          await m.app.hostActivity.refresh(vaultId);
+          final mark = m.app.hostActivity.maintenanceOn(second.id);
+          check(
+            mark != null &&
+                mark.note == name &&
+                mark.setBy == o.credentials.username,
+            'the member does not see the maintenance mark',
+          );
+          await m.app.hostActivity.clearMaintenance(second.id);
+          await activity.refresh(vaultId);
+          check(
+            activity.maintenanceOn(second.id) == null,
+            'a cleared mark is still shown',
+          );
+          await m.app.selectVault(memberPersonal);
+          await idle(m.app);
+        }
         await o.app.selectVault(ownerPersonal);
         await idle(o.app);
+
+        final target = Platform.environment['ATERMIUS_ONLINE_SSH_FILE'] ?? '';
+        if (target.isNotEmpty) {
+          stage = 'share a server session';
+          check(
+            o.app.instance!.capabilities.contains(cloudSshJoinCapability),
+            'the instance has no server sessions to join',
+          );
+          await shareServerSession(
+            o,
+            m,
+            vaultId,
+            first,
+            jsonDecode(File(target).readAsStringSync()) as Map,
+          );
+        }
 
         stage = 'remove the member from the team';
         await o.service.api.setTeamMembers(
@@ -385,6 +595,16 @@ void main() {
           refused = error.statusCode == 403 || error.statusCode == 404;
         }
         check(refused, 'the removed member can still read the Vault');
+        if (hasActivity) {
+          await openVault(o.app, vaultId);
+          await activity.refresh(vaultId);
+          check(
+            activity.othersOn(second.id).isEmpty,
+            'the removed member is still shown as connected',
+          );
+          await o.app.selectVault(ownerPersonal);
+          await idle(o.app);
+        }
         final after = await o.service.api.keyDistribution(vaultId);
         check(
           (after['pending_removals'] as List).cast<Map>().any(

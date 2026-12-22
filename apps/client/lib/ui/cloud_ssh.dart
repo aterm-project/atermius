@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
+import '../api/api_client.dart';
 import '../app_controller.dart';
 import '../domain/models.dart';
 import '../l10n/l10n.dart';
 import '../mcp/mcp_ui.dart';
 import '../ssh/cloud_ssh.dart';
+import 'cloud_ssh_collaboration.dart';
 import 'app_motion.dart';
 import 'app_notice.dart';
 import 'device_host_windows.dart';
@@ -139,9 +141,18 @@ class _CloudSshConnectionSettingState extends State<CloudSshConnectionSetting> {
 
 /// Supplies running cloud windows to the ordinary Host list.
 class CloudSshHostList extends StatefulWidget {
-  const CloudSshHostList({super.key, required this.app, required this.builder});
+  const CloudSshHostList({
+    super.key,
+    required this.app,
+    required this.builder,
+    this.onJoinable,
+  });
   final AppController app;
   final Widget Function(BuildContext, List<CloudSshSession>) builder;
+
+  /// Also asks for other members' windows that can be joined; called when
+  /// that list changes, followed by [builder].
+  final ValueChanged<List<CloudSshJoinable>>? onJoinable;
 
   @override
   State<CloudSshHostList> createState() => _CloudSshHostListState();
@@ -151,6 +162,10 @@ class _CloudSshHostListState extends State<CloudSshHostList> {
   List<CloudSshSession> _sessions = [];
   Timer? _timer;
   bool _loading = false;
+
+  /// The server refused the joinable list for this Vault: stop asking.
+  bool _joinRefused = false;
+  String _joinSignature = '';
 
   @override
   void initState() {
@@ -170,7 +185,15 @@ class _CloudSshHostListState extends State<CloudSshHostList> {
 
   Future<void> _refresh() async {
     final app = widget.app;
-    if (_loading || app.workspaceLocked || !app.cloudSshAvailable) return;
+    final own = app.cloudSshAvailable;
+    final join =
+        widget.onJoinable != null &&
+        !_joinRefused &&
+        app.cloudSshJoinAvailable &&
+        app.vaultIsShared(app.currentVaultId);
+    if (_loading || app.workspaceLocked) return;
+    if (!join) _setJoinable(const []);
+    if (!own && !join) return;
     _loading = true;
     final vault = app.currentVaultId;
     final account = app.session?.accountId;
@@ -184,19 +207,44 @@ class _CloudSshHostListState extends State<CloudSshHostList> {
         app.vaultSelectionGeneration == generation &&
         identical(app.api, api);
     try {
-      final sessions = await CloudSshApi(api, vault).list();
-      if (current()) {
-        setState(
-          () => _sessions = sessions
-              .where((session) => session.state == 'running')
-              .toList(),
-        );
+      if (own) {
+        final sessions = await CloudSshApi(api, vault).list();
+        if (current()) {
+          setState(
+            () => _sessions = sessions
+                .where((session) => session.state == 'running')
+                .toList(),
+          );
+        }
       }
     } catch (_) {
       // Keep the last successful snapshot during a temporary network outage.
+    }
+    try {
+      if (join && current()) {
+        final joinable = await CloudSshApi(api, vault).joinable();
+        if (current()) _setJoinable(joinable);
+      }
+    } on ApiException catch (error) {
+      if (current() &&
+          (error.statusCode == 404 || error.statusCode == 503)) {
+        _joinRefused = true;
+        _setJoinable(const []);
+      }
+    } catch (_) {
+      // Likewise.
     } finally {
       _loading = false;
     }
+  }
+
+  void _setJoinable(List<CloudSshJoinable> joinable) {
+    final signature = joinable
+        .map((window) => '${window.sessionId}:${window.participants}')
+        .join(',');
+    if (signature == _joinSignature || !mounted) return;
+    _joinSignature = signature;
+    widget.onJoinable?.call(joinable);
   }
 
   @override
@@ -213,9 +261,16 @@ Future<void> openRunningCloudSshHost(
   HostRecord host,
   List<CloudSshSession> windows, {
   List<DeviceHostWindow> deviceWindows = const [],
+  List<CloudSshJoinable> joinable = const [],
 }) async {
-  if (windows.isEmpty && deviceWindows.isEmpty) return;
+  if (windows.isEmpty && deviceWindows.isEmpty && joinable.isEmpty) return;
   if (McpUiGuard.active) {
+    // Asking a colleague to be let in is the user's own action.
+    joinable = const [];
+    if (windows.isEmpty && deviceWindows.isEmpty) {
+      await connectHostWithSource(context, app, host);
+      return;
+    }
     // An AI-driven action has nobody to pick a thumbnail: one window is
     // re-entered as before, several are left to the chooser.
     if (windows.length == 1 && deviceWindows.isEmpty) {
@@ -242,8 +297,9 @@ Future<void> openRunningCloudSshHost(
     host,
     windows: windows,
     deviceWindows: deviceWindows,
-    offerNew: !cloudOnly || newCloudWindow,
+    offerNew: !cloudOnly || newCloudWindow || joinable.isNotEmpty,
     cloudLabels: !cloudOnly,
+    joinable: joinable,
   );
   if (!context.mounted ||
       selection == null ||
@@ -265,6 +321,20 @@ Future<void> openRunningCloudSshHost(
       await _openDeviceWindow(app, host, window);
     case HostSessionCloud(:final window):
       await app.joinCloudSshSession(window);
+    case HostSessionJoin(:final window):
+      final approved = await showCloudSshJoinDialog(
+        context,
+        CloudSshApi(app.api!, vault),
+        window,
+      );
+      if (!approved ||
+          app.workspaceLocked ||
+          app.currentVaultId != vault ||
+          app.session?.accountId != account ||
+          !identical(app.api, api)) {
+        return;
+      }
+      await app.openGuestCloudSshTab(window);
   }
 }
 

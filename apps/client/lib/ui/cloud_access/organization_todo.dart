@@ -1,0 +1,185 @@
+// What waits for an organization's owners and admins. Shown only when the
+// server lists something.
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../cloud/cloud_access_service.dart';
+import '../../l10n/l10n.dart';
+import '../admin_reauth.dart';
+import '../app_theme.dart';
+import 'cloud_access_common.dart';
+import 'team_vaults.dart' show showVaultAccessDialog;
+
+typedef _Item = ({
+  String kind,
+  String vaultId,
+  String owner,
+  List<String> people,
+});
+
+const _kinds = [
+  'waiting_for_owner',
+  'rotations',
+  'single_key_holder',
+  'inactive_owner',
+];
+
+class OrganizationTodoSection extends StatefulWidget {
+  const OrganizationTodoSection({
+    required this.service,
+    required this.orgId,
+    required this.generation,
+    super.key,
+  });
+
+  final CloudAccessService service;
+  final String orgId;
+
+  /// Changes whenever the page read the organization again.
+  final int generation;
+
+  @override
+  State<OrganizationTodoSection> createState() =>
+      _OrganizationTodoSectionState();
+}
+
+class _OrganizationTodoSectionState extends State<OrganizationTodoSection> {
+  List<_Item> _items = const [];
+  Object? _error;
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(covariant OrganizationTodoSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.generation != widget.generation) unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final request = ++_request;
+    try {
+      final json = await widget.service.api.orgTodo(widget.orgId);
+      final items = <_Item>[
+        for (final kind in _kinds)
+          for (final entry in (json[kind] as List? ?? const []).cast<Map>())
+            (
+              kind: kind,
+              vaultId: entry['vault_id'] as String,
+              owner: entry['owner_username'] as String,
+              people: (entry['usernames'] as List? ?? const []).cast<String>(),
+            ),
+      ];
+      if (!mounted || request != _request) return;
+      setState(() {
+        _items = items;
+        _error = null;
+      });
+    } catch (error) {
+      if (!mounted || request != _request) return;
+      setState(() => _error = error);
+    }
+  }
+
+  String _kind(AppLocalizations l10n, String kind) => switch (kind) {
+    'waiting_for_owner' => l10n.offboardTodoWaiting,
+    'rotations' => l10n.offboardTodoRotation,
+    'single_key_holder' => l10n.offboardTodoSingleHolder,
+    _ => l10n.offboardTodoInactiveOwner,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final app = widget.service.app;
+    if (_items.isEmpty && _error == null) return const SizedBox.shrink();
+    final muted = TextStyle(fontSize: 12, color: palette.muted);
+    return CloudAccessSection(
+      key: const ValueKey('org-todo'),
+      title: l10n.offboardTodoTitle,
+      children: [
+        if (_error case final error?)
+          Text(
+            adminErrorText(context, error),
+            style: TextStyle(color: palette.red),
+          ),
+        if (_items.isNotEmpty)
+          Table(
+            columnWidths: const {
+              0: FlexColumnWidth(3),
+              1: FlexColumnWidth(3),
+              2: FlexColumnWidth(3),
+              3: IntrinsicColumnWidth(),
+            },
+            defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+            children: [
+              TableRow(
+                children: [
+                  for (final title in [
+                    l10n.offboardTodoColumnIssue,
+                    l10n.offboardTodoColumnVault,
+                    l10n.offboardTodoColumnPeople,
+                    '',
+                  ])
+                    _cell(Text(title, style: muted)),
+                ],
+              ),
+              for (final item in _items)
+                TableRow(
+                  key: ValueKey('org-todo-${item.kind}-${item.vaultId}'),
+                  children: [
+                    _cell(
+                      Text(
+                        _kind(l10n, item.kind),
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                    ),
+                    _cell(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            app.vaultNameFor(item.vaultId),
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                          Text(l10n.offboardOwner(item.owner), style: muted),
+                        ],
+                      ),
+                    ),
+                    _cell(Text(item.people.join(', '), style: muted)),
+                    // Only the Vault's owner can act on it.
+                    app.vaults.any(
+                          (vault) =>
+                              vault.id == item.vaultId && vault.role == 'owner',
+                        )
+                        ? TextButton(
+                            onPressed: () async {
+                              await showVaultAccessDialog(
+                                context,
+                                service: widget.service,
+                                vaultId: item.vaultId,
+                              );
+                              if (mounted) await _load();
+                            },
+                            child: Text(l10n.offboardOpen),
+                          )
+                        : const SizedBox.shrink(),
+                  ],
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _cell(Widget child) => Padding(
+    padding: const EdgeInsets.fromLTRB(0, 5, 10, 5),
+    child: child,
+  );
+}

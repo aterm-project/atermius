@@ -1335,6 +1335,7 @@ class _WidgetAdminAccountsApi extends ApiClient {
   Future<AdminAccountStatusReceipt> setAdminAccountStatus({
     required String userId,
     required String status,
+    String? loginVerifier,
   }) async {
     statusWrites.add((userId, status));
     if (statusErrors.isNotEmpty) throw statusErrors.removeAt(0);
@@ -1349,6 +1350,7 @@ class _WidgetAdminAccountsApi extends ApiClient {
   @override
   Future<AdminAccountSessionsReceipt> revokeAdminAccountSessions({
     required String userId,
+    String? loginVerifier,
   }) async {
     sessionRevocations.add(userId);
     return AdminAccountSessionsReceipt(

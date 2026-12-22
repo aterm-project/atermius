@@ -21190,4 +21190,342 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get teamKeyLastOrgOwner =>
       'このアカウントは、他のメンバーがいる組織の唯一のオーナーです。別のメンバーをオーナーにしてから、もう一度お試しください。';
+
+  @override
+  String get adminRoleSection => 'ロール';
+
+  @override
+  String get adminRoleRoot => 'ルート管理者';
+
+  @override
+  String get adminRoleAdmin => '管理者';
+
+  @override
+  String get adminRoleAuditor => '監査担当';
+
+  @override
+  String get adminRoleNone => 'ロールなし';
+
+  @override
+  String get adminRoleLabel => 'インスタンスロール';
+
+  @override
+  String get adminRoleColumnRole => 'ロール';
+
+  @override
+  String get adminRoleColumnTwoStep => '2段階認証';
+
+  @override
+  String get adminRoleColumnGranted => '付与者';
+
+  @override
+  String get adminRoleTwoStepOn => '有効';
+
+  @override
+  String get adminRoleTwoStepOff => '未設定';
+
+  @override
+  String get adminRoleInactive => '2段階認証を設定するまでロールは無効です';
+
+  @override
+  String get adminRoleServerConfigured => 'サーバーで設定';
+
+  @override
+  String get adminRoleMakeAdmin => '管理者にする';
+
+  @override
+  String get adminRoleMakeAuditor => '監査担当にする';
+
+  @override
+  String get adminRoleRemove => 'ロールを削除';
+
+  @override
+  String adminRoleRemoveTitle(String name) {
+    return '$name のロールを削除しますか？';
+  }
+
+  @override
+  String get adminRoleRemoveMessage => '管理コンソールを使えなくなります。';
+
+  @override
+  String get adminRoleGive => 'ロールを付与';
+
+  @override
+  String get adminRoleDetailsTitle => 'ロールの詳細';
+
+  @override
+  String get adminRoleEmpty => 'ロールはまだありません。';
+
+  @override
+  String get adminRoleProtected => 'このアカウントはルート管理者だけが変更できます。';
+
+  @override
+  String get adminRolePasswordTitle => 'パスワードをもう一度入力';
+
+  @override
+  String get adminRolePasswordLabel => 'マスターパスワード';
+
+  @override
+  String get adminRoleUsernameLabel => 'アカウント名';
+
+  @override
+  String get adminRoleConfirm => '確認';
+
+  @override
+  String get adminRoleWrongPassword => 'パスワードが正しくありません。';
+
+  @override
+  String get adminRoleWrongAccount => 'サインイン中のアカウントではありません。';
+
+  @override
+  String get adminRoleBlockedTitle => 'ロールを使うには2段階認証を設定してください。';
+
+  @override
+  String get adminRoleBlockedButton => '2段階認証';
+
+  @override
+  String get adminRoleErrorNotAllowed => 'このロールではこの操作はできません。';
+
+  @override
+  String get adminRoleErrorRoot => 'ルート管理者はサーバーで設定します。';
+
+  @override
+  String get offboardAction => 'この人を削除';
+
+  @override
+  String offboardTitle(String name) {
+    return '$name を削除';
+  }
+
+  @override
+  String get offboardStepAccount => 'アカウント';
+
+  @override
+  String get offboardStepVaults => 'この人の Vault';
+
+  @override
+  String get offboardStepOrganizations => '組織';
+
+  @override
+  String get offboardStepKeys => 'ローテーションする鍵';
+
+  @override
+  String get offboardDone => '完了';
+
+  @override
+  String get offboardPending => '未対応';
+
+  @override
+  String offboardSessions(String sessions, String devices) {
+    return '有効なセッション: $sessions · デバイス: $devices';
+  }
+
+  @override
+  String offboardKeyHolders(String count) {
+    return 'ほかの鍵保持者: $count';
+  }
+
+  @override
+  String get offboardOnlyKeyHolder => 'ほかに鍵を持つ人はいません';
+
+  @override
+  String get offboardSharedDirect => 'この人に直接共有';
+
+  @override
+  String offboardOwner(String name) {
+    return '所有者: $name';
+  }
+
+  @override
+  String get offboardOpen => '開く';
+
+  @override
+  String get offboardSoleOwner => '唯一の有効な所有者';
+
+  @override
+  String offboardRemoveTitle(String name, String org) {
+    return '$name を $org から削除しますか？';
+  }
+
+  @override
+  String get offboardRemoveMessage => '組織の Vault にアクセスできなくなります。';
+
+  @override
+  String offboardRemoveDetachMessage(String count) {
+    return 'この人の Vault は組織から外れます: $count';
+  }
+
+  @override
+  String get offboardErrorOwnsVaults =>
+      'この人は Vault を所有しています。もう一度削除すると Vault も外れます。';
+
+  @override
+  String get offboardNothing => 'なし';
+
+  @override
+  String get offboardTodoTitle => '対応待ち';
+
+  @override
+  String get offboardTodoColumnIssue => '項目';
+
+  @override
+  String get offboardTodoColumnVault => 'Vault';
+
+  @override
+  String get offboardTodoColumnPeople => '関係者';
+
+  @override
+  String get offboardTodoWaiting => '所有者による鍵の共有待ち';
+
+  @override
+  String get offboardTodoRotation => '鍵のローテーション待ち';
+
+  @override
+  String get offboardTodoSingleHolder => '鍵の保持者が 1 人だけ';
+
+  @override
+  String get offboardTodoInactiveOwner => '所有者のアカウントが無効';
+
+  @override
+  String offboardMemberCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'メンバー $count 人',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String hostUsePerson(String name, String time) {
+    return '$name · $time から';
+  }
+
+  @override
+  String get hostUseInUse => '使用中';
+
+  @override
+  String get hostUseMaintenance => 'メンテナンス中';
+
+  @override
+  String get hostUseMaintenanceMenu => 'メンテナンス…';
+
+  @override
+  String hostUseMaintenanceBy(String name, String time) {
+    return '$name · $time まで';
+  }
+
+  @override
+  String get hostUseDuration => '期間';
+
+  @override
+  String get hostUseNote => 'メモ';
+
+  @override
+  String hostUseMinutes(int count) {
+    return '$count 分';
+  }
+
+  @override
+  String hostUseHours(int count) {
+    return '$count 時間';
+  }
+
+  @override
+  String hostUseDays(int count) {
+    return '$count 日';
+  }
+
+  @override
+  String get hostUseEnd => 'メンテナンス終了';
+
+  @override
+  String get hostUseSet => '設定';
+
+  @override
+  String get hostUseConnectAnyway => 'このまま接続';
+
+  @override
+  String sessionJoinCard(String name) {
+    return '$name のセッションに参加';
+  }
+
+  @override
+  String sessionJoinWindow(String name) {
+    return '$name のセッション';
+  }
+
+  @override
+  String sessionJoinWaiting(String name) {
+    return '$name の承認待ち…';
+  }
+
+  @override
+  String get sessionJoinDenied => 'リクエストは拒否されました';
+
+  @override
+  String get sessionJoinExpired => '応答がありません';
+
+  @override
+  String get sessionJoinBusy => '今はリクエストできません';
+
+  @override
+  String get sessionJoinGone => 'セッションは終了しました';
+
+  @override
+  String get sessionJoinRemoved => 'セッションから削除されました';
+
+  @override
+  String get sessionJoinAccessEnded => 'アクセスが終了しました。もう一度参加を申請してください。';
+
+  @override
+  String get sessionJoinParticipants => '参加者';
+
+  @override
+  String get sessionJoinWatching => '閲覧中';
+
+  @override
+  String sessionJoinKeyboard(String name) {
+    return '$name が操作中';
+  }
+
+  @override
+  String get sessionJoinYourKeyboard => 'あなたが操作中';
+
+  @override
+  String sessionJoinAsksJoin(String name) {
+    return '$name が参加を申請';
+  }
+
+  @override
+  String sessionJoinAsksControl(String name) {
+    return '$name が操作を申請';
+  }
+
+  @override
+  String get sessionJoinAllow => '許可';
+
+  @override
+  String get sessionJoinRefuse => '拒否';
+
+  @override
+  String get sessionJoinTakeControl => '操作を戻す';
+
+  @override
+  String get sessionJoinAskControl => '操作を申請';
+
+  @override
+  String get sessionJoinAsked => '申請済み';
+
+  @override
+  String get sessionJoinGiveBack => '操作を返す';
+
+  @override
+  String get sessionJoinRemove => '削除';
+
+  @override
+  String get sessionJoinStarter => '開始した人';
+
+  @override
+  String get sessionJoinYou => 'あなた';
 }

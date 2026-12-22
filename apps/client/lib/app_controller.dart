@@ -34,11 +34,15 @@ import 'attachments/attachment_file_saver.dart';
 import 'attachments/attachment_upload_source.dart';
 import 'attachments/host_attachment_service.dart';
 import 'archive/portable_vault_archive.dart';
+import 'cloud/host_activity.dart';
+import 'cloud/host_activity_note.dart';
 import 'crypto/jcs.dart';
+import 'crypto/membership_rules.dart';
 import 'crypto/account_recovery_crypto.dart'
     hide decodeBase64Url, encodeBase64Url;
 import 'crypto/host_attachment_crypto.dart';
 import 'crypto/vault_crypto.dart';
+import 'mcp/mcp_ui.dart';
 import 'domain/credential_conflict_merge.dart';
 import 'domain/conflict_feed.dart';
 import 'domain/device_redaction_capability.dart';
@@ -125,6 +129,7 @@ import 'remote_access/core/remote_access_host.dart';
 import 'remote_access/core/remote_access_l10n.dart';
 import 'remote_access/core/remote_security_suite.dart';
 import 'domain/connection_source.dart';
+import 'domain/instance_access.dart';
 import 'remote_access/egress/egress_dialer.dart' show remoteEgressDialSupported;
 import 'remote_access/egress/egress_tcp_handler.dart';
 import 'remote_access/egress/remote_egress_socket.dart';
@@ -338,7 +343,16 @@ class TerminalTabSession {
   String? cloudAccountId;
   String? cloudServerUrl;
   bool cloudEnded = false;
-  bool get canEndCloudSsh => cloudSession != null && !cloudEnded && !closed;
+
+  /// This tab joined another member's Server Sync window: it can leave it,
+  /// never end it.
+  bool cloudGuest = false;
+
+  /// Who is in this Server Sync window and who has the keyboard; null on a
+  /// server without joining, and before the first frame.
+  final ValueNotifier<CloudSshRoster?> cloudRoster = ValueNotifier(null);
+  bool get canEndCloudSsh =>
+      cloudSession != null && !cloudGuest && !cloudEnded && !closed;
   bool cloudRenderingOutput = false;
 
   /// Set while this tab shows a shared session at a size another device
@@ -1076,177 +1090,44 @@ class RemoteSpawnOtherQuestion {
   final String deviceName;
 }
 
-void _validateMembershipOwnerChain({
+List<MembershipSuccession> _validateMembershipOwnerChain({
   required String vaultId,
   required List<VerifiedMembership> chain,
   required Map<String, Map<String, dynamic>> directory,
 }) {
-  List<Map<String, dynamic>> parseMembers(VerifiedMembership membership) {
-    final raw = membership.manifest['members'];
-    if (raw is! List || raw.isEmpty) {
-      throw FormatException(
+  try {
+    return validateMembershipChainRules(
+      chain: chain,
+      signerUserId: (deviceId) => directory[deviceId]?['user_id'] as String?,
+    );
+  } on MembershipRuleException catch (error) {
+    throw FormatException(switch (error.violation) {
+      MembershipRuleViolation.noMembers =>
         currentL10n.vaultVaultidMembershipHasNoMembers(vaultId),
-      );
-    }
-    final members = <Map<String, dynamic>>[];
-    final seen = <String>{};
-    for (final value in raw) {
-      if (value is! Map) {
-        throw FormatException(
-          currentL10n.vaultVaultidMembershipHasAnInvalid(vaultId),
-        );
-      }
-      final member = Map<String, dynamic>.from(value);
-      final userId = member['user_id'];
-      final role = member['role'];
-      final state = member['state'];
-      if (userId is! String ||
-          !_isCanonicalUuid(userId) ||
-          !seen.add(userId) ||
-          role is! String ||
-          !const {'owner', 'editor', 'viewer'}.contains(role) ||
-          state is! String ||
-          !const {'active', 'invited', 'revoked'}.contains(state)) {
-        throw FormatException(
-          currentL10n.vaultVaultidMembershipHasAnInvalid(vaultId),
-        );
-      }
-      members.add(member);
-    }
-    return members;
-  }
-
-  String soleActiveOwner(List<Map<String, dynamic>> members) {
-    final owners = members
-        .where(
-          (member) => member['role'] == 'owner' && member['state'] == 'active',
-        )
-        .map((member) => member['user_id']! as String)
-        .toList(growable: false);
-    if (owners.length != 1) {
-      throw FormatException(
+      MembershipRuleViolation.invalidMember =>
+        currentL10n.vaultVaultidMembershipHasAnInvalid(vaultId),
+      MembershipRuleViolation.ownerCount =>
         currentL10n.vaultVaultidMembershipMustContainExactly(vaultId),
-      );
-    }
-    return owners.single;
-  }
-
-  final parsedMembers = chain.map(parseMembers).toList(growable: false);
-  for (var index = 0; index < chain.length; index++) {
-    final membership = chain[index];
-    final signer = directory[membership.signerDeviceId];
-    final signerUserId = signer?['user_id'] as String?;
-    final members = parsedMembers[index];
-    final nextOwner = soleActiveOwner(members);
-    if (signer == null ||
-        signerUserId == null ||
-        !_isCanonicalUuid(signerUserId) ||
-        membership.manifest['signer_device_id'] != membership.signerDeviceId) {
-      throw FormatException(
+      MembershipRuleViolation.signerAbsent =>
         currentL10n.vaultVaultidMembershipSignerIsAbsent(vaultId),
-      );
-    }
-
-    final hasTransfer = membership.manifest.containsKey('ownership_transfer');
-    final transferValue = membership.manifest['ownership_transfer'];
-    if (signerUserId == nextOwner) {
-      if (hasTransfer) {
-        throw FormatException(
-          currentL10n.vaultVaultidHasAnOwnershipTransfer(vaultId),
-        );
-      }
-      if (index > 0 && soleActiveOwner(parsedMembers[index - 1]) != nextOwner) {
-        throw FormatException(
-          currentL10n.vaultVaultidChangedOwnerWithoutA(vaultId),
-        );
-      }
-      continue;
-    }
-    if (index == 0 || transferValue is! Map) {
-      throw FormatException(
+      MembershipRuleViolation.transferOnOwnerManifest =>
+        currentL10n.vaultVaultidHasAnOwnershipTransfer(vaultId),
+      MembershipRuleViolation.ownerChangedWithoutTransfer =>
+        currentL10n.vaultVaultidChangedOwnerWithoutA(vaultId),
+      MembershipRuleViolation.versionOrder ||
+      MembershipRuleViolation.notSigned ||
+      MembershipRuleViolation.managerStep ||
+      MembershipRuleViolation.succession =>
         currentL10n.vaultVaultidMembershipWasNotSigned(vaultId),
-      );
-    }
-
-    final transfer = Map<String, dynamic>.from(transferValue);
-    if (transfer.length != 2 ||
-        !transfer.containsKey('from_user_id') ||
-        !transfer.containsKey('to_user_id')) {
-      throw FormatException(
+      MembershipRuleViolation.transferMetadata =>
         currentL10n.vaultVaultidOwnershipTransferMetadataIs(vaultId),
-      );
-    }
-    final previousMembership = chain[index - 1];
-    final previousMembers = parsedMembers[index - 1];
-    final previousOwner = soleActiveOwner(previousMembers);
-    final fromUserId = transfer['from_user_id'];
-    final toUserId = transfer['to_user_id'];
-    final previousTarget = previousMembers
-        .where((member) => member['user_id'] == toUserId)
-        .firstOrNull;
-    final currentFormerOwner = members
-        .where((member) => member['user_id'] == fromUserId)
-        .firstOrNull;
-    final currentNewOwner = members
-        .where((member) => member['user_id'] == toUserId)
-        .firstOrNull;
-    final previousEpoch = previousMembership.manifest['key_epoch'];
-    final currentEpoch = membership.manifest['key_epoch'];
-    if (fromUserId != previousOwner ||
-        toUserId != nextOwner ||
-        signerUserId != previousOwner ||
-        previousTarget == null ||
-        previousTarget['state'] != 'active' ||
-        !const {'editor', 'viewer'}.contains(previousTarget['role']) ||
-        currentFormerOwner == null ||
-        currentFormerOwner['role'] != 'editor' ||
-        currentFormerOwner['state'] != 'active' ||
-        currentNewOwner == null ||
-        currentNewOwner['role'] != 'owner' ||
-        currentNewOwner['state'] != 'active' ||
-        previousEpoch is! int ||
-        currentEpoch is! int ||
-        currentEpoch != previousEpoch + 1) {
-      throw FormatException(
+      MembershipRuleViolation.transferRules =>
         currentL10n.vaultVaultidOwnershipTransferDoesNot(vaultId),
-      );
-    }
-
-    final previousById = {
-      for (final member in previousMembers)
-        member['user_id']! as String: member,
-    };
-    final currentById = {
-      for (final member in members) member['user_id']! as String: member,
-    };
-    if (previousById.keys
-            .toSet()
-            .difference(currentById.keys.toSet())
-            .isNotEmpty ||
-        currentById.keys
-            .toSet()
-            .difference(previousById.keys.toSet())
-            .isNotEmpty) {
-      throw FormatException(
+      MembershipRuleViolation.transferChangedMembers =>
         currentL10n.vaultVaultidOwnershipTransferUnexpectedlyChanged(vaultId),
-      );
-    }
-    for (final entry in previousById.entries) {
-      final nextMember = Map<String, dynamic>.from(currentById[entry.key]!);
-      final previousMember = Map<String, dynamic>.from(entry.value);
-      if (entry.key == fromUserId) {
-        previousMember.remove('role');
-        nextMember.remove('role');
-      } else if (entry.key == toUserId) {
-        previousMember.remove('role');
-        nextMember.remove('role');
-      }
-      if (canonicalJson(previousMember) != canonicalJson(nextMember)) {
-        throw FormatException(
-          currentL10n.vaultVaultidOwnershipTransferChangedUnrelated(vaultId),
-        );
-      }
-    }
+      MembershipRuleViolation.transferChangedUnrelated =>
+        currentL10n.vaultVaultidOwnershipTransferChangedUnrelated(vaultId),
+    });
   }
 }
 
@@ -1411,6 +1292,7 @@ class AppController extends ChangeNotifier {
       ),
     );
     databaseQuarantineRegistry.addListener(_onDatabaseQuarantineChanged);
+    addListener(_syncHostActivity);
     _onDatabaseQuarantineChanged();
     _sessionCredentialsObserver;
     if (syncPreferenceStore != null) {
@@ -3271,10 +3153,13 @@ class AppController extends ChangeNotifier {
   /// would render Hosts with no sidebar entry highlighted, jump back to the
   /// panel if the flag returned, and show lists cached before the change.
   set account(AccountProfile? value) {
-    final wasInstanceAdmin = isInstanceAdmin;
+    final before = instanceAccess;
     _account = value;
-    if (!wasInstanceAdmin || isInstanceAdmin) return;
-    if (page == WorkspacePage.admin) page = WorkspacePage.hosts;
+    final after = instanceAccess;
+    if (!after.losesAnythingOf(before)) return;
+    if (page == WorkspacePage.admin && !after.opensConsole) {
+      page = WorkspacePage.hosts;
+    }
     _resetInstanceAdminOverview();
   }
   DeviceIdentity? identity;
@@ -3305,6 +3190,146 @@ class AppController extends ChangeNotifier {
   /// Vaults whose latest verified membership has this account as the only
   /// (Owner) member; see [wallpaperSyncAvailability].
   final Set<String> _soloOwnedVaultIds = {};
+
+  /// Active members per Vault, from its latest verified membership.
+  final Map<String, int> _vaultActiveMembers = {};
+
+  /// Whether [vaultId] has more than one active member.
+  bool vaultIsShared(String vaultId) =>
+      (_vaultActiveMembers[vaultId] ?? 0) > 1;
+
+  @visibleForTesting
+  void setVaultActiveMembersForTesting(String vaultId, int members) {
+    _vaultActiveMembers[vaultId] = members;
+    _notifyListenersIfAlive();
+  }
+
+  /// Who else is connected to a Host, and maintenance marks. Off without
+  /// `host_activity_v1`.
+  late final HostActivityService hostActivity = HostActivityService(
+    scope: _hostActivityScope,
+    backend: HostActivityHttpBackend(
+      api: () => api,
+      seal: _sealMaintenanceNote,
+      open: _openMaintenanceNote,
+    ),
+  );
+
+  /// Tabs seen connected to a saved Host, so they stay reported while
+  /// another Vault is selected.
+  final Set<String> _hostActivityTabs = {};
+
+  HostActivityScope _hostActivityScope() {
+    final account = session?.accountId, base = api?.baseUrl;
+    if (account == null ||
+        base == null ||
+        instance?.capabilities.contains(hostActivityCapability) != true) {
+      return HostActivityScope.none;
+    }
+    final active = !workspaceLocked && stage == ClientStage.workspace;
+    final current = activeVault?.id;
+    final connections = <HostActivityConnection>[];
+    if (active) {
+      for (final tab in _terminalTabs.values) {
+        final hostId = tab.host?.id;
+        final vaultId = tab.cloudVaultId ?? tab.shellHistoryVaultId;
+        // Another device's session and a moved tab are reported by their
+        // owners; a local console reaches no Host.
+        if (tab.closed ||
+            tab.state != 'connected' ||
+            tab.remote != null ||
+            tab.isMoved ||
+            tab.console != null ||
+            hostId == null ||
+            vaultId == null) {
+          continue;
+        }
+        if (vaultId == current && hosts.any((host) => host.id == hostId)) {
+          _hostActivityTabs.add(tab.id);
+        }
+        // A quick connection is not a saved Host.
+        if (!_hostActivityTabs.contains(tab.id)) continue;
+        connections.add(
+          HostActivityConnection(
+            tabKey: '${tab.id}:${tab.connectionGeneration}',
+            vaultId: vaultId,
+            hostId: hostId,
+            via:
+                tab.cloudSession != null ||
+                    tab.sourceRoute == RemoteSourceRoute.server
+                ? 'server'
+                : tab.sourceRoute == RemoteSourceRoute.device
+                ? 'device'
+                : 'direct',
+          ),
+        );
+      }
+      _hostActivityTabs.removeWhere((id) => !_terminalTabs.containsKey(id));
+    }
+    return HostActivityScope(
+      key: '$base|$account|${session!.deviceId}',
+      active: active,
+      selfUserId: account,
+      selfUsername: authenticatedUsername ?? '',
+      currentVaultId: current,
+      sharedVaults: {
+        for (final vault in [..._vaultDescriptors, ?activeVault])
+          if (vault.status == 'active' && vaultIsShared(vault.id)) vault.id,
+      },
+      connections: connections,
+    );
+  }
+
+  void _syncHostActivity() {
+    if (_controllerDisposed) return;
+    if (instance?.capabilities.contains(hostActivityCapability) != true &&
+        !_hostActivityStarted) {
+      return;
+    }
+    _hostActivityStarted = true;
+    hostActivity.sync();
+  }
+
+  bool _hostActivityStarted = false;
+
+  Future<String> _sealMaintenanceNote(
+    String vaultId,
+    String hostId,
+    String note,
+  ) async {
+    final key = _vaultKeys[vaultId];
+    if (key == null || workspaceLocked) {
+      throw StateError(currentL10n.theWorkspaceChanged);
+    }
+    return sealHostMaintenanceNote(
+      crypto,
+      vaultKey: key,
+      vaultId: vaultId,
+      hostId: hostId,
+      note: note,
+    );
+  }
+
+  Future<String?> _openMaintenanceNote(
+    String vaultId,
+    String hostId,
+    String envelope,
+  ) async {
+    if (workspaceLocked) return null;
+    return openHostMaintenanceNote(
+      crypto,
+      vaultKeys: [?_vaultKeys[vaultId], ...?_vaultEpochKeys[vaultId]?.values],
+      vaultId: vaultId,
+      hostId: hostId,
+      envelope: envelope,
+    );
+  }
+
+  /// Manager successions in the verified chains, by Vault ID. The server only
+  /// asserts that the replaced owner was disabled, so the fact is kept.
+  final Map<String, List<MembershipSuccession>> _vaultSuccessions = {};
+  List<MembershipSuccession> vaultSuccessions(String vaultId) =>
+      List.unmodifiable(_vaultSuccessions[vaultId] ?? const []);
   final Map<String, Map<String, Uint8List>> _vaultEpochKeys = {};
   final Map<String, String> _revisionIds = {};
   final Set<String> pendingKnownHostRecordIds = {};
@@ -3747,7 +3772,13 @@ class AppController extends ChangeNotifier {
   DateTime? _sessionAccessExpiresAt;
   DateTime? _sessionCredentialsAdoptedAt;
   String? get authenticatedUsername => _authenticatedUsername;
+  /// Root administrator. Admins and auditors are [instanceAccess].
   bool get isInstanceAdmin => account?.policy['instance_admin'] == true;
+  InstanceAccess get instanceAccess =>
+      InstanceAccess.fromPolicy(account?.policy);
+  bool canInstance(String capability) => instanceAccess.can(capability);
+  bool get instanceRolesAvailable =>
+      instance?.capabilities.contains('instance_roles_v1') ?? false;
   bool get canRetryAdminMaintenanceSubmission =>
       _adminMaintenanceRetryRequestId != null;
   bool get canRetryAdminBackupSubmission => _adminBackupRetryRequestId != null;
@@ -7354,6 +7385,7 @@ class AppController extends ChangeNotifier {
 
     final loadedVaultKeys = <String, Uint8List>{};
     final loadedSoloOwnedVaultIds = <String>{};
+    final loadedSuccessions = <String, List<MembershipSuccession>>{};
     final loadedEpochKeys = <String, Map<String, Uint8List>>{};
     final loadedNames = <String, String>{};
     final loadedSignerDirectories = <String, Map<String, Uint8List>>{};
@@ -7445,7 +7477,7 @@ class AppController extends ChangeNotifier {
           expectedLatestVersion: int.parse(vault.membershipVersion),
         );
         requireCurrentLoad();
-        _validateMembershipOwnerChain(
+        loadedSuccessions[vault.id] = _validateMembershipOwnerChain(
           vaultId: vault.id,
           chain: verifiedMemberships,
           directory: directory,
@@ -7483,6 +7515,9 @@ class AppController extends ChangeNotifier {
         // Only this account (as Owner) is or may become a member: data in it
         // reaches no other account (the account wallpaper lives here).
         final signedMembers = latestMembership.manifest['members'] as List;
+        _vaultActiveMembers[vault.id] = signedMembers
+            .where((member) => member is Map && member['state'] == 'active')
+            .length;
         if (signedMembers.every(
               (member) =>
                   member is Map &&
@@ -7713,6 +7748,9 @@ class AppController extends ChangeNotifier {
       _soloOwnedVaultIds
         ..clear()
         ..addAll(loadedSoloOwnedVaultIds);
+      _vaultSuccessions
+        ..clear()
+        ..addAll(loadedSuccessions);
       _vaultEpochKeys
         ..clear()
         ..addAll(loadedEpochKeys);
@@ -8256,6 +8294,7 @@ class AppController extends ChangeNotifier {
   SyncRepository? _repository;
   int _repositoryBuildGeneration = 0;
   String? _publishedDeviceCapabilitiesFor;
+  String? _publishedMembershipRolesFor;
   DateTime? _deviceCapabilityRetryAfter;
   String? _publishedRedactionCapabilitiesFor;
   DateTime? _redactionCapabilityRetryAfter;
@@ -11373,6 +11412,26 @@ class AppController extends ChangeNotifier {
       }
     }
 
+    // Says this device verifies manager-signed membership. It is a statement
+    // of its own because older servers and clients refuse any new field in the
+    // report above. A failure is retried next time and blocks nothing.
+    if (currentInstance.capabilities.contains('membership_roles_v2') &&
+        _publishedMembershipRolesFor != genericCacheKey) {
+      try {
+        await client.put(
+          '/api/v1/devices/membership-roles',
+          _signDeviceCapabilityReport({
+            'format': 'atermius-membership-roles-v2',
+            'account_id': currentAccount.accountId,
+            'device_id': currentIdentity.deviceId,
+          }, currentIdentity),
+        );
+        _publishedMembershipRolesFor = genericCacheKey;
+      } on Object {
+        // Until the server has it, it cannot appoint a manager.
+      }
+    }
+
     if (currentInstance.capabilities.contains(
       'device_redaction_capability_reports',
     )) {
@@ -14131,7 +14190,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> loadInstanceAdminOverview() async {
-    if (!isInstanceAdmin) {
+    if (!canInstance(InstanceCapability.overviewRead)) {
       _resetInstanceAdminOverview();
       instanceAdminOverviewError =
           currentL10n.theCurrentAccountDoesntHaveInstance;
@@ -14151,7 +14210,7 @@ class AppController extends ChangeNotifier {
     try {
       final overview = await client.instanceAdminOverview();
       if (requestGeneration != _instanceAdminOverviewRequestGeneration ||
-          !isInstanceAdmin) {
+          !canInstance(InstanceCapability.overviewRead)) {
         return;
       }
       instanceAdminOverview = overview;
@@ -14780,7 +14839,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> loadAdminVaults({int? offset}) async {
-    if (!isInstanceAdmin) {
+    if (!canInstance(InstanceCapability.vaultsRead)) {
       _resetInstanceAdminOverview();
       adminVaultsError = currentL10n.theCurrentAccountDoesntHaveInstance;
       notifyListeners();
@@ -14812,7 +14871,7 @@ class AppController extends ChangeNotifier {
         offset: requestedOffset,
       );
       if (requestGeneration != _adminVaultsRequestGeneration ||
-          !isInstanceAdmin) {
+          !canInstance(InstanceCapability.vaultsRead)) {
         return;
       }
       if (page.limit != adminVaultPageSize || page.offset != requestedOffset) {
@@ -14847,7 +14906,7 @@ class AppController extends ChangeNotifier {
     required String vaultId,
     required int quotaBytes,
   }) async {
-    if (!isInstanceAdmin) {
+    if (!canInstance(InstanceCapability.vaultsQuota)) {
       adminVaultMutationError = currentL10n.theCurrentAccountDoesntHaveInstance;
       notifyListeners();
       return false;
@@ -14874,9 +14933,9 @@ class AppController extends ChangeNotifier {
         vaultId: vaultId,
         quotaBytes: quotaBytes,
       );
-      if (!isInstanceAdmin) return false;
+      if (!canInstance(InstanceCapability.vaultsQuota)) return false;
       await loadAdminVaults(offset: refreshOffset);
-      if (!isInstanceAdmin) return false;
+      if (!canInstance(InstanceCapability.vaultsQuota)) return false;
       adminVaultMutationNotice = currentL10n.vaultQuotaUpdatedToQuotabytesBytes(
         receipt.quotaBytes,
       );
@@ -14892,7 +14951,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> loadInstanceAdminAudit({bool reset = false}) async {
     if (reset) _resetInstanceAdminAuditState();
-    if (!isInstanceAdmin) {
+    if (!canInstance(InstanceCapability.auditRead)) {
       _resetInstanceAdminAuditState();
       adminAuditError = currentL10n.theCurrentAccountDoesntHaveInstance;
       notifyListeners();
@@ -14913,7 +14972,7 @@ class AppController extends ChangeNotifier {
     try {
       final page = await client.adminAudit(cursor: cursor, limit: 100);
       if (requestGeneration != _adminAuditRequestGeneration ||
-          !isInstanceAdmin) {
+          !canInstance(InstanceCapability.auditRead)) {
         return;
       }
       adminAuditPage = page;
@@ -15636,7 +15695,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> loadAdminAccounts({int? offset}) async {
-    if (!isInstanceAdmin) {
+    if (!canInstance(InstanceCapability.accountsRead)) {
       _resetInstanceAdminOverview();
       adminAccountsError = currentL10n.theCurrentAccountDoesntHaveInstance;
       notifyListeners();
@@ -15668,7 +15727,7 @@ class AppController extends ChangeNotifier {
         offset: requestedOffset,
       );
       if (requestGeneration != _adminAccountsRequestGeneration ||
-          !isInstanceAdmin) {
+          !canInstance(InstanceCapability.accountsRead)) {
         return;
       }
       if (page.limit != adminAccountPageSize ||
@@ -15713,7 +15772,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> loadAdminAccountInvitations({int? offset}) async {
-    if (!isInstanceAdmin) {
+    if (!canInstance(InstanceCapability.accountsRead)) {
       _resetAdminAccountInvitations();
       adminAccountInvitationsError =
           currentL10n.theCurrentAccountDoesntHaveInstance;
@@ -15746,7 +15805,7 @@ class AppController extends ChangeNotifier {
         offset: requestedOffset,
       );
       if (requestGeneration != _adminAccountInvitationsRequestGeneration ||
-          !isInstanceAdmin) {
+          !canInstance(InstanceCapability.accountsRead)) {
         return;
       }
       if (page.limit != adminAccountInvitationsPageSize ||
@@ -15794,7 +15853,7 @@ class AppController extends ChangeNotifier {
     // credential-visibility: optional per-invitation mode (null = default).
     CredentialVisibilityMode? credentialVisibility,
   }) async {
-    if (!isInstanceAdmin) {
+    if (!canInstance(InstanceCapability.accountsWrite)) {
       adminAccountInvitationActionError =
           currentL10n.theCurrentAccountDoesntHaveInstance;
       notifyListeners();
@@ -15834,7 +15893,7 @@ class AppController extends ChangeNotifier {
               expiresInSeconds: Duration(days: expiresInDays).inSeconds,
               mode: credentialVisibility,
             );
-      if (!isInstanceAdmin) return false;
+      if (!canInstance(InstanceCapability.accountsWrite)) return false;
       adminAccountInvitationToken = receipt.token;
       adminAccountInvitationTokenUsername = receipt.username;
       adminAccountInvitationTokenExpiresAt = receipt.expiresAt;
@@ -15845,9 +15904,12 @@ class AppController extends ChangeNotifier {
         loadAdminAccountInvitations(offset: 0),
         loadAdminAccounts(offset: adminAccountsPage?.offset ?? 0),
       ]);
-      return isInstanceAdmin && adminAccountInvitationToken != null;
+      return canInstance(InstanceCapability.accountsWrite) && adminAccountInvitationToken != null;
     } catch (error) {
-      adminAccountInvitationActionError = friendlyError(error);
+      adminAccountInvitationActionError =
+          error is ApiException && error.code == 'INSTANCE_ROLE_PROTECTED'
+          ? currentL10n.adminRoleProtected
+          : friendlyError(error);
       return false;
     } finally {
       adminAccountInvitationSubmitting = false;
@@ -15858,7 +15920,7 @@ class AppController extends ChangeNotifier {
   Future<bool> revokeAdminAccountInvitation({
     required String invitationId,
   }) async {
-    if (!isInstanceAdmin) {
+    if (!canInstance(InstanceCapability.accountsWrite)) {
       adminAccountInvitationActionError =
           currentL10n.theCurrentAccountDoesntHaveInstance;
       notifyListeners();
@@ -15892,7 +15954,7 @@ class AppController extends ChangeNotifier {
       final receipt = await client.revokeAdminAccountInvitation(
         invitationId: invitationId,
       );
-      if (!isInstanceAdmin || receipt.status != 'revoked') return false;
+      if (!canInstance(InstanceCapability.accountsWrite) || receipt.status != 'revoked') return false;
       await Future.wait([
         loadAdminAccountInvitations(offset: refreshOffset),
         loadAdminAccounts(offset: adminAccountsPage?.offset ?? 0),
@@ -15923,6 +15985,7 @@ class AppController extends ChangeNotifier {
   Future<bool> setAdminAccountStatus({
     required String userId,
     required String status,
+    String? loginVerifier,
   }) async {
     final target = _findAdminAccount(userId);
     if (!_canManageAdminAccount(target)) return false;
@@ -15952,8 +16015,9 @@ class AppController extends ChangeNotifier {
       final receipt = await client.setAdminAccountStatus(
         userId: userId,
         status: status,
+        loginVerifier: loginVerifier,
       );
-      if (!isInstanceAdmin || isCurrentAdminAccount(userId)) return false;
+      if (!canInstance(InstanceCapability.accountsWrite) || isCurrentAdminAccount(userId)) return false;
       if (refreshSessionsOffset != null) {
         await loadAdminAccountSessions(
           userId: userId,
@@ -15961,7 +16025,7 @@ class AppController extends ChangeNotifier {
         );
       }
       await loadAdminAccounts(offset: refreshOffset);
-      if (!isInstanceAdmin || isCurrentAdminAccount(userId)) return false;
+      if (!canInstance(InstanceCapability.accountsWrite) || isCurrentAdminAccount(userId)) return false;
       adminAccountActionNotice = currentL10n
           .accountStatusUpdatedToStatusRevokedsessions(
             receipt.status,
@@ -15969,9 +16033,11 @@ class AppController extends ChangeNotifier {
           );
       return true;
     } catch (error) {
+      // The caller asks for the password again.
+      if (error is ApiException && error.code == 'REAUTH_REQUIRED') rethrow;
       if (error is ApiException &&
           error.code == 'ACCOUNT_DELETING' &&
-          isInstanceAdmin &&
+          canInstance(InstanceCapability.accountsWrite) &&
           !isCurrentAdminAccount(userId)) {
         if (refreshSessionsOffset != null) {
           await loadAdminAccountSessions(
@@ -15982,7 +16048,10 @@ class AppController extends ChangeNotifier {
         _markAdminAccountDeleting(userId);
         await loadAdminAccounts(offset: refreshOffset);
       }
-      adminAccountActionError = friendlyError(error);
+      adminAccountActionError =
+          error is ApiException && error.code == 'INSTANCE_ROLE_PROTECTED'
+          ? currentL10n.adminRoleProtected
+          : friendlyError(error);
       return false;
     } finally {
       adminAccountActionBusyId = null;
@@ -15990,7 +16059,10 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<bool> revokeAdminAccountSessions({required String userId}) async {
+  Future<bool> revokeAdminAccountSessions({
+    required String userId,
+    String? loginVerifier,
+  }) async {
     final target = _findAdminAccount(userId);
     if (!_canManageAdminAccount(target)) return false;
     if (target!.status == 'deleting') {
@@ -16014,8 +16086,11 @@ class AppController extends ChangeNotifier {
     adminAccountActionNotice = null;
     notifyListeners();
     try {
-      final receipt = await client.revokeAdminAccountSessions(userId: userId);
-      if (!isInstanceAdmin || isCurrentAdminAccount(userId)) return false;
+      final receipt = await client.revokeAdminAccountSessions(
+        userId: userId,
+        loginVerifier: loginVerifier,
+      );
+      if (!canInstance(InstanceCapability.accountsWrite) || isCurrentAdminAccount(userId)) return false;
       if (refreshSessionsOffset != null) {
         await loadAdminAccountSessions(
           userId: userId,
@@ -16023,13 +16098,18 @@ class AppController extends ChangeNotifier {
         );
       }
       await loadAdminAccounts(offset: refreshOffset);
-      if (!isInstanceAdmin || isCurrentAdminAccount(userId)) return false;
+      if (!canInstance(InstanceCapability.accountsWrite) || isCurrentAdminAccount(userId)) return false;
       adminAccountActionNotice = currentL10n.sessionsRevokedForSelectedAccount(
         receipt.revokedSessions,
       );
       return true;
     } catch (error) {
-      adminAccountActionError = friendlyError(error);
+      // The caller asks for the password again.
+      if (error is ApiException && error.code == 'REAUTH_REQUIRED') rethrow;
+      adminAccountActionError =
+          error is ApiException && error.code == 'INSTANCE_ROLE_PROTECTED'
+          ? currentL10n.adminRoleProtected
+          : friendlyError(error);
       return false;
     } finally {
       adminAccountActionBusyId = null;
@@ -16044,7 +16124,10 @@ class AppController extends ChangeNotifier {
       return;
     }
     final target = _findAdminAccount(userId);
-    if (!_canManageAdminAccount(target)) return;
+    if (!_canManageAdminAccount(
+      target,
+      InstanceCapability.accountsRead,
+    )) return;
     _resetAdminAccountSessions();
     adminAccountSessionsUserId = userId;
     notifyListeners();
@@ -16056,7 +16139,10 @@ class AppController extends ChangeNotifier {
     int? offset,
   }) async {
     final target = _findAdminAccount(userId);
-    if (!_canManageAdminAccount(target)) return;
+    if (!_canManageAdminAccount(
+      target,
+      InstanceCapability.accountsRead,
+    )) return;
     if (adminAccountSessionsUserId != userId) {
       adminAccountSessionsUserId = userId;
       adminAccountSessionsPage = null;
@@ -16088,7 +16174,7 @@ class AppController extends ChangeNotifier {
         offset: requestedOffset,
       );
       if (requestGeneration != _adminAccountSessionsRequestGeneration ||
-          !isInstanceAdmin ||
+          !canInstance(InstanceCapability.accountsRead) ||
           isCurrentAdminAccount(userId) ||
           adminAccountSessionsUserId != userId) {
         return;
@@ -16175,13 +16261,13 @@ class AppController extends ChangeNotifier {
         userId: userId,
         sessionId: sessionId,
       );
-      if (!isInstanceAdmin || isCurrentAdminAccount(userId)) return false;
+      if (!canInstance(InstanceCapability.accountsWrite) || isCurrentAdminAccount(userId)) return false;
       await loadAdminAccountSessions(
         userId: userId,
         offset: refreshSessionsOffset,
       );
       await loadAdminAccounts(offset: refreshAccountsOffset);
-      if (!isInstanceAdmin || isCurrentAdminAccount(userId)) return false;
+      if (!canInstance(InstanceCapability.accountsWrite) || isCurrentAdminAccount(userId)) return false;
       adminAccountActionNotice = receipt.revoked
           ? currentL10n.selectedSessionRevoked
           : currentL10n.selectedSessionWasAlreadyRevoked;
@@ -16229,8 +16315,11 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _canManageAdminAccount(AdminAccountMetadata? target) {
-    if (!isInstanceAdmin) {
+  bool _canManageAdminAccount(
+    AdminAccountMetadata? target, [
+    String capability = InstanceCapability.accountsWrite,
+  ]) {
+    if (!canInstance(capability)) {
       adminAccountActionError = currentL10n.theCurrentAccountDoesntHaveInstance;
     } else if (target == null) {
       adminAccountActionError = currentL10n.theTargetAccountIsNoLonger;
@@ -19635,6 +19724,10 @@ class AppController extends ChangeNotifier {
               ? targetRole
               : role;
           signedMember['state'] = revoke ? 'revoked' : 'active';
+          // Only an active editor can stay a Vault manager.
+          if (transferOwnership || revoke || role != 'editor') {
+            signedMember.remove('manager');
+          }
         } else if (transferOwnership && memberId == currentAccount.accountId) {
           signedMember['role'] = 'editor';
           signedMember['state'] = 'active';
@@ -19659,6 +19752,7 @@ class AppController extends ChangeNotifier {
       );
       final nextManifest = Map<String, Object?>.from(latest.manifest)
         ..remove('ownership_transfer')
+        ..remove('succession')
         ..['key_epoch'] = nextEpoch
         ..['display_name_envelope'] = nextDisplayNameEnvelope
         ..['members'] = memberEntries
@@ -22064,7 +22158,7 @@ class AppController extends ChangeNotifier {
       throw StateError(currentL10n.thePendingMasterPasswordChangeRequest);
     }
     account = refreshedProfile;
-    if (!isInstanceAdmin) _resetInstanceAdminOverview();
+    if (instanceAccess.role == null) _resetInstanceAdminOverview();
     _pendingAccountPasswordChange = null;
     errorMessage = null;
     noticeMessage = receipt.alreadyApplied
@@ -23461,6 +23555,10 @@ class AppController extends ChangeNotifier {
     if (!canStartCloudSsh(host)) {
       throw StateError(currentL10n.cloudSshUnsupported);
     }
+    if (resumeSessionId == null) {
+      final gate = _maintenanceGate(host);
+      if (gate != null && !await gate) return;
+    }
     final tab = _addDeviceTab(host, activate: activate);
     noteHostRequested(host);
     tab.cloudVaultId = activeVault!.id;
@@ -23628,6 +23726,7 @@ class AppController extends ChangeNotifier {
     final previousOutput = tab.outputSubscription;
     tab.cloudSsh = null;
     tab.outputSubscription = null;
+    tab.cloudRoster.value = null;
     tab.state = 'connecting';
     final progress = tab.connectProgress.begin(ConnectStage.connecting);
     _notifyListenersIfAlive();
@@ -23637,6 +23736,7 @@ class AppController extends ChangeNotifier {
       if (!current()) return;
       final attachment = await cloud.attach(
         tab.cloudSession!.id,
+        collaboration: cloudSshJoinSupported,
         onResize: (columns, rows) {
           if (!tabCurrent() || tab.cloudSsh == null) return;
           _applySessionSize(tab, columns, rows);
@@ -23650,7 +23750,11 @@ class AppController extends ChangeNotifier {
       tab.cloudSsh = attachment;
       resetTerminalForNewSession(tab.terminal);
       final snapshotSize = (attachment.columns, attachment.rows);
-      if (!tab.cloudSizeDecided) {
+      if (tab.cloudGuest) {
+        // A guest follows the window's size until given the keyboard.
+        tab.cloudSizeDecided = true;
+        tab.cloudSizeOwner = false;
+      } else if (!tab.cloudSizeDecided) {
         // A window that no other device has open sizes the PTY to itself;
         // joining one that is open elsewhere keeps that device's size.
         tab.cloudSizeDecided = true;
@@ -23690,13 +23794,21 @@ class AppController extends ChangeNotifier {
       tab.errorMessage = null;
       tab.connectProgress.succeed(progress);
       tab.recovery?.update(connected: true);
+      void rosterChanged() {
+        if (!tabCurrent() || !identical(tab.cloudSsh, attachment)) return;
+        _cloudRosterChanged(tab, attachment.roster.value);
+      }
+
+      attachment.roster.addListener(rosterChanged);
+      rosterChanged();
       _notifyListenersIfAlive();
       unawaited(
         attachment.done.then((_) {
           if (!tabCurrent() || !identical(tab.cloudSsh, attachment)) return;
           tab.cloudSsh = null;
           tab.state = 'disconnected';
-          tab.cloudEnded = attachment.remoteEnded;
+          tab.cloudEnded = attachment.remoteEnded || attachment.removed;
+          tab.cloudRoster.value = null;
           tab.cloudResizeDebounce?.cancel();
           final follow = tab.sizeFollow.value;
           if (follow != null && follow.canTake) {
@@ -23709,7 +23821,9 @@ class AppController extends ChangeNotifier {
             tab.sizeFollow.value = null;
             tab.recovery?.dispose();
             tab.recovery = null;
-            tab.terminal.write('\r\n${currentL10n.sshSessionClosed}\r\n');
+            tab.terminal.write(
+              '\r\n${attachment.removed ? currentL10n.sessionJoinRemoved : currentL10n.sshSessionClosed}\r\n',
+            );
           }
           tab.recovery?.update(
             connected: false,
@@ -23721,7 +23835,11 @@ class AppController extends ChangeNotifier {
     } catch (error) {
       if (current()) {
         tab.state = 'disconnected';
-        tab.errorMessage = friendlyError(error);
+        // The approval lapsed or the window is gone: a guest has to ask again.
+        tab.errorMessage =
+            tab.cloudGuest && error is ApiException && error.statusCode == 404
+            ? currentL10n.sessionJoinAccessEnded
+            : friendlyError(error);
         if (error is ApiException && error.statusCode == 404) {
           tab.cloudEnded = true;
           tab.recovery?.dispose();
@@ -23738,6 +23856,109 @@ class AppController extends ChangeNotifier {
         _notifyListenersIfAlive();
       }
     }
+  }
+
+  /// Whether this server lets members share a running Server Sync window.
+  bool get cloudSshJoinSupported =>
+      instance?.capabilities.contains(remoteSourceCloudSshCapability) == true &&
+      instance?.capabilities.contains(cloudSshJoinCapability) == true;
+
+  /// Joining needs no write access: a viewer may watch.
+  bool get cloudSshJoinAvailable =>
+      api != null && session != null && cloudSshJoinSupported;
+
+  /// Opens a colleague's window after its starter approved the request.
+  Future<void> openGuestCloudSshTab(CloudSshJoinable window) async {
+    if (!cloudSshJoinAvailable || workspaceLocked) {
+      throw StateError(currentL10n.theWorkspaceChanged);
+    }
+    for (final tab in terminalTabs) {
+      if (tab.cloudSession?.id == window.sessionId &&
+          tab.cloudGuest &&
+          !tab.closed &&
+          tab.cloudVaultId == activeVault?.id &&
+          tab.cloudAccountId == session?.accountId) {
+        activateTerminalTab(tab.id);
+        showWorkspacePage(WorkspacePage.terminal);
+        if (tab.cloudSsh == null && tab.state != 'connecting') {
+          tab.cloudEnded = false;
+          await _attachCloudSsh(tab);
+        }
+        return;
+      }
+    }
+    final name = currentL10n.sessionJoinWindow(window.starter);
+    final host =
+        savedHostView(window.hostId, HostProtocol.ssh) ??
+        HostRecord(id: window.hostId, name: name, address: 'cloud');
+    final tab = _addDeviceTab(host);
+    tab.cloudGuest = true;
+    tab.cloudVaultId = activeVault!.id;
+    tab.cloudAccountId = session!.accountId;
+    tab.cloudServerUrl = api!.baseUrl;
+    tab.cloudSession = CloudSshSession.fromJson({
+      'session_id': window.sessionId,
+      'host_id': window.hostId,
+      'host_name': host.name,
+      'window_name': name,
+      'state': 'running',
+      'attached_devices': 1,
+    });
+    notifyListeners();
+    await _attachCloudSsh(tab);
+  }
+
+  /// Control decides the size: whoever has the keyboard sizes the window to
+  /// their view, everybody else follows.
+  void _cloudRosterChanged(TerminalTabSession tab, CloudSshRoster? next) {
+    final previous = tab.cloudRoster.value;
+    if (next == null) return;
+    tab.cloudRoster.value = next;
+    if (!next.youControl) {
+      tab.cloudSizeOwner = false;
+      tab.cloudSizeDecided = true;
+      tab.cloudPendingSize = null;
+      tab.cloudResizeDebounce?.cancel();
+      final size = tab.cloudSize;
+      if (size != null) {
+        tab.sizeFollow.value = TerminalSizeFollow(size.$1, size.$2);
+      }
+    } else if (previous?.youControl == false ||
+        (previous == null && tab.cloudGuest)) {
+      tab.cloudSizeOwner = true;
+      tab.cloudSizeDecided = true;
+      tab.sizeFollow.value = null;
+      final grid = tab.viewGrid;
+      if (grid != null) _sendCloudSize(tab, grid.$1, grid.$2);
+    }
+    // The tab's attention dot follows the waiting requests.
+    _notifyListenersIfAlive();
+  }
+
+  /// Asks, in the active pane, whether to connect to a Host that somebody
+  /// else marked as under maintenance. Installed by the workspace.
+  Future<bool> Function(HostRecord host, HostMaintenance mark)?
+  askHostMaintenanceConfirm;
+
+  static const _maintenanceAsked = #atermiusMaintenanceAsked;
+
+  /// Null when there is nothing to ask: no screen to ask on, an automated
+  /// open, no mark of somebody else, or asked already on the way here.
+  Future<bool>? _maintenanceGate(HostRecord host) {
+    final ask = askHostMaintenanceConfirm;
+    if (ask == null ||
+        McpUiGuard.active ||
+        Zone.current[_maintenanceAsked] == host.id ||
+        instance?.capabilities.contains(hostActivityCapability) != true) {
+      return null;
+    }
+    hostActivity.sync();
+    if (!hostActivity.available) return null;
+    final current = _captureTerminalConnectScope();
+    return hostActivity.maintenanceBeforeConnecting(host.id).then((mark) async {
+      if (mark == null) return current();
+      return await ask(host, mark) && current();
+    });
   }
 
   Future<void> endCloudSshTab(String id) async {
@@ -24362,6 +24583,13 @@ class AppController extends ChangeNotifier {
     TerminalTabSession? reuseTab,
     bool remoteSpawn = true,
   }) async {
+    final gate = userStarted && reuseTab == null
+        ? _maintenanceGate(host)
+        : null;
+    if (gate != null) {
+      if (!await gate) return;
+      host = _hostSavedNow(host);
+    }
     var plan = connectionSourcePlan(
       host,
       sourceOverride: sourceOverride,
@@ -24442,10 +24670,13 @@ class AppController extends ChangeNotifier {
     if (plan.serverSync) {
       // A Server Sync window is its own kind of tab.
       if (reuseTab != null) await closeTerminalTab(reuseTab.id);
-      return openServerSyncTab(
-        host,
-        onTabOpened: onTabOpened,
-        activate: activate,
+      return runZoned(
+        () => openServerSyncTab(
+          host,
+          onTabOpened: onTabOpened,
+          activate: activate,
+        ),
+        zoneValues: {_maintenanceAsked: host.id},
       );
     }
     if (reuseTab != null) {
@@ -26361,6 +26592,8 @@ class AppController extends ChangeNotifier {
       return;
     }
     if (tab.cloudSsh == null || tab.state != 'connected') return;
+    // Somebody else has the keyboard, so their view decides the size.
+    if (!(tab.cloudRoster.value?.youControl ?? !tab.cloudGuest)) return;
     tab.cloudSizeOwner = true;
     tab.cloudSizeDecided = true;
     tab.sizeFollow.value = null;
@@ -26490,7 +26723,11 @@ class AppController extends ChangeNotifier {
     if (tab.cloudSizeOwner) tab.cloudOwnedSize = size;
     tab.sizeFollow.value = tab.cloudSizeOwner
         ? null
-        : TerminalSizeFollow(columns, rows, canTake: true);
+        : TerminalSizeFollow(
+            columns,
+            rows,
+            canTake: tab.cloudRoster.value?.youControl ?? !tab.cloudGuest,
+          );
   }
 
   /// Puts [tab]'s terminal at the shared session's size without sending that
@@ -27457,6 +27694,13 @@ class AppController extends ChangeNotifier {
         await _stopMobilePushForSession(client: client, auth: endingSession);
       }
       if (!logoutScopeIsCurrent()) return;
+      if (_hostActivityStarted) {
+        await hostActivity.shutdown().timeout(
+          const Duration(seconds: 2),
+          onTimeout: () {},
+        );
+        if (!logoutScopeIsCurrent()) return;
+      }
       if (client != null) {
         await client.logout();
         serverLogoutConfirmed = true;
@@ -27638,6 +27882,7 @@ class AppController extends ChangeNotifier {
     }
     _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
+    _vaultSuccessions.clear();
     _vaultEpochKeys.clear();
     _pendingVaultKeyBufferWipes.clear();
     _accountKey?.fillRange(0, _accountKey!.length, 0);
@@ -27789,6 +28034,7 @@ class AppController extends ChangeNotifier {
     };
     _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
+    _vaultSuccessions.clear();
     _vaultEpochKeys.clear();
     _pendingVaultKeyBufferWipes.clear();
     final endingAccountKey = _accountKey;
@@ -27910,7 +28156,7 @@ class AppController extends ChangeNotifier {
   /// is never exposed to accounts that are not instance administrators; the
   /// server enforces the same rule on every admin endpoint.
   bool canShowWorkspacePage(WorkspacePage value) =>
-      value != WorkspacePage.admin || isInstanceAdmin;
+      value != WorkspacePage.admin || instanceAccess.opensConsole;
 
   void showWorkspacePage(WorkspacePage value) {
     if (!canShowWorkspacePage(value)) return;
@@ -27980,6 +28226,8 @@ class AppController extends ChangeNotifier {
     final lockingSession = session!;
     final lockingAuthGeneration = _authContextGeneration;
     workspaceLocked = true;
+    // Takes back the reported connections while the session still can.
+    _syncHostActivity();
     // Remote Access goes offline before the keys are retired (I31, §7.3b).
     await remoteAccess.suspend(RemoteErrorCode.deviceLocked);
     final lockingClient = api;
@@ -28080,6 +28328,7 @@ class AppController extends ChangeNotifier {
     }
     _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
+    _vaultSuccessions.clear();
     _vaultEpochKeys.clear();
     _pendingVaultKeyBufferWipes.clear();
     final accountKey = _accountKey;
@@ -28244,6 +28493,7 @@ class AppController extends ChangeNotifier {
       }
       _vaultKeys.clear();
       _soloOwnedVaultIds.clear();
+      _vaultSuccessions.clear();
       _vaultEpochKeys.clear();
       _accountKey?.fillRange(0, _accountKey!.length, 0);
       _accountKey = null;
@@ -28654,6 +28904,7 @@ class AppController extends ChangeNotifier {
     if (_controllerDisposed) return;
     final pendingSync = _activeSyncCompletion?.future;
     _controllerDisposed = true;
+    if (_hostActivityStarted) hostActivity.dispose();
     _sessionLogScope.dispose();
     _vaultLoadsBlocked = true;
     _verifiedSignerDirectoryCache.invalidate();
@@ -28707,6 +28958,7 @@ class AppController extends ChangeNotifier {
     };
     _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
+    _vaultSuccessions.clear();
     _vaultEpochKeys.clear();
     _pendingVaultKeyBufferWipes.clear();
     final retiredAccountKey = _accountKey;

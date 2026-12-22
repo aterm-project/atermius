@@ -22552,4 +22552,350 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get teamKeyLastOrgOwner =>
       'Эта учётная запись — единственный владелец организации с другими участниками. Назначьте владельцем другого участника и повторите попытку.';
+
+  @override
+  String get adminRoleSection => 'Роли';
+
+  @override
+  String get adminRoleRoot => 'Корневой администратор';
+
+  @override
+  String get adminRoleAdmin => 'Администратор';
+
+  @override
+  String get adminRoleAuditor => 'Аудитор';
+
+  @override
+  String get adminRoleNone => 'Без роли';
+
+  @override
+  String get adminRoleLabel => 'Роль на сервере';
+
+  @override
+  String get adminRoleColumnRole => 'Роль';
+
+  @override
+  String get adminRoleColumnTwoStep => 'Двухэтапный вход';
+
+  @override
+  String get adminRoleColumnGranted => 'Кем назначена';
+
+  @override
+  String get adminRoleTwoStepOn => 'Включён';
+
+  @override
+  String get adminRoleTwoStepOff => 'Не настроен';
+
+  @override
+  String get adminRoleInactive => 'Роль не действует без двухэтапного входа';
+
+  @override
+  String get adminRoleServerConfigured => 'Задано на сервере';
+
+  @override
+  String get adminRoleMakeAdmin => 'Сделать администратором';
+
+  @override
+  String get adminRoleMakeAuditor => 'Сделать аудитором';
+
+  @override
+  String get adminRoleRemove => 'Снять роль';
+
+  @override
+  String adminRoleRemoveTitle(String name) {
+    return 'Снять роль с $name?';
+  }
+
+  @override
+  String get adminRoleRemoveMessage =>
+      'Доступ к консоли администратора прекратится.';
+
+  @override
+  String get adminRoleGive => 'Назначить роль';
+
+  @override
+  String get adminRoleDetailsTitle => 'Сведения о роли';
+
+  @override
+  String get adminRoleEmpty => 'Ролей пока нет.';
+
+  @override
+  String get adminRoleProtected =>
+      'Изменить эту учётную запись может только корневой администратор.';
+
+  @override
+  String get adminRolePasswordTitle => 'Введите пароль ещё раз';
+
+  @override
+  String get adminRolePasswordLabel => 'Мастер-пароль';
+
+  @override
+  String get adminRoleUsernameLabel => 'Имя учётной записи';
+
+  @override
+  String get adminRoleConfirm => 'Подтвердить';
+
+  @override
+  String get adminRoleWrongPassword => 'Неверный пароль.';
+
+  @override
+  String get adminRoleWrongAccount => 'Это не текущая учётная запись.';
+
+  @override
+  String get adminRoleBlockedTitle =>
+      'Чтобы пользоваться ролью, настройте двухэтапный вход.';
+
+  @override
+  String get adminRoleBlockedButton => 'Двухэтапный вход';
+
+  @override
+  String get adminRoleErrorNotAllowed => 'Ваша роль этого не позволяет.';
+
+  @override
+  String get adminRoleErrorRoot =>
+      'Корневые администраторы задаются на сервере.';
+
+  @override
+  String get offboardAction => 'Удалить этого пользователя';
+
+  @override
+  String offboardTitle(String name) {
+    return 'Удаление: $name';
+  }
+
+  @override
+  String get offboardStepAccount => 'Учётная запись';
+
+  @override
+  String get offboardStepVaults => 'Хранилища пользователя';
+
+  @override
+  String get offboardStepOrganizations => 'Организации';
+
+  @override
+  String get offboardStepKeys => 'Ключи для смены';
+
+  @override
+  String get offboardDone => 'Готово';
+
+  @override
+  String get offboardPending => 'Нужно сделать';
+
+  @override
+  String offboardSessions(String sessions, String devices) {
+    return 'Активные сеансы: $sessions · Устройства: $devices';
+  }
+
+  @override
+  String offboardKeyHolders(String count) {
+    return 'Другие держатели ключа: $count';
+  }
+
+  @override
+  String get offboardOnlyKeyHolder => 'Ключ есть только у этого пользователя';
+
+  @override
+  String get offboardSharedDirect => 'Открыты этому пользователю напрямую';
+
+  @override
+  String offboardOwner(String name) {
+    return 'Владелец: $name';
+  }
+
+  @override
+  String get offboardOpen => 'Открыть';
+
+  @override
+  String get offboardSoleOwner => 'Единственный действующий владелец';
+
+  @override
+  String offboardRemoveTitle(String name, String org) {
+    return 'Удалить $name из «$org»?';
+  }
+
+  @override
+  String get offboardRemoveMessage =>
+      'Доступ к хранилищам организации прекратится.';
+
+  @override
+  String offboardRemoveDetachMessage(String count) {
+    return 'Хранилища пользователя будут выведены из организации: $count';
+  }
+
+  @override
+  String get offboardErrorOwnsVaults =>
+      'У пользователя здесь есть хранилища. Удалите ещё раз, чтобы вывести их.';
+
+  @override
+  String get offboardNothing => 'Ничего';
+
+  @override
+  String get offboardTodoTitle => 'Задачи';
+
+  @override
+  String get offboardTodoColumnIssue => 'Задача';
+
+  @override
+  String get offboardTodoColumnVault => 'Хранилище';
+
+  @override
+  String get offboardTodoColumnPeople => 'Участники';
+
+  @override
+  String get offboardTodoWaiting => 'Ждёт передачи ключа владельцем';
+
+  @override
+  String get offboardTodoRotation => 'Нужна смена ключа';
+
+  @override
+  String get offboardTodoSingleHolder => 'Ключ только у одного человека';
+
+  @override
+  String get offboardTodoInactiveOwner => 'Учётная запись владельца не активна';
+
+  @override
+  String offboardMemberCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count участника',
+      many: '$count участников',
+      few: '$count участника',
+      one: '$count участник',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String hostUsePerson(String name, String time) {
+    return '$name · с $time';
+  }
+
+  @override
+  String get hostUseInUse => 'Используется';
+
+  @override
+  String get hostUseMaintenance => 'Обслуживание';
+
+  @override
+  String get hostUseMaintenanceMenu => 'Обслуживание…';
+
+  @override
+  String hostUseMaintenanceBy(String name, String time) {
+    return '$name · до $time';
+  }
+
+  @override
+  String get hostUseDuration => 'Срок';
+
+  @override
+  String get hostUseNote => 'Заметка';
+
+  @override
+  String hostUseMinutes(int count) {
+    return '$count мин';
+  }
+
+  @override
+  String hostUseHours(int count) {
+    return '$count ч';
+  }
+
+  @override
+  String hostUseDays(int count) {
+    return '$count дн.';
+  }
+
+  @override
+  String get hostUseEnd => 'Завершить';
+
+  @override
+  String get hostUseSet => 'Установить';
+
+  @override
+  String get hostUseConnectAnyway => 'Всё равно подключиться';
+
+  @override
+  String sessionJoinCard(String name) {
+    return 'Присоединиться к сеансу $name';
+  }
+
+  @override
+  String sessionJoinWindow(String name) {
+    return 'Сеанс $name';
+  }
+
+  @override
+  String sessionJoinWaiting(String name) {
+    return 'Ожидание ответа $name…';
+  }
+
+  @override
+  String get sessionJoinDenied => 'Запрос отклонён';
+
+  @override
+  String get sessionJoinExpired => 'Нет ответа';
+
+  @override
+  String get sessionJoinBusy => 'Сейчас нельзя отправить запрос';
+
+  @override
+  String get sessionJoinGone => 'Сеанс завершён';
+
+  @override
+  String get sessionJoinRemoved => 'Вас удалили из сеанса';
+
+  @override
+  String get sessionJoinAccessEnded => 'Доступ закрыт. Отправьте запрос снова.';
+
+  @override
+  String get sessionJoinParticipants => 'Участники';
+
+  @override
+  String get sessionJoinWatching => 'Просмотр';
+
+  @override
+  String sessionJoinKeyboard(String name) {
+    return 'Клавиатура у $name';
+  }
+
+  @override
+  String get sessionJoinYourKeyboard => 'Клавиатура у вас';
+
+  @override
+  String sessionJoinAsksJoin(String name) {
+    return '$name просит присоединиться';
+  }
+
+  @override
+  String sessionJoinAsksControl(String name) {
+    return '$name просит управление';
+  }
+
+  @override
+  String get sessionJoinAllow => 'Разрешить';
+
+  @override
+  String get sessionJoinRefuse => 'Отклонить';
+
+  @override
+  String get sessionJoinTakeControl => 'Забрать управление';
+
+  @override
+  String get sessionJoinAskControl => 'Запросить управление';
+
+  @override
+  String get sessionJoinAsked => 'Запрошено';
+
+  @override
+  String get sessionJoinGiveBack => 'Вернуть управление';
+
+  @override
+  String get sessionJoinRemove => 'Удалить';
+
+  @override
+  String get sessionJoinStarter => 'Начал сеанс';
+
+  @override
+  String get sessionJoinYou => 'Вы';
 }

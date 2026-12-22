@@ -6,6 +6,7 @@ import 'package:aterm_client/archive/archive_codec.dart';
 import 'package:aterm_client/archive/portable_vault_archive.dart';
 import 'package:aterm_client/crypto/jcs.dart';
 import 'package:aterm_client/crypto/vault_crypto.dart';
+import 'package:aterm_client/l10n/l10n.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:cryptography/cryptography.dart' as cryptography;
 import 'package:drift/native.dart';
@@ -152,6 +153,43 @@ void main() {
     },
   );
 
+  for (final (manager, message) in const [
+    (true, "The archive must be bound to one exporting device's key envelope set."),
+    (false, null),
+  ]) {
+    test(
+      'archive ${manager ? 'accepts' : 'refuses'} a member marked manager: $manager',
+      () async {
+        final device = DeviceIdentity.create(sodium);
+        final fixture = await _fixture(
+          sodium: sodium,
+          device: device,
+          managerFlag: manager,
+        );
+        final api = _trustApi(fixture);
+        final database = ClientDatabase.forTesting(NativeDatabase.memory());
+        try {
+          final error = await _stageExpectingMissingKeyEnvelope(
+            sodium: sodium,
+            device: device,
+            fixture: fixture,
+            api: api,
+            database: database,
+          );
+          expect(
+            error.message,
+            message ?? currentL10n.theMembershipSignerWasntAnActive,
+          );
+        } finally {
+          device.dispose();
+          fixture.container.fillRange(0, fixture.container.length, 0);
+          api.close();
+          await database.close();
+        }
+      },
+    );
+  }
+
   for (final mismatch in const [
     'vault_id',
     'membership_version',
@@ -242,6 +280,7 @@ Future<_ArchiveFixture> _fixture({
   bool includeDisplayNameEnvelope = false,
   bool malformedDisplayNameEnvelope = false,
   String? changedWrapperField,
+  bool? managerFlag,
 }) async {
   final crypto = VaultCrypto(sodium);
   final encryptionFingerprint = encodeBase64Url(
@@ -262,6 +301,14 @@ Future<_ArchiveFixture> _fixture({
         'state': 'active',
         'encryption_key_fingerprint': encryptionFingerprint,
       },
+      if (managerFlag != null)
+        {
+          'user_id': '77777777-7777-4777-8777-777777777777',
+          'role': 'editor',
+          'state': 'active',
+          'encryption_key_fingerprint': encryptionFingerprint,
+          'manager': managerFlag,
+        },
     ],
     'signer_device_id': device.deviceId,
   };

@@ -6,7 +6,9 @@ import 'package:intl/intl.dart';
 import '../api/api_client.dart';
 import '../app_controller.dart';
 import '../cloud/cloud_access_service.dart';
+import '../domain/instance_access.dart';
 import '../l10n/l10n.dart';
+import 'admin_reauth.dart';
 import 'app_density.dart';
 import 'app_motion.dart';
 import 'app_theme.dart';
@@ -45,7 +47,7 @@ class _Scope {
       identical(app.api, client) &&
       app.authScopeToken == token &&
       app.currentAccountId == accountId &&
-      app.isInstanceAdmin;
+      app.canInstance(InstanceCapability.organizationsRead);
 }
 
 class _Organization {
@@ -566,6 +568,7 @@ class _OrganizationDrawer extends StatefulWidget {
 class _OrganizationDrawerState extends State<_OrganizationDrawer> {
   late final _Scope _scope = _Scope(widget.app);
   ModalRoute<Object?>? _route;
+  late final AdminReauth _reauth = AdminReauth(widget.app);
   _Detail? _detail;
   Object? _loadError;
   Object? _actionError;
@@ -600,6 +603,7 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
 
   @override
   void dispose() {
+    _reauth.forget();
     app.removeListener(_onAppChanged);
     super.dispose();
   }
@@ -607,7 +611,11 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
   void _onAppChanged() {
     if (!mounted || _live) return;
     final route = _route;
-    if (route != null && route.isActive) route.navigator?.removeRoute(route);
+    final navigator = route?.navigator;
+    if (route == null || navigator == null || !route.isActive) return;
+    // A confirmation or the password dialog over this panel goes with it.
+    navigator.popUntil((other) => other == route);
+    navigator.removeRoute(route);
   }
 
   Future<void> _load() async {
@@ -646,20 +654,29 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
       action: action,
       destructive: false,
     );
-    if (!confirmed || !_live || _busy) return;
+    if (!confirmed || !mounted || !_live || _busy) return;
     setState(() {
       _busy = true;
       _actionError = null;
     });
     Object? error;
+    var cancelled = false;
     try {
-      await CloudAccessService(
-        app,
-      ).api.adminSetOrganizationOwner(widget.orgId, userId);
+      cancelled = !await _reauth.run(context, (verifier) async {
+        await CloudAccessService(app).api.adminSetOrganizationOwner(
+          widget.orgId,
+          userId,
+          loginVerifier: verifier,
+        );
+      });
     } catch (caught) {
       error = caught;
     }
     if (!_live) return;
+    if (cancelled) {
+      setState(() => _busy = false);
+      return;
+    }
     setState(() => _actionError = error);
     // Also after a refusal: the members shown are what it disagreed with.
     widget.onChanged();
@@ -670,7 +687,7 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
   String _errorText(Object error) => switch (error) {
     ApiException(code: 'ORG_MEMBER_REQUIRED') =>
       context.l10n.adminOrgMemberRequired,
-    _ => cloudAccessErrorText(context, error),
+    _ => adminErrorText(context, error),
   };
 
   @override
@@ -756,6 +773,7 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
           member.role == 'owner' && app.isCurrentAdminAccount(member.userId),
     );
     final enabled = !_busy && !_loading;
+    final canWrite = app.canInstance(InstanceCapability.organizationsWrite);
     Widget none() => Text(l10n.adminOrgNone, style: muted);
     Widget entry(String title, String subtitle, {Widget? trailing}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
@@ -794,7 +812,7 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
         const SizedBox(height: 6),
         const _NoActiveOwner(),
       ],
-      if (!selfIsOwner) ...[
+      if (canWrite && !selfIsOwner) ...[
         const SizedBox(height: 10),
         Align(
           alignment: Alignment.centerLeft,
@@ -834,7 +852,8 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
                   _ => member.status,
                 }}',
                 trailing:
-                    member.status == 'active' &&
+                    canWrite &&
+                        member.status == 'active' &&
                         member.role != 'owner' &&
                         !app.isCurrentAdminAccount(member.userId)
                     ? TextButton(
@@ -864,7 +883,7 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
           for (final team in detail.teams)
             entry(
               team.name,
-              l10n.cloudAccessMemberCount(_count(team.memberCount)),
+              l10n.offboardMemberCount(team.memberCount),
             ),
         ],
       ),

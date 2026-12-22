@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show ValueNotifier, immutable;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../api/api_client.dart';
@@ -24,6 +25,122 @@ class CloudSshSession {
   final String state;
   final int attachedDevices;
 }
+
+/// The server lets members join each other's running windows.
+const cloudSshJoinCapability = 'cloud_ssh_join_v1';
+
+/// Another member's running window that can be asked to join.
+@immutable
+class CloudSshJoinable {
+  const CloudSshJoinable({
+    required this.sessionId,
+    required this.hostId,
+    required this.starter,
+    required this.columns,
+    required this.rows,
+    required this.participants,
+  });
+
+  CloudSshJoinable.fromJson(Map<String, dynamic> json)
+    : sessionId = json['session_id'] as String,
+      hostId = json['host_id'] as String,
+      starter = json['starter_username'] as String? ?? '',
+      columns = json['columns'] as int,
+      rows = json['rows'] as int,
+      participants = json['participants'] as int;
+
+  final String sessionId;
+  final String hostId;
+  final String starter;
+  final int columns, rows, participants;
+}
+
+/// Somebody in a shared window.
+@immutable
+class CloudSshParticipant {
+  const CloudSshParticipant({
+    required this.userId,
+    required this.username,
+    required this.starter,
+    required this.canControl,
+  });
+
+  final String userId;
+  final String username;
+  final bool starter;
+  final bool canControl;
+}
+
+/// A request waiting for the starter's answer.
+@immutable
+class CloudSshRequest {
+  const CloudSshRequest({
+    required this.id,
+    required this.username,
+    required this.wantsControl,
+  });
+
+  final String id;
+  final String username;
+
+  /// Asks for the keyboard; otherwise asks to join.
+  final bool wantsControl;
+}
+
+/// Who is in a window and who has the keyboard (the `participants` frame).
+@immutable
+class CloudSshRoster {
+  const CloudSshRoster({
+    required this.controller,
+    required this.you,
+    required this.participants,
+    this.requests = const [],
+  });
+
+  factory CloudSshRoster.fromJson(Map<String, dynamic> json) => CloudSshRoster(
+    controller: json['controller'] as String,
+    you: json['you'] as String,
+    participants: [
+      for (final item in json['participants'] as List)
+        CloudSshParticipant(
+          userId: (item as Map)['user_id'] as String,
+          username: item['username'] as String? ?? '',
+          starter: item['starter'] == true,
+          canControl: item['can_control'] == true,
+        ),
+    ],
+    requests: [
+      for (final item in json['requests'] as List? ?? const [])
+        CloudSshRequest(
+          id: (item as Map)['request_id'] as String,
+          username: item['username'] as String? ?? '',
+          wantsControl: item['kind'] == 'control',
+        ),
+    ],
+  );
+
+  final String controller;
+  final String you;
+  final List<CloudSshParticipant> participants;
+  final List<CloudSshRequest> requests;
+
+  CloudSshParticipant? _of(String userId) {
+    for (final participant in participants) {
+      if (participant.userId == userId) return participant;
+    }
+    return null;
+  }
+
+  bool get youControl => controller == you;
+  bool get youAreStarter => _of(you)?.starter == true;
+  bool get youMayControl => _of(you)?.canControl == true;
+  String get controllerName => _of(controller)?.username ?? '';
+
+  /// Somebody besides you is here, or is asking to be.
+  bool get shared => participants.length > 1 || requests.isNotEmpty;
+}
+
+enum CloudSshJoinStatus { pending, approved, denied, expired }
 
 class CloudSshApi {
   CloudSshApi(this.api, this.vaultId);
@@ -95,12 +212,53 @@ class CloudSshApi {
     await api.delete('$_path/$id');
   }
 
+  Future<List<CloudSshJoinable>> joinable() async {
+    final response = await api.get('$_path/joinable');
+    return (response['sessions'] as List)
+        .map(
+          (j) => CloudSshJoinable.fromJson(Map<String, dynamic>.from(j as Map)),
+        )
+        .toList();
+  }
+
+  Future<({String id, DateTime expiresAt})> requestJoin(String sessionId) async {
+    final response = await api.post('$_path/$sessionId/join-requests', {});
+    return (
+      id: response['request_id'] as String,
+      expiresAt: DateTime.parse(response['expires_at'] as String),
+    );
+  }
+
+  Future<CloudSshJoinStatus> joinStatus(
+    String sessionId,
+    String requestId,
+  ) async {
+    final response = await api.get(
+      '$_path/$sessionId/join-requests/$requestId',
+    );
+    return switch (response['status']) {
+      'pending' => CloudSshJoinStatus.pending,
+      'approved' => CloudSshJoinStatus.approved,
+      'denied' => CloudSshJoinStatus.denied,
+      _ => CloudSshJoinStatus.expired,
+    };
+  }
+
+  Future<void> withdrawJoin(String sessionId, String requestId) async {
+    await api.delete('$_path/$sessionId/join-requests/$requestId');
+  }
+
+  /// [collaboration] opts this socket into the participants frames; only for
+  /// a server with [cloudSshJoinCapability].
   Future<CloudSshAttachment> attach(
     String id, {
     required void Function(int, int) onResize,
+    bool collaboration = false,
   }) async {
     final uri = socketUri;
-    final response = await api.post('$_path/$id/ticket', {});
+    final response = await api.post('$_path/$id/ticket', {
+      if (collaboration) 'collaboration': 1,
+    });
     final ticket = response['ticket'];
     if (ticket is! String || !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(ticket)) {
       throw const FormatException('Invalid cloud SSH ticket.');
@@ -108,6 +266,7 @@ class CloudSshApi {
     final attachment = CloudSshAttachment._(
       connectServerWebSocket(uri, insecure: api.insecureServer),
       onResize,
+      collaboration,
     );
     try {
       await attachment._channel.ready.timeout(const Duration(seconds: 15));
@@ -124,7 +283,7 @@ class CloudSshApi {
 /// Closing an attachment only leaves the window. Ending the PTY is an
 /// explicit, separately authenticated HTTP operation on [CloudSshApi].
 class CloudSshAttachment {
-  CloudSshAttachment._(this._channel, this._onResize) {
+  CloudSshAttachment._(this._channel, this._onResize, this.collaboration) {
     _ready.future.ignore();
     output = _bytes.stream.transform(const Utf8Decoder(allowMalformed: true));
     _subscription = _channel.stream.listen(
@@ -140,6 +299,13 @@ class CloudSshAttachment {
 
   final WebSocketChannel _channel;
   final void Function(int, int) _onResize;
+  final bool collaboration;
+
+  /// Null until the server's first `participants` frame.
+  final roster = ValueNotifier<CloudSshRoster?>(null);
+
+  /// The starter (or the server) removed this guest.
+  bool removed = false;
   final _bytes = StreamController<List<int>>();
   final _ready = Completer<void>();
   final _done = Completer<void>();
@@ -161,6 +327,17 @@ class CloudSshAttachment {
       final type = frame['type'];
       if (type == 'ended') {
         remoteEnded = true;
+        unawaited(close());
+        return;
+      }
+      // These two carry no output sequence and only reach sockets that
+      // opted in.
+      if (collaboration && type == 'participants') {
+        roster.value = CloudSshRoster.fromJson(frame);
+        return;
+      }
+      if (collaboration && type == 'removed') {
+        removed = true;
         unawaited(close());
         return;
       }
@@ -196,6 +373,12 @@ class CloudSshAttachment {
 
   void input(String text, {bool automatic = false}) {
     if (_closed || !_ready.isCompleted || text.isEmpty) return;
+    final who = roster.value;
+    if (who != null && !who.youAreStarter) {
+      // A guest never answers terminal queries, and types only with the
+      // keyboard.
+      if (automatic || !who.youControl) return;
+    }
     final data = utf8.encode(text);
     // Bound pastes, preserving UTF-8 across frames on the byte stream.
     for (var offset = 0; offset < data.length; offset += 16 * 1024) {
@@ -220,6 +403,22 @@ class CloudSshAttachment {
       jsonEncode({'type': 'resize', 'columns': width, 'rows': height}),
     );
   }
+
+  void _command(Map<String, Object?> frame) {
+    if (_closed || !collaboration || !_ready.isCompleted) return;
+    _channel.sink.add(jsonEncode(frame));
+  }
+
+  /// Starter only.
+  void decide(String requestId, {required bool allow}) =>
+      _command({'type': 'decide', 'request_id': requestId, 'allow': allow});
+  void takeControl() => _command({'type': 'take_control'});
+  void removeGuest(String userId) =>
+      _command({'type': 'remove', 'user_id': userId});
+
+  /// Guest only.
+  void requestControl() => _command({'type': 'request_control'});
+  void releaseControl() => _command({'type': 'release_control'});
 
   Future<void> close() async {
     if (_closed) return;
