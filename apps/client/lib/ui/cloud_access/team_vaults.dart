@@ -14,6 +14,7 @@ import '../../cloud/cloud_access_service.dart';
 import '../../cloud/host_share_plan.dart';
 import '../../domain/models.dart';
 import '../../l10n/l10n.dart';
+import '../app_density.dart';
 import '../app_notice.dart';
 import '../app_theme.dart';
 import '../credential_visibility/credential_visibility_widgets.dart';
@@ -548,6 +549,7 @@ class _CreateTeamVaultPanelState extends State<_CreateTeamVaultPanel> {
       icon: Icon(icon, size: 18),
       title: Text(label),
       actions: [DropdownButton<String>(
+        borderRadius: dropdownRadius(context),
         value: role ?? '',
         underline: const SizedBox.shrink(),
         items: [
@@ -650,6 +652,7 @@ class _CreateTeamVaultPanelState extends State<_CreateTeamVaultPanel> {
                         ),
                         const SizedBox(height: 10),
                         DropdownButtonFormField<String>(
+                          borderRadius: dropdownRadius(context),
                           key: const ValueKey('team-vault-org'),
                           isExpanded: true,
                           initialValue: orgId,

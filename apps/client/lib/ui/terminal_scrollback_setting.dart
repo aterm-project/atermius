@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../l10n/l10n.dart';
 import '../terminal/terminal_scrollback.dart';
+import 'app_density.dart';
 import 'app_theme.dart';
 
 /// Device-local "Scrollback" setting: how many lines each terminal opened
@@ -43,6 +44,7 @@ class TerminalScrollbackSetting extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<int>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('terminal_scrollback_dropdown'),
               initialValue: scrollback.lines,
               isExpanded: true,

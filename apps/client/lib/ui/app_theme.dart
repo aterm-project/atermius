@@ -548,7 +548,8 @@ ThemeData buildAppTheme({
     extensions: <ThemeExtension<dynamic>>[density, p],
     pageTransitionsTheme: appPageTransitionsTheme,
     scaffoldBackgroundColor: p.background,
-    canvasColor: dark ? base.canvasColor : p.surface,
+    // Drop-down lists: the colour of every other menu.
+    canvasColor: dark ? p.surfaceRaised : p.surface,
     colorScheme: dark
         ? ColorScheme.dark(
             primary: p.accent,
@@ -616,6 +617,8 @@ ThemeData buildAppTheme({
       horizontalTitleGap: density.space5,
       minLeadingWidth: density.iconLg,
       shape: RoundedRectangleBorder(borderRadius: radiusMd),
+      // The plain accent is too dark for text on the tinted row.
+      selectedColor: p.accentText,
     ),
     dividerColor: p.separator,
     dividerTheme: DividerThemeData(color: p.separator, thickness: 1),

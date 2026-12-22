@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../console/local_console.dart';
 import '../console/local_shell_l10n.dart';
 import '../l10n/l10n.dart';
+import 'app_density.dart';
 import 'workspace_controls.dart';
 import 'app_motion.dart';
 
@@ -148,6 +149,7 @@ class _LocalShellOptionsDialogState extends State<_LocalShellOptionsDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             DropdownButtonFormField<LocalShellKind>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('local_shell_kind'),
               initialValue: _kind,
               isExpanded: true,

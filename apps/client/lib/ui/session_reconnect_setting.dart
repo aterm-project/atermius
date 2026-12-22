@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../terminal/session_reconnect_policy.dart';
+import 'app_density.dart';
 import 'app_theme.dart';
 
 /// A reconnect interval or time limit in words ("30 seconds", "2 minutes",
@@ -75,6 +76,7 @@ class SessionReconnectSetting extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             DropdownButtonFormField<int>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('session_reconnect_interval_dropdown'),
               initialValue: policy.intervalSeconds,
               isExpanded: true,
@@ -95,6 +97,7 @@ class SessionReconnectSetting extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<int>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('session_reconnect_limit_dropdown'),
               initialValue: policy.limitSeconds,
               isExpanded: true,

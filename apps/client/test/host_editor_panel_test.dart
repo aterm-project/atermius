@@ -282,9 +282,10 @@ void main() {
       credential: passwordShared,
       keychain: const [HostKeychainChoice(id: 'shared', label: 'Shared')],
       interact: () async {
-        await tester.tap(
-          find.byKey(const ValueKey('host_editor_sign_in_source')),
-        );
+        final source = find.byKey(const ValueKey('host_editor_sign_in_source'));
+        await tester.ensureVisible(source);
+        await tester.pumpAndSettle();
+        await tester.tap(source);
         await tester.pumpAndSettle();
         await tester.tap(find.textContaining('own sign-in').last);
         await tester.pumpAndSettle();
@@ -312,9 +313,10 @@ void main() {
       own,
       keychain: const [HostKeychainChoice(id: 'kc-1', label: 'Deploy key')],
       interact: () async {
-        await tester.tap(
-          find.byKey(const ValueKey('host_editor_sign_in_source')),
-        );
+        final source = find.byKey(const ValueKey('host_editor_sign_in_source'));
+        await tester.ensureVisible(source);
+        await tester.pumpAndSettle();
+        await tester.tap(source);
         await tester.pumpAndSettle();
         await tester.tap(find.textContaining('Deploy key').last);
         await tester.pumpAndSettle();

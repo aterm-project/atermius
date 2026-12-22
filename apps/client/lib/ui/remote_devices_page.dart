@@ -841,6 +841,7 @@ class _SerialPortDialogState extends State<_SerialPortDialog> {
                   ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<int>(
+                    borderRadius: dropdownRadius(context),
                     key: const ValueKey('remote_serial_baud'),
                     initialValue: _baud,
                     decoration: InputDecoration(

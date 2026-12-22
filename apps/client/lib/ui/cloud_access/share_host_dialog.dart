@@ -12,6 +12,7 @@ import '../../cloud/host_share_plan.dart';
 import '../../credential_visibility/sensitive_clipboard.dart';
 import '../../domain/models.dart';
 import '../../l10n/l10n.dart';
+import '../app_density.dart';
 import '../app_notice.dart';
 import '../app_theme.dart';
 import '../credential_visibility/credential_visibility_widgets.dart';
@@ -716,6 +717,7 @@ class _LinkEditorState extends State<_LinkEditor> {
             Expanded(child: Text(l10n.cloudAccessConcurrent)),
             DropdownWell(
               child: DropdownButton<int>(
+                borderRadius: dropdownRadius(context),
                 isDense: true,
                 value: concurrent,
                 items: [
@@ -1440,6 +1442,7 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
                   actions: [
                       DropdownWell(
                         child: DropdownButton<String>(
+                          borderRadius: dropdownRadius(context),
                           isDense: true,
                           value: grant['role'] as String,
                           items: [

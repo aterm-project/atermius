@@ -547,7 +547,9 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
       targetId: widget.existing?.id,
     );
     final density = AppDensity.of(context);
-    final fieldGap = SizedBox(height: density.space4 + density.space1);
+    // A floating label stands half above its field, so the gap has to hold it
+    // and still part it from the helper text of the field before.
+    final fieldGap = SizedBox(height: density.space6);
     return Dialog(
       insetPadding: EdgeInsets.zero,
       alignment: Alignment.centerRight,
@@ -595,6 +597,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
                             widget.saveVault != null &&
                             widget.saveVaultChoices.length > 1) ...[
                           DropdownButtonFormField<String>(
+                            borderRadius: dropdownRadius(context),
                             isExpanded: true,
                             key: ValueKey('${widget.keyPrefix}_save_vault'),
                             initialValue: widget.saveVault!.value,
@@ -758,6 +761,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             DropdownButtonFormField<HostProtocol>(
+              borderRadius: dropdownRadius(context),
               isExpanded: true,
               key: ValueKey('${prefix}_protocol'),
               initialValue: _protocol,
@@ -983,6 +987,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
       if (_protocol == HostProtocol.ssh &&
           (widget.keychain.isNotEmpty || _initialSource != _sourceOwn)) ...[
         DropdownButtonFormField<String>(
+          borderRadius: dropdownRadius(context),
           key: ValueKey('${prefix}_sign_in_source'),
           initialValue: _source,
           isExpanded: true,
@@ -1007,6 +1012,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
       ],
       if (_protocol == HostProtocol.ssh && _source == _sourceOwn)
         DropdownButtonFormField<AuthKind>(
+          borderRadius: dropdownRadius(context),
           isExpanded: true,
           key: ValueKey('${prefix}_kind'),
           initialValue: _kind,
@@ -1071,6 +1077,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
     final unavailable =
         _groupId != null && !widget.groups.any((group) => group.id == _groupId);
     return DropdownButtonFormField<String?>(
+      borderRadius: dropdownRadius(context),
       isExpanded: true,
       key: ValueKey('${widget.keyPrefix}_group'),
       initialValue: _groupId,

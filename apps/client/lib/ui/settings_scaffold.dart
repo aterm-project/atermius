@@ -333,9 +333,7 @@ class _SettingsScaffoldState extends State<SettingsScaffold> {
             initialValue: _selectedId,
             isExpanded: true,
             dropdownColor: apple ? palette.surfaceRaised : null,
-            borderRadius: apple
-                ? BorderRadius.circular(density.radiusMd)
-                : null,
+            borderRadius: BorderRadius.circular(density.radiusMd),
             icon: apple
                 ? Icon(
                     Icons.expand_more_rounded,

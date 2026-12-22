@@ -301,6 +301,7 @@ class _DesktopDevicesDialogState extends State<_DesktopDevicesDialog> {
       _heading(l10n.printers),
       const SizedBox(height: 4),
       DropdownButtonFormField<RdpPrinterMode>(
+        borderRadius: dropdownRadius(context),
         key: ValueKey('desktop_device_printers_${settings.printers.name}'),
         isExpanded: true,
         initialValue: engine.has(RdpFeatures.printer)

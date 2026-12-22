@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../ssh/ssh_keepalive_policy.dart';
 import '../terminal/paste_safety.dart';
+import 'app_density.dart';
 import 'app_theme.dart';
 
 /// 设备级「长连接保活与链路健康」设置卡片（四语自适应）。
@@ -130,6 +131,7 @@ class SshKeepaliveSetting extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<int>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('ssh_keepalive_interval_dropdown'),
               initialValue: policy.intervalSeconds,
               isExpanded: true,
@@ -161,6 +163,7 @@ class SshKeepaliveSetting extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<int>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('ssh_keepalive_max_missed_dropdown'),
               initialValue: policy.maxMissed,
               isExpanded: true,
@@ -194,6 +197,7 @@ class SshKeepaliveSetting extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<int>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('ssh_keepalive_rekey_dropdown'),
               initialValue: policy.rekeyMinutes,
               isExpanded: true,

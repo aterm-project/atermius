@@ -2056,6 +2056,7 @@ class _McpSettingsPanelState extends State<McpSettingsPanel> {
     final dropdown = Semantics(
       label: l10n.mcpHostAccessFor(name),
       child: DropdownButtonFormField<_HostChoice>(
+        borderRadius: dropdownRadius(context),
         key: ValueKey('mcp_host_access_$id'),
         initialValue: _HostChoice.of(override),
         isExpanded: true,

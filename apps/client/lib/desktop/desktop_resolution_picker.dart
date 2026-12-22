@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../ui/app_density.dart';
 import 'desktop_resolution.dart';
 import '../l10n/l10n.dart';
 
@@ -131,6 +132,7 @@ class _DesktopResolutionPickerState extends State<DesktopResolutionPicker> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         DropdownButtonFormField<String>(
+          borderRadius: dropdownRadius(context),
           key: _k('mode'),
           initialValue: selection,
           isExpanded: true,
@@ -200,6 +202,7 @@ class _DesktopResolutionPickerState extends State<DesktopResolutionPicker> {
           ),
         const SizedBox(height: 14),
         DropdownButtonFormField<DesktopLocalScaling>(
+          borderRadius: dropdownRadius(context),
           key: _k('scaling'),
           initialValue: widget.scaling,
           isExpanded: true,

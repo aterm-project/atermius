@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import '../platform/fullscreen.dart';
 import '../platform/window_keyboard_insets.dart';
 import '../storage/desktop_keyboard_store.dart';
+import '../ui/app_density.dart';
 import 'keyboard_capture.dart';
 import 'keyboard_capture_settings.dart';
 import '../ui/ios_native/ios_native.dart';
@@ -262,6 +263,7 @@ class _DesktopSoftKeyboardSettings extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<DesktopKeyboardMode>(
+            borderRadius: dropdownRadius(context),
             key: const ValueKey('desktop_keyboard_mode'),
             initialValue: controller.mode,
             isExpanded: true,

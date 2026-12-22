@@ -312,6 +312,7 @@ class _CredentialVisibilityAdminCardState
           if (overview != null) ...[
             const SizedBox(height: 14),
             DropdownButtonFormField<CredentialVisibilityMode>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('credential_visibility_admin_default'),
               initialValue: overview.defaultMode,
               isExpanded: true,
@@ -853,6 +854,7 @@ class CredentialVisibilityInvitationField extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: DropdownButtonFormField<CredentialVisibilityMode?>(
+        borderRadius: dropdownRadius(context),
         key: const ValueKey('admin_account_invitation_credential_visibility'),
         initialValue: value,
         isExpanded: true,

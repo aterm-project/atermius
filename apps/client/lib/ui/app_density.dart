@@ -289,6 +289,11 @@ class AppDensity extends ThemeExtension<AppDensity> {
       other == null || t < 0.5 ? this : other;
 }
 
+/// The corners of an opened drop-down list, which has no theme of its own (its
+/// colour is `ThemeData.canvasColor`).
+BorderRadius dropdownRadius(BuildContext context) =>
+    BorderRadius.circular(AppDensity.of(context).radiusMd);
+
 /// An R6a fixed dialog or empty-state width scaled to the active density
 /// (compact: 90%, rounded to 4px) and clamped to the current window, so
 /// narrow windows and phones never overflow horizontally.

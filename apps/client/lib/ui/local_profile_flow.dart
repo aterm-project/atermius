@@ -7980,6 +7980,7 @@ _showMessage(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   DropdownButtonFormField<_LocalWorkspace>(
+                    borderRadius: dropdownRadius(context),
                     key: const ValueKey('local_default_section_dropdown'),
                     isExpanded: true,
                     initialValue: _defaultSectionChoice,
@@ -8150,6 +8151,7 @@ _showMessage(
                         ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<int>(
+                    borderRadius: dropdownRadius(context),
                     key: const ValueKey('local_terminal_font_size_dropdown',
                           ),
                           initialValue: _terminalFontSizeChoice,
@@ -9033,6 +9035,7 @@ class _LocalGroupEditorDialogState extends State<_LocalGroupEditorDialog> {
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('local_group_parent'),
               isExpanded: true,
               initialValue: _parentId,
@@ -9058,6 +9061,7 @@ class _LocalGroupEditorDialogState extends State<_LocalGroupEditorDialog> {
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('local_group_default_credential'),
               initialValue: _defaultCredentialId,
               isExpanded: true,
@@ -9093,6 +9097,7 @@ class _LocalGroupEditorDialogState extends State<_LocalGroupEditorDialog> {
             ),
             const SizedBox(height: 10),
             DropdownButtonFormField<int>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('local_group_color'),
               initialValue: _color,
               decoration: InputDecoration(labelText: context.l10n.color),
@@ -9294,6 +9299,7 @@ class _LocalSnippetEditorDialogState extends State<_LocalSnippetEditorDialog> {
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<SnippetExecutionMode>(
+            borderRadius: dropdownRadius(context),
             key: const ValueKey('local_snippet_mode'),
             isExpanded: true,
             initialValue: _mode,
@@ -9323,6 +9329,7 @@ class _LocalSnippetEditorDialogState extends State<_LocalSnippetEditorDialog> {
           const SizedBox(height: 10),
           if (_mode == SnippetExecutionMode.script) ...[
             DropdownButtonFormField<String>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('local_snippet_shell'),
               isExpanded: true,
               initialValue: _shell,
@@ -9576,6 +9583,7 @@ class _LocalCredentialEditorDialogState
           ),
           const SizedBox(height: 10),
           DropdownButtonFormField<AuthKind>(
+            borderRadius: dropdownRadius(context),
             key: const ValueKey('local_credential_kind'),
             isExpanded: true,
             initialValue: _kind,

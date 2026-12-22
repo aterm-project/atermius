@@ -627,6 +627,7 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
+                borderRadius: dropdownRadius(context),
                 isExpanded: true,
                 initialValue: role,
                 decoration: InputDecoration(labelText: l10n.cloudAccessRole),
@@ -645,6 +646,7 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
               if (teams.isNotEmpty) const SizedBox(height: 10),
               if (teams.isNotEmpty)
                 DropdownButtonFormField<String?>(
+                  borderRadius: dropdownRadius(context),
                   isExpanded: true,
                   initialValue: teamId,
                   decoration: InputDecoration(

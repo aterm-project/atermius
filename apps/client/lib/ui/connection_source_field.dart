@@ -10,6 +10,7 @@ import '../domain/connection_source.dart';
 import '../domain/models.dart';
 import '../l10n/l10n.dart';
 import '../remote_access/contracts.dart';
+import 'app_density.dart';
 import 'app_theme.dart';
 import 'ios_native/ios_native.dart';
 
@@ -430,6 +431,7 @@ class _ConnectionSourceFieldState extends State<ConnectionSourceField>
     }
 
     return DropdownButtonFormField<String>(
+      borderRadius: dropdownRadius(context),
       key: widget.fieldKey,
       isExpanded: true,
       initialValue: value,

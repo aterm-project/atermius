@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../ui/app_density.dart';
 import 'desktop_resolution.dart';
 import 'desktop_resolution_picker.dart';
 import 'rdp_features.dart';
@@ -429,6 +430,7 @@ class _RdpSettingsEditorState extends State<RdpSettingsEditor>
         ),
         const SizedBox(height: 14),
         DropdownButtonFormField<int>(
+          borderRadius: dropdownRadius(context),
           isExpanded: true,
           key: _k('scale'),
           initialValue: v.scalePercent,
@@ -461,7 +463,9 @@ class _RdpSettingsEditorState extends State<RdpSettingsEditor>
           (on) => _set(v.copyWith(clipboardFiles: on)),
           feature: RdpFeatures.fileClipboard,
         ),
+        const SizedBox(height: 12),
         DropdownButtonFormField<RdpAudioMode>(
+          borderRadius: dropdownRadius(context),
           isExpanded: true,
           key: _k('audio'),
           // Not a matter of this device's engine: a desktop gateway plays
@@ -494,7 +498,9 @@ class _RdpSettingsEditorState extends State<RdpSettingsEditor>
           RdpDevicePermission.microphone,
           v.microphone && widget.features.has(RdpFeatures.audioIn),
         ),
+        const SizedBox(height: 12),
         DropdownButtonFormField<RdpPrinterMode>(
+          borderRadius: dropdownRadius(context),
           isExpanded: true,
           key: _k('printers'),
           initialValue: widget.features.has(RdpFeatures.printer)

@@ -437,6 +437,7 @@ class _AnsibleInventoryImportDialogState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             DropdownButtonFormField<String>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('ansible_inventory_source_selector'),
               initialValue: _selectedSourceId,
               isExpanded: true,
@@ -1094,6 +1095,7 @@ class _AnsibleRefreshPreviewTile extends StatelessWidget {
                     ),
                     DropdownWell(
                       child: DropdownButton<String>(
+                        borderRadius: dropdownRadius(context),
                         key: ValueKey(
                           'ansible_refresh_field_choice_${hostId}_${field.key}',
                         ),

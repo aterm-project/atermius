@@ -11,6 +11,7 @@ import '../api/workspace_agents.dart';
 import '../app_controller.dart';
 import '../domain/quick_connect.dart';
 import '../l10n/l10n.dart';
+import 'app_density.dart';
 import 'app_motion.dart';
 
 class WorkspaceAgentsAdmin extends StatefulWidget {
@@ -487,6 +488,7 @@ Widget _nodePicker(
   String selected,
   ValueChanged<String> changed,
 ) => DropdownButtonFormField<String>(
+  borderRadius: dropdownRadius(ctx),
   initialValue: selected,
   isExpanded: true,
   decoration: InputDecoration(labelText: label),

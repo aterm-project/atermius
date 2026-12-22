@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
+import '../ui/app_density.dart';
 import 'keyboard_capture.dart';
 
 /// "Full keyboard mapping": when system shortcuts go to the remote computer.
@@ -51,6 +52,7 @@ class _KeyboardCaptureSettingsState extends State<KeyboardCaptureSettings>
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<KeyboardCaptureMode>(
+            borderRadius: dropdownRadius(context),
             key: const ValueKey('keyboard_capture_mode'),
             initialValue: controller.mode,
             isExpanded: true,

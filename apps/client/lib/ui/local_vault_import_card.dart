@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../storage/local_host_repository.dart';
 import '../sync/local_vault_import.dart';
+import 'app_density.dart';
 import 'app_motion.dart';
 import 'app_notice.dart';
 import 'app_theme.dart';
@@ -234,6 +235,7 @@ class _LocalVaultImportCardState extends State<LocalVaultImportCard> {
           KeyedSubtree(
             key: ValueKey('migration_profile_${_import.selectedProfileId}'),
             child: DropdownButtonFormField<String>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('migration_profile_select'),
               isExpanded: true,
               initialValue: _import.selectedProfileId,

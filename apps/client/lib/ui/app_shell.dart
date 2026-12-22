@@ -7458,6 +7458,7 @@ class _ServerGroupEditorDialogState extends State<_ServerGroupEditorDialog> {
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String?>(
+                borderRadius: dropdownRadius(context),
                 key: const ValueKey('server_group_parent'),
                 isExpanded: true,
                 initialValue: _parentId,
@@ -7493,6 +7494,7 @@ class _ServerGroupEditorDialogState extends State<_ServerGroupEditorDialog> {
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<int>(
+                borderRadius: dropdownRadius(context),
                 key: const ValueKey('server_group_color'),
                 isExpanded: true,
                 initialValue: _color,
@@ -7528,6 +7530,7 @@ class _ServerGroupEditorDialogState extends State<_ServerGroupEditorDialog> {
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<String?>(
+                borderRadius: dropdownRadius(context),
                 key: const ValueKey('server_group_default_credential'),
                 isExpanded: true,
                 initialValue: _defaultCredentialId,
@@ -10931,6 +10934,7 @@ class _CreateSplitWorkspaceDialogState
                                 'workspace-split-host-${pane.paneId}',
                               ),
                               child: DropdownButtonFormField<String>(
+                                borderRadius: dropdownRadius(context),
                                 key: ValueKey(
                                   index == 0
                                       ? 'workspace-split-first-host'
@@ -11009,6 +11013,7 @@ class _CreateSplitWorkspaceDialogState
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
+                          borderRadius: dropdownRadius(context),
                           key: const ValueKey('workspace-split-active-pane'),
                           initialValue: _activePaneId,
                           isExpanded: true,
@@ -11061,6 +11066,7 @@ class _CreateSplitWorkspaceDialogState
                               ),
                               child:
                                   DropdownButtonFormField<WorkspaceSplitAxis>(
+                                    borderRadius: dropdownRadius(context),
                                     key: ValueKey(
                                       index == 0
                                           ? 'workspace-split-axis'
@@ -11158,6 +11164,7 @@ class _CreateSplitWorkspaceDialogState
                     children: [
                       DropdownWell(
                         child: DropdownButton<WorkspaceSplitAxis>(
+                          borderRadius: dropdownRadius(context),
                           key: const ValueKey('workspace-split-new-axis'),
                           isDense: true,
                           isExpanded: narrow,
@@ -12600,6 +12607,7 @@ Future<void> _editSnippet(
                   ),
                   const SizedBox(height: 10),
                   DropdownButtonFormField<SnippetExecutionMode>(
+                    borderRadius: dropdownRadius(context),
                     isExpanded: true,
                     initialValue: mode,
                     decoration: InputDecoration(
@@ -12629,6 +12637,7 @@ Future<void> _editSnippet(
                   const SizedBox(height: 10),
                   if (mode == SnippetExecutionMode.script) ...[
                     DropdownButtonFormField<String>(
+                      borderRadius: dropdownRadius(context),
                       isExpanded: true,
                       initialValue: shell,
                       decoration: InputDecoration(
@@ -12896,6 +12905,7 @@ Future<SnippetParameter?> _promptCredentialSnippetParameter(
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                  borderRadius: dropdownRadius(context),
                   key: const ValueKey('snippet-secret-credential-choice'),
                   isExpanded: true,
                   initialValue: selectedCredentialId,
@@ -23754,6 +23764,7 @@ class _AdminAccountInvitationIssueDialogState
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<int>(
+              borderRadius: dropdownRadius(context),
               key: const ValueKey('admin_account_invitation_expiry'),
               initialValue: _expiresInDays,
               decoration: InputDecoration(
@@ -25832,6 +25843,7 @@ class _VaultSyncedPreferencesPanelState
                   _selectedSection,
                 ),
                 child: DropdownButtonFormField<String>(
+                  borderRadius: dropdownRadius(context),
                   key: ValueKey('vault-section-$_selectedSection'),
                   isExpanded: true,
                   initialValue: _selectedSection,
@@ -26289,6 +26301,7 @@ class _TerminalFontSizePreferenceSectionState
         ],
         const SizedBox(height: 10),
         DropdownButtonFormField<int>(
+          borderRadius: dropdownRadius(context),
           key: const ValueKey('vault_terminal_font_size'),
           isExpanded: true,
           initialValue: _validFontSize(_selectedFontSize),
@@ -29111,6 +29124,7 @@ Future<void> _inviteVaultMember(BuildContext context, AppController app) async {
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
+                  borderRadius: dropdownRadius(context),
                   isExpanded: true,
                   initialValue: role,
                   decoration: InputDecoration(labelText: context.l10n.vaultRole,

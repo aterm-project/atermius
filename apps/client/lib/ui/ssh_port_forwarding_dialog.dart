@@ -1,3 +1,4 @@
+import 'app_density.dart';
 import 'app_motion.dart';
 
 import 'package:flutter/material.dart';
@@ -736,6 +737,7 @@ class _SshPortForwardProfileEditorState
               ),
               const SizedBox(height: 10),
               DropdownButtonFormField<SshPortForwardType>(
+                borderRadius: dropdownRadius(context),
                 key: const ValueKey('ssh-forward-type'),
                 isExpanded: true,
                 initialValue: _type,
