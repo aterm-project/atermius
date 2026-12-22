@@ -32,7 +32,7 @@ mkdir -p "$ATERMIUS_OUT" "$ATERMIUS_ENGINE_DEPS" "$ATERMIUS_ENGINE_WORK" "$META"
 echo "::group::Official engine sources (deps.lock)"
 while read -r sha file url _license; do
   [[ -z "$sha" || "$sha" == \#* ]] && continue
-  [[ "$url" =~ ^https://github\.com/(openssl/openssl|FreeRDP/FreeRDP)/releases/download/ ]] || die "unexpected source URL $url"
+  [[ "$url" =~ ^https://github\.com/(openssl/openssl|FreeRDP/FreeRDP|libusb/libusb)/releases/download/ ]] || die "unexpected source URL $url"
   target="$ATERMIUS_ENGINE_DEPS/$file"
   if [[ ! -f "$target" ]] || [[ "$(sha256sum "$target" | cut -d' ' -f1)" != "$sha" ]]; then
     curl --fail --location --retry 3 --connect-timeout 20 --max-time 600 -o "$target.part" "$url"
