@@ -86,21 +86,31 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Active'), findsNWidgets(2));
-        expect(find.text('Revoked'), findsOneWidget);
+        // Revoked devices stay folded, and ids are not on the list.
+        expect(find.text('Old Tablet'), findsNothing);
+        expect(find.text('Browser UA'), findsNothing);
+        expect(find.textContaining(_activeDeviceId), findsNothing);
         expect(find.text('Status unavailable'), findsOneWidget);
-        expect(find.textContaining('Created ·'), findsNWidgets(3));
-        expect(find.textContaining('Revoked ·'), findsOneWidget);
+        expect(find.textContaining('Created ·'), findsNWidgets(2));
         expect(find.bySemanticsLabel('Current device'), findsOneWidget);
+        expect(find.byTooltip('Sign out device'), findsNothing);
+        expect(find.byTooltip('Revoke device'), findsOneWidget);
+
+        await tester.tap(find.text('Revoked devices (1)'));
+        await tester.pumpAndSettle();
+        expect(find.text('Old Tablet'), findsOneWidget);
+        expect(find.textContaining('Revoked ·'), findsOneWidget);
+        expect(find.byTooltip('Revoke device'), findsOneWidget);
+
+        await _openDetails(tester, app.identity!.deviceId);
+        expect(find.text(app.identity!.deviceId), findsOneWidget);
+        expect(find.byTooltip('Copy · Device ID'), findsOneWidget);
         expect(find.text('Browser UA'), findsOneWidget);
         expect(find.text('Last IP · 198.51.100.10'), findsOneWidget);
         expect(
           find.text('Previous IPs · 198.51.100.9, 2001:db8::1'),
           findsOneWidget,
         );
-        expect(find.byTooltip('Sign out device'), findsNothing);
-        expect(find.byTooltip('Revoke device'), findsOneWidget);
-        expect(find.text('Old Tablet'), findsOneWidget);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
         semantics.dispose();
@@ -188,6 +198,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
+        await _openDetails(tester, _activeDeviceId);
         expect(
           find.textContaining('Verified capabilities · report revision 3'),
           findsOneWidget,
@@ -195,18 +206,22 @@ void main() {
         expect(
           find.textContaining(
             'Record schema ≤ 2 · attachment formats 1, 2 · '
-            'attachment limit 1.0 GiB (1,073,741,824 bytes)',
+            'attachment limit 1.0 GiB',
           ),
           findsOneWidget,
         );
+        await _closeDetails(tester);
+        await _openDetails(tester, _invalidCapabilityDeviceId);
         expect(
           find.text('Compatibility report · unverified; details hidden'),
           findsOneWidget,
         );
         expect(find.textContaining('777 bytes'), findsNothing);
+        await _closeDetails(tester);
+        await _openDetails(tester, _unknownDeviceId);
         expect(
           find.text('Compatibility report · not reported'),
-          findsNWidgets(2),
+          findsOneWidget,
         );
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -365,7 +380,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(harness.requests, isEmpty);
-      expect(find.text('Active'), findsOneWidget);
+      expect(find.text('Active Laptop'), findsOneWidget);
       expect(find.byTooltip('Revoke device'), findsOneWidget);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -397,7 +412,9 @@ void main() {
         harness.requests.first.url.path,
         '/api/v1/devices/$_activeDeviceId/revoke',
       );
-      expect(find.text('Revoked'), findsOneWidget);
+      expect(find.text('Active Laptop'), findsNothing);
+      await tester.tap(find.text('Revoked devices (1)'));
+      await tester.pumpAndSettle();
       expect(find.textContaining('Revoked ·'), findsOneWidget);
       expect(find.byTooltip('Revoke device'), findsNothing);
     } finally {
@@ -431,7 +448,7 @@ void main() {
         harness.requests.first.url.path,
         '/api/v1/devices/$_activeDeviceId/revoke',
       );
-      expect(find.text('Revoked'), findsOneWidget);
+      expect(find.text('Revoked devices (1)'), findsOneWidget);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       semantics.dispose();
@@ -457,7 +474,7 @@ void main() {
         harness.requests.first.url.path,
         '/api/v1/devices/$_activeDeviceId/sign-out',
       );
-      expect(find.text('Signed out'), findsOneWidget);
+      expect(find.textContaining('Signed out'), findsOneWidget);
       expect(find.byTooltip('Sign out device'), findsNothing);
       expect(find.byTooltip('Revoke device'), findsOneWidget);
     } finally {
@@ -677,6 +694,18 @@ Future<_DeviceHarness> _makeHarness({
         ..identity = DeviceIdentity.create(sodium)
         ..devices = List<Map<String, dynamic>>.from(serverDevices);
   return _DeviceHarness(app: app, database: database, requests: requests);
+}
+
+Future<void> _openDetails(WidgetTester tester, String deviceId) async {
+  final button = find.byKey(ValueKey('device_details_$deviceId'));
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _closeDetails(WidgetTester tester) async {
+  await tester.tap(find.text('Close'));
+  await tester.pumpAndSettle();
 }
 
 Future<void> _pumpDevices(WidgetTester tester, AppController app) async {

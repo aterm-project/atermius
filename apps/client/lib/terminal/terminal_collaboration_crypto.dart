@@ -426,6 +426,7 @@ class TerminalCollaborationCrypto {
     required Uint8List hostSigningPublicKey,
     required TerminalControlContext expectedContext,
     required DateTime now,
+    Duration maxLifetime = const Duration(minutes: 5),
   }) {
     expectedContext.validate();
     if (keybox.keys.toSet().length != _controlKeyboxFields.length ||
@@ -457,7 +458,7 @@ class TerminalCollaborationCrypto {
         !expiresAt.isUtc ||
         _canonicalUtcTimestamp(expiresAt) != expiresAtText ||
         !expiresAt.isAfter(currentTime) ||
-        expiresAt.isAfter(currentTime.add(const Duration(minutes: 5)))) {
+        expiresAt.isAfter(currentTime.add(maxLifetime))) {
       throw const FormatException('Terminal control lease is expired.');
     }
     final signature = _decodeCanonicalBase64(

@@ -271,6 +271,7 @@ void main() {
         expect(requests.single.url.queryParameters, {
           'limit': '50',
           'offset': '0',
+          'with_issuer': 'true',
         });
         expect(
           requests.single.headers['authorization'],
@@ -558,10 +559,12 @@ void main() {
       );
       try {
         await _pumpSettings(tester, harness.app);
-        expect(find.text('Account invitations'), findsOneWidget);
         // The section loads when it is first shown.
         await tester.pumpAndSettle();
         expect(harness.api.invitationListOffsets, [0]);
+        await tester.tap(find.text('Invitations'));
+        await tester.pumpAndSettle();
+        expect(find.text('Account invitations'), findsOneWidget);
         expect(find.text('Pending'), findsOneWidget);
         expect(find.text('Expired'), findsOneWidget);
         expect(find.text('Consumed'), findsOneWidget);
@@ -574,14 +577,23 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Invitation username'), findsOneWidget);
         expect(find.text('Invitation expires in days'), findsOneWidget);
-        expect(find.text('7 days'), findsOneWidget);
+        final expiry = find.byKey(
+          const ValueKey('admin_account_invitation_expiry'),
+        );
+        expect(
+          find.descendant(of: expiry, matching: find.text('7 days')),
+          findsOneWidget,
+        );
         await tester.tap(
           find.byKey(const ValueKey('admin_account_invitation_expiry')),
         );
         await tester.pumpAndSettle();
         await tester.tap(find.text('14 days'));
         await tester.pumpAndSettle();
-        expect(find.text('14 days'), findsOneWidget);
+        expect(
+          find.descendant(of: expiry, matching: find.text('14 days')),
+          findsOneWidget,
+        );
         await tester.enterText(
           find.byKey(const ValueKey('admin_account_invitation_username')),
           ' New.User@Example.Test ',
@@ -666,6 +678,8 @@ void main() {
     try {
       await _pumpSettings(tester, harness.app);
       // The section loads when it is first shown.
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Invitations'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Invitation list denied.'), findsOneWidget);
 

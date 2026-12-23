@@ -188,7 +188,10 @@ class _IosToastViewState extends State<_IosToastView>
                           key: const ValueKey('ios_toast_message'),
                           maxLines: 4,
                           overflow: TextOverflow.ellipsis,
+                          // Above the navigator there is no Material text
+                          // style, only Flutter's monospace fallback.
                           style: IosType.subheadline.copyWith(
+                            fontFamily: 'CupertinoSystemText',
                             color: c.label,
                             fontWeight: FontWeight.w600,
                             decoration: TextDecoration.none,

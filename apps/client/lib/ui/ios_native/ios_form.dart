@@ -456,6 +456,57 @@ class IosSwitchRow extends StatelessWidget {
   }
 }
 
+/// A segment's text. It never breaks inside a word: a word wider than
+/// [width] makes the whole label smaller instead.
+class IosSegmentLabel extends StatelessWidget {
+  const IosSegmentLabel(
+    this.text, {
+    super.key,
+    required this.style,
+    required this.width,
+  });
+
+  final String text;
+  final TextStyle style;
+
+  /// Room for the text in one segment, see [widthIn].
+  final double width;
+
+  static double widthIn(double control, int segments, double padding) =>
+      math.max(1, (control - 6) / segments - 2 * padding - 2);
+
+  @override
+  Widget build(BuildContext context) {
+    // Measured in the font it is painted with, which [style] does not name.
+    final full = DefaultTextStyle.of(context).style.merge(style);
+    var longest = 0.0;
+    for (final word in text.split(' ')) {
+      final painter = TextPainter(
+        text: TextSpan(text: word, style: full),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      longest = math.max(longest, painter.width);
+      painter.dispose();
+    }
+    final label = Text(
+      text,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: style,
+    );
+    // The control does not grow for a second line, so both lines shrink to fit.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: math.max(width, longest + 1)),
+        child: label,
+      ),
+    );
+  }
+}
+
 /// 分段选择行：可选标签 + `CupertinoSlidingSegmentedControl`。
 class IosSegmentedRow<T extends Object> extends StatelessWidget {
   const IosSegmentedRow({
@@ -476,7 +527,7 @@ class IosSegmentedRow<T extends Object> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = IosColors.of(context);
-    final control = CupertinoSlidingSegmentedControl<T>(
+    Widget control(double room) => CupertinoSlidingSegmentedControl<T>(
       key: controlKey,
       groupValue: value,
       backgroundColor: c.fill,
@@ -488,10 +539,9 @@ class IosSegmentedRow<T extends Object> extends StatelessWidget {
         for (final entry in segments.entries)
           entry.key: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            child: Text(
+            child: IosSegmentLabel(
               entry.value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              width: IosSegmentLabel.widthIn(room, segments.length, 8),
               style: IosType.footnote.copyWith(
                 color: c.label,
                 fontWeight: entry.key == value
@@ -545,13 +595,16 @@ class IosSegmentedRow<T extends Object> extends StatelessWidget {
                 children: [
                   Text(label!, style: labelStyle),
                   const SizedBox(height: 8),
-                  control,
+                  control(constraints.maxWidth),
                 ],
               );
             }
           }
           return label == null
-              ? SizedBox(width: double.infinity, child: control)
+              ? SizedBox(
+                  width: double.infinity,
+                  child: control(constraints.maxWidth),
+                )
               : Row(
                   children: [
                     Text(label!, style: IosType.body.copyWith(color: c.label)),
@@ -559,7 +612,11 @@ class IosSegmentedRow<T extends Object> extends StatelessWidget {
                     Expanded(
                       child: Align(
                         alignment: AlignmentDirectional.centerEnd,
-                        child: control,
+                        child: control(
+                          constraints.maxWidth -
+                              width(label!, labelStyle) -
+                              12,
+                        ),
                       ),
                     ),
                   ],

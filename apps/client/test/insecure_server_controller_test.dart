@@ -234,7 +234,7 @@ void main() {
 
       expect(
         app.errorMessage,
-        'FormatException: Remote server URLs must use HTTPS. HTTP is allowed '
+        'Remote server URLs must use HTTPS. HTTP is allowed '
         'only for localhost development. '
         '${currentL10n.insecureServerHttpHint}',
       );

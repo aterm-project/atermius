@@ -32,6 +32,7 @@ class AppMenuLabel extends StatelessWidget {
     this.label, {
     this.subtitle,
     this.color,
+    this.shortcut,
     super.key,
   });
 
@@ -39,6 +40,7 @@ class AppMenuLabel extends StatelessWidget {
   final String label;
   final String? subtitle;
   final Color? color;
+  final String? shortcut;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -46,6 +48,7 @@ class AppMenuLabel extends StatelessWidget {
       Icon(icon, size: appMenuIconSize(context), color: color),
       const SizedBox(width: 8),
       Flexible(
+        fit: shortcut == null ? FlexFit.loose : FlexFit.tight,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -64,6 +67,16 @@ class AppMenuLabel extends StatelessWidget {
           ],
         ),
       ),
+      if (shortcut != null) ...[
+        const SizedBox(width: 24),
+        Text(
+          shortcut!,
+          style: TextStyle(
+            fontSize: AppDensity.of(context).textSize(12),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     ],
   );
 }

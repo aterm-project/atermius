@@ -305,7 +305,7 @@ void main() {
       expect(find.text('Finished at'), findsOneWidget);
       expect(find.text('Migration version'), findsOneWidget);
       expect(find.text('23'), findsOneWidget);
-      expect(find.textContaining('4.0 KiB (4,096 bytes)'), findsOneWidget);
+      expect(find.textContaining('4.0 KiB'), findsOneWidget);
       expect(find.text('completed'), findsNothing);
       expect(find.textContaining('52ec5f6a'), findsNothing);
     } finally {

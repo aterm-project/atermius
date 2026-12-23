@@ -68,7 +68,7 @@ class AppDensity extends ThemeExtension<AppDensity> {
     pagePadding: EdgeInsets.all(20),
     cardPadding: EdgeInsets.all(14),
     dialogPadding: EdgeInsets.fromLTRB(20, 18, 20, 16),
-    inputPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+    inputPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
     listTilePadding: EdgeInsets.symmetric(horizontal: 12),
     dialogSm: 400,
     dialogMd: 480,
@@ -100,7 +100,7 @@ class AppDensity extends ThemeExtension<AppDensity> {
     pagePadding: EdgeInsets.all(21),
     cardPadding: EdgeInsets.all(15),
     dialogPadding: EdgeInsets.fromLTRB(21, 19, 21, 17),
-    inputPadding: EdgeInsets.symmetric(horizontal: 13, vertical: 13),
+    inputPadding: EdgeInsets.symmetric(horizontal: 13, vertical: 7),
     listTilePadding: EdgeInsets.symmetric(horizontal: 13),
     dialogSm: 416,
     dialogMd: 500,
@@ -132,7 +132,7 @@ class AppDensity extends ThemeExtension<AppDensity> {
     pagePadding: EdgeInsets.all(16),
     cardPadding: EdgeInsets.all(14),
     dialogPadding: EdgeInsets.fromLTRB(20, 20, 20, 16),
-    inputPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    inputPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 6),
     listTilePadding: EdgeInsets.symmetric(horizontal: 14),
     dialogSm: 400,
     dialogMd: 480,
@@ -293,6 +293,11 @@ class AppDensity extends ThemeExtension<AppDensity> {
 /// colour is `ThemeData.canvasColor`).
 BorderRadius dropdownRadius(BuildContext context) =>
     BorderRadius.circular(AppDensity.of(context).radiusMd);
+
+/// The room of a drop-down's leading icon. Such a field cannot centre its text
+/// itself, so the icon must stay lower than the field (which then centres both).
+BoxConstraints dropdownIconConstraints(BuildContext context) =>
+    BoxConstraints(minWidth: AppDensity.of(context).isCompact ? 40 : 48);
 
 /// An R6a fixed dialog or empty-state width scaled to the active density
 /// (compact: 90%, rounded to 4px) and clamped to the current window, so

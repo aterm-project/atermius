@@ -18,6 +18,7 @@ import '../domain/models.dart';
 import '../terminal/terminal_search.dart';
 import '../terminal/terminal_tools.dart';
 import 'app_motion.dart';
+import 'app_notice.dart';
 import 'app_theme.dart';
 import 'app_density.dart';
 import 'apple_hig.dart' show AppleHaptics;
@@ -1016,14 +1017,16 @@ class _TerminalToolsSidebarState extends State<TerminalToolsSidebar> {
     required Widget controls,
     Widget? query,
   }) => PinnedHeaderSliver(
-    child: ColoredBox(
-      color: color,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          controls,
-          if (query != null) ...[const SizedBox(height: _headerGap), query],
-        ],
+    child: AppNoticeKeepClear(
+      child: ColoredBox(
+        color: color,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            controls,
+            if (query != null) ...[const SizedBox(height: _headerGap), query],
+          ],
+        ),
       ),
     ),
   );

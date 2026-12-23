@@ -4,7 +4,6 @@ import 'dart:async';
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/console/usb_serial_console.dart';
 import 'package:aterm_client/console/usb_serial_port_id.dart';
-import 'package:aterm_client/domain/models.dart';
 import 'package:aterm_client/mcp/mcp_access_policy_store.dart';
 import 'package:aterm_client/mcp/mcp_service.dart';
 import 'package:aterm_client/mcp/mcp_token_store.dart';

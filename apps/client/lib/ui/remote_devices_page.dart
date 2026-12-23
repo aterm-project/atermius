@@ -387,7 +387,7 @@ class _RemoteDevicesPageState extends State<RemoteDevicesPage>
               ? fingerprint
               : selfView?.keyFingerprint,
         ),
-        SizedBox(height: density.space4),
+        SizedBox(height: density.space3),
         if (!directory.serverSupported)
           _Message(l10n.remoteDevicesUnavailable)
         else if (devices.isEmpty)
@@ -723,32 +723,39 @@ class _SelfRow extends StatelessWidget {
     final l10n = context.l10n;
     final palette = context.palette;
     final theme = Theme.of(context);
-    return Row(
+    // The same block as the other devices below.
+    return AppBlock(
       key: const ValueKey('remote_devices_self'),
-      children: [
-        Icon(_selfIcon(), size: 20),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name == null
-                    ? l10n.remoteDevicesThisDevice
-                    : l10n.connectionSourceThisDevice(name!),
-                overflow: TextOverflow.ellipsis,
-              ),
-              if (fingerprint case final key? when key.isNotEmpty)
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(_selfIcon(), size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  l10n.remoteDevicesKey(key),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: palette.muted,
-                  ),
+                  name == null
+                      ? l10n.remoteDevicesThisDevice
+                      : l10n.connectionSourceThisDevice(name!),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall,
                 ),
-            ],
+                if (fingerprint case final key? when key.isNotEmpty)
+                  Text(
+                    l10n.remoteDevicesKey(key),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: palette.muted,
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

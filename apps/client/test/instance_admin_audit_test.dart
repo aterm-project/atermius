@@ -358,6 +358,7 @@ class _WidgetAdminAuditApi extends ApiClient {
   Future<InstanceAdminAuditPage> adminAudit({
     String? cursor,
     int limit = 100,
+    bool newestFirst = false,
   }) async {
     requests.add((limit, cursor));
     if (errors.isNotEmpty) throw errors.removeAt(0);

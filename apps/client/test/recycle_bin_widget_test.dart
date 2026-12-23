@@ -382,7 +382,8 @@ void main() {
         await tester.tap(openButton);
         await tester.pumpAndSettle();
 
-        expect(find.text('Automatic purge consent: Off.'), findsOneWidget);
+        // Off is not repeated on every row.
+        expect(find.text('Automatic purge consent: Off.'), findsNothing);
         await tester.tap(
           find.byKey(const ValueKey('recycle_bin_auto_purge-$_recordId')),
         );
@@ -532,12 +533,8 @@ void main() {
         find.byKey(const ValueKey('recycle_bin_purge-$_recordId')),
         findsNothing,
       );
-      expect(
-        find.textContaining(
-          'Permanent purge becomes available after this deadline',
-        ),
-        findsOneWidget,
-      );
+      // The deadline says it; no sentence under every row.
+      expect(find.textContaining('Restore deadline '), findsOneWidget);
       expect(app.purgeCalls, 0);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());

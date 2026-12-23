@@ -1975,7 +1975,7 @@ async function main() {
       'administrator backup status refresh was not authenticated and successful');
     await waitFor(async () => {
       const visible = await pageVisibleText(adminPage);
-      return visible.includes('Succeeded') && visible.includes('Archive bytes');
+      return visible.includes('Succeeded') && visible.includes('Archive size');
     });
     reportBoolean('server_triggered_backup_result_rendered', true);
 

@@ -2086,7 +2086,7 @@ async function waitForSshTrustOrError(page, timeoutMs = 15000, expectedHostName 
       if (/主机或 Jump Host 路由在连接准备期间发生变化|Jump Host 路由或凭据在连接准备期间发生变化/.test(text)) {
         return 'route_snapshot_changed_error';
       }
-      if (text.includes('请先解锁 Vault')) return 'vault_locked_error';
+      if (text.includes('请先解锁保险库')) return 'vault_locked_error';
       if (text.includes('请先配置服务端地址')) return 'server_configuration_error';
       if (/TimeoutException/i.test(text) || text.includes('SSH 中继连接超时。')) return 'timeout_exception';
       if (text.includes('无法建立 SSH 中继 WebSocket。')) return 'relay_transport_error';
@@ -10241,7 +10241,7 @@ async function main() {
                 hostKeyChanged: text.includes('SSH 主机密钥与已保存指纹不同'),
                 hostKeyApprovalRejected: text.includes('已拒绝尚未信任的 SSH 主机密钥'),
                 hostKeyApprovalSync: text.includes('Vault sync did not confirm') ||
-                  text.includes('Vault 密钥状态仍未能验证'),
+                  text.includes('保险库密钥状态仍未能验证'),
                 credentialParse: text.includes('SSH 私钥无法解析或口令不正确'),
                 authentication: /authentication failed|public.?key authentication failed|认证失败|身份验证失败/i.test(text),
                 sshAuthenticationFriendly: text.includes('SSH 身份验证失败'),
@@ -10336,7 +10336,7 @@ async function main() {
               hostKeyChanged: text.includes('SSH 主机密钥与已保存指纹不同'),
               hostKeyApprovalRejected: text.includes('已拒绝尚未信任的 SSH 主机密钥'),
               hostKeyApprovalSync: text.includes('Vault sync did not confirm') ||
-                text.includes('Vault 密钥状态仍未能验证'),
+                text.includes('保险库密钥状态仍未能验证'),
               credentialParse: text.includes('SSH 私钥无法解析或口令不正确'),
               authentication: /authentication failed|public.?key authentication failed|认证失败|身份验证失败/i.test(text),
               sshAuthenticationFriendly: text.includes('SSH 身份验证失败'),
@@ -11929,7 +11929,7 @@ async function main() {
         const errorText = `${body}\n${texts}`;
         const errorCategory = /epoch.{0,100}不在本设备/i.test(errorText)
           ? 'missing-current-vault-epoch'
-          : /没有所有 Vault 的密钥|epoch.{0,100}密钥缺失/i.test(errorText)
+          : /没有所有保险库的密钥|epoch.{0,100}密钥缺失/i.test(errorText)
             ? 'missing-vault-key'
             : /删除宽限期/i.test(errorText)
               ? 'vault-deletion-pending'

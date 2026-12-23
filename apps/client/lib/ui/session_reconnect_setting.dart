@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import '../terminal/session_reconnect_policy.dart';
-import 'app_density.dart';
 import 'app_theme.dart';
+import 'page_kit.dart';
+import 'whole_words.dart';
 
 /// A reconnect interval or time limit in words ("30 seconds", "2 minutes",
 /// "No limit").
@@ -41,23 +42,6 @@ class SessionReconnectSetting extends StatelessWidget {
               : text;
         }
 
-        List<DropdownMenuItem<int>> items(
-          String name,
-          List<int> choices,
-          int standard,
-        ) => [
-          for (final seconds in choices)
-            DropdownMenuItem<int>(
-              key: ValueKey('session_reconnect_${name}_option_$seconds'),
-              value: seconds,
-              child: Text(
-                label(seconds, standard),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-        ];
-
         return Column(
           key: const ValueKey('session_reconnect_setting'),
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -70,24 +54,19 @@ class SessionReconnectSetting extends StatelessWidget {
             SwitchListTile(
               key: const ValueKey('session_reconnect_switch'),
               contentPadding: EdgeInsets.zero,
-              title: Text(l10n.sessionReconnectSwitch),
+              title: WholeWords(child: Text(l10n.sessionReconnectSwitch)),
               value: policy.automatic,
               onChanged: (value) => unawaited(reconnect.setAutomatic(value)),
             ),
             const SizedBox(height: 4),
-            DropdownButtonFormField<int>(
-              borderRadius: dropdownRadius(context),
-              key: const ValueKey('session_reconnect_interval_dropdown'),
-              initialValue: policy.intervalSeconds,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: l10n.sessionReconnectIntervalLabel,
-              ),
-              items: items(
-                'interval',
-                sessionReconnectIntervalChoices,
-                sessionReconnectIntervalDefault,
-              ),
+            WrappingDropdownField<int>(
+              fieldKey: const ValueKey('session_reconnect_interval_dropdown'),
+              label: l10n.sessionReconnectIntervalLabel,
+              value: policy.intervalSeconds,
+              choices: sessionReconnectIntervalChoices,
+              textOf: (seconds) => label(seconds, sessionReconnectIntervalDefault),
+              keyOf: (value) =>
+                  ValueKey('session_reconnect_interval_option_$value'),
               onChanged: policy.automatic
                   ? (seconds) {
                       if (seconds == null) return;
@@ -96,19 +75,14 @@ class SessionReconnectSetting extends StatelessWidget {
                   : null,
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<int>(
-              borderRadius: dropdownRadius(context),
-              key: const ValueKey('session_reconnect_limit_dropdown'),
-              initialValue: policy.limitSeconds,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: l10n.sessionReconnectLimitLabel,
-              ),
-              items: items(
-                'limit',
-                sessionReconnectLimitChoices,
-                sessionReconnectLimitDefault,
-              ),
+            WrappingDropdownField<int>(
+              fieldKey: const ValueKey('session_reconnect_limit_dropdown'),
+              label: l10n.sessionReconnectLimitLabel,
+              value: policy.limitSeconds,
+              choices: sessionReconnectLimitChoices,
+              textOf: (seconds) => label(seconds, sessionReconnectLimitDefault),
+              keyOf: (value) =>
+                  ValueKey('session_reconnect_limit_option_$value'),
               onChanged: policy.automatic
                   ? (seconds) {
                       if (seconds == null) return;

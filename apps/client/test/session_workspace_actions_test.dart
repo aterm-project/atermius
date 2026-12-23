@@ -89,6 +89,8 @@ void main() {
       const note = 'Production host\nMaintenance window at midnight';
       await tester.pumpWidget(
         MaterialApp(
+          // Phones show panes this narrow one at a time.
+          theme: ThemeData(platform: TargetPlatform.windows),
           home: Align(
             alignment: Alignment.topLeft,
             child: SizedBox(
@@ -151,6 +153,8 @@ void main() {
         final cloned = <String>[];
         await tester.pumpWidget(
           MaterialApp(
+            // Phones show panes this narrow one at a time.
+            theme: ThemeData(platform: TargetPlatform.windows),
             home: Scaffold(
               body: Align(
                 alignment: Alignment.topLeft,
@@ -526,6 +530,8 @@ void main() {
       c.split('b', 'a', SessionSplitEdge.right);
       await tester.pumpWidget(
         MaterialApp(
+          // Phones show panes this narrow one at a time.
+          theme: ThemeData(platform: TargetPlatform.windows),
           home: Scaffold(
             body: Align(
               alignment: Alignment.topLeft,

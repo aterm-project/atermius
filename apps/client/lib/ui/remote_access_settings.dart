@@ -636,7 +636,10 @@ class _RemoteAccessSettingsViewState extends State<RemoteAccessSettingsView> {
             if (api != null) _remoteCard(context, api),
             if (api != null && api.available) _pinCard(context, api),
             if (on) RemoteAccessSessionsView(api: api, enabled: !locked),
-            _startupCard(context),
+            // An iPhone or iPad app has no background service or start at
+            // login: there is nothing to switch.
+            if (kIsWeb || Theme.of(context).platform != TargetPlatform.iOS)
+              _startupCard(context),
           ],
         );
       },

@@ -455,6 +455,17 @@ Future<T?> showAppDialog<T>({
   return push(Navigator.of(context, rootNavigator: useRootNavigator ?? true));
 }
 
+/// What lies between a dialog and the page. On every platform the page is
+/// frosted, so the dialog's slightly translucent surface reads as glass.
+({ImageFilter? filter, Color barrier}) appDialogBackdrop(BuildContext context) {
+  if (!shouldUseGlass(context)) return (filter: null, barrier: Colors.black54);
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return (
+    filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+    barrier: Colors.black.withValues(alpha: dark ? 0.38 : 0.22),
+  );
+}
+
 Future<T?> _pushAppDialog<T>({
   required BuildContext context,
   required NavigatorState navigator,
@@ -506,27 +517,14 @@ Future<T?> _pushAppDialog<T>({
               : IosNativeScope(enabled: forcedIosScope, child: adapted);
         }
       : builder;
-  // Every platform: the page behind a dialog is frosted, so the dialog's
-  // slightly translucent surface reads as glass.
-  final glassBackdrop = shouldUseGlass(context)
-      ? ImageFilter.blur(sigmaX: 14, sigmaY: 14)
-      : null;
-  final effectiveBarrierColor =
-      barrierColor ??
-      (glassBackdrop != null
-          ? Colors.black.withValues(
-              alpha: Theme.of(context).brightness == Brightness.dark
-                  ? 0.38
-                  : 0.22,
-            )
-          : Colors.black54);
+  final backdrop = appDialogBackdrop(context);
   return navigator.push<T>(
     AppDialogRoute<T>(
       context: context,
       builder: effectiveBuilder,
       motion: motion,
-      backdropFilter: glassBackdrop,
-      barrierColor: effectiveBarrierColor,
+      backdropFilter: backdrop.filter,
+      barrierColor: barrierColor ?? backdrop.barrier,
       barrierDismissible: barrierDismissible,
       barrierLabel:
           barrierLabel ?? MaterialLocalizations.of(context).modalBarrierDismissLabel,

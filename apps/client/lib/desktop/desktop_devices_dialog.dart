@@ -309,6 +309,7 @@ class _DesktopDevicesDialogState extends State<_DesktopDevicesDialog> {
             : RdpPrinterMode.off,
         decoration: InputDecoration(
           prefixIcon: _narrow ? null : const Icon(Icons.print_outlined),
+          prefixIconConstraints: dropdownIconConstraints(context),
           helperText: printing,
           helperMaxLines: 2,
         ),

@@ -529,6 +529,8 @@ void main() {
 }
 
 class _Attachment extends Fake implements CloudSshAttachment {
+  @override
+  bool canRemove(String userId) => true;
   final sent = <String>[];
   @override
   void decide(String requestId, {required bool allow}) =>

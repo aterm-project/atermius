@@ -854,6 +854,10 @@ class OrganizationTeamVaultsSection extends StatelessWidget {
           for (final vault in app.vaults)
             if (app.vaultOrganization(vault.id)?.id == orgId) vault,
         ];
+        final pending = [
+          for (final vault in app.pendingVaultAccess)
+            if (vault.organizationId == orgId) vault,
+        ];
         return CloudAccessSection(
           title: l10n.teamVaultsHeading,
           trailing: manager
@@ -869,7 +873,14 @@ class OrganizationTeamVaultsSection extends StatelessWidget {
                 )
               : null,
           children: [
-            if (vaults.isEmpty)
+            for (final vault in pending)
+              CloudRow(
+                key: ValueKey('org-team-vault-pending-${vault.vaultId}'),
+                icon: const Icon(Icons.hourglass_empty_rounded, size: 18),
+                title: Text(vault.ownerUsername),
+                subtitle: Text(l10n.vaultAccessPending),
+              ),
+            if (vaults.isEmpty && pending.isEmpty)
               Text(
                 manager ? l10n.teamVaultsEmptyManager : l10n.teamVaultsEmpty,
                 style: TextStyle(color: context.palette.muted, fontSize: 12.5),

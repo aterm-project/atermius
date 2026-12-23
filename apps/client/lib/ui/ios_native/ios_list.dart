@@ -331,7 +331,9 @@ class IosListRow extends StatelessWidget {
         (subtitle != null ? IosMetrics.hostRowHeight : IosMetrics.rowMinHeight);
     final titleWidget = DefaultTextStyle.merge(
       style: IosType.body.copyWith(color: titleColor),
-      maxLines: 1,
+      // Settings, switch and action labels wrap rather than lose words; a row
+      // with a subtitle is a record (host, file) and stays on one line.
+      maxLines: subtitle == null || trailing != null ? 3 : 1,
       overflow: TextOverflow.ellipsis,
       child: title,
     );
@@ -371,35 +373,17 @@ class IosListRow extends StatelessWidget {
           top: 8,
           bottom: 8,
         ),
-        child: LayoutBuilder(
-          builder: (context, constraints) => Row(
+        child: Row(
           children: [
             if (leading != null) ...[
               leading!,
               const SizedBox(width: IosMetrics.iconTextGap),
             ],
-            if (value == null)
-              Expanded(child: content)
-            else ...[
-              // The title is read first: the value gets what it leaves, and
-              // never less than a third of the row.
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: constraints.maxWidth * 0.6,
-                ),
-                child: content,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  value!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
-                  style: IosType.body.copyWith(color: c.secondaryLabel),
-                ),
-              ),
-            ],
+            Expanded(
+              child: value == null
+                  ? content
+                  : _IosTitleValue(title: title, content: content, value: value!),
+            ),
             if (trailing != null) ...[const SizedBox(width: 8), trailing!],
             switch (accessory) {
               IosRowAccessory.none => const SizedBox.shrink(),
@@ -426,7 +410,6 @@ class IosListRow extends StatelessWidget {
               ),
             },
           ],
-          ),
         ),
       ),
     );
@@ -438,6 +421,94 @@ class IosListRow extends StatelessWidget {
         onLongPress: onLongPress,
         child: row,
       ),
+    );
+  }
+}
+
+/// Title and current value side by side; below each other when the two do not
+/// fit, so that neither is cut off (narrow phone, large text).
+class _IosTitleValue extends StatelessWidget {
+  const _IosTitleValue({
+    required this.title,
+    required this.content,
+    required this.value,
+  });
+
+  final Widget title;
+  final Widget content;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = IosType.body.copyWith(
+      color: IosColors.of(context).secondaryLabel,
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        double widthOf(String text) {
+          final painter = TextPainter(
+            text: TextSpan(
+              text: text,
+              style: DefaultTextStyle.of(context).style.merge(style),
+            ),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout();
+          final width = painter.width;
+          painter.dispose();
+          return width;
+        }
+
+        final label = switch (title) {
+          Text(:final data?) => data,
+          _ => null,
+        };
+        final width = constraints.maxWidth;
+        final valueWidth = widthOf(value);
+        // A short value (a count, "Off") always stays beside the title.
+        final stacked =
+            label != null &&
+            valueWidth > width * 0.25 &&
+            widthOf(label) + 8 + valueWidth > width;
+        if (stacked) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              content,
+              const SizedBox(height: 2),
+              Text(
+                value,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
+            ],
+          );
+        }
+        final short = valueWidth <= width * 0.25;
+        final valueText = Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.end,
+          style: style,
+        );
+        return Row(
+          children: [
+            if (short)
+              Expanded(child: content)
+            else
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: width * 0.75),
+                child: content,
+              ),
+            const SizedBox(width: 8),
+            if (short) valueText else Expanded(child: valueText),
+          ],
+        );
+      },
     );
   }
 }

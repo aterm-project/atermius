@@ -516,7 +516,6 @@ class _OpenSshConfigImportDialogState extends State<OpenSshConfigImportDialog> {
               ),
             ),
           IosListSection(
-            footer: l10n.reviewLiteralHostAliasesHostnameUser,
             separatorIndent: IosListSection.indentForIcon(),
             children: [
               IosListRow(

@@ -1109,8 +1109,11 @@ class _TouchKeybarState extends State<TouchKeybar> with WidgetsBindingObserver {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final spec in specs)
-                      SizedBox(width: spec.width, child: spec.child),
+                    for (final (spec, width) in _wholeKeys(
+                      specs,
+                      row == 0 && fixed ? firstWidth : width,
+                    ))
+                      SizedBox(width: width, child: spec.child),
                   ],
                 ),
               ),
@@ -1130,6 +1133,21 @@ class _TouchKeybarState extends State<TouchKeybar> with WidgetsBindingObserver {
       rows.add(SizedBox(height: rowExtent, child: content));
     }
     return Column(mainAxisSize: MainAxisSize.min, children: rows);
+  }
+
+  /// The widths of a scrolled row, stretched so that the keys in sight at
+  /// its start fill [extent] exactly: none of them is cut in half.
+  static Iterable<(_KeySpec, double)> _wholeKeys(
+    List<_KeySpec> specs,
+    double extent,
+  ) {
+    var shown = 0.0;
+    for (final spec in specs) {
+      if (shown + spec.width > extent) break;
+      shown += spec.width;
+    }
+    final stretch = shown > 0 ? extent / shown : 1.0;
+    return [for (final spec in specs) (spec, spec.width * stretch)];
   }
 
   static Widget _maybeHorizontalEdgeFade({

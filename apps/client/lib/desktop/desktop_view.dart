@@ -378,8 +378,11 @@ class DesktopViewState extends State<DesktopView>
   }) async {
     if (!canPrompt || _permissionDialog != null) return null;
     final reviewedSession = session;
+    final backdrop = appDialogBackdrop(context);
     final route = AppDialogRoute<RdpStorageChoice>(
       context: context,
+      backdropFilter: backdrop.filter,
+      barrierColor: backdrop.barrier,
       barrierDismissible: false,
       builder: (_) => RdpStorageExplanationDialog(
         hostName: host.name,
@@ -475,8 +478,11 @@ class DesktopViewState extends State<DesktopView>
       if (request == null) return;
       // Window-level: over this pane only.
       final navigator = DialogFrames.navigatorNow(context);
+      final backdrop = appDialogBackdrop(context);
       final route = AppDialogRoute<void>(
         context: context,
+        backdropFilter: backdrop.filter,
+        barrierColor: backdrop.barrier,
         barrierDismissible: false,
         builder: (dialogContext) => AnimatedBuilder(
           animation: reviewedSession,
@@ -508,11 +514,11 @@ class DesktopViewState extends State<DesktopView>
                       if (request.changed) ...[
                         const SizedBox(height: 16),
                         Text(context.l10n.savedSha256),
-                        SelectableText(request.host.rdpCertificateSha256!),
+                        _certificateDigest(request.host.rdpCertificateSha256!),
                       ],
                       const SizedBox(height: 16),
                       Text(context.l10n.currentCertificateSha256),
-                      SelectableText(request.sha256),
+                      _certificateDigest(request.sha256),
                       if (reviewedSession.error != null) ...[
                         const SizedBox(height: 12),
                         Text(
@@ -1225,6 +1231,14 @@ class DesktopViewState extends State<DesktopView>
     );
   }
 
+  /// A certificate digest in groups of four, so that two can be compared.
+  Widget _certificateDigest(String sha256) => SelectableText(
+    sha256
+        .replaceAll(':', '')
+        .replaceAllMapped(RegExp('.{4}(?=.)'), (m) => '${m[0]} '),
+    style: const TextStyle(fontFamily: 'monospace', height: 1.6),
+  );
+
   /// A translucent backing keeps a floating control visible over any remote
   /// content (light or dark desktops).
   Widget _floatingBacking(Widget child) => Material(
@@ -1529,7 +1543,11 @@ class DesktopViewState extends State<DesktopView>
               if (session.error != null && session.certificateRequest == null)
                 Center(
                   child: Padding(
-                    padding: const EdgeInsets.all(24),
+                    // On a narrow touch screen the card stays clear of the
+                    // controls floating at the right edge.
+                    padding: _mobilePlatform && pane.maxWidth < 420
+                        ? const EdgeInsets.fromLTRB(8, 24, 56, 24)
+                        : const EdgeInsets.all(24),
                     // A card of its own: the text has to stay readable over
                     // whatever the remote picture shows.
                     child: DecoratedBox(

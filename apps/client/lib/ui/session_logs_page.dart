@@ -163,8 +163,11 @@ class _SessionLogsPageState extends State<SessionLogsPage> {
       SliverToBoxAdapter(
         child: IosListSection(
           separatorIndent: IosListSection.indentForIcon(),
-          footer:
-              '${book.persistent ? l10n.r7NavLogStorageLocal : l10n.r7NavLogStorageMemory}\n${l10n.r7NavLogRecordPolicy(book.maxTranscripts, book.maxTranscriptBytes ~/ 1024)}',
+          // As on the other platforms: the secrets warning, and where the
+          // journal does not survive, that it does not.
+          footer: book.persistent
+              ? l10n.logsRecordSecretsHint
+              : '${l10n.r7NavLogStorageMemory}\n${l10n.logsRecordSecretsHint}',
           children: [
             IosSwitchRow(
               switchKey: const ValueKey('session_logs_record_toggle'),
@@ -217,7 +220,8 @@ class _SessionLogsPageState extends State<SessionLogsPage> {
           ),
           child: SizedBox(
             width: double.infinity,
-            child: CupertinoSlidingSegmentedControl<_LogFilter>(
+            child: LayoutBuilder(
+              builder: (context, constraints) => CupertinoSlidingSegmentedControl<_LogFilter>(
               groupValue: _filter,
               backgroundColor: c.fill,
               thumbColor: c.isDark ? const Color(0xFF636366) : Colors.white,
@@ -234,15 +238,18 @@ class _SessionLogsPageState extends State<SessionLogsPage> {
                       horizontal: 6,
                       vertical: 6,
                     ),
-                    child: Text(
+                    child: IosSegmentLabel(
                       switch (filter) {
                         _LogFilter.all => l10n.r7NavLogFilterAll,
                         _LogFilter.active => l10n.r7NavLogFilterActive,
                         _LogFilter.failed => l10n.r7NavLogFilterFailed,
                         _LogFilter.closed => l10n.r7NavLogFilterClosed,
                       },
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      width: IosSegmentLabel.widthIn(
+                        constraints.maxWidth,
+                        _LogFilter.values.length,
+                        6,
+                      ),
                       style: IosType.footnote.copyWith(
                         color: c.label,
                         fontWeight: _filter == filter
@@ -252,6 +259,7 @@ class _SessionLogsPageState extends State<SessionLogsPage> {
                     ),
                   ),
               },
+            ),
             ),
           ),
         ),
@@ -415,11 +423,11 @@ class _SessionLogsPageState extends State<SessionLogsPage> {
     final l10n = context.l10n;
     final palette = context.palette;
     final search = TextField(
+      textAlignVertical: TextAlignVertical.center,
       key: const ValueKey('session_logs_search'),
       controller: _search,
       onChanged: (_) => setState(() {}),
       decoration: InputDecoration(
-        isDense: true,
         prefixIcon: const Icon(Icons.search, size: 18),
         hintText: l10n.r7NavLogSearchHint,
       ),

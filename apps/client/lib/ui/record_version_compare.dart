@@ -21,6 +21,7 @@ import 'record_history_dialog.dart'
         recordHistoryComparable,
         recordHistoryFieldLabel;
 import 'surfaces.dart';
+import 'group_color_name.dart';
 
 /// One compared field.
 class RecordVersionFieldRow {
@@ -245,7 +246,7 @@ String _display(
     case 'color':
       if (value is int) {
         if (value == 0) return '—';
-        return '#${(value & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
+        return groupColorName(l10n, value & 0xFFFFFF);
       }
       return '$value';
     case 'tags':

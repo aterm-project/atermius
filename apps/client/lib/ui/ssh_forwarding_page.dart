@@ -1056,11 +1056,11 @@ class _SshForwardingPageState extends State<SshForwardingPage> {
     final l10n = context.l10n;
     final palette = context.palette;
     final search = TextField(
+      textAlignVertical: TextAlignVertical.center,
       key: const ValueKey('r7fwd-search'),
       controller: _search,
       onChanged: (value) => setState(() => _query = value),
       decoration: InputDecoration(
-        isDense: true,
         prefixIcon: const Icon(Icons.search, size: 18),
         hintText: l10n.r7ForwardSearchHint,
       ),
@@ -2040,8 +2040,6 @@ class _SshForwardingPageState extends State<SshForwardingPage> {
             key: const ValueKey('r7fwd-empty'),
             icon: IosIcons.forwarding,
             title: searching ? l10n.r7ForwardNoMatches : l10n.r7ForwardNoRules,
-            message:
-                '${_source.storageDescription} ${l10n.r7ForwardNoAutoStart}',
             actionLabel: !searching && canAddRule
                 ? l10n.r7ForwardNewRule
                 : null,
@@ -2057,7 +2055,7 @@ class _SshForwardingPageState extends State<SshForwardingPage> {
             visible[i],
             supported: supported,
             footer: i == visible.length - 1 && removedHostSessions.isEmpty
-                ? '$summaryLine\n${_source.storageDescription} ${l10n.r7ForwardNoAutoStart}${anyDynamic ? '\n${l10n.dynamicForwardingIsASocks44a}' : ''}'
+                ? '$summaryLine${anyDynamic ? '\n${l10n.dynamicForwardingIsASocks44a}' : ''}'
                 : null,
           ),
         for (final session in removedHostSessions)
@@ -3078,11 +3076,11 @@ class _HostPickerState extends State<_HostPicker> {
         child: Column(
           children: [
             TextField(
+              textAlignVertical: TextAlignVertical.center,
               key: const ValueKey('r7fwd-host-picker-search'),
               autofocus: true,
               onChanged: (value) => setState(() => _query = value),
               decoration: InputDecoration(
-                isDense: true,
                 prefixIcon: const Icon(Icons.search, size: 18),
                 hintText: context.l10n.r7ForwardSearchHint,
               ),

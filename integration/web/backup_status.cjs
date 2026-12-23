@@ -860,7 +860,7 @@ async function main() {
     setStage('verify migration version is rendered');
     await waitFor(() => hasVisibleSemanticText(adminPage, 'Migration version'));
     setStage('verify archive byte count is rendered');
-    await waitFor(() => hasVisibleSemanticText(adminPage, 'Archive bytes'));
+    await waitFor(() => hasVisibleSemanticText(adminPage, 'Archive size'));
     const renderedAdminText = await pageVisibleText(adminPage);
     const yearShownByBrowser = await adminPage.evaluate((value) =>
       String(new Date(value).getFullYear()), attempt.attempted_at);
@@ -920,7 +920,7 @@ async function main() {
       'admin UI did not render the failed backup attempt timestamp');
     assertThat(!await hasVisibleSemanticText(adminPage, 'Succeeded') &&
         !await hasVisibleSemanticText(adminPage, 'Migration version') &&
-        !await hasVisibleSemanticText(adminPage, 'Archive bytes'),
+        !await hasVisibleSemanticText(adminPage, 'Archive size'),
       'failed backup UI rendered success-only labels');
     const formattedSuccessBytes = `${new Intl.NumberFormat('en-US').format(archiveBytes)} bytes`;
     const migrationVersionValueVisible = await hasExactVisibleSemanticText(
@@ -992,7 +992,7 @@ async function main() {
     const postVerifyUiText = await pageVisibleText(adminPage);
     assertThat(!await hasVisibleSemanticText(adminPage, 'Succeeded') &&
         !await hasVisibleSemanticText(adminPage, 'Migration version') &&
-        !await hasVisibleSemanticText(adminPage, 'Archive bytes'),
+        !await hasVisibleSemanticText(adminPage, 'Archive size'),
       'admin UI failure state changed after verify-backup');
     assertNoLeaks(postVerifyPayload);
     assertNoLeaks(postVerifyUiText);

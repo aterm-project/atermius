@@ -135,12 +135,6 @@ abstract class AppLocalizations {
   /// App-owned UI text.
   ///
   /// In en, this message translates to:
-  /// **'Choose the display language for this device. System default follows your device language and uses English when it isn\'t supported.'**
-  String get languageSettingDescription;
-
-  /// App-owned UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Currently {language}'**
   String languageSettingSystemResolved(Object language);
 
@@ -149,12 +143,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The language changed for this session but couldn\'t be saved on this device.'**
   String get languageSettingSaveFailed;
-
-  /// App-owned UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved on this device only. Not synced and not stored in the Vault.'**
-  String get languageSettingDevicePreference;
 
   /// App-owned UI text.
   ///
@@ -837,12 +825,6 @@ abstract class AppLocalizations {
   /// **'Bucket access verified with HeadBucket. This check does not verify uploads, multipart operations, restore, or provider-wide interoperability.'**
   String get bucketAccessVerifiedWithHeadbucketThis;
 
-  /// No description provided for @chooseBetweenTwoAndMaxterminaltabsConnected.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose between two and {maxTerminalTabs} connected Hosts.'**
-  String chooseBetweenTwoAndMaxterminaltabsConnected(int maxTerminalTabs);
-
   /// No description provided for @commandExecutionIsUnavailableNoCommand.
   ///
   /// In en, this message translates to:
@@ -1383,12 +1365,6 @@ abstract class AppLocalizations {
   /// **'SSH sign-in details'**
   String get sshSignInDetails;
 
-  /// No description provided for @theSshTerminalIsClosedSo.
-  ///
-  /// In en, this message translates to:
-  /// **'The SSH terminal is closed, so input control can\'t be granted.'**
-  String get theSshTerminalIsClosedSo;
-
   /// No description provided for @theSshConnectionClosedReconnectThe.
   ///
   /// In en, this message translates to:
@@ -1647,23 +1623,11 @@ abstract class AppLocalizations {
   /// **'Too many SSH host-key checks were requested for this route.'**
   String get tooManySshHostKeyChecks;
 
-  /// No description provided for @vaultChangedWhileSshHostKey.
-  ///
-  /// In en, this message translates to:
-  /// **'Vault changed while SSH host-key approval was reviewed.'**
-  String get vaultChangedWhileSshHostKey;
-
   /// No description provided for @vaultChangedWhileSshHostKey2.
   ///
   /// In en, this message translates to:
   /// **'Vault changed while SSH host-key approval was saved.'**
   String get vaultChangedWhileSshHostKey2;
-
-  /// No description provided for @vaultChangedWhileSshHostKey3.
-  ///
-  /// In en, this message translates to:
-  /// **'Vault changed while SSH host-key approval was syncing.'**
-  String get vaultChangedWhileSshHostKey3;
 
   /// No description provided for @vaultChangedWhileSshHostKey4.
   ///
@@ -1688,12 +1652,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Vault keys are being cleared.'**
   String get vaultKeysAreBeingCleared;
-
-  /// No description provided for @vaultQuotaUpdatedToQuotabytesBytes.
-  ///
-  /// In en, this message translates to:
-  /// **'Vault quota updated to {quotaBytes} bytes.'**
-  String vaultQuotaUpdatedToQuotabytesBytes(int quotaBytes);
 
   /// No description provided for @vaultReferenceRecordIdentityIsMalformed.
   ///
@@ -1911,12 +1869,6 @@ abstract class AppLocalizations {
   /// **'The Vault deletion schedule was cancelled and write access restored.'**
   String get theVaultDeletionScheduleWasCancelled;
 
-  /// No description provided for @theVaultSyncStateIsAbnormal.
-  ///
-  /// In en, this message translates to:
-  /// **'The Vault sync state is abnormal, so SSH host keys can\'t be verified safely.'**
-  String get theVaultSyncStateIsAbnormal;
-
   /// No description provided for @theVaultNameHasntBeenVerified.
   ///
   /// In en, this message translates to:
@@ -2037,18 +1989,6 @@ abstract class AppLocalizations {
   /// **'The Vault member key rotation is being committed. Wait for it to finish before locking the account.'**
   String get theVaultMemberKeyRotationIs2;
 
-  /// No description provided for @vaultMembersOrTheSignedIn.
-  ///
-  /// In en, this message translates to:
-  /// **'Vault members or the signed-in device changed. Choose the observer devices again.'**
-  String get vaultMembersOrTheSignedIn;
-
-  /// No description provided for @invalidVaultMembershipVersionSyncAnd.
-  ///
-  /// In en, this message translates to:
-  /// **'Invalid Vault membership version. Sync and try again.'**
-  String get invalidVaultMembershipVersionSyncAnd;
-
   /// No description provided for @vaultMembershipChangedUnlockToVerify.
   ///
   /// In en, this message translates to:
@@ -2066,24 +2006,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The Vault or sign-in session was switched. Reopen the recycle bin.'**
   String get theVaultOrSignInSession;
-
-  /// No description provided for @theVaultOrSignedInDevice.
-  ///
-  /// In en, this message translates to:
-  /// **'The Vault or signed-in device changed; joining the terminal share was cancelled.'**
-  String get theVaultOrSignedInDevice;
-
-  /// No description provided for @theVaultOrSignedInDevice2.
-  ///
-  /// In en, this message translates to:
-  /// **'The Vault or signed-in device changed; reconnecting the terminal share was cancelled.'**
-  String get theVaultOrSignedInDevice2;
-
-  /// No description provided for @theVaultOrDeviceStateChanged.
-  ///
-  /// In en, this message translates to:
-  /// **'The Vault or device state changed. Reopen the terminal share.'**
-  String get theVaultOrDeviceStateChanged;
 
   /// No description provided for @vaultOwnershipWasTransferredThisAccount.
   ///
@@ -2259,53 +2181,17 @@ abstract class AppLocalizations {
   /// **'The host couldn\'t be read back after saving.'**
   String get theHostCouldntBeReadBack;
 
-  /// No description provided for @theHostHasntGrantedThisDevice.
-  ///
-  /// In en, this message translates to:
-  /// **'The host hasn\'t granted this device valid input control.'**
-  String get theHostHasntGrantedThisDevice;
-
   /// No description provided for @theHostNoLongerExistsResync.
   ///
   /// In en, this message translates to:
   /// **'The host no longer exists. Resync and try again.'**
   String get theHostNoLongerExistsResync;
 
-  /// No description provided for @theHostWasSavedEncryptedAnd.
-  ///
-  /// In en, this message translates to:
-  /// **'The host was saved encrypted and added to the local sync queue; refreshing sync status failed and will be retried later.'**
-  String get theHostWasSavedEncryptedAnd;
-
-  /// No description provided for @theHostWasSavedEncryptedLocally.
-  ///
-  /// In en, this message translates to:
-  /// **'The host was saved encrypted locally, waiting to sync.'**
-  String get theHostWasSavedEncryptedLocally;
-
-  /// No description provided for @theHostRevokedOrEndedInput.
-  ///
-  /// In en, this message translates to:
-  /// **'The host revoked or ended input control.'**
-  String get theHostRevokedOrEndedInput;
-
   /// No description provided for @theHostOrJumpHostRoute.
   ///
   /// In en, this message translates to:
   /// **'The host or Jump Host route changed while preparing the connection. Reconnect.'**
   String get theHostOrJumpHostRoute;
-
-  /// No description provided for @hostInputControlEnded.
-  ///
-  /// In en, this message translates to:
-  /// **'Host input control ended.'**
-  String get hostInputControlEnded;
-
-  /// No description provided for @hostInputControlAuthorizationExpired.
-  ///
-  /// In en, this message translates to:
-  /// **'Host input control authorization expired.'**
-  String get hostInputControlAuthorizationExpired;
 
   /// No description provided for @onlyIsolatedRestoreCopiesInThe.
   ///
@@ -2366,12 +2252,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The preference repair state can\'t be verified; resync before handling it.'**
   String get thePreferenceRepairStateCantBe2;
-
-  /// No description provided for @theSharedSessionEndedAndThe.
-  ///
-  /// In en, this message translates to:
-  /// **'The shared session ended and the input control lease was revoked.'**
-  String get theSharedSessionEndedAndThe;
 
   /// No description provided for @compatibleSftpDownloadsOnlySupportFiles.
   ///
@@ -2546,12 +2426,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Only the current Vault Owner can permanently purge records.'**
   String get onlyTheCurrentVaultOwnerCan2;
-
-  /// No description provided for @inputControlCanOnlyBeGranted.
-  ///
-  /// In en, this message translates to:
-  /// **'Input control can only be granted to devices explicitly approved for this share.'**
-  String get inputControlCanOnlyBeGranted;
 
   /// No description provided for @onlyExistingHostsInTheCurrent.
   ///
@@ -2919,23 +2793,11 @@ abstract class AppLocalizations {
   /// **'The current Vault sync repository isn\'t ready yet.'**
   String get theCurrentVaultSyncRepositoryIsnt;
 
-  /// No description provided for @theCurrentVaultSyncTimedOut.
-  ///
-  /// In en, this message translates to:
-  /// **'The current Vault sync timed out; the SSH host key trust check was stopped.'**
-  String get theCurrentVaultSyncTimedOut;
-
   /// No description provided for @theCurrentVaultIsLockedSo.
   ///
   /// In en, this message translates to:
   /// **'The current Vault is locked, so SSH host keys can\'t be verified.'**
   String get theCurrentVaultIsLockedSo;
-
-  /// No description provided for @theCurrentVaultOrSignedIn.
-  ///
-  /// In en, this message translates to:
-  /// **'The current Vault or signed-in device can\'t be used for terminal sharing.'**
-  String get theCurrentVaultOrSignedIn;
 
   /// No description provided for @refreshingTheCurrentVaultStateTimed.
   ///
@@ -2997,12 +2859,6 @@ abstract class AppLocalizations {
   /// **'The current sync hasn\'t finished. Wait for it before changing Vault members.'**
   String get theCurrentSyncHasntFinishedWait2;
 
-  /// No description provided for @anInputControlLeaseIsAlready.
-  ///
-  /// In en, this message translates to:
-  /// **'An input control lease is already active. Revoke it first.'**
-  String get anInputControlLeaseIsAlready;
-
   /// No description provided for @theCurrentMemberRoleCantBe.
   ///
   /// In en, this message translates to:
@@ -3050,12 +2906,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This browser has no registered device key. Add this device again from an authorized device.'**
   String get thisBrowserHasNoRegisteredDevice;
-
-  /// No description provided for @thisBrowserHasNoRegisteredDevice2.
-  ///
-  /// In en, this message translates to:
-  /// **'This browser has no registered device key. Add this device from an authorized device first.'**
-  String get thisBrowserHasNoRegisteredDevice2;
 
   /// No description provided for @theCurrentDeviceKeyIsMissing.
   ///
@@ -3387,23 +3237,11 @@ abstract class AppLocalizations {
   /// **'Couldn\'t create a new tmux session. Try again.'**
   String get couldntCreateANewTmuxSession;
 
-  /// No description provided for @couldntJoinInputControlMakeSure.
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn\'t join input control. Make sure the host still grants control to this device.'**
-  String get couldntJoinInputControlMakeSure;
-
   /// No description provided for @couldntStartTheLocalShell.
   ///
   /// In en, this message translates to:
   /// **'Couldn\'t start the local shell.'**
   String get couldntStartTheLocalShell;
-
-  /// No description provided for @couldntStartTerminalSharingCheckThe.
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn\'t start terminal sharing. Check the connection and Vault membership, then try again.'**
-  String get couldntStartTerminalSharingCheckThe;
 
   /// No description provided for @couldntSafelyCreateRemoteFileName.
   ///
@@ -3429,12 +3267,6 @@ abstract class AppLocalizations {
   /// **'Couldn\'t complete the tmux session action. Check the host status and try again.'**
   String get couldntCompleteTheTmuxSessionAction;
 
-  /// No description provided for @couldntFinishSyncingTheCurrentVault.
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn\'t finish syncing the current Vault ({syncStatus}); the SSH host key trust check was stopped.'**
-  String couldntFinishSyncingTheCurrentVault(String syncStatus);
-
   /// No description provided for @couldntConfirmTheTmuxSessionStarted.
   ///
   /// In en, this message translates to:
@@ -3453,12 +3285,6 @@ abstract class AppLocalizations {
   /// **'Couldn\'t read local security settings. Check browser storage and try again.'**
   String get couldntReadLocalSecuritySettingsCheck;
 
-  /// No description provided for @couldntReadThisTerminalShare.
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn\'t read this terminal share.'**
-  String get couldntReadThisTerminalShare;
-
   /// No description provided for @couldntReadTheScheduledBackupSettings.
   ///
   /// In en, this message translates to:
@@ -3470,12 +3296,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t read the restore job status. Try again later.'**
   String get couldntReadTheRestoreJobStatus2;
-
-  /// No description provided for @couldntRejoinTheShareMayHave.
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn\'t rejoin; the share may have ended or Vault access may have changed.'**
-  String get couldntRejoinTheShareMayHave;
 
   /// No description provided for @couldntVerifyTheCurrentDeviceApproval.
   ///
@@ -3518,12 +3338,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t read the restore job status right now. Retry manually.'**
   String get couldntReadTheRestoreJobStatus;
-
-  /// No description provided for @upToMaxterminaltabsSshTerminalTabs.
-  ///
-  /// In en, this message translates to:
-  /// **'Up to {maxTerminalTabs} SSH terminal tabs can be open at once; close a tab first.'**
-  String upToMaxterminaltabsSshTerminalTabs(int maxTerminalTabs);
 
   /// No description provided for @aVaultIsInItsDeletion.
   ///
@@ -3867,18 +3681,6 @@ abstract class AppLocalizations {
   /// **'Another Vault member invitation is being accepted. Try again later.'**
   String get anotherVaultMemberInvitationIsBeing;
 
-  /// No description provided for @confirmingTheInputControlRevocationTry.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirming the input control revocation. Try again shortly.'**
-  String get confirmingTheInputControlRevocationTry;
-
-  /// No description provided for @connectingHostApprovedInputControl.
-  ///
-  /// In en, this message translates to:
-  /// **'Connecting host-approved input control.'**
-  String get connectingHostApprovedInputControl;
-
   /// No description provided for @thisHostChangedAfterThePreview.
   ///
   /// In en, this message translates to:
@@ -3955,12 +3757,6 @@ abstract class AppLocalizations {
   /// **'This Vault contains preferences that this client doesn\'t support.'**
   String get thisVaultContainsPreferencesThatThis;
 
-  /// No description provided for @thisVaultCantBeUsedTo.
-  ///
-  /// In en, this message translates to:
-  /// **'This Vault can\'t be used to create a terminal share right now.'**
-  String get thisVaultCantBeUsedTo;
-
   /// No description provided for @thisVaultIsntCurrentlyInAn.
   ///
   /// In en, this message translates to:
@@ -4008,12 +3804,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This session\'s refresh token state can\'t be restored safely. Sign in again.'**
   String get thisSessionsRefreshTokenStateCant;
-
-  /// No description provided for @thisSharedSessionDoesntHaveHost.
-  ///
-  /// In en, this message translates to:
-  /// **'This shared session doesn\'t have host-approved input control enabled.'**
-  String get thisSharedSessionDoesntHaveHost;
 
   /// No description provided for @thisGroupIsStillReferencedBy.
   ///
@@ -4098,18 +3888,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This browser has no device key awaiting approval. Generate a device request first.'**
   String get thisBrowserHasNoDeviceKey;
-
-  /// No description provided for @youLeftThisTerminalShareEnter.
-  ///
-  /// In en, this message translates to:
-  /// **'You left this terminal share. Enter the session UUID again.'**
-  String get youLeftThisTerminalShareEnter;
-
-  /// No description provided for @thisTerminalIsAlreadyBeingShared.
-  ///
-  /// In en, this message translates to:
-  /// **'This terminal is already being shared.'**
-  String get thisTerminalIsAlreadyBeingShared;
 
   /// No description provided for @thisRecordIdIsReservedBy.
   ///
@@ -4357,42 +4135,6 @@ abstract class AppLocalizations {
   /// **'The admin audit cursor is invalid or doesn\'t belong to the current admin/instance. Reload from the first page.'**
   String get theAdminAuditCursorIsInvalid;
 
-  /// No description provided for @theTerminalVaultOrSignedIn.
-  ///
-  /// In en, this message translates to:
-  /// **'The terminal, Vault or signed-in device changed; sharing was cancelled.'**
-  String get theTerminalVaultOrSignedIn;
-
-  /// No description provided for @terminalSharingStoppedBecauseAnObservers.
-  ///
-  /// In en, this message translates to:
-  /// **'Terminal sharing stopped because an observer\'s connection was too slow; the SSH connection can still be used.'**
-  String get terminalSharingStoppedBecauseAnObservers;
-
-  /// No description provided for @terminalSharingHasntDisconnectedYet.
-  ///
-  /// In en, this message translates to:
-  /// **'Terminal sharing hasn\'t disconnected yet.'**
-  String get terminalSharingHasntDisconnectedYet;
-
-  /// No description provided for @terminalSharingDisconnectedTheSshConnection.
-  ///
-  /// In en, this message translates to:
-  /// **'Terminal sharing disconnected. The SSH connection can still be used.'**
-  String get terminalSharingDisconnectedTheSshConnection;
-
-  /// No description provided for @terminalSharingDisconnectedTheSshConnection2.
-  ///
-  /// In en, this message translates to:
-  /// **'Terminal sharing disconnected; the SSH connection can still be used.'**
-  String get terminalSharingDisconnectedTheSshConnection2;
-
-  /// No description provided for @theTerminalSharingConnectionWasDisconnected.
-  ///
-  /// In en, this message translates to:
-  /// **'The terminal sharing connection was disconnected.'**
-  String get theTerminalSharingConnectionWasDisconnected;
-
   /// No description provided for @terminalFontSize.
   ///
   /// In en, this message translates to:
@@ -4434,12 +4176,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The terminal shortcut preference needs an explicit repair first.'**
   String get theTerminalShortcutPreferenceNeedsAn;
-
-  /// No description provided for @theTerminalControlChannelDisconnectedThe.
-  ///
-  /// In en, this message translates to:
-  /// **'The terminal control channel disconnected; the SSH connection can still be used.'**
-  String get theTerminalControlChannelDisconnectedThe;
 
   /// No description provided for @terminalColors.
   ///
@@ -4585,18 +4321,6 @@ abstract class AppLocalizations {
   /// **'This invitation is no longer waiting to be accepted. Refresh and try again.'**
   String get thisInvitationIsNoLongerWaiting;
 
-  /// No description provided for @closeASessionTabFirst.
-  ///
-  /// In en, this message translates to:
-  /// **'Close a session tab first.'**
-  String get closeASessionTabFirst;
-
-  /// No description provided for @joinTheHostsTerminalShareFirst.
-  ///
-  /// In en, this message translates to:
-  /// **'Join the host\'s terminal share first.'**
-  String get joinTheHostsTerminalShareFirst;
-
   /// No description provided for @openThisAccountsSessionListFirst.
   ///
   /// In en, this message translates to:
@@ -4681,35 +4405,17 @@ abstract class AppLocalizations {
   /// **'Unlock the Vault first.'**
   String get unlockTheVaultFirst2;
 
-  /// No description provided for @unlockAVaultBeforeSharingA.
-  ///
-  /// In en, this message translates to:
-  /// **'Unlock a Vault before sharing a terminal.'**
-  String get unlockAVaultBeforeSharingA;
-
   /// No description provided for @unlockTheWorkspaceFirst.
   ///
   /// In en, this message translates to:
   /// **'Unlock the workspace first.'**
   String get unlockTheWorkspaceFirst;
 
-  /// No description provided for @unlockTheCurrentVaultBeforeVerifying.
-  ///
-  /// In en, this message translates to:
-  /// **'Unlock the current Vault before verifying SSH host keys.'**
-  String get unlockTheCurrentVaultBeforeVerifying;
-
   /// No description provided for @unlockTheWorkspaceThatContainsThe.
   ///
   /// In en, this message translates to:
   /// **'Unlock the workspace that contains the current host first.'**
   String get unlockTheWorkspaceThatContainsThe;
-
-  /// No description provided for @unlockTheVaultThatOwnsThis.
-  ///
-  /// In en, this message translates to:
-  /// **'Unlock the Vault that owns this shared session first.'**
-  String get unlockTheVaultThatOwnsThis;
 
   /// No description provided for @unlockTheAccountBeforeExportingA.
   ///
@@ -4722,12 +4428,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect to an SSH host first'**
   String get connectToAnSshHostFirst;
-
-  /// No description provided for @connectSshBeforeStartingTerminalSharing.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect SSH before starting terminal sharing.'**
-  String get connectSshBeforeStartingTerminalSharing;
 
   /// No description provided for @connectToTheServerFirst.
   ///
@@ -4813,12 +4513,6 @@ abstract class AppLocalizations {
   /// **'Enter a name for the new Vault.'**
   String get enterANameForTheNew;
 
-  /// No description provided for @enterAValidTerminalSharingSession.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a valid terminal sharing session UUID.'**
-  String get enterAValidTerminalSharingSession;
-
   /// No description provided for @enterAValidAccountNameAnd.
   ///
   /// In en, this message translates to:
@@ -4866,12 +4560,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter the invitation token.'**
   String get enterTheInvitationToken;
-
-  /// No description provided for @choose1To8ActiveVault.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose 1 to 8 active Vault devices.'**
-  String get choose1To8ActiveVault;
 
   /// No description provided for @chooseALabelPreferenceFromThe.
   ///
@@ -4960,18 +4648,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'An account state action is in progress. Try again later.'**
   String get anAccountStateActionIsIn;
-
-  /// No description provided for @theInputControlAuthorizationOrVault.
-  ///
-  /// In en, this message translates to:
-  /// **'The input control authorization or Vault state changed; joining was cancelled.'**
-  String get theInputControlAuthorizationOrVault;
-
-  /// No description provided for @theInputControlConnectionWasDisconnected.
-  ///
-  /// In en, this message translates to:
-  /// **'The input control connection was disconnected.'**
-  String get theInputControlConnectionWasDisconnected;
 
   /// No description provided for @theFingerprintYouEnteredDoesntMatch.
   ///
@@ -7346,7 +7022,7 @@ abstract class AppLocalizations {
   /// No description provided for @thisVncServerDoesntSupportResizing.
   ///
   /// In en, this message translates to:
-  /// **'This VNC server doesn\'t support resizing (ExtendedDesktopSize wasn\'t negotiated); only local scaling is available. The setting was kept.'**
+  /// **'This VNC server doesn’t support resizing.'**
   String get thisVncServerDoesntSupportResizing;
 
   /// No description provided for @clipboardTextIsTurnedOffFor.
@@ -7897,12 +7573,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Requires camera redirection support on the server'**
   String get requiresCameraRedirectionSupportOnThe;
-
-  /// No description provided for @resolutionAndLocalScaling.
-  ///
-  /// In en, this message translates to:
-  /// **'Resolution and local scaling'**
-  String get resolutionAndLocalScaling;
 
   /// No description provided for @savedRdpOptionsWereWrittenBy.
   ///
@@ -9270,12 +8940,6 @@ abstract class AppLocalizations {
   /// **'No concrete Host candidates were found.'**
   String get noConcreteHostCandidatesWereFound;
 
-  /// No description provided for @pasteOrChooseAStaticIni.
-  ///
-  /// In en, this message translates to:
-  /// **'Paste or choose a static INI/YAML inventory. Dynamic inventory is rejected; this importer never runs scripts, plugins, Ansible, SSH, or network requests. Only reviewed Host connection fields are imported. Credentials and private keys are ignored.'**
-  String get pasteOrChooseAStaticIni;
-
   /// No description provided for @pastedInventory.
   ///
   /// In en, this message translates to:
@@ -9288,23 +8952,11 @@ abstract class AppLocalizations {
   /// **'Review blocked: this inventory cannot be imported.'**
   String get reviewBlockedThisInventoryCannotBe;
 
-  /// No description provided for @reviewEachFieldConflictManualEdits.
-  ///
-  /// In en, this message translates to:
-  /// **'Review each field conflict. Manual edits are kept by default. Missing entries stay saved and can only be marked stale after explicit selection.'**
-  String get reviewEachFieldConflictManualEdits;
-
   /// No description provided for @reviewPastedInventory.
   ///
   /// In en, this message translates to:
   /// **'Review pasted inventory'**
   String get reviewPastedInventory;
-
-  /// No description provided for @savedInEncryptedHostMetadataFile.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved in encrypted Host metadata; file paths are not stored.'**
-  String get savedInEncryptedHostMetadataFile;
 
   /// No description provided for @sourceLabel.
   ///
@@ -9544,12 +9196,6 @@ abstract class AppLocalizations {
   /// **'Device signed out.'**
   String get deviceSignedOut;
 
-  /// No description provided for @deviceSignedInStatus.
-  ///
-  /// In en, this message translates to:
-  /// **'Signed in'**
-  String get deviceSignedInStatus;
-
   /// No description provided for @accountInvitationCreated.
   ///
   /// In en, this message translates to:
@@ -9591,12 +9237,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Accounts'**
   String get accounts;
-
-  /// No description provided for @actionsForFilename.
-  ///
-  /// In en, this message translates to:
-  /// **'Actions for {filename}'**
-  String actionsForFilename(String filename);
 
   /// No description provided for @active2.
   ///
@@ -9757,7 +9397,7 @@ abstract class AppLocalizations {
   /// No description provided for @archiveBytes.
   ///
   /// In en, this message translates to:
-  /// **'Archive bytes'**
+  /// **'Archive size'**
   String get archiveBytes;
 
   /// No description provided for @archivePassword.
@@ -9889,12 +9529,6 @@ abstract class AppLocalizations {
   /// **'Batch command execution'**
   String get batchCommandExecution;
 
-  /// No description provided for @bindingsAreEncryptedInCurrentvaultnameAnd.
-  ///
-  /// In en, this message translates to:
-  /// **'Bindings are encrypted in {currentVaultName} and sync to devices with access to this Vault.'**
-  String bindingsAreEncryptedInCurrentvaultnameAnd(String currentVaultName);
-
   /// No description provided for @branchShortauditid.
   ///
   /// In en, this message translates to:
@@ -9916,7 +9550,7 @@ abstract class AppLocalizations {
   /// No description provided for @byApprovingThisActiveMemberDevice.
   ///
   /// In en, this message translates to:
-  /// **'By approving, this active member device sends sealed key envelopes for every Vault and key epoch it can access. Verify the request and device identity with the person who controls the new browser.'**
+  /// **'Approving gives the new device access to every vault you can open. Compare the fingerprints with its owner first.'**
   String get byApprovingThisActiveMemberDevice;
 
   /// No description provided for @conflictConnectionsBlocked.
@@ -9958,7 +9592,7 @@ abstract class AppLocalizations {
   /// No description provided for @cancelThePendingDeletionForVaultname.
   ///
   /// In en, this message translates to:
-  /// **'Cancel the pending deletion for {vaultName}? Server writes become available again and the encrypted outbox can resume syncing. The cancellation is possible only before {vaultLifecycleDate}.'**
+  /// **'{vaultName} becomes writable again. Possible until {vaultLifecycleDate}.'**
   String cancelThePendingDeletionForVaultname(
     String vaultName,
     String vaultLifecycleDate,
@@ -10070,35 +9704,17 @@ abstract class AppLocalizations {
   /// **'Choose a new master password different from the current one.'**
   String get chooseANewMasterPasswordDifferent;
 
-  /// No description provided for @chooseActiveVaultDevicesThatMay.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose active Vault devices that may observe encrypted terminal output. Observers cannot type or resize the host terminal. This list is fixed for the session; a device only receives output sent after it joins, with no earlier scrollback replay.'**
-  String get chooseActiveVaultDevicesThatMay;
-
   /// No description provided for @chooseConnectedHosts.
   ///
   /// In en, this message translates to:
   /// **'Choose connected Hosts'**
   String get chooseConnectedHosts;
 
-  /// No description provided for @chooseOneDeviceAlreadyApprovedFor.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose one device already approved for this share. It can type into this SSH session for up to five minutes; the SSH connection stays on this host device.'**
-  String get chooseOneDeviceAlreadyApprovedFor;
-
   /// No description provided for @chooseTheDefaultPreferenceRecordTo.
   ///
   /// In en, this message translates to:
   /// **'Choose the default preference record to keep'**
   String get chooseTheDefaultPreferenceRecordTo;
-
-  /// No description provided for @chooseTheDefaultWorkspaceSectionFor.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the default workspace section for the active Vault. This preference is encrypted before syncing to devices with access to the Vault.'**
-  String get chooseTheDefaultWorkspaceSectionFor;
 
   /// No description provided for @chooseTheShortcutPreferenceRecordTo.
   ///
@@ -10111,12 +9727,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose the terminal font-size record to keep'**
   String get chooseTheTerminalFontSizeRecord;
-
-  /// No description provided for @chooseTheTerminalPaletteSharedBy.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the terminal palette shared by every device authorized for this Vault. The selected palette is stored as an encrypted, allowlisted preference.'**
-  String get chooseTheTerminalPaletteSharedBy;
 
   /// No description provided for @chooseTheTerminalThemeRecordTo.
   ///
@@ -10280,12 +9890,6 @@ abstract class AppLocalizations {
   /// **'Connect'**
   String get connect;
 
-  /// No description provided for @connectAnSshHostToBrowse.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect an SSH host to browse remote files.'**
-  String get connectAnSshHostToBrowse;
-
   /// No description provided for @connectionsToEndpointUsingAlgorithmWill.
   ///
   /// In en, this message translates to:
@@ -10313,12 +9917,6 @@ abstract class AppLocalizations {
   /// **'Continue to re-authenticate'**
   String get continueToReAuthenticate;
 
-  /// No description provided for @controlActive.
-  ///
-  /// In en, this message translates to:
-  /// **'Control active'**
-  String get controlActive;
-
   /// No description provided for @copied.
   ///
   /// In en, this message translates to:
@@ -10342,6 +9940,246 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copy'**
   String get copy;
+
+  /// No description provided for @paste.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get paste;
+
+  /// No description provided for @selectAll.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all'**
+  String get selectAll;
+
+  /// No description provided for @liveToolsMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH Live Tools'**
+  String get liveToolsMenu;
+
+  /// No description provided for @liveToolsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Live SSH diagnostics'**
+  String get liveToolsTitle;
+
+  /// No description provided for @liveToolsCopyJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy JSON'**
+  String get liveToolsCopyJson;
+
+  /// No description provided for @liveToolsReading.
+  ///
+  /// In en, this message translates to:
+  /// **'Reading…'**
+  String get liveToolsReading;
+
+  /// No description provided for @liveToolsTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'The host took too long to answer. Try again.'**
+  String get liveToolsTimeout;
+
+  /// No description provided for @liveToolsFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t read from this host. Check the connection and try again.'**
+  String get liveToolsFailed;
+
+  /// No description provided for @liveToolsBadTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid host name or IP and a port from 1 to 65535.'**
+  String get liveToolsBadTarget;
+
+  /// No description provided for @liveToolsBadUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid service name, such as sshd.'**
+  String get liveToolsBadUnit;
+
+  /// No description provided for @liveToolsBadPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a file path starting with /.'**
+  String get liveToolsBadPath;
+
+  /// No description provided for @liveToolsBadFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'The filter is too long or has characters that can’t be used.'**
+  String get liveToolsBadFilter;
+
+  /// No description provided for @liveToolsOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get liveToolsOverview;
+
+  /// No description provided for @liveToolsNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Network'**
+  String get liveToolsNetwork;
+
+  /// No description provided for @liveToolsProcesses.
+  ///
+  /// In en, this message translates to:
+  /// **'Processes'**
+  String get liveToolsProcesses;
+
+  /// No description provided for @liveToolsLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Logs'**
+  String get liveToolsLogs;
+
+  /// No description provided for @liveToolsListening.
+  ///
+  /// In en, this message translates to:
+  /// **'Listening ports'**
+  String get liveToolsListening;
+
+  /// No description provided for @liveToolsTcpCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP check'**
+  String get liveToolsTcpCheck;
+
+  /// No description provided for @liveToolsRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Check'**
+  String get liveToolsRun;
+
+  /// No description provided for @liveToolsSortCpu.
+  ///
+  /// In en, this message translates to:
+  /// **'By CPU'**
+  String get liveToolsSortCpu;
+
+  /// No description provided for @liveToolsSortMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'By memory'**
+  String get liveToolsSortMemory;
+
+  /// No description provided for @liveToolsLogFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Log file'**
+  String get liveToolsLogFile;
+
+  /// No description provided for @liveToolsUnit.
+  ///
+  /// In en, this message translates to:
+  /// **'Service unit'**
+  String get liveToolsUnit;
+
+  /// No description provided for @liveToolsPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Absolute path'**
+  String get liveToolsPath;
+
+  /// No description provided for @liveToolsFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter'**
+  String get liveToolsFilter;
+
+  /// No description provided for @liveToolsFetch.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get liveToolsFetch;
+
+  /// No description provided for @liveToolsHostname.
+  ///
+  /// In en, this message translates to:
+  /// **'Hostname'**
+  String get liveToolsHostname;
+
+  /// No description provided for @liveToolsOs.
+  ///
+  /// In en, this message translates to:
+  /// **'OS'**
+  String get liveToolsOs;
+
+  /// No description provided for @liveToolsKernel.
+  ///
+  /// In en, this message translates to:
+  /// **'Kernel / arch'**
+  String get liveToolsKernel;
+
+  /// No description provided for @liveToolsCores.
+  ///
+  /// In en, this message translates to:
+  /// **'CPU cores'**
+  String get liveToolsCores;
+
+  /// No description provided for @liveToolsLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Load average'**
+  String get liveToolsLoad;
+
+  /// No description provided for @liveToolsMemory.
+  ///
+  /// In en, this message translates to:
+  /// **'Memory'**
+  String get liveToolsMemory;
+
+  /// No description provided for @liveToolsRootDisk.
+  ///
+  /// In en, this message translates to:
+  /// **'Root disk'**
+  String get liveToolsRootDisk;
+
+  /// No description provided for @liveToolsUptime.
+  ///
+  /// In en, this message translates to:
+  /// **'Uptime'**
+  String get liveToolsUptime;
+
+  /// No description provided for @liveToolsNoJournal.
+  ///
+  /// In en, this message translates to:
+  /// **'No journalctl on this host. Use Log file.'**
+  String get liveToolsNoJournal;
+
+  /// No description provided for @liveToolsNoLines.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching log lines'**
+  String get liveToolsNoLines;
+
+  /// No description provided for @liveToolsPortOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'open'**
+  String get liveToolsPortOpen;
+
+  /// No description provided for @liveToolsPortClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'closed'**
+  String get liveToolsPortClosed;
+
+  /// No description provided for @liveToolsPortUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'can’t be checked'**
+  String get liveToolsPortUnknown;
+
+  /// No description provided for @liveToolsMemoryFree.
+  ///
+  /// In en, this message translates to:
+  /// **'{free} of {total} MB free'**
+  String liveToolsMemoryFree(String free, String total);
 
   /// No description provided for @copyCode.
   ///
@@ -10373,12 +10211,6 @@ abstract class AppLocalizations {
   /// **'Copy signed share request'**
   String get copySignedShareRequest;
 
-  /// No description provided for @copyTerminalShareId.
-  ///
-  /// In en, this message translates to:
-  /// **'Copy terminal share ID'**
-  String get copyTerminalShareId;
-
   /// No description provided for @copyThisOneTimeInvitationToken.
   ///
   /// In en, this message translates to:
@@ -10409,12 +10241,6 @@ abstract class AppLocalizations {
   /// **'Could not clear this host’s local history.'**
   String get couldNotClearThisHostsLocal;
 
-  /// No description provided for @couldNotConfirmInputControlRevocation.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not confirm input control revocation. The host SSH connection remains active.'**
-  String get couldNotConfirmInputControlRevocation;
-
   /// No description provided for @couldNotCopyTheSetupCommand.
   ///
   /// In en, this message translates to:
@@ -10427,29 +10253,11 @@ abstract class AppLocalizations {
   /// **'Could not enable Vault history sync. Check that the active Vault is writable and try again.'**
   String get couldNotEnableVaultHistorySync;
 
-  /// No description provided for @couldNotGrantInputControlCheck.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not grant input control. Check the session and try again.'**
-  String get couldNotGrantInputControlCheck;
-
-  /// No description provided for @couldNotJoinCheckTheSession.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not join. Check the session ID and Vault access.'**
-  String get couldNotJoinCheckTheSession;
-
   /// No description provided for @couldNotLoadTheCurrentHost.
   ///
   /// In en, this message translates to:
   /// **'Could not load the current Host: {friendlyError}'**
   String couldNotLoadTheCurrentHost(String friendlyError);
-
-  /// No description provided for @couldNotRemoveThisForwardingProfile.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not remove this forwarding profile. Check the connection, then sync and retry.'**
-  String get couldNotRemoveThisForwardingProfile;
 
   /// No description provided for @couldNotSaveForwardingSettingsSync.
   ///
@@ -10493,29 +10301,11 @@ abstract class AppLocalizations {
   /// **'Could not save this preference. Check Vault write access and try again.'**
   String get couldNotSaveThisPreferenceCheck;
 
-  /// No description provided for @couldNotStartOrStopThis.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not start or stop this forward. Check port availability and SSH server forwarding policy.'**
-  String get couldNotStartOrStopThis;
-
-  /// No description provided for @couldNotStartTerminalSharingCheck.
-  ///
-  /// In en, this message translates to:
-  /// **'Could not start terminal sharing. Check the Vault and network, then retry.'**
-  String get couldNotStartTerminalSharingCheck;
-
   /// No description provided for @couldNotTurnOffVaultHistory.
   ///
   /// In en, this message translates to:
   /// **'Could not turn off Vault history sync. Please try again.'**
   String get couldNotTurnOffVaultHistory;
-
-  /// No description provided for @create2.
-  ///
-  /// In en, this message translates to:
-  /// **'Create'**
-  String get create2;
 
   /// No description provided for @createVault.
   ///
@@ -10552,12 +10342,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Create invitation'**
   String get createInvitation;
-
-  /// No description provided for @createRemoteFolder.
-  ///
-  /// In en, this message translates to:
-  /// **'Create remote folder'**
-  String get createRemoteFolder;
 
   /// No description provided for @createResolution.
   ///
@@ -10600,12 +10384,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Created · {format}'**
   String createdFormat(String format);
-
-  /// No description provided for @createsAV2RoomInputStays.
-  ///
-  /// In en, this message translates to:
-  /// **'Creates a v2 room. Input stays off until you grant one approved device a lease of up to five minutes.'**
-  String get createsAV2RoomInputStays;
 
   /// No description provided for @credential.
   ///
@@ -10827,18 +10605,6 @@ abstract class AppLocalizations {
   /// **'Delivery window (UTC)'**
   String get deliveryWindowUtc;
 
-  /// No description provided for @destinationOnSshTarget.
-  ///
-  /// In en, this message translates to:
-  /// **'Destination on SSH target'**
-  String get destinationOnSshTarget;
-
-  /// No description provided for @destinationOnThisDevice.
-  ///
-  /// In en, this message translates to:
-  /// **'Destination on this device'**
-  String get destinationOnThisDevice;
-
   /// No description provided for @deviceId.
   ///
   /// In en, this message translates to:
@@ -10887,12 +10653,6 @@ abstract class AppLocalizations {
   /// **'Device revoked'**
   String get deviceRevoked3;
 
-  /// No description provided for @deviceSubstring.
-  ///
-  /// In en, this message translates to:
-  /// **'Device {substring}'**
-  String deviceSubstring(String substring);
-
   /// No description provided for @devicesActive.
   ///
   /// In en, this message translates to:
@@ -10910,12 +10670,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Directory'**
   String get directory;
-
-  /// No description provided for @directoryIsEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'Directory is empty'**
-  String get directoryIsEmpty;
 
   /// No description provided for @disableAccount.
   ///
@@ -11030,24 +10784,6 @@ abstract class AppLocalizations {
   /// **'Duplicate workspace'**
   String get duplicateWorkspace;
 
-  /// No description provided for @dynamicSocks5.
-  ///
-  /// In en, this message translates to:
-  /// **'Dynamic SOCKS5'**
-  String get dynamicSocks5;
-
-  /// No description provided for @dynamicSocks5Bind.
-  ///
-  /// In en, this message translates to:
-  /// **'Dynamic SOCKS5 · {bind}'**
-  String dynamicSocks5Bind(String bind);
-
-  /// No description provided for @dynamicForwardingIsALoopbackOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'Dynamic forwarding is a loopback-only SOCKS5 CONNECT proxy without SOCKS authentication. Use it only on a trusted device.'**
-  String get dynamicForwardingIsALoopbackOnly;
-
   /// No description provided for @eachSelectedHostReceivesReferencedCredential.
   ///
   /// In en, this message translates to:
@@ -11102,12 +10838,6 @@ abstract class AppLocalizations {
   /// **'Edit quota'**
   String get editQuota;
 
-  /// No description provided for @editText2.
-  ///
-  /// In en, this message translates to:
-  /// **'Edit text'**
-  String get editText2;
-
   /// No description provided for @editorCanEditVaultRecords.
   ///
   /// In en, this message translates to:
@@ -11138,23 +10868,11 @@ abstract class AppLocalizations {
   /// **'Enable and copy'**
   String get enableAndCopy;
 
-  /// No description provided for @enableHostApprovedInputControl.
-  ///
-  /// In en, this message translates to:
-  /// **'Enable host-approved input control'**
-  String get enableHostApprovedInputControl;
-
   /// No description provided for @enableScheduledBackups.
   ///
   /// In en, this message translates to:
   /// **'Enable scheduled backups'**
   String get enableScheduledBackups;
-
-  /// No description provided for @enabledForThisDeviceTheServer.
-  ///
-  /// In en, this message translates to:
-  /// **'Enabled for this device. The server sends only a generic sync hint.'**
-  String get enabledForThisDeviceTheServer;
 
   /// No description provided for @enablingSyncUploadsUpTo500.
   ///
@@ -11183,7 +10901,7 @@ abstract class AppLocalizations {
   /// No description provided for @encryptedArchiveBytes.
   ///
   /// In en, this message translates to:
-  /// **'Encrypted archive bytes'**
+  /// **'Encrypted archive size'**
   String get encryptedArchiveBytes;
 
   /// No description provided for @encryptedBackup.
@@ -11234,12 +10952,6 @@ abstract class AppLocalizations {
   /// **'Enter a Workspace name'**
   String get enterAWorkspaceName;
 
-  /// No description provided for @enterAQuotaFrom1Byte.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter a quota from 1 byte through 1 TiB.'**
-  String get enterAQuotaFrom1Byte;
-
   /// No description provided for @enterASupportedNonReservedChord.
   ///
   /// In en, this message translates to:
@@ -11269,12 +10981,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter the current master password (at least 12 characters).'**
   String get enterTheCurrentMasterPasswordAt;
-
-  /// No description provided for @enterTheSessionUuidProvidedBy.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter the session UUID provided by the host. This opens a separate read-only terminal and does not create an SSH connection.'**
-  String get enterTheSessionUuidProvidedBy;
 
   /// No description provided for @epochKeyVersionsCount.
   ///
@@ -11402,12 +11108,6 @@ abstract class AppLocalizations {
   /// **'Focus'**
   String get focus;
 
-  /// No description provided for @folderName.
-  ///
-  /// In en, this message translates to:
-  /// **'Folder name'**
-  String get folderName;
-
   /// No description provided for @forwardType.
   ///
   /// In en, this message translates to:
@@ -11443,30 +11143,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Go'**
   String get go;
-
-  /// No description provided for @goToPath.
-  ///
-  /// In en, this message translates to:
-  /// **'Go to path'**
-  String get goToPath;
-
-  /// No description provided for @goToRemotePath.
-  ///
-  /// In en, this message translates to:
-  /// **'Go to remote path'**
-  String get goToRemotePath;
-
-  /// No description provided for @grantFor5Minutes.
-  ///
-  /// In en, this message translates to:
-  /// **'Grant for 5 minutes'**
-  String get grantFor5Minutes;
-
-  /// No description provided for @grantInputControl.
-  ///
-  /// In en, this message translates to:
-  /// **'Grant input control'**
-  String get grantInputControl;
 
   /// No description provided for @groupActionsName2.
   ///
@@ -11522,12 +11198,6 @@ abstract class AppLocalizations {
   /// **'Host groups'**
   String get hostGroups;
 
-  /// No description provided for @hostIsNoLongerAvailableSync.
-  ///
-  /// In en, this message translates to:
-  /// **'Host is no longer available; sync and retry.'**
-  String get hostIsNoLongerAvailableSync;
-
   /// No description provided for @hostUnavailable.
   ///
   /// In en, this message translates to:
@@ -11539,12 +11209,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Host · Pane {valueValue}'**
   String hostPaneValuevalue(int valueValue);
-
-  /// No description provided for @hostApprovedTerminalInput.
-  ///
-  /// In en, this message translates to:
-  /// **'Host-approved terminal input'**
-  String get hostApprovedTerminalInput;
 
   /// No description provided for @hostNameUsernameEndpointValuevalue.
   ///
@@ -11628,30 +11292,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Imported {imported, plural, =1{1 Host} other{{imported} Hosts}}; records are encrypted and queued to sync.'**
   String importedImportedHostSRecordsAre(int imported);
-
-  /// No description provided for @inputControlOff.
-  ///
-  /// In en, this message translates to:
-  /// **'Input control: off'**
-  String get inputControlOff;
-
-  /// No description provided for @inputControlRevoking.
-  ///
-  /// In en, this message translates to:
-  /// **'Input control: revoking'**
-  String get inputControlRevoking;
-
-  /// No description provided for @inputControlControllerlabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Input control: {controllerLabel}'**
-  String inputControlControllerlabel(Object controllerLabel);
-
-  /// No description provided for @inputIsEncryptedToTheHost.
-  ///
-  /// In en, this message translates to:
-  /// **'Input is encrypted to the host and expires with the host-approved lease. Resize remains disabled; only live output is available.'**
-  String get inputIsEncryptedToTheHost;
 
   /// No description provided for @instance.
   ///
@@ -11827,18 +11467,6 @@ abstract class AppLocalizations {
   /// **'Join'**
   String get join;
 
-  /// No description provided for @joinASharedTerminal.
-  ///
-  /// In en, this message translates to:
-  /// **'Join a shared terminal'**
-  String get joinASharedTerminal;
-
-  /// No description provided for @joinHostGrantedControl.
-  ///
-  /// In en, this message translates to:
-  /// **'Join host-granted control'**
-  String get joinHostGrantedControl;
-
   /// No description provided for @keepVault.
   ///
   /// In en, this message translates to:
@@ -11920,7 +11548,7 @@ abstract class AppLocalizations {
   /// No description provided for @knownHost.
   ///
   /// In en, this message translates to:
-  /// **'Known Host'**
+  /// **'Known hosts'**
   String get knownHost;
 
   /// No description provided for @lastChanged.
@@ -11947,12 +11575,6 @@ abstract class AppLocalizations {
   /// **'Last successful sync'**
   String get lastSuccessfulSync;
 
-  /// No description provided for @lastVerifiedServerShortkey.
-  ///
-  /// In en, this message translates to:
-  /// **'Last verified server: {shortKey}'**
-  String lastVerifiedServerShortkey(String shortKey);
-
   /// No description provided for @latestCopy.
   ///
   /// In en, this message translates to:
@@ -11964,12 +11586,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Leased'**
   String get leased;
-
-  /// No description provided for @leaveSharedTerminal.
-  ///
-  /// In en, this message translates to:
-  /// **'Leave shared terminal'**
-  String get leaveSharedTerminal;
 
   /// No description provided for @loadVaults.
   ///
@@ -12096,16 +11712,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Local revision  {item}'**
   String localRevisionItem(Object item);
-
-  /// No description provided for @localBindDestinationaddressDestinationport.
-  ///
-  /// In en, this message translates to:
-  /// **'Local · {bind} → {destinationAddress}:{destinationPort}'**
-  String localBindDestinationaddressDestinationport(
-    String bind,
-    Object destinationAddress,
-    Object destinationPort,
-  );
 
   /// No description provided for @localOnlyProfiles.
   ///
@@ -12261,12 +11867,6 @@ abstract class AppLocalizations {
   /// **'New first child (%)'**
   String get newFirstChild;
 
-  /// No description provided for @newFolder2.
-  ///
-  /// In en, this message translates to:
-  /// **'New folder'**
-  String get newFolder2;
-
   /// No description provided for @newGroup2.
   ///
   /// In en, this message translates to:
@@ -12333,12 +11933,6 @@ abstract class AppLocalizations {
   /// **'No CLI or server-triggered backup attempt recorded.'**
   String get noCliOrServerTriggeredBackup;
 
-  /// No description provided for @noVaultIsCurrentlyAvailableTo.
-  ///
-  /// In en, this message translates to:
-  /// **'No Vault is currently available to this device. Accept an invitation to restore access, or create an independent encrypted Vault.'**
-  String get noVaultIsCurrentlyAvailableTo;
-
   /// No description provided for @noVaultsFound.
   ///
   /// In en, this message translates to:
@@ -12374,12 +11968,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No accounts on this page.'**
   String get noAccountsOnThisPage;
-
-  /// No description provided for @noActiveSshSession.
-  ///
-  /// In en, this message translates to:
-  /// **'No active SSH session'**
-  String get noActiveSshSession;
 
   /// No description provided for @noActiveVaultDeviceReportsAre.
   ///
@@ -12495,12 +12083,6 @@ abstract class AppLocalizations {
   /// **'No newer bundle is available at this address yet. Update the self-hosted Web assets, then check again.'**
   String get noNewerBundleIsAvailableAt;
 
-  /// No description provided for @noOtherActiveVaultDevicesCan.
-  ///
-  /// In en, this message translates to:
-  /// **'No other active Vault devices can receive this terminal share.'**
-  String get noOtherActiveVaultDevicesCan;
-
   /// No description provided for @noPushProviderSnapshotIsAvailable.
   ///
   /// In en, this message translates to:
@@ -12603,12 +12185,6 @@ abstract class AppLocalizations {
   /// **'OWNER'**
   String get owner;
 
-  /// No description provided for @observerState.
-  ///
-  /// In en, this message translates to:
-  /// **'Observer {state}'**
-  String observerState(String state);
-
   /// No description provided for @occurredAt.
   ///
   /// In en, this message translates to:
@@ -12693,12 +12269,6 @@ abstract class AppLocalizations {
   /// **'Open Terminal'**
   String get openTerminal;
 
-  /// No description provided for @openTerminalChooseAHostAnd.
-  ///
-  /// In en, this message translates to:
-  /// **'Open Terminal, choose a host and connect. SFTP uses the same verified SSH transport.'**
-  String get openTerminalChooseAHostAnd;
-
   /// No description provided for @openVault.
   ///
   /// In en, this message translates to:
@@ -12735,29 +12305,11 @@ abstract class AppLocalizations {
   /// **'Open conflicts'**
   String get openConflicts;
 
-  /// No description provided for @openTerminal2.
-  ///
-  /// In en, this message translates to:
-  /// **'Open terminal'**
-  String get openTerminal2;
-
-  /// No description provided for @optionalBackgroundSyncHintsForThis.
-  ///
-  /// In en, this message translates to:
-  /// **'Optional background sync hints for this device. iOS prefers APNs when available.'**
-  String get optionalBackgroundSyncHintsForThis;
-
   /// No description provided for @otherSyncIssue.
   ///
   /// In en, this message translates to:
   /// **'Other sync issue'**
   String get otherSyncIssue;
-
-  /// No description provided for @outputIsEncryptedForThisDevice.
-  ///
-  /// In en, this message translates to:
-  /// **'Output is encrypted for this device. Input and resize controls stay disabled until the host explicitly grants this device control. Earlier scrollback is unavailable.'**
-  String get outputIsEncryptedForThisDevice;
 
   /// No description provided for @ownerAccountId.
   ///
@@ -12859,18 +12411,6 @@ abstract class AppLocalizations {
   /// **'Password secret'**
   String get passwordSecret;
 
-  /// No description provided for @passwordsPrivateKeysAndPassphrasesAre.
-  ///
-  /// In en, this message translates to:
-  /// **'Passwords, private keys and passphrases are encrypted on this device before sync. Plaintext secrets are only used in an unlocked session.'**
-  String get passwordsPrivateKeysAndPassphrasesAre;
-
-  /// No description provided for @pasteThePublicRequestFromThe.
-  ///
-  /// In en, this message translates to:
-  /// **'Paste the public request from the new browser. Private keys are never included.'**
-  String get pasteThePublicRequestFromThe;
-
   /// No description provided for @pending.
   ///
   /// In en, this message translates to:
@@ -12882,12 +12422,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Permanent purge after'**
   String get permanentPurgeAfter;
-
-  /// No description provided for @permanentPurgeBecomesAvailableAfterThis.
-  ///
-  /// In en, this message translates to:
-  /// **'Permanent purge becomes available after this deadline.'**
-  String get permanentPurgeBecomesAvailableAfterThis;
 
   /// No description provided for @permanentPurgeIsUnavailableBecauseThis.
   ///
@@ -13015,18 +12549,6 @@ abstract class AppLocalizations {
   /// **'Profile name'**
   String get profileName;
 
-  /// No description provided for @profilesAreEncryptedAndSyncWith.
-  ///
-  /// In en, this message translates to:
-  /// **'Profiles are encrypted and sync with the Vault. This browser cannot open the local TCP listeners required to run port forwarding.'**
-  String get profilesAreEncryptedAndSyncWith;
-
-  /// No description provided for @profilesAreEncryptedInThisHost.
-  ///
-  /// In en, this message translates to:
-  /// **'Profiles are encrypted in this Host and sync with the Vault. Running listeners stay on this device and stop when this SSH tab disconnects.'**
-  String get profilesAreEncryptedInThisHost;
-
   /// No description provided for @profilesAreEncryptedInsideThisHost.
   ///
   /// In en, this message translates to:
@@ -13105,29 +12627,11 @@ abstract class AppLocalizations {
   /// **'Quota'**
   String get quota;
 
-  /// No description provided for @quotaInBytes.
-  ///
-  /// In en, this message translates to:
-  /// **'Quota in bytes'**
-  String get quotaInBytes;
-
   /// No description provided for @readOnly2.
   ///
   /// In en, this message translates to:
   /// **'READ ONLY'**
   String get readOnly2;
-
-  /// No description provided for @reissueRequired.
-  ///
-  /// In en, this message translates to:
-  /// **'REISSUE REQUIRED'**
-  String get reissueRequired;
-
-  /// No description provided for @revoked2.
-  ///
-  /// In en, this message translates to:
-  /// **'REVOKED'**
-  String get revoked2;
 
   /// No description provided for @reAuthenticateToCancel.
   ///
@@ -13170,12 +12674,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Rebuilding snapshot…'**
   String get rebuildingSnapshot2;
-
-  /// No description provided for @reconnectObserver.
-  ///
-  /// In en, this message translates to:
-  /// **'Reconnect observer'**
-  String get reconnectObserver;
 
   /// No description provided for @record.
   ///
@@ -13275,12 +12773,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Redaction readiness'**
   String get redactionReadiness;
-
-  /// No description provided for @refresh2.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh'**
-  String get refresh2;
 
   /// No description provided for @refreshVaultList.
   ///
@@ -13402,12 +12894,6 @@ abstract class AppLocalizations {
   /// **'Refresh status'**
   String get refreshStatus;
 
-  /// No description provided for @refreshToLoadApprovedDevicesFrom.
-  ///
-  /// In en, this message translates to:
-  /// **'Refresh to load approved devices from the server.'**
-  String get refreshToLoadApprovedDevicesFrom;
-
   /// No description provided for @registeredEndpoints.
   ///
   /// In en, this message translates to:
@@ -13437,12 +12923,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remote'**
   String get remote;
-
-  /// No description provided for @remoteSshListenerAddress.
-  ///
-  /// In en, this message translates to:
-  /// **'Remote SSH listener address'**
-  String get remoteSshListenerAddress;
 
   /// No description provided for @remoteArchiveIntegrityMismatch.
   ///
@@ -13474,29 +12954,11 @@ abstract class AppLocalizations {
   /// **'Remote credentials unavailable'**
   String get remoteCredentialsUnavailable;
 
-  /// No description provided for @remoteFilesEndpoint.
-  ///
-  /// In en, this message translates to:
-  /// **'Remote files · {endpoint}'**
-  String remoteFilesEndpoint(Object endpoint);
-
   /// No description provided for @remoteHeadIsAbsent.
   ///
   /// In en, this message translates to:
   /// **'Remote head is absent'**
   String get remoteHeadIsAbsent;
-
-  /// No description provided for @remotePath2.
-  ///
-  /// In en, this message translates to:
-  /// **'Remote path'**
-  String get remotePath2;
-
-  /// No description provided for @remotePathSftppath.
-  ///
-  /// In en, this message translates to:
-  /// **'Remote path: {sftpPath}'**
-  String remotePathSftppath(String sftpPath);
 
   /// No description provided for @remoteReplica.
   ///
@@ -13521,16 +12983,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remote storage unavailable'**
   String get remoteStorageUnavailable;
-
-  /// No description provided for @remoteSshBindDeviceDestinationaddressDestinationport.
-  ///
-  /// In en, this message translates to:
-  /// **'Remote · SSH {bind} → device {destinationAddress}:{destinationPort}'**
-  String remoteSshBindDeviceDestinationaddressDestinationport(
-    String bind,
-    Object destinationAddress,
-    Object destinationPort,
-  );
 
   /// No description provided for @removePaneValuevalue.
   ///
@@ -13667,7 +13119,7 @@ abstract class AppLocalizations {
   /// No description provided for @restoreDeadlinePassedAccordingToThis.
   ///
   /// In en, this message translates to:
-  /// **'Restore deadline passed according to this device clock; the server makes the final decision.'**
+  /// **'Restore deadline passed'**
   String get restoreDeadlinePassedAccordingToThis;
 
   /// No description provided for @restoreDeadlineFormat3.
@@ -13876,12 +13328,6 @@ abstract class AppLocalizations {
   /// **'Review keys'**
   String get reviewKeys;
 
-  /// No description provided for @reviewLocalProfileMigration.
-  ///
-  /// In en, this message translates to:
-  /// **'Review local profile migration'**
-  String get reviewLocalProfileMigration;
-
   /// No description provided for @reviewOnCountConnectedHosts.
   ///
   /// In en, this message translates to:
@@ -13989,12 +13435,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Revoke every active session for {username}? Their next request from those sessions will require a new sign-in.'**
   String revokeEveryActiveSessionForUsername(String username);
-
-  /// No description provided for @revokeInputControl.
-  ///
-  /// In en, this message translates to:
-  /// **'Revoke input control'**
-  String get revokeInputControl;
 
   /// No description provided for @revokeInvitation.
   ///
@@ -14128,12 +13568,6 @@ abstract class AppLocalizations {
   /// **'Running once through a non-PTY SSH exec channel. Output is limited to 64 KiB.'**
   String get runningOnceThroughANonPty;
 
-  /// No description provided for @scpUpload.
-  ///
-  /// In en, this message translates to:
-  /// **'SCP upload…'**
-  String get scpUpload;
-
   /// No description provided for @scpDownload.
   ///
   /// In en, this message translates to:
@@ -14146,23 +13580,11 @@ abstract class AppLocalizations {
   /// **'SCP file manager'**
   String get scpFileManager;
 
-  /// No description provided for @sftpFileBrowser.
-  ///
-  /// In en, this message translates to:
-  /// **'SFTP file browser'**
-  String get sftpFileBrowser;
-
   /// No description provided for @sftpFileManager.
   ///
   /// In en, this message translates to:
   /// **'SFTP file manager'**
   String get sftpFileManager;
-
-  /// No description provided for @socks5ConnectOnlyNoSocksUser.
-  ///
-  /// In en, this message translates to:
-  /// **'SOCKS5 CONNECT only, no SOCKS user authentication. The proxy listens on this device loopback address.'**
-  String get socks5ConnectOnlyNoSocksUser;
 
   /// No description provided for @sshRelayConnected.
   ///
@@ -14200,12 +13622,6 @@ abstract class AppLocalizations {
   /// **'SSH connection failed'**
   String get sshConnectionFailed;
 
-  /// No description provided for @sshCredentials.
-  ///
-  /// In en, this message translates to:
-  /// **'SSH credentials'**
-  String get sshCredentials;
-
   /// No description provided for @sshDisconnected.
   ///
   /// In en, this message translates to:
@@ -14241,12 +13657,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'SSH relay'**
   String get sshRelay;
-
-  /// No description provided for @sshSessionIsDisconnected.
-  ///
-  /// In en, this message translates to:
-  /// **'SSH session is disconnected.'**
-  String get sshSessionIsDisconnected;
 
   /// No description provided for @sshTerminalInput.
   ///
@@ -14392,12 +13802,6 @@ abstract class AppLocalizations {
   /// **'Saved as {item}. This preference is encrypted in the active Vault and will sync to its authorized devices.'**
   String savedAsItemThisPreferenceIs(Object item);
 
-  /// No description provided for @savedCheckpointShortkey.
-  ///
-  /// In en, this message translates to:
-  /// **'Saved checkpoint: {shortKey}'**
-  String savedCheckpointShortkey(String shortKey);
-
   /// No description provided for @savedWorkspaces.
   ///
   /// In en, this message translates to:
@@ -14542,12 +13946,6 @@ abstract class AppLocalizations {
   /// **'Session ID'**
   String get sessionId;
 
-  /// No description provided for @setTheSharedTerminalTextSize.
-  ///
-  /// In en, this message translates to:
-  /// **'Set the shared terminal text size for this Vault. Allowed sizes: {join} px. Default: {defaultTerminalFontSize} px.'**
-  String setTheSharedTerminalTextSize(String join, int defaultTerminalFontSize);
-
   /// No description provided for @setUpAccountRecovery.
   ///
   /// In en, this message translates to:
@@ -14559,30 +13957,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Set up recovery'**
   String get setUpRecovery;
-
-  /// No description provided for @shareThisTerminal.
-  ///
-  /// In en, this message translates to:
-  /// **'Share this terminal'**
-  String get shareThisTerminal;
-
-  /// No description provided for @sharedTerminalOutputReadOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'Shared terminal output, read only'**
-  String get sharedTerminalOutputReadOnly;
-
-  /// No description provided for @sharedTerminalHostApprovedControl.
-  ///
-  /// In en, this message translates to:
-  /// **'Shared terminal · host-approved control'**
-  String get sharedTerminalHostApprovedControl;
-
-  /// No description provided for @sharedTerminalReadOnly.
-  ///
-  /// In en, this message translates to:
-  /// **'Shared terminal · read only'**
-  String get sharedTerminalReadOnly;
 
   /// No description provided for @shellLabel2.
   ///
@@ -14843,12 +14217,6 @@ abstract class AppLocalizations {
   /// **'Start session'**
   String get startSession;
 
-  /// No description provided for @startSharing.
-  ///
-  /// In en, this message translates to:
-  /// **'Start sharing'**
-  String get startSharing;
-
   /// No description provided for @startedAt.
   ///
   /// In en, this message translates to:
@@ -14872,12 +14240,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stop local capture'**
   String get stopLocalCapture;
-
-  /// No description provided for @stopTerminalSharing.
-  ///
-  /// In en, this message translates to:
-  /// **'Stop terminal sharing'**
-  String get stopTerminalSharing;
 
   /// No description provided for @stopThisForwardBeforeEditingIts.
   ///
@@ -14968,12 +14330,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Syncing'**
   String get syncing;
-
-  /// No description provided for @thisDevice.
-  ///
-  /// In en, this message translates to:
-  /// **'THIS DEVICE'**
-  String get thisDevice;
 
   /// No description provided for @tabValuevalue.
   ///
@@ -15077,12 +14433,6 @@ abstract class AppLocalizations {
   /// **'Terminal panes · {count}/{maxWorkspacePanes}'**
   String terminalPanesCountMaxworkspacepanes(int count, int maxWorkspacePanes);
 
-  /// No description provided for @terminalSharePhase.
-  ///
-  /// In en, this message translates to:
-  /// **'Terminal share {phase}'**
-  String terminalSharePhase(String phase);
-
   /// No description provided for @terminalThemeThemelabelRecordIdId.
   ///
   /// In en, this message translates to:
@@ -15098,12 +14448,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The Host conflict can no longer be reviewed safely.'**
   String get theHostConflictCanNoLonger;
-
-  /// No description provided for @theSshServerGatewayportsSettingMay.
-  ///
-  /// In en, this message translates to:
-  /// **'The SSH server GatewayPorts setting may widen this loopback bind request. Verify the server configuration before using remote forwarding.'**
-  String get theSshServerGatewayportsSettingMay;
 
   /// No description provided for @theSshServerRequestedTooMany.
   ///
@@ -15285,12 +14629,6 @@ abstract class AppLocalizations {
   /// **'The service stays online while it prepares a separate copy. This records a restore job and audit event in the live database and uses the maintenance lock, but does not change active account, Vault, session, or generation data. It does not activate or replace live data. The worker checks the chosen local or remote archive again before publishing the isolated stage.'**
   String get theServiceStaysOnlineWhileIt2;
 
-  /// No description provided for @theShareExpiresAfter15Minutes.
-  ///
-  /// In en, this message translates to:
-  /// **'The share expires after 15 minutes. Terminal output and host resize events are encrypted for each selected device.'**
-  String get theShareExpiresAfter15Minutes;
-
   /// No description provided for @theSyncCursorExpiredOrThe.
   ///
   /// In en, this message translates to:
@@ -15327,12 +14665,6 @@ abstract class AppLocalizations {
   /// **'This SSH key is not trusted for {endpoint}. Compare its fingerprint with a trusted channel before accepting it.'**
   String thisSshKeyIsNotTrusted(String endpoint);
 
-  /// No description provided for @thisVaultIsReadOnlyFor.
-  ///
-  /// In en, this message translates to:
-  /// **'This Vault is read-only for the current account. Reads remain available where the server permits. A portable encrypted archive can be created from Settings.'**
-  String get thisVaultIsReadOnlyFor;
-
   /// No description provided for @thisVaultIsReadOnlyMember.
   ///
   /// In en, this message translates to:
@@ -15368,12 +14700,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This Web build is current.'**
   String get thisWebBuildIsCurrent;
-
-  /// No description provided for @thisAccountHasNoVaultAvailable.
-  ///
-  /// In en, this message translates to:
-  /// **'This account has no Vault available on this device. Create a new encrypted Vault, accept an invitation from an existing member, or ask an Owner to restore your access. Existing encrypted data stays separate from any new Vault.'**
-  String get thisAccountHasNoVaultAvailable;
 
   /// No description provided for @thisAttachesTheCurrentSshPane.
   ///
@@ -15456,7 +14782,7 @@ abstract class AppLocalizations {
   /// No description provided for @thisIsABearerTokenShare.
   ///
   /// In en, this message translates to:
-  /// **'This is a bearer token. Share it only with the intended recipient through a trusted channel. It is shown once and is bound to the target account and device.'**
+  /// **'Anyone holding this token holds the invitation. It is shown once.'**
   String get thisIsABearerTokenShare;
 
   /// No description provided for @thisIsOptInAndBash.
@@ -15506,18 +14832,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This server is not currently accepting restore requests. The existing isolated stage and live data are unchanged.'**
   String get thisServerIsNotCurrentlyAccepting;
-
-  /// No description provided for @thisSettingIsEncryptedInCurrentvaultname.
-  ///
-  /// In en, this message translates to:
-  /// **'This setting is encrypted in {currentVaultName} and syncs to devices with access to this Vault.'**
-  String thisSettingIsEncryptedInCurrentvaultname(String currentVaultName);
-
-  /// No description provided for @thisSettingIsStoredAsAn.
-  ///
-  /// In en, this message translates to:
-  /// **'This setting is stored as an encrypted record in {currentVaultName} and syncs with that Vault.'**
-  String thisSettingIsStoredAsAn(String currentVaultName);
 
   /// No description provided for @thisSignedOutboxBranchCameFrom.
   ///
@@ -15669,12 +14983,6 @@ abstract class AppLocalizations {
   /// **'Unavailable group'**
   String get unavailableGroup;
 
-  /// No description provided for @unavailableInWeb.
-  ///
-  /// In en, this message translates to:
-  /// **'Unavailable in Web'**
-  String get unavailableInWeb;
-
   /// No description provided for @unavailableOnThisNode.
   ///
   /// In en, this message translates to:
@@ -15729,12 +15037,6 @@ abstract class AppLocalizations {
   /// **'Unverified'**
   String get unverified;
 
-  /// No description provided for @upOneDirectory.
-  ///
-  /// In en, this message translates to:
-  /// **'Up one directory'**
-  String get upOneDirectory;
-
   /// No description provided for @updateAndReload.
   ///
   /// In en, this message translates to:
@@ -15758,12 +15060,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Upload'**
   String get upload;
-
-  /// No description provided for @uploadAFileOrCreateA.
-  ///
-  /// In en, this message translates to:
-  /// **'Upload a file or create a folder to get started.'**
-  String get uploadAFileOrCreateA;
 
   /// No description provided for @useAtLeast12CharactersIf.
   ///
@@ -15932,12 +15228,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Vault states refreshed from the server.'**
   String get vaultStatesRefreshedFromTheServer;
-
-  /// No description provided for @vaultVaultid.
-  ///
-  /// In en, this message translates to:
-  /// **'Vault {vaultId}'**
-  String vaultVaultid(String vaultId);
 
   /// No description provided for @vaultConflictResolved.
   ///
@@ -16211,7 +15501,7 @@ abstract class AppLocalizations {
   /// No description provided for @countOfCount2VaultKeyContexts.
   ///
   /// In en, this message translates to:
-  /// **'{count} of {count2} Vault key contexts have recovery boxes.'**
+  /// **'Recovery covers {count} of {count2} Vault keys.'**
   String countOfCount2VaultKeyContexts(int count, int count2);
 
   /// No description provided for @countSuggestions.
@@ -16248,18 +15538,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{displayName} will be restored from its last verified live revision. This only succeeds while the matching tombstone is still the current server head.'**
   String displaynameWillBeRestoredFromIts(String displayName);
-
-  /// No description provided for @filenameWillBeRemovedFromThe.
-  ///
-  /// In en, this message translates to:
-  /// **'{filename} will be removed from the remote host.'**
-  String filenameWillBeRemovedFromThe(String filename);
-
-  /// No description provided for @itemSigningKeyShortkey.
-  ///
-  /// In en, this message translates to:
-  /// **'{item}\nSigning key · {shortKey}'**
-  String itemSigningKeyShortkey(Object item, String shortKey);
 
   /// No description provided for @missingcountMissing.
   ///
@@ -16307,15 +15585,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{valueValue, plural, =1{1 more device needs review.} other{{valueValue} more devices need review.}}'**
   String valuevalueMoreDeviceSNeedReview(int valueValue);
-
-  /// No description provided for @valuevalueUsernameAndRotateTheVault.
-  ///
-  /// In en, this message translates to:
-  /// **'{valueValue} {username} and rotate the Vault key for every remaining active member device? The removed account receives no new key. Existing old copies cannot be erased remotely. Other pending invitation tokens become invalid and must be reissued.'**
-  String valuevalueUsernameAndRotateTheVault(
-    String valueValue,
-    String username,
-  );
 
   /// No description provided for @previousPage.
   ///
@@ -16426,12 +15695,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Conflict resolved.'**
   String get conflictResolved;
-
-  /// No description provided for @setTheTerminalFontSizeColors2.
-  ///
-  /// In en, this message translates to:
-  /// **'Set the terminal font size, colors and shortcuts separately; they sync with the current Vault.'**
-  String get setTheTerminalFontSizeColors2;
 
   /// No description provided for @branchsOriginalBase.
   ///
@@ -16570,12 +15833,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Audit records'**
   String get auditRecords;
-
-  /// No description provided for @importAndExportEncryptedArchivesOr.
-  ///
-  /// In en, this message translates to:
-  /// **'Import and export encrypted archives, or migrate local profiles.'**
-  String get importAndExportEncryptedArchivesOr;
 
   /// No description provided for @notVerifiedYet.
   ///
@@ -17093,30 +16350,6 @@ abstract class AppLocalizations {
   /// **'Source device'**
   String get sourceDevice;
 
-  /// No description provided for @viewInstanceAndPushServiceStatus.
-  ///
-  /// In en, this message translates to:
-  /// **'View instance and push service status, and manage monitoring credentials.'**
-  String get viewInstanceAndPushServiceStatus;
-
-  /// No description provided for @viewTheCurrentAccountDevicesAnd.
-  ///
-  /// In en, this message translates to:
-  /// **'View the current account, devices and server information.'**
-  String get viewTheCurrentAccountDevicesAnd;
-
-  /// No description provided for @reviewInstanceActionsAndAccessAudit.
-  ///
-  /// In en, this message translates to:
-  /// **'Review instance actions and access audit records.'**
-  String get reviewInstanceActionsAndAccessAudit;
-
-  /// No description provided for @reviewTrustedHostKeysAndTheir.
-  ///
-  /// In en, this message translates to:
-  /// **'Review trusted host keys and their changes.'**
-  String get reviewTrustedHostKeysAndTheir;
-
   /// No description provided for @refreshCredentialReplayDetectedTheRelated.
   ///
   /// In en, this message translates to:
@@ -17231,16 +16464,6 @@ abstract class AppLocalizations {
   /// **'Window set saved encrypted.'**
   String get windowSetSavedEncrypted;
 
-  /// No description provided for @windowSetOpenedCountCount2Sessions.
-  ///
-  /// In en, this message translates to:
-  /// **'Window set opened {count}/{count2} sessions; {failures, plural, =1{1 couldn\'t connect} other{{failures} couldn\'t connect}}.'**
-  String windowSetOpenedCountCount2Sessions(
-    int count,
-    int count2,
-    int failures,
-  );
-
   /// No description provided for @pageValuevalue2.
   ///
   /// In en, this message translates to:
@@ -17252,18 +16475,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Waiting for this device to sync the selected version'**
   String get waitingForThisDeviceToSync;
-
-  /// No description provided for @manageTheMasterPasswordTwoFactor.
-  ///
-  /// In en, this message translates to:
-  /// **'Manage the master password, two-factor sign-in, recovery and account deletion.'**
-  String get manageTheMasterPasswordTwoFactor;
-
-  /// No description provided for @manageVaultsMembersAndInvitations.
-  ///
-  /// In en, this message translates to:
-  /// **'Manage Vaults, members and invitations.'**
-  String get manageVaultsMembersAndInvitations;
 
   /// No description provided for @adminBackupFailed.
   ///
@@ -17463,35 +16674,11 @@ abstract class AppLocalizations {
   /// **'Admin account invitation action failed'**
   String get adminAccountInvitationActionFailed;
 
-  /// No description provided for @manageBackupsAndRestoreCopiesAnd.
-  ///
-  /// In en, this message translates to:
-  /// **'Manage backups and restore copies, and check instance maintenance jobs.'**
-  String get manageBackupsAndRestoreCopiesAnd;
-
-  /// No description provided for @manageNotificationsAndClientUpdates.
-  ///
-  /// In en, this message translates to:
-  /// **'Manage notifications and client updates.'**
-  String get manageNotificationsAndClientUpdates;
-
   /// No description provided for @theBranchAndTheCurrentRecord.
   ///
   /// In en, this message translates to:
   /// **'The branch and the current record are verified, then this device re-signs and syncs it. The original encrypted branch is kept.'**
   String get theBranchAndTheCurrentRecord;
-
-  /// No description provided for @terminal2.
-  ///
-  /// In en, this message translates to:
-  /// **'Terminal'**
-  String get terminal2;
-
-  /// No description provided for @terminalAndShortcuts.
-  ///
-  /// In en, this message translates to:
-  /// **'Terminal and shortcuts'**
-  String get terminalAndShortcuts;
 
   /// No description provided for @maintenanceJobs.
   ///
@@ -17547,27 +16734,11 @@ abstract class AppLocalizations {
   /// **'Account'**
   String get account2;
 
-  /// No description provided for @accountShortauditidDeviceShortauditid2Valuevalue.
-  ///
-  /// In en, this message translates to:
-  /// **'Account {shortAuditId}  ·  Device {shortAuditId2}  ·  {valueValue}'**
-  String accountShortauditidDeviceShortauditid2Valuevalue(
-    String shortAuditId,
-    String shortAuditId2,
-    String valueValue,
-  );
-
   /// No description provided for @accountAndDeviceInformation.
   ///
   /// In en, this message translates to:
   /// **'Account and device information'**
   String get accountAndDeviceInformation;
-
-  /// No description provided for @accountsAndAccessPolicies.
-  ///
-  /// In en, this message translates to:
-  /// **'Accounts and access policies'**
-  String get accountsAndAccessPolicies;
 
   /// No description provided for @accountEventsAreStillVisibleOnly.
   ///
@@ -17670,12 +16841,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect every SSH host in the group and restore the layout'**
   String get connectEverySshHostInThe;
-
-  /// No description provided for @chooseTheWorkspaceModeAndThe2.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the workspace mode and the page that opens by default.'**
-  String get chooseTheWorkspaceModeAndThe2;
 
   /// No description provided for @choiceSavedOnThisDeviceWaiting.
   ///
@@ -17833,12 +16998,6 @@ abstract class AppLocalizations {
   /// **'Commit recovery'**
   String get commitRecovery;
 
-  /// No description provided for @confirmFingerprintAndContinue.
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm fingerprint and continue'**
-  String get confirmFingerprintAndContinue;
-
   /// No description provided for @confirmMasterPassword.
   ///
   /// In en, this message translates to:
@@ -17916,12 +17075,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Fingerprint returned by this server · SHA-256'**
   String get fingerprintReturnedByThisServerSha;
-
-  /// No description provided for @fingerprintReturnedByThisServerSha2.
-  ///
-  /// In en, this message translates to:
-  /// **'Fingerprint returned by this server · SHA-256: {candidateFingerprint}'**
-  String fingerprintReturnedByThisServerSha2(String candidateFingerprint);
 
   /// No description provided for @firstVault.
   ///
@@ -18031,14 +17184,6 @@ abstract class AppLocalizations {
   /// **'Previously trusted fingerprint · SHA-256'**
   String get previouslyTrustedFingerprintSha256;
 
-  /// No description provided for @previouslyTrustedFingerprintSha256Pinnedfingerprint.
-  ///
-  /// In en, this message translates to:
-  /// **'Previously trusted fingerprint · SHA-256: {pinnedFingerprint}'**
-  String previouslyTrustedFingerprintSha256Pinnedfingerprint(
-    String pinnedFingerprint,
-  );
-
   /// No description provided for @recoverAccount.
   ///
   /// In en, this message translates to:
@@ -18074,12 +17219,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Request this device'**
   String get requestThisDevice;
-
-  /// No description provided for @restoredServerIdentityNeedsConfirmation.
-  ///
-  /// In en, this message translates to:
-  /// **'Restored server identity needs confirmation'**
-  String get restoredServerIdentityNeedsConfirmation;
 
   /// No description provided for @retryRecoveryCompletion.
   ///
@@ -18128,12 +17267,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This replaces the old code. Store it outside this device; it cannot be shown again.'**
   String get thisReplacesTheOldCodeStore;
-
-  /// No description provided for @typeTheCandidateFingerprintExactly.
-  ///
-  /// In en, this message translates to:
-  /// **'Type the candidate fingerprint exactly'**
-  String get typeTheCandidateFingerprintExactly;
 
   /// No description provided for @unlockYourWorkspace.
   ///
@@ -18636,12 +17769,6 @@ abstract class AppLocalizations {
   /// **'RDP certificate SHA-256 (optional)'**
   String get rdpCertificateSha256Optional;
 
-  /// No description provided for @routeThroughUpTo8Hosts.
-  ///
-  /// In en, this message translates to:
-  /// **'Route through up to 8 Hosts before opening this Host.'**
-  String get routeThroughUpTo8Hosts;
-
   /// No description provided for @saveEncryptedHost.
   ///
   /// In en, this message translates to:
@@ -18780,12 +17907,6 @@ abstract class AppLocalizations {
   /// **'Tools'**
   String get tools;
 
-  /// No description provided for @filesSftpScp.
-  ///
-  /// In en, this message translates to:
-  /// **'Files · SFTP / SCP'**
-  String get filesSftpScp;
-
   /// No description provided for @connectionLost.
   ///
   /// In en, this message translates to:
@@ -18881,12 +18002,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Host actions'**
   String get hostActions;
-
-  /// No description provided for @whenAHostDoesntSelectA.
-  ///
-  /// In en, this message translates to:
-  /// **'When a Host doesn\'t select a credential explicitly, the default credential of the nearest ancestor group is used.'**
-  String get whenAHostDoesntSelectA;
 
   /// No description provided for @localHostRevisionIsMissing.
   ///
@@ -19250,12 +18365,6 @@ abstract class AppLocalizations {
   /// **'The credential update result couldn\'t be confirmed. Refresh the list before deciding whether to retry.'**
   String get theCredentialUpdateResultCouldntBe;
 
-  /// No description provided for @setTheTerminalFontSizeColors.
-  ///
-  /// In en, this message translates to:
-  /// **'Set the terminal font size, colors and shortcuts separately.'**
-  String get setTheTerminalFontSizeColors;
-
   /// No description provided for @groupGroupid.
   ///
   /// In en, this message translates to:
@@ -19364,23 +18473,11 @@ abstract class AppLocalizations {
   /// **'Show horizontal tabs'**
   String get showWorkspaceTabStrip;
 
-  /// No description provided for @afterCreatingALocalProfileYou.
-  ///
-  /// In en, this message translates to:
-  /// **'After creating a local profile, you can store Hosts and sign-in credentials encrypted on this device.'**
-  String get afterCreatingALocalProfileYou;
-
   /// No description provided for @createdFormatdate.
   ///
   /// In en, this message translates to:
   /// **'Created {formatDate}'**
   String createdFormatdate(String formatDate);
-
-  /// No description provided for @createGroupsToOrganizeHostsGroups.
-  ///
-  /// In en, this message translates to:
-  /// **'Create groups to organize Hosts; groups and parent relationships are stored only in this local profile.'**
-  String get createGroupsToOrganizeHostsGroups;
 
   /// No description provided for @createAndUnlock.
   ///
@@ -19692,12 +18789,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The local profile requested by the file window doesn\'t exist.'**
   String get theLocalProfileRequestedByThe;
-
-  /// No description provided for @textParametersAndPasswordCredentialReferences.
-  ///
-  /// In en, this message translates to:
-  /// **'Text parameters and password credential references use the same structure as server snippets; all bodies and default values are encrypted.'**
-  String get textParametersAndPasswordCredentialReferences;
 
   /// No description provided for @disconnectCurrentTerminal.
   ///
@@ -20077,12 +19168,6 @@ abstract class AppLocalizations {
   /// **'Add host details to store them encrypted in this local profile.'**
   String get addHostDetailsToStoreThem;
 
-  /// No description provided for @addCredential.
-  ///
-  /// In en, this message translates to:
-  /// **'Add credential'**
-  String get addCredential;
-
   /// No description provided for @addLocalCredential.
   ///
   /// In en, this message translates to:
@@ -20106,12 +19191,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add snippet'**
   String get addSnippet;
-
-  /// No description provided for @addASignInPasswordOr.
-  ///
-  /// In en, this message translates to:
-  /// **'Add a sign-in password or SSH private key; the ciphertext is stored only in this local profile.'**
-  String get addASignInPasswordOr;
 
   /// No description provided for @addAScriptOrAStructured.
   ///
@@ -20549,12 +19628,6 @@ abstract class AppLocalizations {
   /// **'Exit local profile'**
   String get exitLocalProfile;
 
-  /// No description provided for @chooseTheWorkspaceModeAndThe.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the workspace mode and the page that opens by default. Settings are saved in the current local profile.'**
-  String get chooseTheWorkspaceModeAndThe;
-
   /// No description provided for @chooseAProfileToUnlock.
   ///
   /// In en, this message translates to:
@@ -20566,12 +19639,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Some separate windows or window positions couldn\'t be restored; sessions stay in the current window.'**
   String get someSeparateWindowsOrWindowPositions;
-
-  /// No description provided for @profileHostAndCredentialRecordsAre.
-  ///
-  /// In en, this message translates to:
-  /// **'Profile, Host and credential records are protected with a local encryption key.'**
-  String get profileHostAndCredentialRecordsAre;
 
   /// No description provided for @theProfileWasClosedButAutomatic.
   ///
@@ -20843,35 +19910,17 @@ abstract class AppLocalizations {
   /// **'Workspace locked'**
   String get workspaceLocked;
 
-  /// No description provided for @allowExternalAiToPerformActions.
-  ///
-  /// In en, this message translates to:
-  /// **'Allow external AI to perform actions'**
-  String get allowExternalAiToPerformActions;
-
   /// No description provided for @actionsAllowed.
   ///
   /// In en, this message translates to:
   /// **'Actions allowed'**
   String get actionsAllowed;
 
-  /// No description provided for @allowsConnectingClosingSessionsTerminalInput.
-  ///
-  /// In en, this message translates to:
-  /// **'Allows connecting/closing sessions, terminal input, running commands and writing files. Re-enable MCP after changing this.'**
-  String get allowsConnectingClosingSessionsTerminalInput;
-
   /// No description provided for @readOnly.
   ///
   /// In en, this message translates to:
   /// **'Read-only'**
   String get readOnly;
-
-  /// No description provided for @availableTools.
-  ///
-  /// In en, this message translates to:
-  /// **'Available tools'**
-  String get availableTools;
 
   /// No description provided for @externalAiAccess.
   ///
@@ -20944,12 +19993,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Port must be 1024–65535.'**
   String get portMustBe102465535;
-
-  /// No description provided for @runningValuevalue.
-  ///
-  /// In en, this message translates to:
-  /// **'Running · {valueValue}'**
-  String runningValuevalue(String valueValue);
 
   /// No description provided for @rdpRemoteDesktop.
   ///
@@ -21071,12 +20114,6 @@ abstract class AppLocalizations {
   /// **'Review blocked: no records can be imported from this file.'**
   String get reviewBlockedNoRecordsCanBe;
 
-  /// No description provided for @reviewLiteralHostAliasesHostnameUser.
-  ///
-  /// In en, this message translates to:
-  /// **'Review literal Host aliases, HostName, User, Port, and a single ProxyJump alias before saving. Include, Match, wildcard patterns, ProxyCommand, and LocalCommand are blocked. IdentityFile paths are never opened.'**
-  String get reviewLiteralHostAliasesHostnameUser;
-
   /// No description provided for @theActiveVaultChangedDuringImport.
   ///
   /// In en, this message translates to:
@@ -21167,12 +20204,6 @@ abstract class AppLocalizations {
   /// **'Create'**
   String get create;
 
-  /// No description provided for @deleteFilenameFoldersMustBeEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'Delete \"{filename}\"? Folders must be empty. This can\'t be undone.'**
-  String deleteFilenameFoldersMustBeEmpty(String filename);
-
   /// No description provided for @size.
   ///
   /// In en, this message translates to:
@@ -21256,12 +20287,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Pane actions: tap the white handle at the top or press Alt+Shift+P'**
   String get paneActionsTapTheWhiteHandle;
-
-  /// No description provided for @paneActionsHoverNearTheTop.
-  ///
-  /// In en, this message translates to:
-  /// **'Pane actions: hover near the top, touch the top, or press Alt+Shift+P'**
-  String get paneActionsHoverNearTheTop;
 
   /// No description provided for @settingsCategories.
   ///
@@ -21565,12 +20590,6 @@ abstract class AppLocalizations {
   /// **'Paste clipboard'**
   String get pasteClipboard;
 
-  /// No description provided for @releaseControlAndAlt.
-  ///
-  /// In en, this message translates to:
-  /// **'Release Control and Alt'**
-  String get releaseControlAndAlt;
-
   /// No description provided for @rightArrow.
   ///
   /// In en, this message translates to:
@@ -21738,12 +20757,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Filter input history'**
   String get filterInputHistory;
-
-  /// No description provided for @filterByNameOrCommand.
-  ///
-  /// In en, this message translates to:
-  /// **'Filter by name or command'**
-  String get filterByNameOrCommand;
 
   /// No description provided for @terminalTools.
   ///
@@ -22246,7 +21259,7 @@ abstract class AppLocalizations {
   /// Desktop RDP/VNC display or local resource setting.
   ///
   /// In en, this message translates to:
-  /// **'Resize requests need a server with ExtendedDesktopSize (for example TigerVNC or x11vnc with -xrandr). Other servers keep their size and the view scales locally.'**
+  /// **'Some VNC servers can’t be resized.'**
   String get desktopVncResizeHelp;
 
   /// Desktop RDP/VNC display or local resource setting.
@@ -22769,16 +21782,10 @@ abstract class AppLocalizations {
   /// **'Color schemes'**
   String get r7UiPaletteGalleryTitle;
 
-  /// No description provided for @r7UiPaletteGalleryDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Applies to every terminal on this device, including local, cloud and separate terminal windows. Stored only on this device; the saved terminal theme is not changed.'**
-  String get r7UiPaletteGalleryDescription;
-
   /// No description provided for @r7UiPaletteFollowSynced.
   ///
   /// In en, this message translates to:
-  /// **'Saved theme ({name})'**
+  /// **'Saved: {name}'**
   String r7UiPaletteFollowSynced(String name);
 
   /// No description provided for @r7UiPaletteSearchHint.
@@ -22882,12 +21889,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Home navigation'**
   String get r7NavHomeNavigation;
-
-  /// R7 navigation: r7NavKeychainSubtitle
-  ///
-  /// In en, this message translates to:
-  /// **'SSH keys, user certificates and passwords shared by hosts and groups. Hosts can still keep their own sign-in.'**
-  String get r7NavKeychainSubtitle;
 
   /// R7 navigation: r7NavAdd
   ///
@@ -23015,12 +22016,6 @@ abstract class AppLocalizations {
   /// **'CA {fingerprint}'**
   String r7NavCertCa(String fingerprint);
 
-  /// R7 navigation: r7NavDeleteBlocked
-  ///
-  /// In en, this message translates to:
-  /// **'In use — change those hosts or groups first'**
-  String get r7NavDeleteBlocked;
-
   /// R7 navigation: r7NavLogFilterClosed
   ///
   /// In en, this message translates to:
@@ -23036,7 +22031,7 @@ abstract class AppLocalizations {
   /// R7 navigation: r7NavLogStorageMemory
   ///
   /// In en, this message translates to:
-  /// **'Connection journal of this app session (kept in memory, cleared on lock). Separate from command history.'**
+  /// **'Kept in memory, cleared on lock.'**
   String get r7NavLogStorageMemory;
 
   /// R7 navigation: r7NavLogConnectedAt
@@ -23080,12 +22075,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Quick commands'**
   String get r7NavSnippets;
-
-  /// R7 navigation: r7NavLogStorageLocal
-  ///
-  /// In en, this message translates to:
-  /// **'Connection journal of this device, encrypted in this local profile. Separate from command history.'**
-  String get r7NavLogStorageLocal;
 
   /// R7 navigation: r7NavLogDuration
   ///
@@ -23146,12 +22135,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not used by any host or group'**
   String get r7NavNotUsed;
-
-  /// R7 navigation: r7NavLogRecordPolicy
-  ///
-  /// In en, this message translates to:
-  /// **'Off by default. Applies to sessions opened after enabling. Saves what the terminal displays (including text the server echoes), never your keystrokes; hidden password prompts are not captured. Avoid displaying secrets while recording. Keeps the newest {count} transcripts of up to {kib} KiB.'**
-  String r7NavLogRecordPolicy(int count, int kib);
 
   /// R7 navigation: r7NavLogStatus
   ///
@@ -23414,7 +22397,7 @@ abstract class AppLocalizations {
   /// Empty state when no host has forwarding rules
   ///
   /// In en, this message translates to:
-  /// **'No forwarding rules yet. Choose “New rule” to add one to a host.'**
+  /// **'No forwarding rules'**
   String get r7ForwardNoRules;
 
   /// Start button tooltip when the host is not connected
@@ -23582,14 +22565,8 @@ abstract class AppLocalizations {
   /// Empty state when there are no SSH hosts
   ///
   /// In en, this message translates to:
-  /// **'No SSH hosts yet. Add an SSH host first.'**
+  /// **'No SSH hosts'**
   String get r7ForwardNoHosts;
-
-  /// Explains that rules never start automatically
-  ///
-  /// In en, this message translates to:
-  /// **'Rules start only when you start them, over the host\'s authenticated SSH session.'**
-  String get r7ForwardNoAutoStart;
 
   /// Filter chip: also list SSH hosts without forwarding rules
   ///
@@ -23704,12 +22681,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} certificates were not exported because key files are turned off.'**
   String r7ImportIssueExportCertificatesOmitted(int count);
-
-  /// Termius import/export (R7).
-  ///
-  /// In en, this message translates to:
-  /// **'Export hosts as a Termius CSV template file or as an OpenSSH config. Secrets are left out unless you turn them on. The CSV can carry passwords only; use the OpenSSH bundle for key files.'**
-  String get r7ImportExportIntro;
 
   /// Termius import/export (R7).
   ///
@@ -23971,12 +22942,6 @@ abstract class AppLocalizations {
   /// Termius import/export (R7).
   ///
   /// In en, this message translates to:
-  /// **'Encrypted Termius app data, Termius cloud vaults and native backups are not read. Export a CSV from Termius or use its OpenSSH export instead.'**
-  String get r7ImportNativeUnsupported;
-
-  /// Termius import/export (R7).
-  ///
-  /// In en, this message translates to:
   /// **'The header has no “Hostname/IP” column.'**
   String get r7ImportIssueMissingHostname;
 
@@ -24205,12 +23170,6 @@ abstract class AppLocalizations {
   /// Termius import/export (R7).
   ///
   /// In en, this message translates to:
-  /// **'Termius CSV columns: Groups, Label, Tags, Hostname/IP, Protocol, Port, Username, Password. Subgroups are separated by “/” and tags by “,”. An extra SSH_KEY column with an inline private key is accepted on import only.'**
-  String get r7ImportTemplateColumns;
-
-  /// Termius import/export (R7).
-  ///
-  /// In en, this message translates to:
   /// **'This config contains no passwords or key files. Use the OpenSSH bundle to include keys.'**
   String get r7ImportExportOpenSshNoSecrets;
 
@@ -24267,12 +23226,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tags: {tags}'**
   String r7ImportRowTags(String tags);
-
-  /// Termius import/export (R7).
-  ///
-  /// In en, this message translates to:
-  /// **'Import hosts from the Termius CSV template, an OpenSSH config (including termius export-ssh-config output) or MobaXterm sessions. Nothing is saved until you review the preview and confirm.'**
-  String get r7ImportIntro;
 
   /// Termius import/export (R7).
   ///
@@ -24725,12 +23678,6 @@ abstract class AppLocalizations {
   /// Account settings UI text.
   ///
   /// In en, this message translates to:
-  /// **'See which account and server this device uses, manage the session, or sign in to an account.'**
-  String get accountSettingsDescription;
-
-  /// Account settings UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Current mode'**
   String get accountSettingsCurrentMode;
 
@@ -24869,12 +23816,6 @@ abstract class AppLocalizations {
   /// App-owned UI text.
   ///
   /// In en, this message translates to:
-  /// **'Changes the app\'s windows, menus and panels. Terminal colors and remote desktop images keep their own palette.'**
-  String get themeSettingDescription;
-
-  /// App-owned UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Light'**
   String get themeOptionLight;
 
@@ -24913,12 +23854,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Syncing…'**
   String get syncSettingsSyncingNow;
-
-  /// Sync settings UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'These sync choices apply only to this device.'**
-  String get syncSettingsDeviceOnly;
 
   /// Sync settings UI text.
   ///
@@ -25007,18 +23942,6 @@ abstract class AppLocalizations {
   /// Sync settings UI text.
   ///
   /// In en, this message translates to:
-  /// **'Edits upload and changes from other devices download in the background.'**
-  String get syncSettingsAutomaticOnDescription;
-
-  /// Sync settings UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Paused: this device\'s saved choice couldn\'t be read.'**
-  String get syncSettingsPreferenceReadFailed;
-
-  /// Sync settings UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Sync now'**
   String get syncSettingsSyncNow;
 
@@ -25037,12 +23960,6 @@ abstract class AppLocalizations {
   /// Settings Theme/Shortcuts categories (settings worker).
   ///
   /// In en, this message translates to:
-  /// **'Choose the keyboard shortcuts used in terminals.'**
-  String get settingsThemeShortcutsDescription;
-
-  /// Settings Theme/Shortcuts categories (settings worker).
-  ///
-  /// In en, this message translates to:
   /// **'Appearance'**
   String get settingsThemeTitle;
 
@@ -25052,23 +23969,11 @@ abstract class AppLocalizations {
   /// **'Terminals on this device show the device palette {name} instead. Selecting the saved theme, or saving another one, switches them back.'**
   String settingsThemeOverlayActive(String name);
 
-  /// Settings Theme/Shortcuts categories (settings worker).
-  ///
-  /// In en, this message translates to:
-  /// **'Choose the app theme, accent color and wallpaper.'**
-  String get settingsThemeDescription;
-
   /// Theme settings wallpaper card (wallpaper worker).
   ///
   /// In en, this message translates to:
   /// **'Wallpaper'**
   String get wallpaperSettingTitle;
-
-  /// Theme settings wallpaper card (wallpaper worker).
-  ///
-  /// In en, this message translates to:
-  /// **'Shows an image behind the app and terminal panes. Only the image is blurred; text, controls, terminal text and remote desktop images stay sharp.'**
-  String get wallpaperSettingDescription;
 
   /// Theme settings wallpaper card (wallpaper worker).
   ///
@@ -25127,20 +24032,8 @@ abstract class AppLocalizations {
   /// Theme settings wallpaper card (wallpaper worker).
   ///
   /// In en, this message translates to:
-  /// **'One image spans the whole window.'**
-  String get wallpaperModeWindowHint;
-
-  /// Theme settings wallpaper card (wallpaper worker).
-  ///
-  /// In en, this message translates to:
   /// **'Follow splits'**
   String get wallpaperModePanes;
-
-  /// Theme settings wallpaper card (wallpaper worker).
-  ///
-  /// In en, this message translates to:
-  /// **'Each terminal pane shows its own copy of the image and follows resizing and reordering.'**
-  String get wallpaperModePanesHint;
 
   /// Theme settings wallpaper card (wallpaper worker).
   ///
@@ -25183,12 +24076,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The wallpaper changed for this session but couldn\'t be saved on this device.'**
   String get wallpaperSaveFailed;
-
-  /// Theme settings wallpaper card (wallpaper worker).
-  ///
-  /// In en, this message translates to:
-  /// **'A copy of the image is kept in this app\'s storage on this device. Separate windows use the same wallpaper when they open.'**
-  String get wallpaperDeviceNote;
 
   /// Wallpaper settings: account wallpaper sync (same user, all devices).
   ///
@@ -25463,12 +24350,6 @@ abstract class AppLocalizations {
   /// File manager UI text.
   ///
   /// In en, this message translates to:
-  /// **'\"{name}\" already exists in this folder. Keep both by adding \"(copy)\" to the new name? The existing item won\'t be replaced.'**
-  String fileManagerNameConflictKeepBoth(String name);
-
-  /// File manager UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Moving \"{name}\"…'**
   String fileManagerMoving(String name);
 
@@ -25523,20 +24404,8 @@ abstract class AppLocalizations {
   /// File manager UI text.
   ///
   /// In en, this message translates to:
-  /// **'\"{name}\" already exists in this folder. Upload it under a new \"(copy)\" name or skip it? The existing file won\'t be replaced.'**
-  String fileManagerUploadConflict(String name);
-
-  /// File manager UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Move'**
   String get fileManagerMove;
-
-  /// No description provided for @homeAddSerialConsoleDetail.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a port or enter its name to open a local 8N1 serial connection.'**
-  String get homeAddSerialConsoleDetail;
 
   /// No description provided for @homeSharingThisDevice.
   ///
@@ -25631,7 +24500,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeSharingLocalDetail.
   ///
   /// In en, this message translates to:
-  /// **'This local Profile is stored encrypted on this device only. It has no Vault members, nobody else can see it and no presence is sent. Sign in to an account Vault to share Hosts with other people.'**
+  /// **'Kept only on this device; nobody else sees it. Sign in to share Hosts.'**
   String get homeSharingLocalDetail;
 
   /// No description provided for @homeAddSerialConsoleUnavailable.
@@ -25793,20 +24662,8 @@ abstract class AppLocalizations {
   /// External editor (file tab) UI text.
   ///
   /// In en, this message translates to:
-  /// **'Watching for saves'**
-  String get fileEditStatusWatching;
-
-  /// External editor (file tab) UI text.
-  ///
-  /// In en, this message translates to:
   /// **'Ignore'**
   String get fileEditIgnore;
-
-  /// External editor (file tab) UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'Opened \"{name}\" externally. After saving there, choose Upload below.'**
-  String fileEditOpened(String name);
 
   /// External editor (file tab) UI text.
   ///
@@ -26231,13 +25088,13 @@ abstract class AppLocalizations {
   /// Cloud access (organizations, Host sharing, temporary links).
   ///
   /// In en, this message translates to:
-  /// **'This is the only time the full link is shown. If it is lost, issue a new secret.'**
+  /// **'The link is shown only now.'**
   String get cloudAccessShownOnce;
 
   /// Cloud access (organizations, Host sharing, temporary links).
   ///
   /// In en, this message translates to:
-  /// **'Anyone with this link can open it. Send it only through a channel you trust; some mail scanners may open links and use them up.'**
+  /// **'Anyone with the link can open it.'**
   String get cloudAccessSendSafely;
 
   /// Cloud access (organizations, Host sharing, temporary links).
@@ -26617,12 +25474,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You are not in any organization yet.'**
   String get cloudAccessNoOrganizations;
-
-  /// Cloud access (organizations, Host sharing, temporary links).
-  ///
-  /// In en, this message translates to:
-  /// **'{count} members'**
-  String cloudAccessMemberCount(String count);
 
   /// Cloud access (organizations, Host sharing, temporary links).
   ///
@@ -27302,24 +26153,6 @@ abstract class AppLocalizations {
   /// **'Run on the computer connected by USB'**
   String get mcpAndroidForwardingHint;
 
-  /// Android MCP foreground-service notification (passed to the native service by the Dart lifecycle binder).
-  ///
-  /// In en, this message translates to:
-  /// **'External AI access is on'**
-  String get mcpForegroundNotificationTitle;
-
-  /// Android MCP foreground-service notification (passed to the native service by the Dart lifecycle binder).
-  ///
-  /// In en, this message translates to:
-  /// **'MCP is listening on 127.0.0.1:{port}. Stop it to end external AI access.'**
-  String mcpForegroundNotificationText(int port);
-
-  /// Android MCP foreground-service notification (passed to the native service by the Dart lifecycle binder).
-  ///
-  /// In en, this message translates to:
-  /// **'Stop MCP'**
-  String get mcpForegroundNotificationStop;
-
   /// No description provided for @mcpAndroidForegroundOnly.
   ///
   /// In en, this message translates to:
@@ -27385,54 +26218,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'MCP is enabled but couldn\'t start by itself. Another window may be using the port.'**
   String get mcpAutoStartFailed;
-
-  /// Windows notification-area icon while MCP runs with the window closed.
-  ///
-  /// In en, this message translates to:
-  /// **'Atermius — MCP running on port {port}'**
-  String mcpTrayTooltip(int port);
-
-  /// Windows notification-area icon while MCP runs with the window closed.
-  ///
-  /// In en, this message translates to:
-  /// **'Open Atermius'**
-  String get mcpTrayOpen;
-
-  /// Windows notification-area icon while MCP runs with the window closed.
-  ///
-  /// In en, this message translates to:
-  /// **'Quit Atermius'**
-  String get mcpTrayQuit;
-
-  /// Windows notification-area icon while MCP runs with the window closed.
-  ///
-  /// In en, this message translates to:
-  /// **'Atermius is still running'**
-  String get mcpTrayNoticeTitle;
-
-  /// Windows notification-area icon while MCP runs with the window closed.
-  ///
-  /// In en, this message translates to:
-  /// **'External AI can keep using MCP. Click the Atermius icon here to open the window again; right-click it to quit.'**
-  String get mcpTrayNoticeBody;
-
-  /// Settings › AI / MCP: switch. On: closing the main window keeps Atermius and MCP running behind a notification-area icon (resident mode).
-  ///
-  /// In en, this message translates to:
-  /// **'Run in background'**
-  String get mcpResident;
-
-  /// Settings › AI / MCP: switch. Atermius starts in the background when the user signs in to the computer.
-  ///
-  /// In en, this message translates to:
-  /// **'Start at login'**
-  String get mcpStartAtLogin;
-
-  /// Settings › AI / MCP: registering or removing the start with the system failed.
-  ///
-  /// In en, this message translates to:
-  /// **'Couldn\'t change how Atermius starts with the system.'**
-  String get mcpStartAtLoginFailed;
 
   /// Settings › AI / MCP: status line while MCP is switched on but nothing listens.
   ///
@@ -27755,7 +26540,7 @@ abstract class AppLocalizations {
   /// No description provided for @keyboardCapturePermissionRequired.
   ///
   /// In en, this message translates to:
-  /// **'macOS needs Accessibility access before Atermius can capture system shortcuts. Allow Atermius in System Settings › Privacy & Security › Accessibility.'**
+  /// **'Accessibility access isn’t granted yet.'**
   String get keyboardCapturePermissionRequired;
 
   /// No description provided for @keyboardCaptureGrantPermission.
@@ -27767,7 +26552,7 @@ abstract class AppLocalizations {
   /// No description provided for @keyboardCaptureUnsupported.
   ///
   /// In en, this message translates to:
-  /// **'This version of Atermius can’t capture system shortcuts on this device.'**
+  /// **'Not supported on this device.'**
   String get keyboardCaptureUnsupported;
 
   /// No description provided for @rdpAddDisk.
@@ -27829,12 +26614,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Mapping name'**
   String get rdpMappingName;
-
-  /// No description provided for @rdpMappingReconnect.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect to the remote session again to apply mapping changes.'**
-  String get rdpMappingReconnect;
 
   /// RDP local disk mapping.
   ///
@@ -29372,23 +28151,11 @@ abstract class AppLocalizations {
   /// **'Server identity changed'**
   String get serverIdentityChangedPrompt;
 
-  /// Title of the notice shown when the hosted server answers as a new instance.
-  ///
-  /// In en, this message translates to:
-  /// **'This server was reinstalled'**
-  String get serverReinstalledTitle;
-
   /// Body of the confirmation dialog when a previously saved address answers as a different instance.
   ///
   /// In en, this message translates to:
   /// **'This address now returns a different server instance. Continue to remove the previous sign-in saved on this device and connect to the new instance.'**
   String get serverReinstalledBody;
-
-  /// Button that accepts the new server instance.
-  ///
-  /// In en, this message translates to:
-  /// **'Continue with the new server'**
-  String get serverReinstalledConfirm;
 
   /// No description provided for @adminSiteTitle.
   ///
@@ -29456,12 +28223,6 @@ abstract class AppLocalizations {
   /// **'Admin'**
   String get adminPanelNav;
 
-  /// Heading of the instance administration panel.
-  ///
-  /// In en, this message translates to:
-  /// **'Administration'**
-  String get adminPanelTitle;
-
   /// Label of the section picker of the administration panel on narrow layouts.
   ///
   /// In en, this message translates to:
@@ -29474,35 +28235,17 @@ abstract class AppLocalizations {
   /// **'Users'**
   String get adminPanelUsersTitle;
 
-  /// Description of the users section of the administration panel.
-  ///
-  /// In en, this message translates to:
-  /// **'Review the accounts on this instance, disable or re-enable them, revoke their sessions and issue invitations.'**
-  String get adminPanelUsersDescription;
-
   /// Administration panel section for credential visibility.
   ///
   /// In en, this message translates to:
   /// **'Access'**
   String get adminPanelAccessTitle;
 
-  /// Description of the access section of the administration panel.
-  ///
-  /// In en, this message translates to:
-  /// **'Manage credential visibility: the default mode for new accounts and the escrow key.'**
-  String get adminPanelAccessDescription;
-
   /// Administration panel section that lists vault metadata and storage quotas.
   ///
   /// In en, this message translates to:
   /// **'Vaults and quotas'**
   String get adminPanelVaultsTitle;
-
-  /// Description of the vaults section of the administration panel.
-  ///
-  /// In en, this message translates to:
-  /// **'Review vault metadata on this instance and adjust storage quotas. Vault contents stay encrypted.'**
-  String get adminPanelVaultsDescription;
 
   /// Hint of the field that filters the loaded account list in the administration panel.
   ///
@@ -29563,12 +28306,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Workspace agents'**
   String get waTitle;
-
-  /// No description provided for @waDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Manage external nodes, SSH services and workspace migrations.'**
-  String get waDescription;
 
   /// No description provided for @waNotConfigured.
   ///
@@ -29693,7 +28430,7 @@ abstract class AppLocalizations {
   /// No description provided for @waLastSeen.
   ///
   /// In en, this message translates to:
-  /// **'Last seen {seconds}s ago'**
+  /// **'{seconds}s ago'**
   String waLastSeen(int seconds);
 
   /// No description provided for @waClusters.
@@ -29777,8 +28514,8 @@ abstract class AppLocalizations {
   /// No description provided for @waSnapshot.
   ///
   /// In en, this message translates to:
-  /// **'Snapshot · {size} bytes'**
-  String waSnapshot(int size);
+  /// **'Snapshot · {size}'**
+  String waSnapshot(String size);
 
   /// No description provided for @waCleanup.
   ///
@@ -30221,26 +28958,14 @@ abstract class AppLocalizations {
   /// No description provided for @temporaryJumpPickerTitle.
   ///
   /// In en, this message translates to:
-  /// **'Connect through a temporary jump host'**
+  /// **'Temporary jump host'**
   String get temporaryJumpPickerTitle;
-
-  /// No description provided for @temporaryJumpPickerHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Used for this tab only. The saved settings of {name} are not changed.'**
-  String temporaryJumpPickerHint(String name);
 
   /// No description provided for @temporaryJumpPickerEmpty.
   ///
   /// In en, this message translates to:
   /// **'No other SSH host can be used as a jump host.'**
   String get temporaryJumpPickerEmpty;
-
-  /// No description provided for @temporaryJumpPickerNoMatch.
-  ///
-  /// In en, this message translates to:
-  /// **'No matching hosts.'**
-  String get temporaryJumpPickerNoMatch;
 
   /// No description provided for @temporaryJumpPickerSavedRoute.
   ///
@@ -30259,18 +28984,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A new Web version is being downloaded in the background. You can keep working; this page stays on the current version until the download is complete and you reload.'**
   String get webUpdateDownloading;
-
-  /// No description provided for @syncUpToDate.
-  ///
-  /// In en, this message translates to:
-  /// **'Up to date'**
-  String get syncUpToDate;
-
-  /// No description provided for @syncHealthAllSynced.
-  ///
-  /// In en, this message translates to:
-  /// **'This device is in sync with the server.'**
-  String get syncHealthAllSynced;
 
   /// No description provided for @syncHealthSyncingNow.
   ///
@@ -30403,12 +29116,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Version history is not available on this server.'**
   String get recordHistoryNotAvailable;
-
-  /// App-owned UI text.
-  ///
-  /// In en, this message translates to:
-  /// **'The server keeps the latest {count} versions of each record.'**
-  String recordHistoryKeepsLimit(int count);
 
   /// App-owned UI text.
   ///
@@ -30650,18 +29357,6 @@ abstract class AppLocalizations {
   /// **'Try another search, or show all types.'**
   String get keychainNoMatchesHint;
 
-  /// No description provided for @devicesStatusActive.
-  ///
-  /// In en, this message translates to:
-  /// **'Active'**
-  String get devicesStatusActive;
-
-  /// No description provided for @devicesStatusRevoked.
-  ///
-  /// In en, this message translates to:
-  /// **'Revoked'**
-  String get devicesStatusRevoked;
-
   /// No description provided for @devicesStatusUnknown.
   ///
   /// In en, this message translates to:
@@ -30692,10 +29387,22 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 active} other{{count} active}}'**
   String devicesActiveCount(int count);
 
+  /// No description provided for @devicesDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get devicesDetails;
+
+  /// No description provided for @devicesLastActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Last active {date}'**
+  String devicesLastActive(String date);
+
   /// No description provided for @devicesRevokedCount.
   ///
   /// In en, this message translates to:
-  /// **'{count, plural, =1{1 revoked} other{{count} revoked}}'**
+  /// **'Revoked devices ({count})'**
   String devicesRevokedCount(int count);
 
   /// No description provided for @devicesReadinessSummary.
@@ -31013,12 +29720,6 @@ abstract class AppLocalizations {
   /// Android serial Console through USB-to-serial adapters (USB host / OTG).
   ///
   /// In en, this message translates to:
-  /// **'Plug the adapter in with an OTG cable or adapter, then tap Refresh.'**
-  String get usbSerialNoAdaptersDetail;
-
-  /// Android serial Console through USB-to-serial adapters (USB host / OTG).
-  ///
-  /// In en, this message translates to:
   /// **'This device doesn\'t support USB host (OTG), so it can\'t use USB serial adapters.'**
   String get usbSerialNoUsbHost;
 
@@ -31109,7 +29810,7 @@ abstract class AppLocalizations {
   /// No description provided for @legacySshCompatibilityHelp.
   ///
   /// In en, this message translates to:
-  /// **'Allows older encryption and signing algorithms required by some Cisco IOS devices.'**
+  /// **'Allows weaker, older algorithms'**
   String get legacySshCompatibilityHelp;
 
   /// No description provided for @sshAlgorithmNegotiationFailed.
@@ -31123,12 +29824,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Choose MobaXterm sessions (.mxtsessions / .ini)'**
   String get mobaXtermImportChoose;
-
-  /// MobaXterm import: how to get the file and what is imported. “User sessions” is the MobaXterm UI label and stays in English.
-  ///
-  /// In en, this message translates to:
-  /// **'MobaXterm: right-click “User sessions” and export the sessions to a .mxtsessions file, or choose MobaXterm.ini. SSH, SFTP, Telnet, RDP and VNC sessions are imported; folders become groups and SSH gateways become jump hosts. Saved passwords and private key files are not imported.'**
-  String get mobaXtermImportHelp;
 
   /// MobaXterm import: the picked file has no sessions.
   ///
@@ -31718,29 +30413,11 @@ abstract class AppLocalizations {
   /// **'Switch to a duplicated tab'**
   String get tabDuplicateSwitchToCopy;
 
-  /// No description provided for @settingsTerminalDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Set the terminal font size, colors, scrollback and keyword highlighting.'**
-  String get settingsTerminalDescription;
-
   /// No description provided for @settingsConnectionsTitle.
   ///
   /// In en, this message translates to:
   /// **'Connections'**
   String get settingsConnectionsTitle;
-
-  /// No description provided for @settingsConnectionsDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Set how sessions reconnect and how SSH checks whether a connection is still alive.'**
-  String get settingsConnectionsDescription;
-
-  /// No description provided for @settingsDataMigrationDescription.
-  ///
-  /// In en, this message translates to:
-  /// **'Transfer hosts from other apps or import and export an encrypted archive.'**
-  String get settingsDataMigrationDescription;
 
   /// No description provided for @serialDetectedPorts.
   ///
@@ -31928,53 +30605,11 @@ abstract class AppLocalizations {
   /// **'Choose at least two connected Hosts.'**
   String get chooseAtLeastTwoConnectedHosts;
 
-  /// No description provided for @cloudSshRunning.
-  ///
-  /// In en, this message translates to:
-  /// **'Cloud running servers'**
-  String get cloudSshRunning;
-
-  /// No description provided for @cloudSshEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No cloud windows running'**
-  String get cloudSshEmpty;
-
-  /// No description provided for @cloudSshRememberChoice.
-  ///
-  /// In en, this message translates to:
-  /// **'Your choice is saved for this host. You can change it in Edit.'**
-  String get cloudSshRememberChoice;
-
-  /// No description provided for @cloudSshAskFirst.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose on first connection'**
-  String get cloudSshAskFirst;
-
-  /// No description provided for @cloudSshConnectionMode.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect from'**
-  String get cloudSshConnectionMode;
-
   /// No description provided for @cloudSshConnectionFailed.
   ///
   /// In en, this message translates to:
   /// **'The cloud server could not open the SSH terminal. Check that the host address is reachable from the server and that its SSH login is correct. Private addresses require a route from the cloud server.'**
   String get cloudSshConnectionFailed;
-
-  /// No description provided for @cloudSshConnectTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect to server'**
-  String get cloudSshConnectTitle;
-
-  /// No description provided for @cloudSshDirect.
-  ///
-  /// In en, this message translates to:
-  /// **'Connect from this device'**
-  String get cloudSshDirect;
 
   /// No description provided for @cloudSshStart.
   ///
@@ -32023,18 +30658,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'End SSH'**
   String get cloudSshCloseWindow;
-
-  /// No description provided for @cloudSshChooseWindow.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a cloud window'**
-  String get cloudSshChooseWindow;
-
-  /// No description provided for @cloudSshNewWindow.
-  ///
-  /// In en, this message translates to:
-  /// **'New SSH session'**
-  String get cloudSshNewWindow;
 
   /// No description provided for @cloudSshHostNeedsSync.
   ///
@@ -32095,12 +30718,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Approve sign-in'**
   String get deviceCodeApproveButton;
-
-  /// No description provided for @deviceCodeApproved.
-  ///
-  /// In en, this message translates to:
-  /// **'Sign-in approved. Return to your terminal.'**
-  String get deviceCodeApproved;
 
   /// No description provided for @deviceCodeInvalid.
   ///
@@ -32287,12 +30904,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Connect via cloud'**
   String get connectViaCloud;
-
-  /// No description provided for @saveAndConnectViaCloud.
-  ///
-  /// In en, this message translates to:
-  /// **'Save changes and connect from the server.'**
-  String get saveAndConnectViaCloud;
 
   /// Remote desktop keybar Windows (Super) key tooltip explaining one-shot tap and double-tap lock.
   ///
@@ -33932,12 +32543,6 @@ abstract class AppLocalizations {
   /// **'iCloud Workspace'**
   String get icloudMode;
 
-  /// No description provided for @icloudBadge.
-  ///
-  /// In en, this message translates to:
-  /// **'iCloud'**
-  String get icloudBadge;
-
   /// No description provided for @icloudWorkspaceDescription.
   ///
   /// In en, this message translates to:
@@ -34099,12 +32704,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{records} records · {knownHosts} SSH host keys'**
   String icloudSyncSummaryCounts(int records, int knownHosts);
-
-  /// No description provided for @hostChooseWindow.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a window'**
-  String get hostChooseWindow;
 
   /// No description provided for @hostNewConnection.
   ///
@@ -34291,12 +32890,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Protocols'**
   String get mpUiProtocols;
-
-  /// No description provided for @mpUiProtocolsHelp.
-  ///
-  /// In en, this message translates to:
-  /// **'Each protocol has its own port and sign-in. Select one to edit it.'**
-  String get mpUiProtocolsHelp;
 
   /// App-owned UI text.
   ///
@@ -35498,6 +34091,18 @@ abstract class AppLocalizations {
   /// **'Host of the session'**
   String get sessionJoinStarter;
 
+  /// No description provided for @sessionJoinUnverified.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not verify that device'**
+  String get sessionJoinUnverified;
+
+  /// No description provided for @sessionJoinFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share the terminal'**
+  String get sessionJoinFailed;
+
   /// No description provided for @sessionJoinYou.
   ///
   /// In en, this message translates to:
@@ -35527,24 +34132,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Devices to update first'**
   String get vaultManagerDevicesTitle;
-
-  /// No description provided for @vaultManagerColumnPerson.
-  ///
-  /// In en, this message translates to:
-  /// **'Person'**
-  String get vaultManagerColumnPerson;
-
-  /// No description provided for @vaultManagerColumnDevice.
-  ///
-  /// In en, this message translates to:
-  /// **'Device'**
-  String get vaultManagerColumnDevice;
-
-  /// No description provided for @vaultManagerColumnRole.
-  ///
-  /// In en, this message translates to:
-  /// **'Role'**
-  String get vaultManagerColumnRole;
 
   /// No description provided for @vaultManagerTakeOver.
   ///
@@ -35837,12 +34424,6 @@ abstract class AppLocalizations {
   /// **'Configured'**
   String get adminConfigured;
 
-  /// No description provided for @adminLocalTime.
-  ///
-  /// In en, this message translates to:
-  /// **'{time} (local time)'**
-  String adminLocalTime(String time);
-
   /// No description provided for @adminIsolatedCopy.
   ///
   /// In en, this message translates to:
@@ -35932,18 +34513,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Invitation details'**
   String get adminInvitationDetails;
-
-  /// No description provided for @vaultMemberInvited.
-  ///
-  /// In en, this message translates to:
-  /// **'INVITED'**
-  String get vaultMemberInvited;
-
-  /// No description provided for @vaultMemberExpired.
-  ///
-  /// In en, this message translates to:
-  /// **'EXPIRED'**
-  String get vaultMemberExpired;
 
   /// No description provided for @vaultStatusUnavailable.
   ///
@@ -36239,6 +34808,12 @@ abstract class AppLocalizations {
   /// **'Purple'**
   String get hostsColorPurple;
 
+  /// No description provided for @hostsColorOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other color'**
+  String get hostsColorOther;
+
   /// No description provided for @desktopSoundMute.
   ///
   /// In en, this message translates to:
@@ -36442,6 +35017,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check Connection Now'**
   String get iosProbeLink;
+
+  /// No description provided for @adminQuotaRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter 1 MiB to 1 TiB.'**
+  String get adminQuotaRange;
+
+  /// No description provided for @adminQuotaUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Quota updated.'**
+  String get adminQuotaUpdated;
+
+  /// No description provided for @adminInvite.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite'**
+  String get adminInvite;
+
+  /// No description provided for @adminIssuedBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Issued by'**
+  String get adminIssuedBy;
+
+  /// No description provided for @adminValidFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid for'**
+  String get adminValidFor;
+
+  /// No description provided for @waHeartbeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen'**
+  String get waHeartbeat;
+
+  /// No description provided for @waDaysAgo.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day ago} other{{count} days ago}}'**
+  String waDaysAgo(int count);
+
+  /// No description provided for @localTermiusHostsSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced Termius hosts: {created} added, {updated} updated'**
+  String localTermiusHostsSynced(int created, int updated);
+
+  /// No description provided for @vaultAccessPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for access'**
+  String get vaultAccessPending;
+
+  /// No description provided for @vaultManagerDormantTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unused for 30 days: update before next use'**
+  String get vaultManagerDormantTitle;
+
+  /// No description provided for @errorServerFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The server ran into an error ({code})'**
+  String errorServerFailed(String code);
+
+  /// No description provided for @errorServerBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'The server can\'t handle this right now ({code})'**
+  String errorServerBusy(String code);
+
+  /// No description provided for @errorForbidden.
+  ///
+  /// In en, this message translates to:
+  /// **'You don\'t have permission for this ({code})'**
+  String errorForbidden(String code);
+
+  /// No description provided for @errorNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'The server can\'t find this item ({code})'**
+  String errorNotFound(String code);
+
+  /// No description provided for @errorConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'This changed in the meantime. Refresh and try again ({code})'**
+  String errorConflict(String code);
+
+  /// No description provided for @errorTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Larger than the server accepts ({code})'**
+  String errorTooLarge(String code);
+
+  /// No description provided for @errorRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'The server refused the request ({code})'**
+  String errorRejected(String code);
+
+  /// No description provided for @errorNoResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'The server didn\'t respond'**
+  String get errorNoResponse;
+
+  /// No description provided for @errorUnreadableData.
+  ///
+  /// In en, this message translates to:
+  /// **'The data couldn\'t be read'**
+  String get errorUnreadableData;
+
+  /// No description provided for @errorSnapshotTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The server holds more data than this device can load. The local cache and pending changes are kept.'**
+  String get errorSnapshotTooLarge;
+
+  /// No description provided for @auditOtherAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Another account'**
+  String get auditOtherAccount;
 }
 
 class _AppLocalizationsDelegate

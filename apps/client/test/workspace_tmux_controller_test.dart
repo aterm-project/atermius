@@ -231,7 +231,7 @@ void main() {
             isA<StateError>().having(
               (error) => error.message,
               'message',
-              contains('Vault 或 SSH 连接已变化'),
+              contains('保险库或 SSH 连接已变化'),
             ),
           ),
         );

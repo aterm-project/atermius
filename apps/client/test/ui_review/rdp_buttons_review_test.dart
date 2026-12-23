@@ -10,6 +10,7 @@ import 'package:aterm_client/desktop/direct/connection.dart';
 import 'package:aterm_client/desktop/rdp_features.dart';
 import 'package:aterm_client/desktop/rdp_permissions.dart';
 import 'package:aterm_client/domain/models.dart';
+import 'package:aterm_client/l10n/l10n.dart';
 import 'package:aterm_client/ui/session_workspace.dart';
 import 'package:aterm_client/ui/workspace_tab_bar.dart';
 import 'package:flutter/gestures.dart';
@@ -209,6 +210,21 @@ void main() {
         variant,
         muted: true,
         act: (_) => handle(tester),
+      );
+    });
+    testWidgets('lost ${variant.name}', (tester) async {
+      await shot(
+        tester,
+        'lost_desktop',
+        variant,
+        act: (session) async {
+          session
+            ..state = 'disconnected'
+            ..error = currentL10n.theSshNetworkConnectionWasInterrupted;
+          session.devices.notifyListeners();
+          session.audio.setMuted(true);
+          await settleUi(tester);
+        },
       );
     });
     testWidgets('menu ${variant.name}', (tester) async {

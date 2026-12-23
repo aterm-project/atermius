@@ -728,7 +728,7 @@ async function main() {
     await waitForText(page, '账户创建');
     await waitForText(page, '已启用多重身份验证');
     reportBoolean('mfa_totp_enabled_audit_label_visible', true);
-    assertThat(await page.getByText('Vault 冲突已解决', { exact: true }).count() === 0,
+    assertThat(await page.getByText('保险库冲突已解决', { exact: true }).count() === 0,
       'account audit scope rendered the Vault conflict-resolution event');
     reportBoolean('account_scope_hides_vault_conflict_event', true);
     reportBoolean('account_scope_event_visible', true);
@@ -816,7 +816,7 @@ async function main() {
 
     setStage('open active Vault audit scope');
     const vaultScopeStart = apiEvents.length;
-    await page.getByText('当前 Vault', { exact: true }).click();
+    await page.getByText('当前保险库', { exact: true }).click();
     setStage('wait for active Vault scope notice');
     await waitForText(page, '当前显示');
     setStage('wait for active Vault audit response');
@@ -842,9 +842,9 @@ async function main() {
     const auditRefreshButton = await button(page, '刷新');
     await waitFor(async () => await auditRefreshButton.isEnabled());
     setStage('wait for active Vault created label');
-    await waitFor(async () => await visibleFlutterSemanticsCount(page, 'Vault 已创建') > 0);
+    await waitFor(async () => await visibleFlutterSemanticsCount(page, '保险库已创建') > 0);
     setStage('wait for active Vault conflict-resolution label');
-    const conflictLabelCount = await visibleFlutterSemanticsCount(page, 'Vault 冲突已解决');
+    const conflictLabelCount = await visibleFlutterSemanticsCount(page, '保险库冲突已解决');
     reportCount('active_vault_conflict_resolution_visible_semantics', conflictLabelCount);
     assertThat(conflictLabelCount > 0,
       'active Vault page did not render the conflict-resolution action label');
@@ -1192,10 +1192,10 @@ async function main() {
     reportStatus('sibling_account_audit', siblingAccountAuditEvent.status);
 
     setStage('open sibling active Vault audit scope');
-    await waitFor(() => siblingPage.getByText('当前 Vault', { exact: true }).count()
+    await waitFor(() => siblingPage.getByText('当前保险库', { exact: true }).count()
       .then((count) => count === 1));
     const siblingVaultAuditStart = siblingApiEvents.length;
-    await siblingPage.getByText('当前 Vault', { exact: true }).click();
+    await siblingPage.getByText('当前保险库', { exact: true }).click();
     const siblingVaultAuditEvent = await waitForEvent(
       siblingApiEvents,
       (event) => event.route === 'audit' && event.sequence >= siblingVaultAuditStart,
@@ -1214,10 +1214,10 @@ async function main() {
       siblingConflictEvents[0].actor_device_id === visibleConflictEvents[0].actor_device_id,
     'approved sibling profile did not receive the same Vault conflict audit event');
     await waitFor(() => visibleFlutterSemanticsCount(
-      siblingPage, 'Vault 冲突已解决',
+      siblingPage, '保险库冲突已解决',
     ).then((count) => count > 0));
     const siblingConflictLabelCount = await visibleFlutterSemanticsCount(
-      siblingPage, 'Vault 冲突已解决',
+      siblingPage, '保险库冲突已解决',
     );
     reportStatus('sibling_active_vault_audit', siblingVaultAuditEvent.status);
     reportCount('sibling_conflict_resolution_events', siblingConflictEvents.length);

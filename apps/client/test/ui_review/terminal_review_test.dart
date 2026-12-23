@@ -7,7 +7,6 @@ import 'package:aterm_client/l10n/l10n.dart';
 import 'package:aterm_client/terminal/terminal_size_follow.dart';
 import 'package:aterm_client/terminal/terminal_tools.dart';
 import 'package:aterm_client/ui/session_workspace.dart';
-import 'package:aterm_client/ui/terminal_tools_sidebar.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:xterm/xterm.dart';
@@ -310,15 +309,22 @@ void main() {
             if (variant.platform == TargetPlatform.android) {
               await tester.longPressAt(at);
             } else {
-              // Held like a finger on a mouse button: the terminal's own
-              // recognizer takes a release that comes at once.
-              final press = await tester.startGesture(
+              await tester.tapAt(
                 at,
-                kind: PointerDeviceKind.mouse,
                 buttons: kSecondaryButton,
+                kind: PointerDeviceKind.mouse,
               );
-              await tester.pump(const Duration(milliseconds: 200));
-              await press.up();
+              await settleUi(tester);
+              for (final entry in ['copy', 'paste', 'select-all']) {
+                expect(
+                  find.byWidgetPredicate(
+                    (w) =>
+                        w is PopupMenuItem<String> &&
+                        (w.value ?? '').startsWith('terminal-$entry-'),
+                  ),
+                  findsOneWidget,
+                );
+              }
             }
           };
         },

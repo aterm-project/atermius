@@ -706,8 +706,6 @@ class _AnsibleInventoryImportDialogState
               ),
             ),
           IosListSection(
-            header: l10n.pasteOrChooseAStaticIni,
-            footer: l10n.savedInEncryptedHostMetadataFile,
             children: [
               IosPickerRow<String>(
                 rowKey: const ValueKey('ansible_inventory_source_selector'),
@@ -820,18 +818,6 @@ class _AnsibleInventoryImportDialogState
                       : c.secondaryLabel,
                   fontWeight: FontWeight.w600,
                 ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                IosMetrics.sectionHeaderInset,
-                0,
-                IosMetrics.sectionHeaderInset,
-                10,
-              ),
-              child: Text(
-                l10n.reviewEachFieldConflictManualEdits,
-                style: IosType.footnote.copyWith(color: c.secondaryLabel),
               ),
             ),
             if (plan?.staleMarkingAllowed == false &&

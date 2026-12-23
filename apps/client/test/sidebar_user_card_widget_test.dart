@@ -146,7 +146,7 @@ void main() {
     final h = await _Harness.create(admin: true);
     try {
       await h.pump(tester, const Size(1280, 800), locale: const Locale('zh'));
-      expect(tester.widget<Text>(find.byKey(_role)).data, '实例管理员');
+      expect(tester.widget<Text>(find.byKey(_role)).data, '根管理员');
       expect(
         find.descendant(of: find.byKey(_card), matching: find.byType(Text)),
         findsNWidgets(2),

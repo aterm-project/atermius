@@ -97,8 +97,7 @@ PaintPattern _paintsTrack({required double height, required Color color}) =>
     });
 
 /// The track of a switch that is off.
-Color _offTrack(AppPalette palette) =>
-    palette.text.withValues(alpha: palette.isDark ? .18 : .2);
+Color _offTrack(AppPalette palette) => palette.controlOff;
 
 void main() {
   tearDown(() => debugVisualPlatformWeb = null);

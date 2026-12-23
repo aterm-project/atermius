@@ -14,6 +14,7 @@ import '../../domain/models.dart';
 import '../../l10n/l10n.dart';
 import '../app_density.dart';
 import '../app_notice.dart';
+import '../page_kit.dart';
 import '../app_theme.dart';
 import '../credential_visibility/credential_visibility_widgets.dart';
 import 'cloud_access_common.dart';
@@ -663,15 +664,18 @@ class _LinkEditorState extends State<_LinkEditor> {
         ),
         LayoutBuilder(
           builder: (context, constraints) {
-            final field = TextField(
-              controller: redemptions,
-              enabled: !unlimitedRedemptions,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
-                labelText: l10n.cloudAccessMaxRedemptions,
-                helperText: l10n.cloudAccessMaxRedemptionsHelp,
-                helperMaxLines: 6,
+            final field = FieldLabel(
+              label: l10n.cloudAccessMaxRedemptions,
+              field: (labelText) => TextField(
+                controller: redemptions,
+                enabled: !unlimitedRedemptions,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: labelText,
+                  helperText: l10n.cloudAccessMaxRedemptionsHelp,
+                  helperMaxLines: 6,
+                ),
               ),
             );
             final unlimited = FilterChip(
@@ -701,14 +705,17 @@ class _LinkEditorState extends State<_LinkEditor> {
             );
           },
         ),
-        TextField(
-          controller: connections,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(
-            labelText: l10n.cloudAccessMaxConnections,
-            helperText: l10n.cloudAccessMaxConnectionsHelp,
-            helperMaxLines: 6,
+        FieldLabel(
+          label: l10n.cloudAccessMaxConnections,
+          field: (labelText) => TextField(
+            controller: connections,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(
+              labelText: labelText,
+              helperText: l10n.cloudAccessMaxConnectionsHelp,
+              helperMaxLines: 6,
+            ),
           ),
         ),
         const SizedBox(height: 8),
@@ -759,19 +766,24 @@ class _LinkEditorState extends State<_LinkEditor> {
           leading: const Icon(Icons.lock_outline, size: 18),
           title: Text(l10n.cloudAccessFilesLocked),
         ),
-        TextField(
-          controller: slug,
-          decoration: InputDecoration(
-            labelText: l10n.cloudAccessCustomSlug,
-            helperText: l10n.cloudAccessCustomSlugHelp,
-            helperMaxLines: 6,
-            prefixText: '/s/',
+        FieldLabel(
+          label: l10n.cloudAccessCustomSlug,
+          field: (labelText) => TextField(
+            controller: slug,
+            decoration: InputDecoration(
+              labelText: labelText,
+              helperText: l10n.cloudAccessCustomSlugHelp,
+              helperMaxLines: 6,
+              prefixText: '/s/',
+            ),
           ),
         ),
-        TextField(
-          controller: title,
-          decoration: InputDecoration(
-            labelText: l10n.cloudAccessGuestTitle,
+        const SizedBox(height: 4),
+        FieldLabel(
+          label: l10n.cloudAccessGuestTitle,
+          field: (labelText) => TextField(
+            controller: title,
+            decoration: InputDecoration(labelText: labelText),
           ),
         ),
         const SizedBox(height: 10),

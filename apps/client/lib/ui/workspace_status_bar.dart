@@ -51,6 +51,28 @@ class WorkspaceStatusBar extends StatelessWidget {
     builder: (context, _) => _build(context),
   );
 
+  String _fitting(BuildContext context, double width) {
+    final parts = detail.split(' · ');
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    );
+    final style = DefaultTextStyle.of(
+      context,
+    ).style.merge(const TextStyle(fontSize: 11));
+    var shown = parts.first;
+    for (var count = 2; count <= parts.length; count++) {
+      final longer = parts.take(count).join(' · ');
+      painter.text = TextSpan(text: longer, style: style);
+      painter.layout();
+      if (painter.width > width) break;
+      shown = longer;
+    }
+    painter.dispose();
+    return shown;
+  }
+
   Widget _build(BuildContext context) {
     if ((Theme.of(context).platform == TargetPlatform.android ||
             Theme.of(context).platform == TargetPlatform.iOS) &&
@@ -106,11 +128,17 @@ class WorkspaceStatusBar extends StatelessWidget {
                       child: GestureDetector(
                         onSecondaryTap: onProperties,
                         onTap: onProperties,
-                        child: Text(
-                          detail,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 11),
+                        // Parts are joined by " · ", the most important
+                        // first: those that fit are shown whole, the rest
+                        // are dropped.
+                        child: LayoutBuilder(
+                          builder: (context, room) => Text(
+                            _fitting(context, room.maxWidth),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            semanticsLabel: detail,
+                            style: const TextStyle(fontSize: 11),
+                          ),
                         ),
                       ),
                     ),

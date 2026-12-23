@@ -151,6 +151,9 @@ class _PasswordFieldState extends State<PasswordField> {
     // but never reads its text or reaches the show button.
     return McpUiScope.secret(
       child: TextField(
+      textAlignVertical: widget.canReveal || widget.decoration.prefixIcon != null
+          ? TextAlignVertical.center
+          : null,
       key: fieldKey,
       controller: widget.controller,
       focusNode: widget.focusNode,

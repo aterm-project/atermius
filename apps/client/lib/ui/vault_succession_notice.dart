@@ -1,6 +1,7 @@
 /// Tells every member, once, that a manager took over a Vault from its owner.
 /// The clients can verify who signed it, not that the owner's account was
-/// disabled, so a person should see that it happened.
+/// disabled, so a person should see that it happened. A device is only told
+/// about takeovers made since it was added to the account.
 library;
 
 import 'dart:async';
@@ -40,6 +41,8 @@ class VaultSuccessionNotices {
   void _check() {
     if (_busy || !_ready) return;
     for (final vault in app.vaults) {
+      // Nothing to say about a Vault that is being deleted.
+      if (vault.status != 'active') continue;
       final latest = app.vaultSuccessions(vault.id).lastOrNull;
       if (latest == null ||
           !_handled.add('${vault.id}:${latest.membershipVersion}')) {
@@ -81,6 +84,18 @@ class VaultSuccessionNotices {
         vaultId,
       );
       if (succession.membershipVersion <= seen) return;
+      Future<void> markSeen() => app.secureStore.saveSeenVaultSuccession(
+        api.baseUrl,
+        accountId,
+        vaultId,
+        succession.membershipVersion,
+      );
+      final date = await _date(vaultId, succession.membershipVersion);
+      final added = await _deviceAdded();
+      if (date != null && added != null && date.isBefore(added)) {
+        await markSeen();
+        return;
+      }
       final names = <String, String>{};
       try {
         for (final member in await api.vaultMembers(vaultId)) {
@@ -91,7 +106,6 @@ class VaultSuccessionNotices {
       } catch (_) {
         // The account IDs are shown instead.
       }
-      final date = await _date(vaultId);
       final target = context();
       if (target == null ||
           !target.mounted ||
@@ -139,37 +153,43 @@ class VaultSuccessionNotices {
           );
         },
       );
-      await app.secureStore.saveSeenVaultSuccession(
-        api.baseUrl,
-        accountId,
-        vaultId,
-        succession.membershipVersion,
-      );
+      await markSeen();
     } catch (_) {
       // Shown again next time the app starts.
     }
   }
 
-  /// When the Vault log records it, for those who may read the log. The log
-  /// is read oldest first, so only its first pages are searched.
-  Future<DateTime?> _date(String vaultId) async {
-    DateTime? found;
+  /// When the server accepted this step of the Vault's membership chain,
+  /// which every member may read. Without it the notice is shown undated.
+  Future<DateTime?> _date(String vaultId, int membershipVersion) async {
     try {
-      String? cursor;
-      for (var page = 0; page < 10; page++) {
-        final result = await app.api!.audit(cursor: cursor, limit: 200);
-        for (final event in result.events) {
-          if (event.vaultId == vaultId && event.action == 'vault.succession') {
-            found = event.occurredAt;
-          }
+      final chain = await app.api!.membership(
+        vaultId,
+        from: membershipVersion - 1,
+      );
+      for (final step in chain['manifests'] as List<dynamic>? ?? const []) {
+        if (step case {
+          'membership_version': final num version,
+          'created_at': final String at,
+        } when version == membershipVersion) {
+          return DateTime.tryParse(at);
         }
-        if (!result.hasMore) return found;
-        cursor = result.nextCursor;
       }
-    } catch (_) {
-      return null;
-    }
-    // A later succession may be further on: better no date than a wrong one.
+    } catch (_) {}
+    return null;
+  }
+
+  /// When this device was added to the account.
+  Future<DateTime?> _deviceAdded() async {
+    final deviceId = app.session?.deviceId;
+    if (deviceId == null) return null;
+    try {
+      for (final device in await app.api!.devices()) {
+        if (device['device_id'] == deviceId) {
+          return DateTime.tryParse('${device['created_at']}');
+        }
+      }
+    } catch (_) {}
     return null;
   }
 }

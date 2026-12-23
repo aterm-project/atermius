@@ -172,8 +172,7 @@ class AdminFake {
       3 => 'expired',
       _ => 'pending',
     },
-    if (i == 1) 'consumed_at': '2026-10-02T09:00:00Z',
-    if (i == 2) 'revoked_at': '2026-10-02T09:00:00Z',
+    'issued_by': i == 2 ? null : _name(i == 1 ? 1 : 0),
   };
 
   Object _audit(int i) => {

@@ -417,13 +417,42 @@ class _SessionWorkspaceViewState extends State<SessionWorkspaceView> {
         // Split reuses the tab menu's flow, so fullscreen keeps both.
         final handleClose = grouped || mobile;
         final handleSplit = mobile && widget.onSplit != null;
-        Rect paneRect(({String id, Rect bounds}) pane) =>
-            immersive && selectedId == pane.id
+        // Panes too small to read on a phone or tablet are shown one at a
+        // time with a switcher. The layout itself is not changed: a larger
+        // window (or turning the phone) shows the split again.
+        final single =
+            mobile &&
+            !immersive &&
+            previewId == null &&
+            grouped &&
+            panes.any(
+              (pane) =>
+                  pane.bounds.width < _minPaneWidth ||
+                  pane.bounds.height < _minPaneHeight,
+            );
+        final shownId = panes.any((pane) => pane.id == selectedId)
+            ? selectedId
+            : panes.first.id;
+        // 48 for the finger, and the gap below the buttons.
+        final switcherHeight = single ? 52.0 : 0.0;
+        final singleRect = Rect.fromLTRB(
+          0,
+          switcherHeight,
+          constraints.maxWidth,
+          constraints.maxHeight,
+        );
+        // Hidden panes take the same size, so their terminals are not resized
+        // to the slivers of the split.
+        Rect paneRect(({String id, Rect bounds}) pane) => single
+            ? singleRect
+            : immersive && selectedId == pane.id
             ? Offset.zero & constraints.biggest
             : pane.bounds;
+        bool hidden(String id) =>
+            (immersive && selectedId != id) || (single && shownId != id);
         _publishShown({
           for (final pane in panes)
-            if (!immersive || selectedId == pane.id) pane.id,
+            if (!hidden(pane.id)) pane.id,
         });
         return PopScope(
           canPop: !immersive,
@@ -448,8 +477,7 @@ class _SessionWorkspaceViewState extends State<SessionWorkspaceView> {
                       paneRect(pane).left, paneRect(pane).right, contentWidth,
                     ),
                     child: Offstage(
-                    offstage:
-                        immersive && selectedId != pane.id,
+                    offstage: hidden(pane.id),
                     // Each pane is a frame: its dialogs cover only the pane.
                     child: DialogFrame(
                     id: pane.id,
@@ -548,7 +576,31 @@ class _SessionWorkspaceViewState extends State<SessionWorkspaceView> {
                   ),
                   ),
                 ),
-              if (!immersive)
+              if (single)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  right: 0,
+                  height: switcherHeight,
+                  child: AppNoticeKeepClear(
+                    child: _PaneSwitcher(
+                      panes: [
+                        for (final pane in panes)
+                          (
+                            id: pane.id,
+                            label: widget.paneLabel?.call(pane.id) ?? pane.id,
+                            status: widget.paneStatus?.call(pane.id),
+                          ),
+                      ],
+                      selectedId: shownId,
+                      onSelect: (id) {
+                        widget.controller.activate(id);
+                        widget.onSelect?.call(id);
+                      },
+                    ),
+                  ),
+                ),
+              if (!immersive && !single)
                 for (final divider in dividers)
                   Positioned.fromRect(
                     key: ObjectKey(divider.split),
@@ -574,6 +626,87 @@ class _SessionWorkspaceViewState extends State<SessionWorkspaceView> {
       },
     ),
   );
+}
+
+/// Below this a split pane is unreadable.
+const _minPaneWidth = 150.0;
+const _minPaneHeight = 120.0;
+
+/// One button for every pane of a split that is shown one pane at a time.
+class _PaneSwitcher extends StatelessWidget {
+  const _PaneSwitcher({
+    required this.panes,
+    required this.selectedId,
+    required this.onSelect,
+  });
+
+  final List<({String id, String label, String? status})> panes;
+  final String? selectedId;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final density = AppDensity.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, pane) in panes.indexed) ...[
+            if (index > 0) const SizedBox(width: 4),
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: pane.id == selectedId,
+                child: Material(
+                  key: ValueKey('pane-switch-${pane.id}'),
+                  color: pane.id == selectedId
+                      ? palette.fill
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(density.radiusMd),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => onSelect(pane.id),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        // A pane out of sight still says that it needs a look.
+                        if (pane.status != null &&
+                            pane.status != 'connected') ...[
+                          Icon(
+                            Icons.circle,
+                            size: 7,
+                            color: pane.status == 'connecting'
+                                ? palette.orange
+                                : palette.red,
+                          ),
+                          const SizedBox(width: 4),
+                        ],
+                        Flexible(
+                          child: Text(
+                            pane.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: density.textSize(12),
+                              color: pane.id == selectedId
+                                  ? palette.text
+                                  : palette.muted,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// A restrained dark separator; the full six-pixel lane still accepts drags.
@@ -1121,11 +1254,17 @@ class _SessionPaneDropTargetState extends State<_SessionPaneDropTarget> {
           behavior: HitTestBehavior.opaque,
           excludeFromSemantics: true,
           onTap: _toggleControls,
+          // The capsule sits in the same place for a mouse and a finger;
+          // only the finger's area reaches further down.
           child: SizedBox(
-            width: 44,
-            height: 24,
-            child: Center(
+            width: AppDensity.of(context).isCompact ? 44 : 48,
+            height: AppDensity.of(context).isCompact ? 24 : 48,
+            child: Align(
+              alignment: Alignment.topCenter,
               child: Container(
+                // Above the first line of a terminal and the path bar of a
+                // file browser.
+                margin: const EdgeInsets.only(top: 3),
                 width: 24,
                 height: 4,
                 // A white capsule; its shadow sets it off from light content.

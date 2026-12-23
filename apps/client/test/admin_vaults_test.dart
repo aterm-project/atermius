@@ -180,6 +180,7 @@ void main() {
         expect(harness.api.listOffsets, [0]);
 
         harness.api.pages.addAll([
+          _page([_vault(_vaultId, quota: 4096)], offset: 0),
           _page([_vault(_vaultId, quota: 8192)], offset: 0),
           _page([
             _vault(_secondVaultId, owner: 'dana@example.test'),
@@ -188,16 +189,21 @@ void main() {
         await tester.ensureVisible(find.text('Edit quota'));
         await tester.tap(find.text('Edit quota'));
         await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextField).last, '8192');
+        // Saving what the dialog opened with keeps the exact bytes.
         await tester.tap(find.text('Save quota'));
         await tester.pumpAndSettle();
-
-        expect(harness.api.quotaWrites, [(_vaultId, 8192)]);
-        expect(harness.api.listOffsets, [0, 0]);
-        expect(
-          find.textContaining('quota updated to 8192 bytes'),
-          findsOneWidget,
+        expect(harness.api.quotaWrites, [(_vaultId, 4096)]);
+        harness.api.quotaWrites.clear();
+        await tester.ensureVisible(find.text('Edit quota'));
+        await tester.tap(find.text('Edit quota'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byKey(const ValueKey('admin_vault_quota_value')),
+          '8',
         );
+        await tester.tap(find.text('Save quota'));
+        await tester.pumpAndSettle();
+        expect(harness.api.quotaWrites, [(_vaultId, 8 << 20)]);
         await tester.tap(find.byKey(const ValueKey('admin_sheet_close')));
         await tester.pumpAndSettle();
         expect(find.textContaining('8.0 KiB'), findsOneWidget);
@@ -205,7 +211,7 @@ void main() {
         await tester.ensureVisible(find.text('Next'));
         await tester.tap(find.text('Next'));
         await tester.pumpAndSettle();
-        expect(harness.api.listOffsets, [0, 0, 50]);
+        expect(harness.api.listOffsets, [0, 0, 0, 50]);
         expect(find.text('dana@example.test'), findsOneWidget);
         expect(
           find.byKey(const ValueKey('admin_vault_$_secondVaultId')),

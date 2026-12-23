@@ -719,6 +719,7 @@ class _TerminalPaletteGalleryState extends State<TerminalPaletteGallery> {
               SizedBox(
                 width: 240,
                 child: TextField(
+                  textAlignVertical: TextAlignVertical.center,
                   key: const ValueKey('terminal_palette_search'),
                   controller: _query,
                   onChanged: (_) => setState(() {}),

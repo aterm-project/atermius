@@ -1186,7 +1186,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('local_group_color')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('#4FC3F7').last);
+      await tester.tap(find.text(currentL10n.hostsColorBlue).last);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('local_group_save')));
       await pumpUntilIdle(tester);

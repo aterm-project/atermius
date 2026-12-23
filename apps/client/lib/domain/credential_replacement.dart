@@ -255,7 +255,7 @@ Future<({List<ReplacementRow> rows, int unreadable})> replacementRows({
   final rows = <ReplacementRow>[];
   for (final (record, host) in hosts) {
     for (final endpoint in host.endpoints) {
-      final address = '${host.address}:${endpoint.port}';
+      final address = displayEndpoint(host.address, endpoint.port);
       final login = endpoint.login;
       if (login == null) {
         final id = endpoint.credentialId ?? groupDefault(host.groupId);

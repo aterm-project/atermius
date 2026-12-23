@@ -152,7 +152,11 @@ class _WidgetAuditApi extends ApiClient {
   final List<ApiException> errors = [];
 
   @override
-  Future<AuditPage> audit({String? cursor, int limit = 100}) async {
+  Future<AuditPage> audit({
+    String? cursor,
+    int limit = 100,
+    bool newestFirst = false,
+  }) async {
     if (!response.isCompleted) return response.future;
     if (errors.isNotEmpty) throw errors.removeAt(0);
     if (pages.isEmpty) throw StateError('No fake audit page configured');

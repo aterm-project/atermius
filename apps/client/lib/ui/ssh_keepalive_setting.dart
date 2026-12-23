@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../ssh/ssh_keepalive_policy.dart';
 import '../terminal/paste_safety.dart';
-import 'app_density.dart';
 import 'app_theme.dart';
+import 'page_kit.dart';
 
 /// 设备级「长连接保活与链路健康」设置卡片（四语自适应）。
 ///
@@ -130,64 +130,38 @@ class SshKeepaliveSetting extends StatelessWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<int>(
-              borderRadius: dropdownRadius(context),
-              key: const ValueKey('ssh_keepalive_interval_dropdown'),
-              initialValue: policy.intervalSeconds,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: _t(
+            WrappingDropdownField<int>(
+              fieldKey: const ValueKey('ssh_keepalive_interval_dropdown'),
+              label: _t(
                   context,
                   zh: '保活心跳间隔',
                   en: 'Keepalive interval',
                   ja: 'ハートビート間隔',
                   ru: 'Интервал keepalive',
                 ),
-              ),
-              items: [
-                for (final seconds in sshKeepaliveIntervalChoices)
-                  DropdownMenuItem<int>(
-                    key: ValueKey('ssh_keepalive_interval_option_$seconds'),
-                    value: seconds,
-                    child: Text(
-                      _intervalLabel(context, seconds),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
+              value: policy.intervalSeconds,
+              choices: sshKeepaliveIntervalChoices,
+              textOf: (value) => _intervalLabel(context, value),
+              keyOf: (value) => ValueKey('ssh_keepalive_interval_option_$value'),
               onChanged: (seconds) {
                 if (seconds == null) return;
                 unawaited(keepalive.setIntervalSeconds(seconds));
               },
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<int>(
-              borderRadius: dropdownRadius(context),
-              key: const ValueKey('ssh_keepalive_max_missed_dropdown'),
-              initialValue: policy.maxMissed,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: _t(
+            WrappingDropdownField<int>(
+              fieldKey: const ValueKey('ssh_keepalive_max_missed_dropdown'),
+              label: _t(
                   context,
                   zh: '僵死断流判定阈值',
                   en: 'Dead peer threshold',
                   ja: '無応答切断しきい値',
                   ru: 'Порог обрыва связи',
                 ),
-              ),
-              items: [
-                for (final count in sshKeepaliveMaxMissedChoices)
-                  DropdownMenuItem<int>(
-                    key: ValueKey('ssh_keepalive_max_missed_option_$count'),
-                    value: count,
-                    child: Text(
-                      _maxMissedLabel(context, count),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
+              value: policy.maxMissed,
+              choices: sshKeepaliveMaxMissedChoices,
+              textOf: (value) => _maxMissedLabel(context, value),
+              keyOf: (value) => ValueKey('ssh_keepalive_max_missed_option_$value'),
               onChanged: policy.enabled
                   ? (count) {
                       if (count == null) return;
@@ -196,32 +170,19 @@ class SshKeepaliveSetting extends StatelessWidget {
                   : null,
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<int>(
-              borderRadius: dropdownRadius(context),
-              key: const ValueKey('ssh_keepalive_rekey_dropdown'),
-              initialValue: policy.rekeyMinutes,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: _t(
+            WrappingDropdownField<int>(
+              fieldKey: const ValueKey('ssh_keepalive_rekey_dropdown'),
+              label: _t(
                   context,
                   zh: '长连接会话密钥轮换',
                   en: 'Long-session key rotation (rekey)',
                   ja: '長時間セッションの鍵ローテーション',
                   ru: 'Ротация ключей сессии (rekey)',
                 ),
-              ),
-              items: [
-                for (final minutes in sshKeepaliveRekeyMinutesChoices)
-                  DropdownMenuItem<int>(
-                    key: ValueKey('ssh_keepalive_rekey_option_$minutes'),
-                    value: minutes,
-                    child: Text(
-                      _rekeyLabel(context, minutes),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
+              value: policy.rekeyMinutes,
+              choices: sshKeepaliveRekeyMinutesChoices,
+              textOf: (value) => _rekeyLabel(context, value),
+              keyOf: (value) => ValueKey('ssh_keepalive_rekey_option_$value'),
               onChanged: (minutes) {
                 if (minutes == null) return;
                 unawaited(keepalive.setRekeyMinutes(minutes));

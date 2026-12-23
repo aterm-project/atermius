@@ -162,6 +162,9 @@ class _IosUnlockViewState extends State<IosUnlockView> {
   }
 
   Widget _buildContent(BuildContext context, IosColors c) {
+    // A small phone with large text: less air, so that the button is on screen.
+    final compact = MediaQuery.sizeOf(context).height < 640;
+    final tile = compact ? 48.0 : 64.0;
     final canSubmit = !widget.busy && widget.onUnlock != null;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -185,13 +188,13 @@ class _IosUnlockViewState extends State<IosUnlockView> {
               icon: IosIcons.lock,
               color: c.tint,
               glyphColor: c.onTint,
-              size: 64,
-              radius: 18,
-              glyphSize: 30,
+              size: tile,
+              radius: compact ? 14 : 18,
+              glyphSize: compact ? 24 : 30,
             ),
           ),
         ),
-        const SizedBox(height: 20),
+        SizedBox(height: compact ? 10 : 20),
         Text(
           widget.title,
           textAlign: TextAlign.center,
@@ -292,7 +295,7 @@ class _IosUnlockViewState extends State<IosUnlockView> {
             ),
           ),
         ],
-        const SizedBox(height: 24),
+        SizedBox(height: compact ? 14 : 24),
         if (!widget.requiresPassword && widget.passwordlessHint != null) ...[
           Text(
             widget.passwordlessHint!,
@@ -347,7 +350,7 @@ class _IosUnlockViewState extends State<IosUnlockView> {
                           ? null
                           : () => setState(() => _obscure = !_obscure),
                       child: SizedBox.square(
-                        dimension: 38,
+                        dimension: 44,
                         child: Icon(
                           _obscure
                               ? Icons.visibility_rounded
@@ -403,7 +406,7 @@ class _IosUnlockViewState extends State<IosUnlockView> {
           ),
         ),
         if (widget.secondaryActions.isNotEmpty) ...[
-          const SizedBox(height: 18),
+          SizedBox(height: compact ? 8 : 18),
           for (final action in widget.secondaryActions)
             Padding(
               padding: const EdgeInsets.only(top: 4),

@@ -189,7 +189,7 @@ class _CloudSshHostListState extends State<CloudSshHostList> {
     final join =
         widget.onJoinable != null &&
         !_joinRefused &&
-        app.cloudSshJoinAvailable &&
+        app.sessionJoinAvailable &&
         app.vaultIsShared(app.currentVaultId);
     if (_loading || app.workspaceLocked) return;
     if (!join) _setJoinable(const []);
@@ -222,7 +222,7 @@ class _CloudSshHostListState extends State<CloudSshHostList> {
     }
     try {
       if (join && current()) {
-        final joinable = await CloudSshApi(api, vault).joinable();
+        final joinable = await app.joinableSessions(vault);
         if (current()) _setJoinable(joinable);
       }
     } on ApiException catch (error) {
@@ -324,7 +324,7 @@ Future<void> openRunningCloudSshHost(
     case HostSessionJoin(:final window):
       final approved = await showCloudSshJoinDialog(
         context,
-        CloudSshApi(app.api!, vault),
+        app.sessionJoinApi(vault, window),
         window,
       );
       if (!approved ||

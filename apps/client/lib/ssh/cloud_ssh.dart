@@ -29,6 +29,29 @@ class CloudSshSession {
 /// The server lets members join each other's running windows.
 const cloudSshJoinCapability = 'cloud_ssh_join_v1';
 
+/// What the participants control of a shared window can ask for, whether the
+/// window is hosted by the server or by a member's own device.
+abstract interface class SharedWindowActions {
+  /// Starter only.
+  void decide(String requestId, {required bool allow});
+  void takeControl();
+  void removeGuest(String userId);
+
+  /// Whether [removeGuest] can put out this one person.
+  bool canRemove(String userId);
+
+  /// Guest only.
+  void requestControl();
+  void releaseControl();
+}
+
+/// Asking to be let into a colleague's window.
+abstract interface class SharedJoinApi {
+  Future<({String id, DateTime expiresAt})> requestJoin(String sessionId);
+  Future<CloudSshJoinStatus> joinStatus(String sessionId, String requestId);
+  Future<void> withdrawJoin(String sessionId, String requestId);
+}
+
 /// Another member's running window that can be asked to join.
 @immutable
 class CloudSshJoinable {
@@ -39,20 +62,38 @@ class CloudSshJoinable {
     required this.columns,
     required this.rows,
     required this.participants,
+    this.createdAt,
+    this.direct = false,
   });
 
-  CloudSshJoinable.fromJson(Map<String, dynamic> json)
+  CloudSshJoinable.fromJson(Map<String, dynamic> json, {this.direct = false})
     : sessionId = json['session_id'] as String,
       hostId = json['host_id'] as String,
       starter = json['starter_username'] as String? ?? '',
       columns = json['columns'] as int,
       rows = json['rows'] as int,
-      participants = json['participants'] as int;
+      participants = json['participants'] as int,
+      createdAt = DateTime.tryParse('${json['created_at']}');
 
   final String sessionId;
   final String hostId;
   final String starter;
   final int columns, rows, participants;
+  final DateTime? createdAt;
+
+  /// The starter's own device runs the SSH connection.
+  final bool direct;
+
+  /// Both kinds in one list, newest first.
+  static List<CloudSshJoinable> merged(
+    Iterable<CloudSshJoinable> first,
+    Iterable<CloudSshJoinable> second,
+  ) {
+    final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+    return [...first, ...second]..sort(
+      (a, b) => (b.createdAt ?? epoch).compareTo(a.createdAt ?? epoch),
+    );
+  }
 }
 
 /// Somebody in a shared window.
@@ -142,7 +183,7 @@ class CloudSshRoster {
 
 enum CloudSshJoinStatus { pending, approved, denied, expired }
 
-class CloudSshApi {
+class CloudSshApi implements SharedJoinApi {
   CloudSshApi(this.api, this.vaultId);
   final ApiClient api;
   final String vaultId;
@@ -221,6 +262,7 @@ class CloudSshApi {
         .toList();
   }
 
+  @override
   Future<({String id, DateTime expiresAt})> requestJoin(String sessionId) async {
     final response = await api.post('$_path/$sessionId/join-requests', {});
     return (
@@ -229,6 +271,7 @@ class CloudSshApi {
     );
   }
 
+  @override
   Future<CloudSshJoinStatus> joinStatus(
     String sessionId,
     String requestId,
@@ -244,6 +287,7 @@ class CloudSshApi {
     };
   }
 
+  @override
   Future<void> withdrawJoin(String sessionId, String requestId) async {
     await api.delete('$_path/$sessionId/join-requests/$requestId');
   }
@@ -282,10 +326,9 @@ class CloudSshApi {
 
 /// Closing an attachment only leaves the window. Ending the PTY is an
 /// explicit, separately authenticated HTTP operation on [CloudSshApi].
-class CloudSshAttachment {
+class CloudSshAttachment implements SharedWindowActions {
   CloudSshAttachment._(this._channel, this._onResize, this.collaboration) {
     _ready.future.ignore();
-    output = _bytes.stream.transform(const Utf8Decoder(allowMalformed: true));
     _subscription = _channel.stream.listen(
       _receive,
       onError: (Object error) {
@@ -310,7 +353,9 @@ class CloudSshAttachment {
   final _ready = Completer<void>();
   final _done = Completer<void>();
   late final StreamSubscription<dynamic> _subscription;
-  late final Stream<String> output;
+  late final Stream<String> output = _bytes.stream.transform(
+    const Utf8Decoder(allowMalformed: true),
+  );
   bool _closed = false;
   bool remoteEnded = false;
   int columns = 80, rows = 24;
@@ -409,15 +454,20 @@ class CloudSshAttachment {
     _channel.sink.add(jsonEncode(frame));
   }
 
-  /// Starter only.
+  @override
   void decide(String requestId, {required bool allow}) =>
       _command({'type': 'decide', 'request_id': requestId, 'allow': allow});
+  @override
   void takeControl() => _command({'type': 'take_control'});
+  @override
+  bool canRemove(String userId) => true;
+  @override
   void removeGuest(String userId) =>
       _command({'type': 'remove', 'user_id': userId});
 
-  /// Guest only.
+  @override
   void requestControl() => _command({'type': 'request_control'});
+  @override
   void releaseControl() => _command({'type': 'release_control'});
 
   Future<void> close() async {

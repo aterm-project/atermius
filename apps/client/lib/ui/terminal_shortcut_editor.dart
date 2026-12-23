@@ -330,7 +330,9 @@ class _TerminalShortcutEditorState extends State<TerminalShortcutEditor> {
         IconButton(
           key: ValueKey('terminal_shortcut_record_${action.name}'),
           tooltip: l10n.r7UiShortcutRecordTooltip(label),
-          visualDensity: VisualDensity.compact,
+          visualDensity: AppDensity.of(context).isCompact
+              ? VisualDensity.compact
+              : null,
           isSelected: recording,
           onPressed: widget.enabled
               ? () => recording
@@ -343,7 +345,9 @@ class _TerminalShortcutEditorState extends State<TerminalShortcutEditor> {
         IconButton(
           key: ValueKey('terminal_shortcut_reset_${action.name}'),
           tooltip: l10n.r7UiShortcutReset(label),
-          visualDensity: VisualDensity.compact,
+          visualDensity: AppDensity.of(context).isCompact
+              ? VisualDensity.compact
+              : null,
           onPressed: widget.enabled && controller.text != fallback
               ? () => _set(action, fallback)
               : null,

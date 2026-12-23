@@ -597,6 +597,13 @@ String hostAddressIdentity(String address) {
   return value;
 }
 
+/// Address and port for people, an IPv6 address in brackets. Display only:
+/// what is stored, compared or sent keeps its own form.
+String displayEndpoint(String address, int port) =>
+    address.contains(':') && !address.startsWith('[')
+    ? '[$address]:$port'
+    : '$address:$port';
+
 class HostRecord {
   const HostRecord({
     required this.id,
@@ -928,10 +935,7 @@ class HostRecord {
       );
 
   /// For people: an IPv6 address is bracketed, as everywhere else.
-  String get endpoint =>
-      address.contains(':') && !address.startsWith('[')
-      ? '[$address]:$port'
-      : '$address:$port';
+  String get endpoint => displayEndpoint(address, port);
 
   String? validate() {
     final issue = _validateActive();

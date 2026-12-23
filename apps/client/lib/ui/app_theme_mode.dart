@@ -266,7 +266,8 @@ class AppThemeSettings extends StatelessWidget with IosFlushSettingsChild {
             label: l10n.themeSettingTitle,
             child: SizedBox(
               width: double.infinity,
-              child: CupertinoSlidingSegmentedControl<AppThemePreference>(
+              child: LayoutBuilder(
+              builder: (context, constraints) => CupertinoSlidingSegmentedControl<AppThemePreference>(
                 groupValue: current,
                 backgroundColor: colors.fill,
                 thumbColor: colors.isDark
@@ -286,10 +287,13 @@ class AppThemeSettings extends StatelessWidget with IosFlushSettingsChild {
                           horizontal: 8,
                           vertical: 7,
                         ),
-                        child: Text(
+                        child: IosSegmentLabel(
                           preference.label(l10n),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          width: IosSegmentLabel.widthIn(
+                            constraints.maxWidth,
+                            AppThemePreference.values.length,
+                            8,
+                          ),
                           style: IosType.footnote.copyWith(
                             color: colors.label,
                             fontWeight: preference == current
@@ -301,6 +305,7 @@ class AppThemeSettings extends StatelessWidget with IosFlushSettingsChild {
                     ),
                 },
               ),
+            ),
             ),
           ),
           if (current == AppThemePreference.system) ...[
@@ -527,7 +532,11 @@ class _AccentOption extends StatelessWidget {
           borderRadius: radius,
           onTap: onSelected,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            // 48 high for a finger.
+            padding: EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: AppDensity.of(context).isCompact ? 8 : 14,
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [

@@ -15855,10 +15855,10 @@ async function main() {
                 page, 'Choose the shortcut preference record to keep',
               ).catch(() => ({ visibleMatchCount: 0 }));
               const conflictMessageEvidence = await visibleSemanticTextEvidence(
-                page, '此 Vault 中终端快捷键偏好存在重复记录',
+                page, '此保险库中终端快捷键偏好存在重复记录',
               ).catch(() => ({ visibleMatchCount: 0 }));
               const unsupportedPreferenceEvidence = await visibleSemanticTextEvidence(
-                page, '此 Vault 含有当前客户端不支持的偏好设置。',
+                page, '此保险库含有当前客户端不支持的偏好设置。',
               ).catch(() => ({ visibleMatchCount: 0 }));
               const shortcutSaveButton = page.getByRole('button', {
                 name: 'Save shortcuts', exact: true,

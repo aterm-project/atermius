@@ -763,9 +763,13 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
     final l10n = context.l10n;
     final o = org;
     final myId = service.app.account?.accountId;
+    // A phone's bar cuts a long name, so there it heads the page instead.
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return Scaffold(
       appBar: AppBar(
-        title: Text(o == null ? l10n.cloudAccessOrganizations : '${o['name']}'),
+        title: Text(
+          o == null || narrow ? l10n.cloudAccessOrganizations : '${o['name']}',
+        ),
         actions: [
           if (manager)
             PopupMenuButton<String>(
@@ -817,6 +821,15 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (narrow)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      '${o['name']}',
+                      key: const ValueKey('org-name'),
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
                 if (error != null)
                   Text(error!, style: TextStyle(color: context.palette.red)),
                 if (manager && service.app.instanceRolesAvailable)

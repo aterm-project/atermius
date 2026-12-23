@@ -1252,6 +1252,7 @@ class _TermiusTransferDialogState extends State<TermiusTransferDialog> {
                 children: [
                   Expanded(
                     child: TextField(
+                      textAlignVertical: TextAlignVertical.center,
                       key: const ValueKey('termius_import_fallback_username'),
                       controller: _fallbackUserController,
                       enabled: !_busy,
@@ -1712,10 +1713,6 @@ class _TermiusTransferDialogState extends State<TermiusTransferDialog> {
           ],
         ),
       IosListSection(
-        header: l10n.r7ImportIntro,
-        footer:
-            '${l10n.r7ImportTemplateColumns}\n${l10n.r7ImportNativeUnsupported}\n'
-            '${l10n.mobaXtermImportHelp}',
         separatorIndent: IosListSection.indentForIcon(),
         children: [
           IosListRow(
@@ -1944,7 +1941,6 @@ class _TermiusTransferDialogState extends State<TermiusTransferDialog> {
 
     return [
       IosListSection(
-        header: l10n.r7ImportExportIntro,
         footer: !csv && !bundle ? l10n.r7ImportExportOpenSshNoSecrets : null,
         children: [
           IosListRow(

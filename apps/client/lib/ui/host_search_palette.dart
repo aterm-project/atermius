@@ -106,9 +106,12 @@ Future<HostSearchSelection?> showHostSearchPalette(
     if (route.isActive) navigator.removeRoute(route);
   }
 
+  final backdrop = appDialogBackdrop(context);
   route = AppDialogRoute<HostSearchSelection>(
     context: context,
     motion: AppDialogMotion.palette,
+    backdropFilter: backdrop.filter,
+    barrierColor: backdrop.barrier,
     builder: (_) => _HostSearchPalette(
       hosts: hosts,
       groups: groups,
@@ -561,7 +564,7 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
                         ),
                       ),
                       if (constraints.maxWidth >= 420)
-                        Flexible(
+                        Expanded(
                           child: Text(
                             _keyboardHint(context),
                             key: const ValueKey('host_search_keyboard_hint'),

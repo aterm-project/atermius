@@ -529,15 +529,12 @@ class _RecordHistoryDialogState extends State<RecordHistoryDialog> {
           }
           final history = snapshot.data!;
           final entries = history.entries;
-          final limit = history.historyLimit ?? app.recordHistoryLimit;
           final canRestore = _canRestore;
           final muted = TextStyle(fontSize: 12, color: context.palette.muted);
           return Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (limit != null)
-                Text(context.l10n.recordHistoryKeepsLimit(limit), style: muted),
               if (!canRestore) ...[
                 const SizedBox(height: 4),
                 Text(

@@ -439,6 +439,7 @@ class _ConnectionSourceFieldState extends State<ConnectionSourceField>
       decoration: InputDecoration(
         labelText: l10n.connectionSourceTitle,
         prefixIcon: const Icon(Icons.alt_route_rounded),
+        prefixIconConstraints: dropdownIconConstraints(context),
         helperText: selected.helper,
         helperMaxLines: 2,
         // A source that cannot be used now is saved anyway (I27): the line

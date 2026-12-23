@@ -415,6 +415,8 @@ class TerminalViewState extends State<TerminalView> {
       textStyle: widget.textStyle,
       readOnly: widget.readOnly,
       onPaste: _pasteText,
+      onSelectAll: () =>
+          invoke(const SelectAllTextIntent(SelectionChangedCause.toolbar)),
       child: child,
     );
 
@@ -427,6 +429,15 @@ class TerminalViewState extends State<TerminalView> {
     );
 
     return child;
+  }
+
+  /// The selection of this view, the given controller or its own.
+  TerminalController get controller => _controller;
+
+  /// Runs [intent] (copy, paste, select all) as its shortcut would, for menus.
+  void invoke(Intent intent) {
+    final inner = _viewportKey.currentContext;
+    if (inner != null) Actions.maybeInvoke(inner, intent);
   }
 
   void requestKeyboard() {

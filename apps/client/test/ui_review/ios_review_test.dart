@@ -2,6 +2,7 @@
 // ios_review_fixture.dart. One walk per variant and group of pages.
 import 'package:flutter/cupertino.dart' show CupertinoButton;
 import 'package:flutter/foundation.dart';
+import 'package:aterm_client/l10n/l10n.dart';
 import 'package:aterm_client/ui/ios_native/ios_large_title_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -18,12 +19,14 @@ void main() {
     Future<void> Function(IosShoot s, IosFixture f) body, {
     bool seed = true,
     bool unlock = true,
+    bool empty = false,
     List<IosVariant> variants = iosVariants,
   }) {
     for (final variant in variants) {
       testWidgets('$area ${variant.name}', (tester) async {
         final f = IosFixture();
         await tester.runAsync(() => f.setUp(seed: seed));
+        if (empty) await tester.runAsync(f.forgetProfile);
         final s = IosShoot(tester, variant, area);
         try {
           await s.start(f.flow());
@@ -220,6 +223,14 @@ void main() {
   walk('sheets', (s, f) async {
     await s.tapKey('ios_host_info_${f.hostIds[0]}');
     await s.shot('host_editor');
+    final form = s.tester.state<ScrollableState>(
+      find
+          .ancestor(
+            of: s.key('local_host_name'),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     if (s.key('local_host_ios_advanced_toggle').evaluate().isEmpty) {
       await s.tester.scrollUntilVisible(
         s.key('local_host_ios_advanced_toggle'),
@@ -234,6 +245,9 @@ void main() {
     }
     await s.tapKey('local_host_ios_advanced_toggle');
     await s.shot('host_editor_advanced');
+    // At the largest text the advanced rows push the name field out of the list.
+    form.position.jumpTo(0);
+    await s.rest();
     await s.tester.enterText(s.key('local_host_name'), 'changed');
     await s.tester.enterText(s.key('local_host_address'), '');
     await s.tapKey('local_host_save');
@@ -276,7 +290,11 @@ void main() {
     await s.shot('terminal');
     await s.tapKey('ios_session_bar_more');
     await s.shot('terminal_menu');
-    await s.pop();
+    // Ask to disconnect, photograph the question and leave the session be.
+    await s.tapKey('ios_menu_ios_session_disconnect');
+    await s.shot('disconnect_confirm');
+    await s.tester.tapAt(const Offset(20, 40));
+    await s.idle();
     await s.tapKey('ios_session_bar_title');
     await s.shot('switcher');
     await s.pop();
@@ -292,7 +310,37 @@ void main() {
     await s.pop();
     await s.tapKey('ios_session_bar_more');
     await s.shot('terminal_menu_two');
-    await s.tapKey('ios_menu_ios_session_disconnect');
-    await s.shot('disconnect_confirm');
+  });
+
+  walk('start', unlock: false, (s, f) async {
+    final create = find.text(
+      lookupAppLocalizations(Locale(s.variant.language)).createNewProfile,
+    );
+    await s.tap(create, what: 'create profile');
+    await s.shot('create_sheet');
+  });
+
+  walk('first', unlock: false, empty: true, (s, f) async {
+    await s.shot('create');
+  });
+
+  walk('ipad', variants: iPadVariants, (s, f) async {
+    await s.shot('home');
+    await s.tap(
+      find.text(lookupAppLocalizations(Locale(s.variant.language)).settings),
+      what: 'sidebar settings',
+    );
+    await s.shot('settings');
+    for (final id in ['workspace', 'remote-access', 'shortcuts']) {
+      final category = s.key('settings_category_$id');
+      // Not on iOS: the background service and start at login.
+      expect(
+        category,
+        id == 'remote-access' ? findsNothing : findsOneWidget,
+      );
+      if (category.evaluate().isEmpty) continue;
+      await s.tap(category);
+      await s.shot('settings_$id');
+    }
   });
 }

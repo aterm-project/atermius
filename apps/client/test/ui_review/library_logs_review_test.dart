@@ -1,5 +1,4 @@
 // Session logs, the port forwarding page and its per-Host dialog.
-import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/domain/models.dart';
 import 'package:aterm_client/ssh/port_forward_runtime.dart';
 import 'package:aterm_client/terminal/session_log.dart';

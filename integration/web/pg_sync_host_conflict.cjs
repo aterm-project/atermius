@@ -1517,7 +1517,7 @@ async function main() {
       }
       if (!await reviewDialogTitle.isVisible().catch(() => false)) break;
       const errorText = await reviewSaveError.innerText().catch(() => '');
-      if (!errorText.includes('正在刷新 Vault 成员状态，请稍后再修改。') || attempt === 3) {
+      if (!errorText.includes('正在刷新保险库成员状态，请稍后再修改。') || attempt === 3) {
         result.reviewSaveDiagnostics = await captureReviewSaveDiagnostics();
         throw new Error('reviewed Host tuple save returned a non-retryable error');
       }

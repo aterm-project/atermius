@@ -219,7 +219,8 @@ Future<void> showHomeSerialConsoleUnavailable(BuildContext context) =>
       context: context,
       builder: (context) => AlertDialog(
         key: const ValueKey('home_serial_console_unavailable_dialog'),
-        title: Text(context.l10n.homeAddSerialConsoleUnavailable),
+        // The menu label names the platforms; here the line below does.
+        title: Text(context.l10n.homeAddSerialConsoleTitle),
         content: Text(context.l10n.theComSerialConsoleRequiresThe),
         actions: [
           TextButton(
@@ -383,11 +384,6 @@ class _HomeSerialConsoleDialogState extends State<_HomeSerialConsoleDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              l10n.homeAddSerialConsoleDetail,
-              style: TextStyle(color: context.palette.muted, height: 1.4),
-            ),
-            const SizedBox(height: 12),
             _portSuggestions(),
             const SizedBox(height: 8),
             TextField(

@@ -12,51 +12,180 @@ import '../app_motion.dart';
 import '../app_theme.dart';
 import 'cloud_access_common.dart';
 
-Widget _cell(Widget child) =>
-    Padding(padding: const EdgeInsets.fromLTRB(0, 5, 10, 5), child: child);
-
+/// The devices in the way of appointing a manager. With [app] and [vaultId]
+/// the list is read again, so that one of this account's own can be revoked
+/// from here.
 Future<void> showVaultUnreadyDevicesDialog(
   BuildContext context,
-  List<VaultUnreadyDevice> devices,
-) => showAppDialog<void>(
+  List<VaultUnreadyDevice> devices, {
+  AppController? app,
+  String? vaultId,
+}) => showAppDialog<void>(
   context: context,
-  builder: (dialogContext) {
-    final l10n = dialogContext.l10n;
-    final muted = TextStyle(fontSize: 12, color: dialogContext.palette.muted);
+  builder: (_) =>
+      _UnreadyDevicesDialog(devices: devices, app: app, vaultId: vaultId),
+);
+
+class _UnreadyDevicesDialog extends StatefulWidget {
+  const _UnreadyDevicesDialog({required this.devices, this.app, this.vaultId});
+
+  final List<VaultUnreadyDevice> devices;
+  final AppController? app;
+  final String? vaultId;
+
+  @override
+  State<_UnreadyDevicesDialog> createState() => _UnreadyDevicesDialogState();
+}
+
+class _UnreadyDevicesDialogState extends State<_UnreadyDevicesDialog> {
+  late List<VaultUnreadyDevice> _devices = widget.devices;
+  List<VaultUnreadyDevice> _dormant = const [];
+  bool _busy = false;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_reload());
+  }
+
+  /// A failed read keeps what is shown.
+  Future<void> _reload() async {
+    final app = widget.app, vaultId = widget.vaultId;
+    if (app == null || vaultId == null) return;
+    try {
+      final overview = await app.loadVaultManagers(vaultId);
+      if (!mounted) return;
+      if (overview.unreadyDevices.isEmpty && _devices.isNotEmpty) {
+        // Nothing is in the way any more.
+        Navigator.pop(context);
+        return;
+      }
+      setState(() {
+        _devices = overview.unreadyDevices;
+        _dormant = overview.dormantDevices;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _revoke(VaultUnreadyDevice device) async {
+    final l10n = context.l10n;
+    if (!await confirmCloudAction(
+      context,
+      title: l10n.revokeDevice2,
+      message: l10n.nameWillLoseAccountAccessAnd(device.deviceName),
+      action: l10n.revokeDevice,
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.app!.revokeDevice(device.deviceId!);
+      await _reload();
+    } catch (error) {
+      _error = error;
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final app = widget.app;
     return AlertDialog(
       key: const ValueKey('vault-manager-unready'),
       title: Text(l10n.vaultManagerDevicesTitle),
       content: SizedBox(
-        width: appDialogWidth(dialogContext, 420),
+        width: appDialogWidth(context, 440),
         child: SingleChildScrollView(
-          child: Table(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TableRow(
-                children: [
-                  _cell(Text(l10n.vaultManagerColumnPerson, style: muted)),
-                  _cell(Text(l10n.vaultManagerColumnDevice, style: muted)),
-                ],
-              ),
-              for (final device in devices)
-                TableRow(
-                  children: [
-                    _cell(Text(device.username)),
-                    _cell(Text(device.deviceName)),
-                  ],
+              if (_busy) const LinearProgressIndicator(),
+              if (_error case final error?)
+                Text(
+                  app!.friendlyError(error),
+                  style: TextStyle(color: context.palette.red),
                 ),
+              for (final device in _devices)
+                _deviceRow(
+                  context,
+                  device,
+                  onRevoke:
+                      app != null &&
+                          device.deviceId != null &&
+                          device.deviceId != app.identity?.deviceId
+                      ? () => unawaited(_revoke(device))
+                      : null,
+                  enabled: !_busy,
+                ),
+              ..._dormantDevices(context, _dormant),
             ],
           ),
         ),
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(dialogContext),
+          onPressed: () => Navigator.pop(context),
           child: Text(l10n.close),
         ),
       ],
     );
-  },
-);
+  }
+}
+
+/// Whose it is, which one and when it was last used.
+Widget _deviceRow(
+  BuildContext context,
+  VaultUnreadyDevice device, {
+  VoidCallback? onRevoke,
+  bool enabled = true,
+}) {
+  final l10n = context.l10n;
+  final used = device.lastUsed;
+  return CloudRow(
+    title: Text(device.username),
+    subtitle: Text(
+      [
+        device.deviceName,
+        if (used != null)
+          l10n.devicesLastActive(
+            MaterialLocalizations.of(context).formatShortDate(used.toLocal()),
+          ),
+      ].join(' · '),
+    ),
+    actions: [
+      if (onRevoke != null)
+        TextButton(
+          key: ValueKey('vault-manager-revoke-${device.deviceId}'),
+          style: TextButton.styleFrom(foregroundColor: context.palette.red),
+          onPressed: enabled ? onRevoke : null,
+          child: Text(l10n.revokeDevice),
+        ),
+    ],
+  );
+}
+
+List<Widget> _dormantDevices(
+  BuildContext context,
+  List<VaultUnreadyDevice> devices,
+) => [
+  if (devices.isNotEmpty) ...[
+    Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 4),
+      child: Text(
+        context.l10n.vaultManagerDormantTitle,
+        style: TextStyle(fontSize: 12, color: context.palette.muted),
+      ),
+    ),
+    for (final device in devices) _deviceRow(context, device),
+  ],
+];
 
 /// Appoints or removes a manager of the selected Vault. When devices are in
 /// the way they are listed; other failures are thrown.
@@ -66,11 +195,17 @@ Future<void> changeVaultManager(
   required String userId,
   required bool manager,
 }) async {
+  final vaultId = app.activeVault?.id;
   try {
     await app.setVaultManager(userId, manager);
   } on VaultManagerDevicesNotReady catch (error) {
     if (context.mounted) {
-      await showVaultUnreadyDevicesDialog(context, error.devices);
+      await showVaultUnreadyDevicesDialog(
+        context,
+        error.devices,
+        app: app,
+        vaultId: vaultId,
+      );
     }
   }
 }
@@ -182,13 +317,24 @@ class _ManagersDialog extends StatefulWidget {
 class _ManagersDialogState extends State<_ManagersDialog> {
   bool _busy = true;
   Object? _error;
+  List<VaultUnreadyDevice> _dormant = const [];
 
   AppController get app => widget.app;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_run(() => app.refreshVaultMembers(vaultId: widget.vaultId)));
+    unawaited(
+      _run(() async {
+        await app.refreshVaultMembers(vaultId: widget.vaultId);
+        try {
+          _dormant = (await app.loadVaultManagers(widget.vaultId))
+              .dormantDevices;
+        } catch (_) {
+          // Only for information.
+        }
+      }),
+    );
   }
 
   Future<void> _run(Future<void> Function() action) async {
@@ -245,6 +391,7 @@ class _ManagersDialogState extends State<_ManagersDialog> {
                     Text(l10n.vaultManagerNoEditors),
                   for (final member in editors)
                     _row(context, '${member['user_id']}', member),
+                  ..._dormantDevices(context, _dormant),
                 ],
               ),
             );

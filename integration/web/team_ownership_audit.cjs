@@ -812,7 +812,7 @@ async function main() {
     const accountAudit = await waitEvent(apiEvents, 'member', 'audit', accountAuditStart);
     assertStatus(accountAudit, 200, 'new_owner_account_audit');
     const auditStart = apiEvents.length - 1;
-    await memberPage.getByText('当前 Vault', { exact: true }).click();
+    await memberPage.getByText('当前保险库', { exact: true }).click();
     const auditEvent = await waitEvent(apiEvents, 'member', 'audit', auditStart);
     assertStatus(auditEvent, 200, 'new_owner_vault_audit');
     const auditPage = await auditEvent.payloadPromise;
@@ -848,8 +848,8 @@ async function main() {
     safeUiTrace.push(auditUiCounts);
     for (const [label, expectedCount, resultKey] of [
       ['成员权限已更改', 2, 'membership_role_change_rows'],
-      ['Vault 所有权已转移', 1, 'ownership_transfer_rows'],
-      ['Vault 密钥已轮换', 1, 'key_rotation_rows'],
+      ['保险库所有权已转移', 1, 'ownership_transfer_rows'],
+      ['保险库密钥已轮换', 1, 'key_rotation_rows'],
     ]) {
       const renderedText = memberPage.getByText(label, { exact: false });
       await waitFor(async () => {

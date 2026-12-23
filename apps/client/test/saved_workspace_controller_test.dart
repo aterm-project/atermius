@@ -425,7 +425,7 @@ void main() {
             isA<StateError>().having(
               (error) => error.message,
               'message',
-              contains('Vault 在工作区连接准备期间已切换'),
+              contains('保险库在工作区连接准备期间已切换'),
             ),
           ),
         );
@@ -447,7 +447,7 @@ void main() {
             isA<StateError>().having(
               (error) => error.message,
               'message',
-              contains('工作区主机在连接准备期间已从当前 Vault 移除'),
+              contains('工作区主机在连接准备期间已从当前保险库移除'),
             ),
           ),
         );

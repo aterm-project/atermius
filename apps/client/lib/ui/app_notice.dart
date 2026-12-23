@@ -219,6 +219,60 @@ class _NoticeModel extends ChangeNotifier implements AppNotices {
   }
 }
 
+/// Marks controls at the top of the window, such as the header of a panel,
+/// that a notice must not cover where it would span the window: on a narrow
+/// one the notices start below them.
+class AppNoticeKeepClear extends StatefulWidget {
+  const AppNoticeKeepClear({required this.child, super.key});
+
+  final Widget child;
+
+  /// Lowest edge of the marked controls, in window coordinates.
+  static final _bottom = ValueNotifier<double>(0);
+  static final _edges = <State, double>{};
+
+  static void _report(State state, double? edge) {
+    if (edge == null) {
+      _edges.remove(state);
+    } else {
+      _edges[state] = edge;
+    }
+    _bottom.value = _edges.values.fold(0, (a, b) => a > b ? a : b);
+  }
+
+  @override
+  State<AppNoticeKeepClear> createState() => _AppNoticeKeepClearState();
+}
+
+class _AppNoticeKeepClearState extends State<AppNoticeKeepClear> {
+  void _measure() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final box = mounted ? context.findRenderObject() : null;
+    if (box is RenderBox && box.attached && box.hasSize) {
+      AppNoticeKeepClear._report(
+        this,
+        box.localToGlobal(Offset(0, box.size.height)).dy,
+      );
+    }
+  });
+
+  @override
+  void dispose() {
+    // The tree is locked while it unmounts.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => AppNoticeKeepClear._report(this, null),
+    );
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Also depends on the window size, to measure again when it changes.
+    MediaQuery.sizeOf(context);
+    _measure();
+    return widget.child;
+  }
+}
+
 /// The column of cards. Only the cards take the pointer; everything beside
 /// them stays clickable.
 class _NoticeLayer extends StatelessWidget {
@@ -228,18 +282,27 @@ class _NoticeLayer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: model,
+    listenable: Listenable.merge([model, AppNoticeKeepClear._bottom]),
     builder: (context, _) {
       final items = model._items;
       if (items.isEmpty) return const SizedBox.shrink();
       final media = MediaQuery.of(context);
       // Below the tab bar and the window buttons that share its row.
       final bar = WindowBarMetrics.of(context, WindowChromeScope.of(context));
+      var top = media.padding.top + bar.height + 8;
+      // Only for controls near the top: below a bottom sheet's header a
+      // notice would land in the middle of the screen.
+      final clear = AppNoticeKeepClear._bottom.value;
+      if (media.size.width < 600 &&
+          clear + 8 > top &&
+          clear < media.size.height / 3) {
+        top = clear + 8;
+      }
       return Align(
         alignment: Alignment.topRight,
         child: Padding(
           padding: EdgeInsets.only(
-            top: media.padding.top + bar.height + 8,
+            top: top,
             right: media.padding.right + 12,
             left: media.padding.left + 12,
           ),
@@ -423,8 +486,13 @@ class _AppNoticeCardState extends State<AppNoticeCard>
                     : palette.accentText,
                 minimumSize: const Size(0, 26),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.compact,
+                // A finger gets the usual 48; a mouse keeps the card low.
+                tapTargetSize: AppDensity.of(context).isCompact
+                    ? MaterialTapTargetSize.shrinkWrap
+                    : MaterialTapTargetSize.padded,
+                visualDensity: AppDensity.of(context).isCompact
+                    ? VisualDensity.compact
+                    : VisualDensity.standard,
                 // From the text theme: it carries the CJK fallback.
                 textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
                   fontSize: 12.5,

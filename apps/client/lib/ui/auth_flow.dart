@@ -496,6 +496,9 @@ class _AuthFlowState extends State<AuthFlow> {
                 ],
                 const SizedBox(height: 24),
                 Card(
+                  // As a semantics node the card swallowed the heading and
+                  // the first field: that field then covered the whole form.
+                  semanticContainer: false,
                   child: Padding(
                     padding: const EdgeInsets.all(28),
                     child: formContent,
@@ -510,6 +513,7 @@ class _AuthFlowState extends State<AuthFlow> {
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: appDialogWidth(context, 460)),
       child: Card(
+        semanticContainer: false,
         child: Padding(
           padding: EdgeInsets.all(
             MediaQuery.sizeOf(context).width < 420 ? 20 : 28,
@@ -557,6 +561,7 @@ class _AuthFlowState extends State<AuthFlow> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       TextField(
+        textAlignVertical: TextAlignVertical.center,
         controller: _server,
         keyboardType: TextInputType.url,
         decoration: InputDecoration(
@@ -904,6 +909,7 @@ class _AuthFlowState extends State<AuthFlow> {
     String label, {
     required IconData icon,
   }) => TextField(
+    textAlignVertical: TextAlignVertical.center,
     controller: controller,
     decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
   );
@@ -1228,7 +1234,7 @@ class _AuthFlowState extends State<AuthFlow> {
       await app.cancelPreparedAccountRecovery();
       if (mounted) {
         setState(() {});
-        _showError(app.errorMessage ?? error.toString());
+        _showError(app.errorMessage ?? app.friendlyError(error));
       }
     }
   }
@@ -1242,7 +1248,7 @@ class _AuthFlowState extends State<AuthFlow> {
         ).show(context.l10n.accountRecoveredSignInWithThe);
       }
     } catch (error) {
-      if (mounted) _showError(app.errorMessage ?? error.toString());
+      if (mounted) _showError(app.errorMessage ?? app.friendlyError(error));
     }
   }
 

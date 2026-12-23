@@ -3647,7 +3647,7 @@ void main() {
         expect(app.activeVault!.activeKeyEpoch, '2');
         expect(app.activeVault!.membershipVersion, '2');
         expect(app.currentVaultName, originalName);
-        expect(app.noticeMessage, contains('旧 token 已失效'));
+        expect(app.noticeMessage, contains('旧令牌已失效'));
 
         api.failRotationBeforeCommit = true;
         await expectLater(
@@ -3692,7 +3692,7 @@ void main() {
         expect(app.activeVault!.membershipVersion, '3');
         expect(app.activeVault!.encryptedDisplayNameEnvelope, api.nameEnvelope);
         expect(app.currentVaultName, originalName);
-        expect(app.noticeMessage, contains('旧 token 已失效'));
+        expect(app.noticeMessage, contains('旧令牌已失效'));
       } finally {
         app.dispose();
         editorDeviceOne.dispose();

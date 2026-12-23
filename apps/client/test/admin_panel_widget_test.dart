@@ -59,16 +59,13 @@ void main() {
         await openSettingsCategory(tester, 'workspace-agents');
         await tester.pumpAndSettle();
         expect(
-          find.byKey(const PageStorageKey('workspace_node_alpha')),
+          find.byKey(const ValueKey('workspace_node_alpha')),
           findsOneWidget,
         );
-        final cluster = find.byKey(
-          const PageStorageKey('workspace_cluster_lab'),
-        );
+        // A row opens the workspace's side sheet, where its actions are.
+        final cluster = find.byKey(const ValueKey('workspace_cluster_lab'));
         await tester.ensureVisible(cluster);
-        await tester.tap(
-          find.descendant(of: cluster, matching: find.text('lab')),
-        );
+        await tester.tap(cluster);
         await tester.pumpAndSettle();
         final migrate = find.byKey(const ValueKey('workspace_migrate_lab'));
         await tester.ensureVisible(migrate);
@@ -300,7 +297,7 @@ void main() {
       expect(find.text('Re-enable account'), findsNothing);
       expect(find.text('Revoke all sessions'), findsNothing);
       expect(find.text(_memberId), findsNothing);
-      expect(find.text('Account invitations'), findsOneWidget);
+      expect(find.text('Invitations'), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('admin_account_$_memberId')));
       await tester.pumpAndSettle();

@@ -423,7 +423,7 @@ async function main() {
       uiStatus.latest_attempt.failure_category === null,
     'Settings did not refresh the successful shared replica DTO');
     await waitFor(() => hasVisibleSemanticText('Remote copy verified'));
-    await waitFor(() => hasVisibleSemanticText('Encrypted archive bytes'));
+    await waitFor(() => hasVisibleSemanticText('Encrypted archive size'));
     await waitFor(() => hasVisibleSemanticText('Copies waiting'));
     const rendered = await visibleText();
     assertThat(rendered.includes('Configured') && rendered.includes('Remote copy verified') &&

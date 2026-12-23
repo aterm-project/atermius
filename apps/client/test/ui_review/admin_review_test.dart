@@ -188,14 +188,40 @@ void main() {
     'd_invite',
     'users',
     variants: dialogs,
-    then: (tester, app) => _tap(tester, _key('admin_account_invitation_issue')),
+    then: (tester, app) => _tap(tester, _key('admin_accounts_invite')),
   );
+  Future<void> invitations(WidgetTester tester) async {
+    await _tap(
+      tester,
+      find.descendant(
+        of: _key('admin_users_tabs'),
+        matching: find.byType(Text),
+      ).last,
+    );
+  }
+
+  _scene(
+    's_invitations',
+    'users',
+    variants: uiVariants,
+    then: (tester, app) => invitations(tester),
+  );
+  for (final data in [AdminData.empty, AdminData.error, AdminData.loading]) {
+    _scene(
+      '${data.name}_invitations',
+      'users',
+      variants: states,
+      data: data,
+      audit: false,
+      then: (tester, app) => invitations(tester),
+    );
+  }
   _scene(
     'd_invite_token',
     'users',
     variants: dialogs,
     then: (tester, app) async {
-      await _tap(tester, _key('admin_account_invitation_issue'));
+      await _tap(tester, _key('admin_accounts_invite'));
       await tester.enterText(
         _key('admin_account_invitation_username'),
         'new.person@example.test',
@@ -231,22 +257,40 @@ void main() {
       (widget) => widget.key.toString().startsWith("[<'$prefix"),
     ),
   );
+  _scene(
+    'd_agent_node',
+    'workspace-agents',
+    variants: dialogs,
+    then: (tester, app) =>
+        first(tester, 'workspace_node_'),
+  );
+  _scene(
+    'd_agent_cluster',
+    'workspace-agents',
+    variants: dialogs,
+    then: (tester, app) => first(tester, 'workspace_cluster_'),
+  );
   for (final (name, section, prefix) in [
     ('d_vault', 'instance-vaults', 'admin_vault_'),
     ('d_audit', 'audit', 'admin_audit_'),
     ('d_job', 'backup', 'admin_job_'),
-    ('d_invitation', 'users', 'admin_account_invitation_30'),
   ]) {
     _scene(
       name,
       section,
       variants: dialogs,
-      // Invitations sit below a whole page of accounts, which the lazy list
-      // does not build; with one row they are on screen.
-      data: name == 'd_invitation' ? AdminData.one : AdminData.many,
       then: (tester, app) => first(tester, prefix),
     );
   }
+  _scene(
+    'd_invitation',
+    'users',
+    variants: dialogs,
+    then: (tester, app) async {
+      await invitations(tester);
+      await first(tester, 'admin_account_invitation_30');
+    },
+  );
   _scene(
     'd_quota',
     'instance-vaults',

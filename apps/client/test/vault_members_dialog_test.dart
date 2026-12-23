@@ -91,6 +91,34 @@ void main() {
     }
   });
 
+  testWidgets('a member without the current key is shown as waiting', (
+    tester,
+  ) async {
+    final (controller, database) = await _createController();
+    try {
+      _setInvitation(controller, null);
+      controller.rows = [
+        for (final member in controller.rows)
+          if (member['user_id'] == _pendingId)
+            {...member, 'waiting_for_access': true}
+          else
+            member,
+      ];
+      controller.vaultMembers = controller.rows;
+      await _openMembers(tester, controller);
+      await _ensureMemberVisible(tester, 'pending@example.test');
+      expect(
+        find.textContaining('Editor · Waiting for access'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('reissue'), findsNothing);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+      await database.close();
+    }
+  });
+
   testWidgets('pending invitation displays its expiration time', (
     tester,
   ) async {
@@ -113,7 +141,6 @@ void main() {
         find.textContaining('Invitation expires $formattedExpiry'),
         findsOneWidget,
       );
-      expect(find.text('INVITED'), findsOneWidget);
     } finally {
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();

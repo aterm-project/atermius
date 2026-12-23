@@ -170,7 +170,7 @@ void main() {
       expect(
         tester.getSemantics(synced),
         matchesSemantics(
-          label: 'Saved theme (Atermius Dark)',
+          label: 'Saved: Atermius Dark',
           isButton: true,
           isSelected: true,
           hasSelectedState: true,

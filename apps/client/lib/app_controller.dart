@@ -16,13 +16,13 @@ import 'dart:convert';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:intl/intl.dart';
 import 'package:sodium/sodium_sumo.dart';
 import 'package:uuid/uuid.dart';
 import 'package:cryptography/cryptography.dart' as cryptography;
-import 'package:xterm/xterm.dart';
 
 import 'auth/session_credentials.dart';
 import 'auth/session_refresh_lock.dart';
@@ -68,8 +68,14 @@ import 'ssh/ssh_keepalive_policy.dart';
 import 'ssh/ssh_service.dart';
 import 'ssh/tmux_service.dart';
 import 'ssh/cloud_ssh.dart';
+import 'package:clock/clock.dart';
 import 'terminal/session_preview.dart';
-import 'terminal/terminal_collaboration_service.dart';
+import 'terminal/terminal_join_api.dart';
+import 'terminal/terminal_join_guest.dart';
+import 'terminal/terminal_join_host.dart';
+import 'terminal/terminal_join_tab.dart';
+import 'terminal/terminal_join_trust.dart';
+import 'terminal/terminal_screen_snapshot.dart';
 import 'terminal/mirrored_terminal.dart';
 import 'terminal/live_terminal_window.dart';
 import 'terminal/moved_tab.dart';
@@ -236,10 +242,6 @@ typedef SshConnectorWithCancellationForTesting =
       onUserInfoRequest,
     });
 
-@visibleForTesting
-typedef TerminalShareObserverJoinerForTesting =
-    Future<TerminalShareObserverSession> Function({required String sessionId});
-
 typedef _ResolvedJumpHop = ({HostRecord host, CredentialRecord credential});
 
 @visibleForTesting
@@ -305,8 +307,6 @@ class _ActiveSessionRefresh {
 }
 
 const _knownHostDecisionBudget = Duration(seconds: 45);
-const _maxTerminalShareQueuedBytes = 256 * 1024;
-const _terminalShareOutputBatchWindow = Duration(milliseconds: 50);
 const _maxShellIntegrationHistoryCommands = 500;
 final TmuxService _defaultTmuxService = SshTmuxService();
 
@@ -370,6 +370,12 @@ class TerminalTabSession {
   /// the session has that viewer's size and this tab shows it scaled, until
   /// A's user types here or takes the size back (or the viewer lets go).
   bool viewerOwnsSize = false;
+
+  /// A colleague joining this directly connected terminal typed at their size.
+  bool joinSized = false;
+
+  /// A guest in a colleague's directly connected terminal.
+  bool directJoin = false;
 
   /// Server Sync: whether this window decides the shared PTY size. Decided
   /// at the first attach (no other device attached), and taken by "Fit to
@@ -636,119 +642,6 @@ class TerminalTabSession {
       sshAuthenticationCancelled.complete();
     }
   }
-}
-
-/// Runtime-only view of the host-side sharing state for one SSH tab.
-class TerminalShareHostStatus {
-  const TerminalShareHostStatus({
-    required this.sessionId,
-    required this.expiresAt,
-    required this.observerCount,
-    required this.phase,
-    this.inputControlEnabled = false,
-    this.controllerDeviceId,
-    this.controllerLabel,
-    this.controllerExpiresAt,
-    this.controllerRevoking = false,
-    this.errorMessage,
-  });
-
-  final String sessionId;
-  final DateTime expiresAt;
-  final int observerCount;
-  final String phase;
-  final bool inputControlEnabled;
-  final String? controllerDeviceId;
-  final String? controllerLabel;
-  final DateTime? controllerExpiresAt;
-  final bool controllerRevoking;
-  final String? errorMessage;
-}
-
-class TerminalShareStartSelection {
-  const TerminalShareStartSelection({
-    required this.devices,
-    required this.allowInputControl,
-  });
-
-  final List<TerminalShareDeviceChoice> devices;
-  final bool allowInputControl;
-}
-
-class TerminalShareDeviceChoice {
-  const TerminalShareDeviceChoice({
-    required this.recipient,
-    required this.deviceName,
-    required this.memberName,
-    required this.vaultId,
-    required this.membershipVersion,
-    required this.hostAccountId,
-    required this.hostDeviceId,
-    required this.hostIdentity,
-  });
-
-  final TerminalShareRecipient recipient;
-  final String deviceName;
-  final String memberName;
-  final String vaultId;
-  final String membershipVersion;
-  final String hostAccountId;
-  final String hostDeviceId;
-  final DeviceIdentity hostIdentity;
-
-  String get label => '$memberName · $deviceName';
-}
-
-class _TerminalShareHostRuntime {
-  _TerminalShareHostRuntime({
-    required this.handle,
-    required this.tab,
-    required this.outputFanoutToken,
-    required this.status,
-    required this.approvedObservers,
-  });
-
-  final TerminalShareHostSession handle;
-  final TerminalTabSession tab;
-  final Object outputFanoutToken;
-  final List<TerminalShareDeviceChoice> approvedObservers;
-  TerminalShareHostStatus status;
-  StreamSubscription<TerminalCollaborationHostEvent>? eventSubscription;
-  TerminalControllerLease? controllerLease;
-  TerminalShareDeviceChoice? controllerChoice;
-  bool controllerRevoking = false;
-  Future<void> publishQueue = Future<void>.value();
-  final StringBuffer pendingOutput = StringBuffer();
-  Timer? outputFlushTimer;
-  int pendingOutputBytes = 0;
-  int queuedBytes = 0;
-  bool stopping = false;
-}
-
-/// Runtime-only observer terminal. It has no input or resize path.
-class TerminalObserverTabSession {
-  TerminalObserverTabSession({required this.id, required this.handle})
-    : terminal = Terminal(
-        maxLines: terminalScrollbackLines,
-        scrollback: newTerminalScrollback(),
-      );
-
-  final String id;
-  Terminal terminal;
-  TerminalShareObserverSession handle;
-  StreamSubscription<TerminalCollaborationEvent>? subscription;
-  int connectionGeneration = 0;
-  TerminalShareControllerSession? controller;
-  String? grantedLeaseId;
-  int? grantedControlEpoch;
-  DateTime? grantedControlExpiresAt;
-  String? controlErrorMessage;
-  bool joiningController = false;
-  Timer? controlExpiryTimer;
-  String state = 'connecting';
-  String? errorMessage;
-  bool reconnecting = false;
-  bool closed = false;
 }
 
 class AccountRecoverySetupResult {
@@ -1222,7 +1115,6 @@ class AppController extends ChangeNotifier {
     @visibleForTesting this.sshConnectorWithCancellationForTesting,
     @visibleForTesting this.knownHostTrustStatusForTesting,
     @visibleForTesting this.tmuxServiceForTesting,
-    @visibleForTesting this.terminalShareObserverJoinerForTesting,
     @visibleForTesting this.nowForTesting,
     @visibleForTesting
     this.vaultPresenceHeartbeatIntervalForTesting = const Duration(seconds: 30),
@@ -1283,6 +1175,7 @@ class AppController extends ChangeNotifier {
       fetchTicket: () async =>
           (await _requireApi().createNotificationTicket()).ticket,
       onHint: _handleSyncHint,
+      onTerminalJoin: () => _terminalJoinHost?.wake(),
       refreshSession: _refreshSessionForSyncHint,
       // The hint socket goes to the account server, so it gets the same
       // development-only permission. It is scoped to that server's origin and
@@ -1295,6 +1188,7 @@ class AppController extends ChangeNotifier {
     );
     databaseQuarantineRegistry.addListener(_onDatabaseQuarantineChanged);
     addListener(_syncHostActivity);
+    addListener(_syncTerminalJoin);
     _onDatabaseQuarantineChanged();
     _sessionCredentialsObserver;
     if (syncPreferenceStore != null) {
@@ -3070,6 +2964,8 @@ class AppController extends ChangeNotifier {
   final Duration vaultPresenceHeartbeatIntervalForTesting;
   @visibleForTesting
   final Duration membersPresenceRefreshIntervalForTesting;
+  Duration get membersPresenceRefreshInterval =>
+      membersPresenceRefreshIntervalForTesting;
   @visibleForTesting
   final Duration adminRestorePollIntervalForTesting;
   @visibleForTesting
@@ -3109,8 +3005,6 @@ class AppController extends ChangeNotifier {
   @visibleForTesting
   TelnetChannelConnector? telnetConnectorForTesting;
   @visibleForTesting
-  final TerminalShareObserverJoinerForTesting?
-  terminalShareObserverJoinerForTesting;
   @visibleForTesting
   final SshConnectorWithJumpForTesting? sshConnectorWithJumpForTesting;
   @visibleForTesting
@@ -3286,6 +3180,171 @@ class AppController extends ChangeNotifier {
     );
   }
 
+  /// Colleagues joining this window's directly connected terminals
+  /// (`terminal_join_v1`). Offered only where host activity is reported too.
+  TerminalJoinHost? _terminalJoinHost;
+  bool _terminalJoinSyncScheduled = false;
+
+  /// When each offered connection was first seen.
+  final Map<String, DateTime> _terminalJoinStarted = {};
+
+  bool get _terminalJoinOffered =>
+      instance?.capabilities.contains(terminalJoinCapability) == true &&
+      instance?.capabilities.contains(hostActivityCapability) == true;
+
+  TerminalJoinHost _newTerminalJoinHost() => TerminalJoinHost(
+    scope: _terminalJoinScope,
+    context: _terminalJoinContext,
+    api: () => api,
+    onProblem: (problem) {
+      if (_controllerDisposed || workspaceLocked) return;
+      _setNotice(
+        problem == TerminalJoinProblem.untrusted
+            ? currentL10n.sessionJoinUnverified
+            : currentL10n.sessionJoinFailed,
+      );
+    },
+  );
+
+  static String _terminalJoinKey(TerminalTabSession tab) =>
+      '${tab.id}:${tab.connectionGeneration}';
+
+  /// The participants of [tab] while it is shared, for either kind of session.
+  SharedWindowActions? sharedWindowFor(String tabId) {
+    final tab = _terminalTabs[tabId];
+    if (tab == null) return null;
+    return tab.cloudSsh ??
+        _terminalJoinHost?.actionsFor(_terminalJoinKey(tab));
+  }
+
+  TerminalJoinContext? _terminalJoinContext(String vaultId) {
+    final device = identity, account = session?.accountId, client = api;
+    final membership = int.tryParse(
+      [..._vaultDescriptors, ?activeVault]
+              .where((vault) => vault.id == vaultId)
+              .firstOrNull
+              ?.membershipVersion ??
+          '',
+    );
+    if (workspaceLocked ||
+        device == null ||
+        account == null ||
+        client == null ||
+        membership == null) {
+      return null;
+    }
+    return TerminalJoinContext(
+      api: client,
+      crypto: crypto,
+      identity: device,
+      accountId: account,
+      username: authenticatedUsername ?? '',
+      vaultId: vaultId,
+      membershipVersion: membership,
+    );
+  }
+
+  TerminalJoinScope _terminalJoinScope() {
+    final account = session?.accountId, base = api?.baseUrl;
+    if (account == null || base == null || !_terminalJoinOffered) {
+      return TerminalJoinScope.none;
+    }
+    final active = !workspaceLocked && stage == ClientStage.workspace;
+    final writable = <String>{
+      for (final vault in [..._vaultDescriptors, ?activeVault])
+        if (vault.status == 'active' &&
+            vault.canWrite &&
+            vaultIsShared(vault.id))
+          vault.id,
+    };
+    final sources = <TerminalJoinSource>[];
+    final keys = <String>{};
+    if (active) {
+      for (final tab in _terminalTabs.values) {
+        final hostId = tab.host?.id;
+        final vaultId = tab.cloudVaultId ?? tab.shellHistoryVaultId;
+        // Only a connection this device itself holds to a saved Host.
+        if (tab.closed ||
+            tab.state != 'connected' ||
+            tab.remote != null ||
+            tab.isMoved ||
+            tab.console != null ||
+            tab.cloudSession != null ||
+            (tab.connection == null && tab.telnet == null) ||
+            hostId == null ||
+            vaultId == null ||
+            !writable.contains(vaultId) ||
+            !_hostActivityTabs.contains(tab.id)) {
+          continue;
+        }
+        final key = _terminalJoinKey(tab);
+        keys.add(key);
+        sources.add(
+          TerminalJoinTab(
+            key: key,
+            vaultId: vaultId,
+            hostId: hostId,
+            startedAt: _terminalJoinStarted.putIfAbsent(key, clock.now),
+            size: () => (tab.terminal.viewWidth, tab.terminal.viewHeight),
+            screen: () => terminalScreenSnapshot(tab.terminal),
+            listen: (onOutput) {
+              final token = tab.addOutputFanout(onOutput);
+              return () => tab.removeOutputFanout(token);
+            },
+            input: (bytes) async {
+              try {
+                if (_terminalJoinKey(tab) == key && tab.state == 'connected') {
+                  sendTerminalInputFor(
+                    tab.id,
+                    utf8.decode(bytes, allowMalformed: true),
+                  );
+                }
+              } finally {
+                bytes.fillRange(0, bytes.length, 0);
+              }
+            },
+            follow: (size) {
+              if (size != null) {
+                tab.joinSized = true;
+                _followViewerSize(tab, size.$1, size.$2);
+                tab.sizeFollow.value = TerminalSizeFollow(size.$1, size.$2);
+              } else if (tab.joinSized) {
+                tab.joinSized = false;
+                _endViewerSize(tab);
+              }
+            },
+            show: (roster) {
+              if (_controllerDisposed || identical(tab.cloudRoster.value, roster)) {
+                return;
+              }
+              tab.cloudRoster.value = roster;
+              // The tab's attention dot follows the waiting requests.
+              _notifyListenersIfAlive();
+            },
+          ),
+        );
+      }
+    }
+    _terminalJoinStarted.removeWhere((key, _) => !keys.contains(key));
+    return TerminalJoinScope(
+      key: '$base|$account|${session!.deviceId}',
+      active: active,
+      sources: sources,
+    );
+  }
+
+  /// After the change that asked for it, so that showing a roster can notify.
+  void _syncTerminalJoin() {
+    if (_controllerDisposed || _terminalJoinSyncScheduled) return;
+    if (_terminalJoinHost == null && !_terminalJoinOffered) return;
+    _terminalJoinSyncScheduled = true;
+    scheduleMicrotask(() {
+      _terminalJoinSyncScheduled = false;
+      if (_controllerDisposed) return;
+      (_terminalJoinHost ??= _newTerminalJoinHost()).sync();
+    });
+  }
+
   void _syncHostActivity() {
     if (_controllerDisposed) return;
     if (instance?.capabilities.contains(hostActivityCapability) != true &&
@@ -3344,6 +3403,10 @@ class AppController extends ChangeNotifier {
 
   bool get vaultManagersAvailable =>
       instance?.capabilities.contains('membership_roles_v2') == true;
+
+  /// Vaults this account waits to get back into, from the last Vault list.
+  List<PendingVaultAccess> get pendingVaultAccess =>
+      api?.pendingVaultAccess ?? const [];
 
   bool isVaultManager(String vaultId, String userId) =>
       _vaultAuthority[vaultId]?.managers.contains(userId) == true;
@@ -3690,6 +3753,11 @@ class AppController extends ChangeNotifier {
   List<ConflictFeedReviewItem> feedConflictItems = [];
   List<ConflictFeedReviewItem> _allFeedConflictItems = [];
   List<AuditEvent> auditPageEvents = [];
+
+  /// Who the audit page can name: usernames by account ID and device rows by
+  /// device ID.
+  final Map<String, String> auditUserNames = {};
+  final Map<String, Map<String, dynamic>> auditDeviceRows = {};
   AuditScope auditScope = AuditScope.account;
   String? auditNextCursor;
   bool auditHasMore = false;
@@ -3815,9 +3883,6 @@ class AppController extends ChangeNotifier {
   String? adminAccountSessionActionBusyId;
   int _adminAccountSessionsRequestGeneration = 0;
   final Map<String, TerminalTabSession> _terminalTabs = {};
-  final Map<String, _TerminalShareHostRuntime> _terminalShareHosts = {};
-  final Map<String, TerminalShareHostStatus> _terminalShareStatuses = {};
-  final Map<String, TerminalObserverTabSession> _terminalShareObservers = {};
   bool _controllerDisposed = false;
   final List<String> _terminalTabOrder = [];
   String? _activeTerminalTabId;
@@ -4358,1153 +4423,8 @@ class AppController extends ChangeNotifier {
     tab.disableShellIntegration(clearHistory: clearHistory);
   }
 
-  List<TerminalObserverTabSession> get terminalShareObservers =>
-      List.unmodifiable(_terminalShareObservers.values);
-
-  TerminalObserverTabSession? terminalShareObserverFor(String? sessionId) =>
-      sessionId == null ? null : _terminalShareObservers[sessionId];
-
-  TerminalShareHostStatus? terminalShareStatusFor(String? tabId) =>
-      tabId == null ? null : _terminalShareStatuses[tabId];
-
-  bool isTerminalShareHost(String? tabId) =>
-      tabId != null && _terminalShareHosts.containsKey(tabId);
-
-  List<TerminalShareDeviceChoice> terminalShareApprovedObserversFor(
-    String? tabId,
-  ) => List.unmodifiable(
-    _terminalShareHosts[tabId]?.approvedObservers ??
-        const <TerminalShareDeviceChoice>[],
-  );
-
   void _notifyListenersIfAlive() {
     if (!_controllerDisposed) notifyListeners();
-  }
-
-  Future<List<TerminalShareDeviceChoice>> terminalShareEligibleDevices() async {
-    final vault = activeVault;
-    final currentIdentity = identity;
-    final currentSession = session;
-    if (vault == null || currentIdentity == null || currentSession == null) {
-      throw StateError(currentL10n.unlockAVaultBeforeSharingA);
-    }
-    if (vault.status != 'active') {
-      throw StateError(currentL10n.thisVaultCantBeUsedTo);
-    }
-    final client = _requireApi();
-    final directory = await client.vaultDevices(vault.id);
-    final members = await client.vaultMembers(vault.id);
-    if (activeVault?.id != vault.id ||
-        activeVault?.membershipVersion != vault.membershipVersion ||
-        !identical(identity, currentIdentity) ||
-        session?.accountId != currentSession.accountId) {
-      throw StateError(currentL10n.theVaultOrDeviceStateChanged);
-    }
-    final memberNames = <String, String>{
-      for (final member in members)
-        if (member['user_id'] is String && member['username'] is String)
-          member['user_id'] as String: member['username'] as String,
-    };
-    final choices = <TerminalShareDeviceChoice>[];
-    for (final row in directory) {
-      if (row['status'] != 'active' ||
-          row['membership_status'] != 'active' ||
-          row['device_id'] == currentIdentity.deviceId) {
-        continue;
-      }
-      try {
-        final recipient = TerminalShareRecipient.fromVaultDevice(row);
-        final deviceName =
-            row['name'] is String && (row['name'] as String).trim().isNotEmpty
-            ? (row['name'] as String).trim()
-            : 'Device ${recipient.deviceId.substring(0, 8)}';
-        final userId = recipient.userId;
-        choices.add(
-          TerminalShareDeviceChoice(
-            recipient: recipient,
-            deviceName: deviceName,
-            memberName:
-                memberNames[userId] ?? 'Member ${userId.substring(0, 8)}',
-            vaultId: vault.id,
-            membershipVersion: vault.membershipVersion,
-            hostAccountId: currentSession.accountId,
-            hostDeviceId: currentIdentity.deviceId,
-            hostIdentity: currentIdentity,
-          ),
-        );
-      } on FormatException {
-        // An unusable key or malformed public-directory row is not shareable.
-      }
-    }
-    return List.unmodifiable(choices);
-  }
-
-  Future<String> startTerminalShareFor(
-    String tabId,
-    List<TerminalShareDeviceChoice> selectedDevices, {
-    bool allowInputControl = false,
-  }) async {
-    final tab = _terminalTabs[tabId];
-    if (tab == null ||
-        tab.closed ||
-        tab.connection == null ||
-        tab.state != 'connected') {
-      throw StateError(currentL10n.connectSshBeforeStartingTerminalSharing);
-    }
-    if (_terminalShareHosts.containsKey(tabId)) {
-      throw StateError(currentL10n.thisTerminalIsAlreadyBeingShared);
-    }
-    if (selectedDevices.isEmpty || selectedDevices.length > 8) {
-      throw StateError(currentL10n.choose1To8ActiveVault);
-    }
-    final vault = activeVault;
-    final currentIdentity = identity;
-    final currentSession = session;
-    if (vault == null ||
-        currentIdentity == null ||
-        currentSession == null ||
-        vault.status != 'active') {
-      throw StateError(currentL10n.theCurrentVaultOrSignedIn);
-    }
-    final membershipVersion = int.tryParse(vault.membershipVersion);
-    if (membershipVersion == null || membershipVersion < 1) {
-      throw StateError(currentL10n.invalidVaultMembershipVersionSyncAnd);
-    }
-    if (selectedDevices.any(
-      (choice) =>
-          choice.vaultId != vault.id ||
-          choice.membershipVersion != vault.membershipVersion ||
-          choice.hostAccountId != currentSession.accountId ||
-          choice.hostDeviceId != currentIdentity.deviceId ||
-          !identical(choice.hostIdentity, currentIdentity),
-    )) {
-      throw StateError(currentL10n.vaultMembersOrTheSignedIn);
-    }
-    final sessionId = _uuid.v4();
-    final expiresAt = DateTime.now().toUtc().add(const Duration(minutes: 15));
-    _terminalShareStatuses[tabId] = TerminalShareHostStatus(
-      sessionId: sessionId,
-      expiresAt: expiresAt,
-      observerCount: selectedDevices.length,
-      phase: 'starting',
-      inputControlEnabled: allowInputControl,
-    );
-    _notifyListenersIfAlive();
-    try {
-      final service = TerminalCollaborationService(
-        api: _requireApi(),
-        crypto: crypto,
-        identity: currentIdentity,
-        accountId: currentSession.accountId,
-        vaultId: vault.id,
-        membershipVersion: membershipVersion,
-      );
-      final handle = await service.startHost(
-        sessionId: sessionId,
-        expiresAt: expiresAt,
-        observers: selectedDevices.map((choice) => choice.recipient).toList(),
-        allowInput: allowInputControl,
-      );
-      if (!_isTerminalTabOpen(tab) ||
-          !identical(identity, currentIdentity) ||
-          session?.accountId != currentSession.accountId ||
-          activeVault?.id != vault.id ||
-          activeVault?.membershipVersion != vault.membershipVersion) {
-        await handle.close();
-        throw StateError(currentL10n.theTerminalVaultOrSignedIn);
-      }
-      final initialColumns = tab.terminal.viewWidth;
-      final initialRows = tab.terminal.viewHeight;
-      if (initialColumns > 0 && initialRows > 0) {
-        try {
-          await handle.publishResize(initialColumns, initialRows);
-        } catch (_) {
-          await handle.close();
-          rethrow;
-        }
-      }
-      if (!_isTerminalTabOpen(tab) ||
-          !identical(identity, currentIdentity) ||
-          session?.accountId != currentSession.accountId ||
-          activeVault?.id != vault.id ||
-          activeVault?.membershipVersion != vault.membershipVersion) {
-        await handle.close();
-        throw StateError(currentL10n.theTerminalVaultOrSignedIn);
-      }
-      final outputFanoutToken = tab.addOutputFanout(
-        (text) => _enqueueTerminalShareOutput(tabId, handle, text),
-      );
-      final status = TerminalShareHostStatus(
-        sessionId: sessionId,
-        expiresAt: expiresAt,
-        observerCount: selectedDevices.length,
-        phase: 'connecting',
-        inputControlEnabled: allowInputControl,
-      );
-      final runtime = _TerminalShareHostRuntime(
-        handle: handle,
-        tab: tab,
-        outputFanoutToken: outputFanoutToken,
-        status: status,
-        approvedObservers: List.unmodifiable(selectedDevices),
-      );
-      _terminalShareHosts[tabId] = runtime;
-      runtime.eventSubscription = handle.events.listen(
-        (event) {
-          unawaited(
-            _onTerminalShareHostEvent(tabId, runtime, event).catchError((
-              Object _,
-            ) {
-              // A closed SSH/tmux sink must not turn into an unhandled
-              // error on the collaboration stream. SSH remains usable.
-            }),
-          );
-        },
-        onError: (_) => _finishTerminalShareHost(
-          tabId,
-          handle,
-          errorMessage: currentL10n.theTerminalControlChannelDisconnectedThe,
-        ),
-      );
-      _terminalShareStatuses[tabId] = status;
-      unawaited(_watchTerminalShareHost(tabId, handle));
-      _notifyListenersIfAlive();
-      return sessionId;
-    } catch (_) {
-      if (_isTerminalTabOpen(tab) &&
-          identical(identity, currentIdentity) &&
-          activeVault?.id == vault.id &&
-          activeVault?.membershipVersion == vault.membershipVersion) {
-        _terminalShareStatuses[tabId] = TerminalShareHostStatus(
-          sessionId: sessionId,
-          expiresAt: expiresAt,
-          observerCount: selectedDevices.length,
-          phase: 'failed',
-          inputControlEnabled: allowInputControl,
-          errorMessage: currentL10n.couldntStartTerminalSharingCheckThe,
-        );
-      } else {
-        _terminalShareStatuses.remove(tabId);
-      }
-      _notifyListenersIfAlive();
-      rethrow;
-    }
-  }
-
-  Future<void> _watchTerminalShareHost(
-    String tabId,
-    TerminalShareHostSession handle,
-  ) async {
-    try {
-      await handle.connected;
-      final current = _terminalShareHosts[tabId];
-      if (current == null || !identical(current.handle, handle)) return;
-      final status = TerminalShareHostStatus(
-        sessionId: current.status.sessionId,
-        expiresAt: current.status.expiresAt,
-        observerCount: current.status.observerCount,
-        phase: 'active',
-        inputControlEnabled: current.status.inputControlEnabled,
-        controllerDeviceId: current.status.controllerDeviceId,
-        controllerLabel: current.status.controllerLabel,
-        controllerExpiresAt: current.status.controllerExpiresAt,
-        controllerRevoking: current.status.controllerRevoking,
-      );
-      current.status = status;
-      _terminalShareStatuses[tabId] = status;
-      _notifyListenersIfAlive();
-      await handle.done;
-      _finishTerminalShareHost(tabId, handle);
-    } catch (_) {
-      _finishTerminalShareHost(
-        tabId,
-        handle,
-        errorMessage: currentL10n.terminalSharingDisconnectedTheSshConnection,
-      );
-    }
-  }
-
-  Future<void> _onTerminalShareHostEvent(
-    String tabId,
-    _TerminalShareHostRuntime runtime,
-    TerminalCollaborationHostEvent event,
-  ) async {
-    if (event.kind == 'input') {
-      final bytes = event.bytes;
-      if (bytes == null) return;
-      try {
-        if (!identical(_terminalShareHosts[tabId], runtime) ||
-            runtime.stopping) {
-          return;
-        }
-        // The service-owned lease is authoritative during grant commit: it can
-        // expose a pending replacement before the HTTP call returns, while the
-        // runtime may still hold the previous (expired) lease metadata.
-        final lease = runtime.handle.controllerLease ?? runtime.controllerLease;
-        if (runtime.controllerRevoking ||
-            lease == null ||
-            !runtime.status.inputControlEnabled ||
-            !runtime.approvedObservers.any(
-              (choice) =>
-                  choice.recipient.userId == lease.controllerUserId &&
-                  choice.recipient.deviceId == lease.controllerDeviceId,
-            ) ||
-            event.leaseId != lease.leaseId ||
-            event.controlEpoch != lease.controlEpoch ||
-            event.controllerDeviceId != lease.controllerDeviceId ||
-            event.controllerUserId != lease.controllerUserId ||
-            !lease.expiresAt.isAfter(DateTime.now().toUtc()) ||
-            !_isTerminalTabOpen(runtime.tab) ||
-            runtime.tab.connection == null) {
-          return;
-        }
-        if (runtime.controllerLease == null) {
-          runtime.controllerLease = lease;
-          runtime.controllerChoice = runtime.approvedObservers
-              .where(
-                (choice) =>
-                    choice.recipient.userId == lease.controllerUserId &&
-                    choice.recipient.deviceId == lease.controllerDeviceId,
-              )
-              .firstOrNull;
-          _setTerminalShareControllerStatus(tabId, runtime);
-        }
-        await _sendTerminalInputBytesToTab(runtime.tab, bytes);
-      } finally {
-        bytes.fillRange(0, bytes.length, 0);
-      }
-      return;
-    }
-    if (!identical(_terminalShareHosts[tabId], runtime) || runtime.stopping) {
-      return;
-    }
-    if (event.kind == 'controller_ended' &&
-        event.leaseId ==
-            (runtime.controllerLease?.leaseId ??
-                runtime.handle.controllerLease?.leaseId)) {
-      runtime.controllerLease = null;
-      runtime.controllerChoice = null;
-      runtime.controllerRevoking = false;
-      _setTerminalShareControllerStatus(tabId, runtime);
-    }
-  }
-
-  Future<void> _sendTerminalInputBytesToTab(
-    TerminalTabSession tab,
-    Uint8List bytes,
-  ) {
-    return deliverVerifiedTerminalInputBytesFor(tab.id, bytes);
-  }
-
-  /// Routes already-authenticated collaboration bytes into the existing SSH
-  /// or tmux input sink for this exact terminal tab.
-  Future<void> deliverVerifiedTerminalInputBytesFor(
-    String? id,
-    Uint8List bytes,
-  ) async {
-    try {
-      final tab = _terminalTabs[id];
-      if (tab == null ||
-          !_isTerminalTabOpen(tab) ||
-          tab.connection == null ||
-          bytes.isEmpty) {
-        return;
-      }
-      final tmux = _tmuxAttachHandles[tab.id];
-      if (tmux != null) {
-        // SshTmuxAttachHandle synchronously takes an owned copy and resolves
-        // after the SSH channel flushes it. Keep the authenticated event alive
-        // until then; both buffers are cleared by their owners after delivery.
-        await tmux.input(bytes);
-        return;
-      }
-      // The existing SSH sink accepts text and performs UTF-8 encoding. Terminal
-      // input is UTF-8; malformed byte sequences fail closed before they reach
-      // the live SSH connection.
-      tab.connection!.input(utf8.decode(bytes, allowMalformed: false));
-    } on FormatException {
-      // Input which is not valid terminal UTF-8 cannot be represented by the
-      // host's established String-based SSH input sink.
-    } finally {
-      bytes.fillRange(0, bytes.length, 0);
-    }
-  }
-
-  void _setTerminalShareControllerStatus(
-    String tabId,
-    _TerminalShareHostRuntime runtime,
-  ) {
-    final lease = runtime.controllerLease;
-    final choice = runtime.controllerChoice;
-    final status = TerminalShareHostStatus(
-      sessionId: runtime.status.sessionId,
-      expiresAt: runtime.status.expiresAt,
-      observerCount: runtime.status.observerCount,
-      phase: runtime.status.phase,
-      inputControlEnabled: runtime.status.inputControlEnabled,
-      controllerDeviceId: lease?.controllerDeviceId,
-      controllerLabel: choice?.label,
-      controllerExpiresAt: lease?.expiresAt,
-      controllerRevoking: runtime.controllerRevoking,
-      errorMessage: runtime.status.errorMessage,
-    );
-    runtime.status = status;
-    _terminalShareStatuses[tabId] = status;
-    _notifyListenersIfAlive();
-  }
-
-  Future<TerminalControllerLease> grantTerminalShareControl({
-    required String tabId,
-    required String deviceId,
-  }) async {
-    final runtime = _terminalShareHosts[tabId];
-    if (runtime == null || !runtime.status.inputControlEnabled) {
-      throw StateError(currentL10n.thisSharedSessionDoesntHaveHost);
-    }
-    if (runtime.controllerRevoking) {
-      throw StateError(currentL10n.confirmingTheInputControlRevocationTry);
-    }
-    final existingLease = runtime.controllerLease;
-    if (existingLease != null &&
-        existingLease.expiresAt.isAfter(DateTime.now().toUtc())) {
-      throw StateError(currentL10n.anInputControlLeaseIsAlready);
-    }
-    final choice = runtime.approvedObservers
-        .where((candidate) => candidate.recipient.deviceId == deviceId)
-        .firstOrNull;
-    if (choice == null) {
-      throw StateError(currentL10n.inputControlCanOnlyBeGranted);
-    }
-    if (!_isTerminalTabOpen(runtime.tab) || runtime.tab.connection == null) {
-      throw StateError(currentL10n.theSshTerminalIsClosedSo);
-    }
-    final now = DateTime.now().toUtc();
-    final requestedExpiry = now.add(const Duration(minutes: 5));
-    final expiresAt = requestedExpiry.isBefore(runtime.status.expiresAt)
-        ? requestedExpiry
-        : runtime.status.expiresAt;
-    final lease = await runtime.handle.grantController(
-      controller: choice.recipient,
-      expiresAt: expiresAt,
-    );
-    if (!identical(_terminalShareHosts[tabId], runtime) ||
-        runtime.stopping ||
-        !_isTerminalTabOpen(runtime.tab)) {
-      await runtime.handle.revokeController();
-      throw StateError(currentL10n.theSharedSessionEndedAndThe);
-    }
-    runtime.controllerLease = lease;
-    runtime.controllerChoice = choice;
-    runtime.controllerRevoking = false;
-    _setTerminalShareControllerStatus(tabId, runtime);
-    return lease;
-  }
-
-  Future<void> revokeTerminalShareControl(String tabId) async {
-    final runtime = _terminalShareHosts[tabId];
-    if (runtime == null || runtime.controllerLease == null) return;
-    // Block any already-buffered host events before waiting for the server's
-    // room-lock serialized revocation acknowledgement.
-    final leaseId = runtime.controllerLease!.leaseId;
-    runtime.controllerRevoking = true;
-    _setTerminalShareControllerStatus(tabId, runtime);
-    try {
-      await runtime.handle.revokeController();
-      if (identical(_terminalShareHosts[tabId], runtime) &&
-          runtime.controllerLease?.leaseId == leaseId) {
-        runtime.controllerLease = null;
-        runtime.controllerChoice = null;
-        runtime.controllerRevoking = false;
-        _setTerminalShareControllerStatus(tabId, runtime);
-      }
-    } catch (_) {
-      // Keep local input blocked and the revoke action visible for an explicit
-      // retry until the server confirms or emits the lease-ended event.
-      _setTerminalShareControllerStatus(tabId, runtime);
-      rethrow;
-    }
-  }
-
-  void _enqueueTerminalShareOutput(
-    String tabId,
-    TerminalShareHostSession handle,
-    String output,
-  ) {
-    final runtime = _terminalShareHosts[tabId];
-    if (runtime == null ||
-        !identical(runtime.handle, handle) ||
-        runtime.stopping) {
-      return;
-    }
-    final byteCount = _utf8ByteLength(output);
-    if (byteCount <= 0 ||
-        byteCount >
-            _maxTerminalShareQueuedBytes -
-                runtime.queuedBytes -
-                runtime.pendingOutputBytes) {
-      runtime.stopping = true;
-      _finishTerminalShareHost(
-        tabId,
-        handle,
-        errorMessage: currentL10n.terminalSharingStoppedBecauseAnObservers,
-      );
-      unawaited(handle.close().catchError((_) {}));
-      return;
-    }
-    runtime.pendingOutput.write(output);
-    runtime.pendingOutputBytes += byteCount;
-    runtime.outputFlushTimer ??= Timer(
-      _terminalShareOutputBatchWindow,
-      () => _flushTerminalShareOutput(tabId, runtime),
-    );
-  }
-
-  void _flushTerminalShareOutput(
-    String tabId,
-    _TerminalShareHostRuntime runtime,
-  ) {
-    runtime.outputFlushTimer?.cancel();
-    runtime.outputFlushTimer = null;
-    final byteCount = runtime.pendingOutputBytes;
-    if (byteCount <= 0) return;
-    final output = runtime.pendingOutput.toString();
-    runtime.pendingOutput.clear();
-    runtime.pendingOutputBytes = 0;
-    if (!identical(_terminalShareHosts[tabId], runtime) || runtime.stopping) {
-      return;
-    }
-    _enqueueTerminalSharePublish(
-      tabId,
-      runtime,
-      payloadBytes: byteCount,
-      publish: () => runtime.handle.publishOutput(output),
-    );
-  }
-
-  void _enqueueTerminalShareResize(
-    String tabId,
-    _TerminalShareHostRuntime runtime,
-    int columns,
-    int rows,
-  ) {
-    _flushTerminalShareOutput(tabId, runtime);
-    _enqueueTerminalSharePublish(
-      tabId,
-      runtime,
-      payloadBytes: 32,
-      publish: () => runtime.handle.publishResize(columns, rows),
-    );
-  }
-
-  void _enqueueTerminalSharePublish(
-    String tabId,
-    _TerminalShareHostRuntime runtime, {
-    required int payloadBytes,
-    required Future<void> Function() publish,
-  }) {
-    if (payloadBytes <= 0 ||
-        payloadBytes > _maxTerminalShareQueuedBytes ||
-        runtime.queuedBytes + payloadBytes > _maxTerminalShareQueuedBytes) {
-      runtime.stopping = true;
-      _finishTerminalShareHost(
-        tabId,
-        runtime.handle,
-        errorMessage: currentL10n.terminalSharingStoppedBecauseAnObservers,
-      );
-      unawaited(runtime.handle.close().catchError((_) {}));
-      return;
-    }
-    runtime.queuedBytes += payloadBytes;
-    runtime.publishQueue = runtime.publishQueue
-        .then((_) async {
-          if (runtime.stopping ||
-              !identical(_terminalShareHosts[tabId], runtime)) {
-            return;
-          }
-          await publish();
-        })
-        .catchError((Object _) {
-          runtime.stopping = true;
-          _finishTerminalShareHost(
-            tabId,
-            runtime.handle,
-            errorMessage:
-                currentL10n.terminalSharingDisconnectedTheSshConnection2,
-          );
-          unawaited(runtime.handle.close().catchError((_) {}));
-        })
-        .whenComplete(() {
-          runtime.queuedBytes -= payloadBytes;
-        });
-  }
-
-  int _utf8ByteLength(String value) {
-    var length = 0;
-    for (final rune in value.runes) {
-      if (rune <= 0x7f) {
-        length++;
-      } else if (rune <= 0x7ff) {
-        length += 2;
-      } else if (rune <= 0xffff) {
-        length += 3;
-      } else {
-        length += 4;
-      }
-    }
-    return length;
-  }
-
-  void _finishTerminalShareHost(
-    String tabId,
-    TerminalShareHostSession handle, {
-    String? errorMessage,
-  }) {
-    final current = _terminalShareHosts[tabId];
-    if (current == null || !identical(current.handle, handle)) return;
-    current.stopping = true;
-    current.outputFlushTimer?.cancel();
-    current.outputFlushTimer = null;
-    current.pendingOutput.clear();
-    current.pendingOutputBytes = 0;
-    unawaited(current.eventSubscription?.cancel());
-    current.controllerLease = null;
-    current.controllerChoice = null;
-    current.controllerRevoking = false;
-    current.tab.removeOutputFanout(current.outputFanoutToken);
-    _terminalShareHosts.remove(tabId);
-    _terminalShareStatuses[tabId] = TerminalShareHostStatus(
-      sessionId: current.status.sessionId,
-      expiresAt: current.status.expiresAt,
-      observerCount: current.status.observerCount,
-      phase: errorMessage == null ? 'ended' : 'failed',
-      inputControlEnabled: current.status.inputControlEnabled,
-      controllerRevoking: false,
-      errorMessage: errorMessage,
-    );
-    _notifyListenersIfAlive();
-  }
-
-  Future<void> stopTerminalShareFor(String tabId) async {
-    final runtime = _terminalShareHosts.remove(tabId);
-    final status = _terminalShareStatuses[tabId];
-    if (runtime != null) {
-      runtime.stopping = true;
-      runtime.outputFlushTimer?.cancel();
-      runtime.outputFlushTimer = null;
-      runtime.pendingOutput.clear();
-      runtime.pendingOutputBytes = 0;
-      await runtime.eventSubscription?.cancel();
-      runtime.controllerLease = null;
-      runtime.controllerChoice = null;
-      runtime.controllerRevoking = false;
-      runtime.tab.removeOutputFanout(runtime.outputFanoutToken);
-    }
-    if (status != null) {
-      _terminalShareStatuses[tabId] = TerminalShareHostStatus(
-        sessionId: status.sessionId,
-        expiresAt: status.expiresAt,
-        observerCount: status.observerCount,
-        phase: 'stopping',
-        inputControlEnabled: status.inputControlEnabled,
-        controllerRevoking: false,
-      );
-      _notifyListenersIfAlive();
-    }
-    try {
-      await runtime?.handle.close();
-    } catch (_) {
-      // Server-side session expiry and host disconnect are cleanup fallbacks.
-    }
-    _terminalShareStatuses.remove(tabId);
-    _notifyListenersIfAlive();
-  }
-
-  Future<TerminalObserverTabSession> joinTerminalShare(String sessionId) async {
-    final normalizedId = sessionId.trim().toLowerCase();
-    if (!_isCanonicalUuid(normalizedId)) {
-      throw FormatException(currentL10n.enterAValidTerminalSharingSession);
-    }
-    if (_terminalShareObservers.containsKey(normalizedId)) {
-      return _terminalShareObservers[normalizedId]!;
-    }
-    final vault = activeVault;
-    final currentIdentity = identity;
-    final currentSession = session;
-    if (vault == null ||
-        currentIdentity == null ||
-        currentSession == null ||
-        vault.status != 'active') {
-      throw StateError(currentL10n.unlockTheVaultThatOwnsThis);
-    }
-    final handle = await _createTerminalShareObserverHandle(
-      sessionId: normalizedId,
-      identity: currentIdentity,
-      session: currentSession,
-      vault: vault,
-    );
-    if (!_terminalShareObserverContextIsCurrent(
-      identity: currentIdentity,
-      session: currentSession,
-      vault: vault,
-    )) {
-      await handle.close();
-      throw StateError(currentL10n.theVaultOrSignedInDevice);
-    }
-    final observer = TerminalObserverTabSession(
-      id: normalizedId,
-      handle: handle,
-    );
-    _terminalShareObservers[normalizedId] = observer;
-    _attachTerminalShareObserver(observer, handle);
-    _notifyListenersIfAlive();
-    return observer;
-  }
-
-  Future<void> reconnectTerminalShare(String sessionId) async {
-    final normalizedId = sessionId.trim().toLowerCase();
-    final observer = _terminalShareObservers[normalizedId];
-    if (!_isCanonicalUuid(normalizedId) ||
-        observer == null ||
-        observer.closed) {
-      throw StateError(currentL10n.youLeftThisTerminalShareEnter);
-    }
-    if (observer.reconnecting) return;
-    if (observer.state != 'ended' && observer.state != 'failed') {
-      throw StateError(currentL10n.terminalSharingHasntDisconnectedYet);
-    }
-
-    final vault = activeVault;
-    final currentIdentity = identity;
-    final currentSession = session;
-    if (vault == null ||
-        currentIdentity == null ||
-        currentSession == null ||
-        vault.status != 'active') {
-      throw StateError(currentL10n.unlockTheVaultThatOwnsThis);
-    }
-
-    observer.reconnecting = true;
-    observer.state = 'reconnecting';
-    observer.errorMessage = null;
-    // Invalidate every callback and watcher from the old socket before
-    // disposing it. A stale completion must never overwrite the new state.
-    observer.connectionGeneration++;
-    final oldHandle = observer.handle;
-    final oldSubscription = observer.subscription;
-    observer.subscription = null;
-    observer.terminal.onOutput = null;
-    _clearTerminalShareGrant(observer, errorMessage: null);
-    // A new Terminal starts with an empty screen and scrollback. This prevents
-    // old output from looking current and gives the new observer no replay.
-    disposeTerminalScrollback(observer.terminal);
-    observer.terminal = Terminal(
-      maxLines: terminalScrollbackLines,
-      scrollback: newTerminalScrollback(),
-    );
-    _notifyListenersIfAlive();
-
-    TerminalShareObserverSession? newHandle;
-    try {
-      await oldSubscription?.cancel();
-      await oldHandle.close();
-      newHandle = await _createTerminalShareObserverHandle(
-        sessionId: normalizedId,
-        identity: currentIdentity,
-        session: currentSession,
-        vault: vault,
-      );
-      if (!_terminalShareObserverContextIsCurrent(
-            identity: currentIdentity,
-            session: currentSession,
-            vault: vault,
-          ) ||
-          observer.closed ||
-          !identical(_terminalShareObservers[normalizedId], observer)) {
-        await newHandle.close();
-        throw StateError(currentL10n.theVaultOrSignedInDevice2);
-      }
-      observer.handle = newHandle;
-      observer.reconnecting = false;
-      observer.state = 'connecting';
-      observer.errorMessage = null;
-      _attachTerminalShareObserver(observer, newHandle);
-      _notifyListenersIfAlive();
-    } catch (_) {
-      if (newHandle != null && !identical(observer.handle, newHandle)) {
-        await newHandle.close();
-      }
-      if (!observer.closed &&
-          identical(_terminalShareObservers[normalizedId], observer)) {
-        observer.reconnecting = false;
-        observer.state = 'failed';
-        observer.errorMessage = currentL10n.couldntRejoinTheShareMayHave;
-        _notifyListenersIfAlive();
-      }
-      rethrow;
-    }
-  }
-
-  Future<TerminalShareObserverSession> _createTerminalShareObserverHandle({
-    required String sessionId,
-    required DeviceIdentity identity,
-    required AuthSession session,
-    required VaultDescriptor vault,
-  }) async {
-    final membershipVersion = int.tryParse(vault.membershipVersion);
-    if (membershipVersion == null || membershipVersion < 1) {
-      throw StateError(currentL10n.invalidVaultMembershipVersionSyncAnd);
-    }
-    return terminalShareObserverJoinerForTesting != null
-        ? terminalShareObserverJoinerForTesting!(sessionId: sessionId)
-        : TerminalCollaborationService(
-            api: _requireApi(),
-            crypto: crypto,
-            identity: identity,
-            accountId: session.accountId,
-            vaultId: vault.id,
-            membershipVersion: membershipVersion,
-          ).joinObserver(sessionId: sessionId);
-  }
-
-  bool _terminalShareObserverContextIsCurrent({
-    required DeviceIdentity identity,
-    required AuthSession session,
-    required VaultDescriptor vault,
-  }) =>
-      identical(this.identity, identity) &&
-      this.session?.accountId == session.accountId &&
-      activeVault?.id == vault.id &&
-      activeVault?.membershipVersion == vault.membershipVersion &&
-      activeVault?.status == 'active';
-
-  void _attachTerminalShareObserver(
-    TerminalObserverTabSession observer,
-    TerminalShareObserverSession handle,
-  ) {
-    final generation = ++observer.connectionGeneration;
-    bool isCurrent() =>
-        !observer.closed &&
-        observer.connectionGeneration == generation &&
-        identical(observer.handle, handle);
-
-    observer.subscription = handle.events.listen(
-      (event) {
-        if (!isCurrent()) return;
-        if (event.kind == 'controller_granted') {
-          if (event.leaseId != null &&
-              event.controlEpoch != null &&
-              event.expiresAt != null &&
-              event.expiresAt!.isAfter(DateTime.now().toUtc())) {
-            _setTerminalShareObserverGrant(
-              observer,
-              leaseId: event.leaseId!,
-              controlEpoch: event.controlEpoch!,
-              expiresAt: event.expiresAt!,
-            );
-          }
-          return;
-        }
-        if ((event.kind == 'controller_ended' ||
-                event.kind == 'controller_lease_ended') &&
-            event.leaseId == observer.grantedLeaseId) {
-          _clearTerminalShareGrant(
-            observer,
-            errorMessage: currentL10n.theHostRevokedOrEndedInput,
-          );
-          return;
-        }
-        if (event.kind == 'output' && event.output != null) {
-          observer.terminal.write(event.output!);
-        } else if (event.kind == 'resize' &&
-            event.cols != null &&
-            event.rows != null) {
-          observer.terminal.resize(event.cols!, event.rows!);
-        }
-      },
-      onError: (_) {
-        if (!isCurrent()) return;
-        _clearTerminalShareGrant(observer, errorMessage: null);
-        observer.state = 'failed';
-        observer.errorMessage =
-            currentL10n.theTerminalSharingConnectionWasDisconnected;
-        _notifyListenersIfAlive();
-      },
-      onDone: () {
-        if (!isCurrent()) return;
-        _clearTerminalShareGrant(observer, errorMessage: null);
-        observer.state = 'ended';
-        _notifyListenersIfAlive();
-      },
-    );
-    // The room can announce an existing grant during the handshake, before
-    // this broadcast subscription exists. Seed the validated handle snapshot.
-    _seedTerminalShareGrantFromHandle(observer);
-    unawaited(
-      _watchTerminalShareObserver(
-        observer,
-        handle: handle,
-        generation: generation,
-      ),
-    );
-  }
-
-  /// Seeds UI state from the validated current grant after event subscription.
-  /// This also covers grants received during the observer handshake, before
-  /// this controller could subscribe to the session's broadcast event stream.
-  void _seedTerminalShareGrantFromHandle(TerminalObserverTabSession observer) {
-    final initialGrant = observer.handle.controllerGrant;
-    if (initialGrant == null) return;
-    _setTerminalShareObserverGrant(
-      observer,
-      leaseId: initialGrant.leaseId,
-      controlEpoch: initialGrant.controlEpoch,
-      expiresAt: initialGrant.expiresAt,
-    );
-  }
-
-  void _setTerminalShareObserverGrant(
-    TerminalObserverTabSession observer, {
-    required String leaseId,
-    required int controlEpoch,
-    required DateTime expiresAt,
-  }) {
-    final now = DateTime.now().toUtc();
-    if (observer.closed || !expiresAt.isAfter(now)) return;
-    observer.grantedLeaseId = leaseId;
-    observer.grantedControlEpoch = controlEpoch;
-    observer.grantedControlExpiresAt = expiresAt;
-    observer.controlErrorMessage = null;
-    observer.controlExpiryTimer?.cancel();
-    observer.controlExpiryTimer = Timer(
-      expiresAt.difference(now),
-      () => _expireTerminalShareGrant(observer, leaseId),
-    );
-    _notifyListenersIfAlive();
-  }
-
-  void _expireTerminalShareGrant(
-    TerminalObserverTabSession observer,
-    String leaseId,
-  ) {
-    if (observer.closed || observer.grantedLeaseId != leaseId) return;
-    _clearTerminalShareGrant(
-      observer,
-      errorMessage: currentL10n.hostInputControlAuthorizationExpired,
-    );
-  }
-
-  void _clearTerminalShareGrant(
-    TerminalObserverTabSession observer, {
-    required String? errorMessage,
-  }) {
-    observer.controlExpiryTimer?.cancel();
-    observer.controlExpiryTimer = null;
-    observer.grantedLeaseId = null;
-    observer.grantedControlEpoch = null;
-    observer.grantedControlExpiresAt = null;
-    observer.controlErrorMessage = errorMessage;
-    final controller = observer.controller;
-    observer.controller = null;
-    observer.terminal.onOutput = null;
-    if (controller != null) unawaited(controller.close().catchError((_) {}));
-    _notifyListenersIfAlive();
-  }
-
-  Future<TerminalShareControllerSession> joinTerminalShareController(
-    String sessionId,
-  ) async {
-    final normalizedId = sessionId.trim().toLowerCase();
-    final observer = _terminalShareObservers[normalizedId];
-    if (observer == null || observer.closed) {
-      throw StateError(currentL10n.joinTheHostsTerminalShareFirst);
-    }
-    final leaseId = observer.grantedLeaseId;
-    final controlEpoch = observer.grantedControlEpoch;
-    final expiresAt = observer.grantedControlExpiresAt;
-    if (leaseId == null ||
-        controlEpoch == null ||
-        expiresAt == null ||
-        !expiresAt.isAfter(DateTime.now().toUtc())) {
-      throw StateError(currentL10n.theHostHasntGrantedThisDevice);
-    }
-    if (observer.controller != null) return observer.controller!;
-    if (observer.joiningController) {
-      throw StateError(currentL10n.connectingHostApprovedInputControl);
-    }
-    final vault = activeVault;
-    final currentIdentity = identity;
-    final currentSession = session;
-    if (vault == null ||
-        currentIdentity == null ||
-        currentSession == null ||
-        vault.status != 'active') {
-      throw StateError(currentL10n.unlockTheVaultThatOwnsThis);
-    }
-    final membershipVersion = int.tryParse(vault.membershipVersion);
-    if (membershipVersion == null || membershipVersion < 1) {
-      throw StateError(currentL10n.invalidVaultMembershipVersionSyncAnd);
-    }
-    observer.joiningController = true;
-    observer.controlErrorMessage = null;
-    _notifyListenersIfAlive();
-    TerminalShareControllerSession? controller;
-    try {
-      controller = await observer.handle.joinController();
-      if (!identical(identity, currentIdentity) ||
-          session?.accountId != currentSession.accountId ||
-          activeVault?.id != vault.id ||
-          activeVault?.membershipVersion != vault.membershipVersion ||
-          observer.closed ||
-          observer.grantedLeaseId != leaseId ||
-          observer.grantedControlEpoch != controlEpoch ||
-          controller.leaseId != leaseId ||
-          controller.controlEpoch != controlEpoch ||
-          !controller.isConnected ||
-          !expiresAt.isAfter(DateTime.now().toUtc())) {
-        await controller.close();
-        throw StateError(currentL10n.theInputControlAuthorizationOrVault);
-      }
-      observer.controller = controller;
-      observer.grantedControlExpiresAt = controller.expiresAt;
-      observer.terminal.onOutput = (text) {
-        if (observer.closed ||
-            !identical(observer.controller, controller) ||
-            !controller!.expiresAt.isAfter(DateTime.now().toUtc()) ||
-            !controller.isConnected) {
-          return;
-        }
-        try {
-          unawaited(
-            controller.sendInputText(text).catchError((_) {
-              observer.controlErrorMessage =
-                  currentL10n.theInputControlConnectionWasDisconnected;
-              _notifyListenersIfAlive();
-            }),
-          );
-        } on Object {
-          observer.controlErrorMessage =
-              currentL10n.theInputControlConnectionWasDisconnected;
-          _notifyListenersIfAlive();
-        }
-      };
-      unawaited(_watchTerminalShareController(observer, controller));
-      return controller;
-    } catch (_) {
-      if (controller != null && !identical(observer.controller, controller)) {
-        await controller.close().catchError((_) {});
-      }
-      _clearTerminalShareGrant(
-        observer,
-        errorMessage: currentL10n.couldntJoinInputControlMakeSure,
-      );
-      rethrow;
-    } finally {
-      observer.joiningController = false;
-      _notifyListenersIfAlive();
-    }
-  }
-
-  Future<void> _watchTerminalShareController(
-    TerminalObserverTabSession observer,
-    TerminalShareControllerSession controller,
-  ) async {
-    try {
-      await controller.connected;
-      if (observer.closed || !identical(observer.controller, controller)) {
-        return;
-      }
-      observer.controlErrorMessage = null;
-      _notifyListenersIfAlive();
-      await controller.done;
-      if (observer.closed || !identical(observer.controller, controller)) {
-        return;
-      }
-      _clearTerminalShareGrant(
-        observer,
-        errorMessage: currentL10n.hostInputControlEnded,
-      );
-    } catch (_) {
-      if (observer.closed || !identical(observer.controller, controller)) {
-        return;
-      }
-      _clearTerminalShareGrant(
-        observer,
-        errorMessage: currentL10n.hostInputControlEnded,
-      );
-    }
-  }
-
-  Future<void> _watchTerminalShareObserver(
-    TerminalObserverTabSession observer, {
-    required TerminalShareObserverSession handle,
-    required int generation,
-  }) async {
-    bool isCurrent() =>
-        !observer.closed &&
-        observer.connectionGeneration == generation &&
-        identical(observer.handle, handle);
-    try {
-      await handle.connected;
-      if (!isCurrent()) return;
-      observer.state = 'connected';
-      _notifyListenersIfAlive();
-      await handle.done;
-      if (isCurrent()) {
-        _clearTerminalShareGrant(observer, errorMessage: null);
-        observer.state = 'ended';
-        _notifyListenersIfAlive();
-      }
-    } catch (_) {
-      if (isCurrent()) {
-        _clearTerminalShareGrant(observer, errorMessage: null);
-        observer.state = 'failed';
-        observer.errorMessage = currentL10n.couldntReadThisTerminalShare;
-        _notifyListenersIfAlive();
-      }
-    }
-  }
-
-  Future<void> leaveTerminalShare(String sessionId) async {
-    final observer = _terminalShareObservers.remove(sessionId);
-    if (observer == null) return;
-    observer.closed = true;
-    observer.state = 'closed';
-    observer.controlExpiryTimer?.cancel();
-    observer.controlExpiryTimer = null;
-    observer.terminal.onOutput = null;
-    disposeTerminalScrollback(observer.terminal);
-    final controller = observer.controller;
-    observer.controller = null;
-    try {
-      await controller?.close();
-    } catch (_) {
-      // Controller lease cleanup is enforced by socket close and expiry.
-    }
-    try {
-      await observer.subscription?.cancel();
-    } catch (_) {
-      // The stream may already have ended.
-    }
-    try {
-      await observer.handle.close();
-    } catch (_) {
-      // No observer application messages are sent by the client.
-    }
-    _notifyListenersIfAlive();
-  }
-
-  Future<void> _stopAllTerminalCollaboration() async {
-    for (final tabId in _terminalShareHosts.keys.toList(growable: false)) {
-      await stopTerminalShareFor(tabId);
-    }
-    for (final tabId in _terminalShareStatuses.keys.toList(growable: false)) {
-      _terminalShareStatuses.remove(tabId);
-    }
-    for (final sessionId in _terminalShareObservers.keys.toList(
-      growable: false,
-    )) {
-      await leaveTerminalShare(sessionId);
-    }
   }
 
   List<SftpName> get sftpEntries =>
@@ -7765,17 +6685,6 @@ class AppController extends ChangeNotifier {
       final nextActiveVault =
           opened.where((vault) => vault.id == preferredVaultId).firstOrNull ??
           opened.firstOrNull;
-      final previousActiveVault = activeVault;
-      if ((previousActiveVault?.id != nextActiveVault?.id ||
-              previousActiveVault?.membershipVersion !=
-                  nextActiveVault?.membershipVersion) &&
-          (_terminalShareHosts.isNotEmpty ||
-              _terminalShareStatuses.isNotEmpty ||
-              _terminalShareObservers.isNotEmpty)) {
-        await _stopAllTerminalCollaboration();
-        requireCurrentLoad();
-      }
-
       // Stage every decrypted key until all Vaults and descriptors pass
       // verification. A later malformed envelope must not leave earlier Vault
       // keys visible in the shared maps.
@@ -8416,8 +7325,6 @@ class AppController extends ChangeNotifier {
     // reselect fence: a fresh repository must never overlap its predecessor's
     // serial queue for the same encrypted store.
     await _waitForRetiredRepositoryDrains(vaultId: vaultId);
-    if (!requestIsCurrent()) return;
-    await _stopAllTerminalCollaboration();
     if (!requestIsCurrent()) return;
     _vaultSelectionGeneration++;
     final selectionGeneration = _vaultSelectionGeneration;
@@ -13780,7 +12687,7 @@ class AppController extends ChangeNotifier {
     }
     if (syncStatus == 'snapshot_too_large') {
       if (!background) {
-        errorMessage = SnapshotBootstrapLimitException.message;
+        errorMessage = currentL10n.errorSnapshotTooLarge;
         notifyListeners();
       }
       return;
@@ -14241,6 +13148,10 @@ class AppController extends ChangeNotifier {
     await loadAudit();
   }
 
+  /// Older servers only page the audit oldest first.
+  bool get auditNewestFirstAvailable =>
+      instance?.capabilities.contains('audit_newest_first') == true;
+
   Future<void> loadAudit({bool reset = false}) async {
     if (reset) _resetAuditState();
     if (auditLoading) return;
@@ -14257,11 +13168,18 @@ class AppController extends ChangeNotifier {
     auditPageEvents = [];
     notifyListeners();
     try {
-      final pageData = await client.audit(cursor: cursor, limit: 100);
+      final pageData = await client.audit(
+        cursor: cursor,
+        limit: 100,
+        newestFirst: auditNewestFirstAvailable,
+      );
       if (requestGeneration != _auditRequestGeneration) return;
       auditPageEvents = pageData.events;
       auditNextCursor = pageData.nextCursor;
       auditHasMore = pageData.hasMore;
+      if (pageData.events.isNotEmpty) {
+        unawaited(_loadAuditNames(client, requestGeneration));
+      }
     } catch (error) {
       if (requestGeneration != _auditRequestGeneration) return;
       auditError = error is ApiException && error.code == 'AUDIT_CURSOR_EXPIRED'
@@ -14274,6 +13192,50 @@ class AppController extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  /// Best effort: what cannot be read is left unnamed.
+  Future<void> _loadAuditNames(ApiClient client, int requestGeneration) async {
+    final vaultId = auditScope == AuditScope.activeVault
+        ? activeVault?.id
+        : null;
+    final users = <String, String>{
+      if ((currentAccountId, authenticatedUsername) case (
+        final id?,
+        final name?,
+      ))
+        id: name,
+    };
+    final rows = <String, Map<String, dynamic>>{};
+    Future<void> read(
+      Future<List<Map<String, dynamic>>> Function() fetch,
+      void Function(Map<String, dynamic> row) add,
+    ) async {
+      try {
+        (await fetch()).forEach(add);
+      } catch (_) {}
+    }
+
+    void addDevice(Map<String, dynamic> row) {
+      if (row['device_id'] case final String id) rows[id] = row;
+    }
+
+    await read(client.devices, addDevice);
+    if (vaultId != null) {
+      await read(() => client.vaultDevices(vaultId), addDevice);
+      await read(() => client.vaultMembers(vaultId), (row) {
+        if ((row['user_id'], row['username']) case (
+          final String id,
+          final String name,
+        )) {
+          users[id] = name;
+        }
+      });
+    }
+    if (requestGeneration != _auditRequestGeneration) return;
+    auditUserNames.addAll(users);
+    auditDeviceRows.addAll(rows);
+    _notifyListenersIfAlive();
   }
 
   Future<void> loadInstanceAdminOverview() async {
@@ -15016,16 +13978,14 @@ class AppController extends ChangeNotifier {
     adminVaultMutationNotice = null;
     notifyListeners();
     try {
-      final receipt = await client.updateAdminVaultQuota(
+      await client.updateAdminVaultQuota(
         vaultId: vaultId,
         quotaBytes: quotaBytes,
       );
       if (!canInstance(InstanceCapability.vaultsQuota)) return false;
       await loadAdminVaults(offset: refreshOffset);
       if (!canInstance(InstanceCapability.vaultsQuota)) return false;
-      adminVaultMutationNotice = currentL10n.vaultQuotaUpdatedToQuotabytesBytes(
-        receipt.quotaBytes,
-      );
+      adminVaultMutationNotice = currentL10n.adminQuotaUpdated;
       return true;
     } catch (error) {
       adminVaultMutationError = friendlyError(error);
@@ -15057,7 +14017,11 @@ class AppController extends ChangeNotifier {
     adminAuditError = null;
     notifyListeners();
     try {
-      final page = await client.adminAudit(cursor: cursor, limit: 100);
+      final page = await client.adminAudit(
+        cursor: cursor,
+        limit: 100,
+        newestFirst: auditNewestFirstAvailable,
+      );
       if (requestGeneration != _adminAuditRequestGeneration ||
           !canInstance(InstanceCapability.auditRead)) {
         return;
@@ -16587,6 +15551,8 @@ class AppController extends ChangeNotifier {
   void _resetAuditState() {
     _auditRequestGeneration++;
     auditPageEvents = [];
+    auditUserNames.clear();
+    auditDeviceRows.clear();
     auditNextCursor = null;
     auditHasMore = false;
     auditLoading = false;
@@ -23526,7 +22492,6 @@ class AppController extends ChangeNotifier {
     tab.errorMessage = null;
     tab.recovery?.update(connected: false);
     _notifyListenersIfAlive();
-    if (_terminalShareHosts.containsKey(id)) await stopTerminalShareFor(id);
     await cancellation?.cancel();
     await _cleanupEndedTerminalConnection(output, connection);
     await telnet?.close();
@@ -24138,15 +23103,30 @@ class AppController extends ChangeNotifier {
       await previous?.close();
       await previousOutput?.cancel();
       if (!current()) return;
-      final attachment = await cloud.attach(
-        tab.cloudSession!.id,
-        collaboration: cloudSshJoinSupported,
-        onResize: (columns, rows) {
-          if (!tabCurrent() || tab.cloudSsh == null) return;
-          _applySessionSize(tab, columns, rows);
-          _cloudSizeApplied(tab, columns, rows);
-        },
-      );
+      void resized(int columns, int rows) {
+        if (!tabCurrent() || tab.cloudSsh == null) return;
+        _applySessionSize(tab, columns, rows);
+        _cloudSizeApplied(tab, columns, rows);
+      }
+
+      final CloudSshAttachment attachment;
+      if (tab.directJoin) {
+        final join = _terminalJoinContext(tab.cloudVaultId!);
+        if (join == null) throw StateError(currentL10n.theWorkspaceChanged);
+        attachment = await TerminalJoinAttachment.attach(
+          join: join,
+          sessionId: tab.cloudSession!.id,
+          columns: tab.terminal.viewWidth,
+          rows: tab.terminal.viewHeight,
+          onResize: resized,
+        );
+      } else {
+        attachment = await cloud.attach(
+          tab.cloudSession!.id,
+          collaboration: cloudSshJoinSupported,
+          onResize: resized,
+        );
+      }
       if (!current()) {
         await attachment.close();
         return;
@@ -24243,6 +23223,8 @@ class AppController extends ChangeNotifier {
         tab.errorMessage =
             tab.cloudGuest && error is ApiException && error.statusCode == 404
             ? currentL10n.sessionJoinAccessEnded
+            : error is TerminalJoinUntrusted
+            ? currentL10n.sessionJoinUnverified
             : friendlyError(error);
         if (error is ApiException && error.statusCode == 404) {
           tab.cloudEnded = true;
@@ -24271,9 +23253,64 @@ class AppController extends ChangeNotifier {
   bool get cloudSshJoinAvailable =>
       api != null && session != null && cloudSshJoinSupported;
 
+  /// Whether this server lets members ask into each other's directly
+  /// connected terminals.
+  bool get terminalJoinAvailable =>
+      api != null &&
+      session != null &&
+      instance?.capabilities.contains(terminalJoinCapability) == true;
+
+  /// Whether a colleague's session of either kind can be asked for.
+  bool get sessionJoinAvailable =>
+      cloudSshJoinAvailable || terminalJoinAvailable;
+
+  /// The sessions of colleagues in [vaultId] that can be asked for, newest
+  /// first, hosted and direct together.
+  Future<List<CloudSshJoinable>> joinableSessions(String vaultId) async {
+    final client = api;
+    if (client == null) return const [];
+    // One kind being switched off must not hide the other.
+    ApiException? refused;
+    var answered = false;
+    Future<List<CloudSshJoinable>> read(
+      Future<List<CloudSshJoinable>> Function() list,
+    ) async {
+      try {
+        final windows = await list();
+        answered = true;
+        return windows;
+      } on ApiException catch (error) {
+        if (error.statusCode != 404 && error.statusCode != 503) rethrow;
+        refused = error;
+        return const [];
+      }
+    }
+
+    final lists = await Future.wait([
+      if (cloudSshJoinAvailable)
+        read(CloudSshApi(client, vaultId).joinable),
+      if (terminalJoinAvailable)
+        read(TerminalJoinApi(client, vaultId).joinable),
+    ]);
+    if (!answered && refused != null) throw refused!;
+    return CloudSshJoinable.merged(
+      lists.firstOrNull ?? const [],
+      lists.length > 1 ? lists[1] : const [],
+    );
+  }
+
+  /// How to ask for [window].
+  SharedJoinApi sessionJoinApi(String vaultId, CloudSshJoinable window) =>
+      window.direct
+      ? TerminalJoinApi(_requireApi(), vaultId)
+      : CloudSshApi(_requireApi(), vaultId);
+
   /// Opens a colleague's window after its starter approved the request.
   Future<void> openGuestCloudSshTab(CloudSshJoinable window) async {
-    if (!cloudSshJoinAvailable || workspaceLocked) {
+    final available = window.direct
+        ? terminalJoinAvailable
+        : cloudSshJoinAvailable;
+    if (!available || workspaceLocked) {
       throw StateError(currentL10n.theWorkspaceChanged);
     }
     for (final tab in terminalTabs) {
@@ -24297,6 +23334,7 @@ class AppController extends ChangeNotifier {
         HostRecord(id: window.hostId, name: name, address: 'cloud');
     final tab = _addDeviceTab(host);
     tab.cloudGuest = true;
+    tab.directJoin = window.direct;
     tab.cloudVaultId = activeVault!.id;
     tab.cloudAccountId = session!.accountId;
     tab.cloudServerUrl = api!.baseUrl;
@@ -24607,9 +23645,6 @@ class AppController extends ChangeNotifier {
     resetTerminalForNewSession(tab.terminal);
     tab.terminal.write(currentL10n.telnetConnectionClosedTerminal);
     _noteRemoteEgressRefusal(tab);
-    if (_terminalShareHosts.containsKey(tab.id)) {
-      unawaited(stopTerminalShareFor(tab.id));
-    }
     _notifyListenersIfAlive();
     unawaited(() async {
       try {
@@ -26405,9 +25440,6 @@ class AppController extends ChangeNotifier {
     // (alternate screen, mouse reporting, bracketed paste...).
     resetTerminalForNewSession(tab.terminal);
     _noteRemoteEgressRefusal(tab);
-    if (_terminalShareHosts.containsKey(tab.id)) {
-      unawaited(stopTerminalShareFor(tab.id));
-    }
     _notifyListenersIfAlive();
     unawaited(_cleanupEndedTerminalConnection(subscription, connection));
   }
@@ -26532,7 +25564,10 @@ class AppController extends ChangeNotifier {
           .catchError((Object _) {});
     };
     tab.terminal.onOutput = (text) {
-      if (!tab.cloudRenderingOutput && !tab.terminal.writing) _typedIn(tab);
+      if (!tab.cloudRenderingOutput && !tab.terminal.writing) {
+        _terminalJoinHost?.typed(_terminalJoinKey(tab));
+        _typedIn(tab);
+      }
       sendTerminalInputFor(id, text);
     };
     tab.terminal.onResize = (columns, rows, _, _) =>
@@ -26765,11 +25800,9 @@ class AppController extends ChangeNotifier {
     } else {
       await ApplicationWindows.instance.closeSession(this, id);
     }
-    await stopTerminalShareFor(id);
     final tab = _terminalTabs.remove(id);
     if (tab == null) return;
     terminalTabClosures++;
-    _terminalShareStatuses.remove(id);
     final previousIndex = _terminalTabOrder.indexOf(id);
     _terminalTabOrder.remove(id);
     for (final workspaceId in _workspacePaneTerminalTabIds.keys.toList()) {
@@ -26796,7 +25829,6 @@ class AppController extends ChangeNotifier {
 
   Future<void> disconnectAllTerminalTabs() async {
     await ApplicationWindows.instance.closeOwner(this);
-    await _stopAllTerminalCollaboration();
     final tabs = terminalTabs;
     _terminalTabs.clear();
     _terminalTabOrder.clear();
@@ -26937,10 +25969,7 @@ class AppController extends ChangeNotifier {
       tab.connection?.resize(columns, rows);
     }
     if (id != null) {
-      final runtime = _terminalShareHosts[id];
-      if (runtime != null) {
-        _enqueueTerminalShareResize(id, runtime, columns, rows);
-      }
+      if (tab != null) _terminalJoinHost?.resized(_terminalJoinKey(tab));
       // Remote viewers follow the session's size (protocol §14.2 `size`).
       remoteTerminalAttachments.sessionResized(id, columns, rows);
     }
@@ -28099,6 +27128,10 @@ class AppController extends ChangeNotifier {
       }
       if (!logoutScopeIsCurrent()) return;
       if (_hostActivityStarted) {
+        await _terminalJoinHost?.shutdown().timeout(
+          const Duration(seconds: 2),
+          onTimeout: () {},
+        );
         await hostActivity.shutdown().timeout(
           const Duration(seconds: 2),
           onTimeout: () {},
@@ -28634,6 +27667,7 @@ class AppController extends ChangeNotifier {
     workspaceLocked = true;
     // Takes back the reported connections while the session still can.
     _syncHostActivity();
+    _terminalJoinHost?.sync();
     // Remote Access goes offline before the keys are retired (I31, §7.3b).
     await remoteAccess.suspend(RemoteErrorCode.deviceLocked);
     final lockingClient = api;
@@ -28943,6 +27977,29 @@ class AppController extends ChangeNotifier {
       api ?? (throw StateError(currentL10n.configureTheServerAddressFirst));
   SyncRepository _requireRepository() =>
       _repository ?? (throw StateError(currentL10n.unlockTheVaultFirst));
+  /// Whether [message] is in the language on screen: translated text has
+  /// letters outside ASCII wherever the language is not English.
+  static bool _readable(String message) =>
+      currentL10n.localeName == 'en' ||
+      message.codeUnits.any((unit) => unit > 0x7f);
+
+  /// The code stays, short, for whoever helps with it.
+  static String _apiErrorText(ApiException error) {
+    final code = error.code;
+    if (error.statusCode == 503) return currentL10n.errorServerBusy(code);
+    if (error.statusCode >= 500) return currentL10n.errorServerFailed(code);
+    if (_readable(error.message)) {
+      return currentL10n.messageCode(error.message, code);
+    }
+    return switch (error.statusCode) {
+      403 => currentL10n.errorForbidden(code),
+      404 => currentL10n.errorNotFound(code),
+      409 => currentL10n.errorConflict(code),
+      413 => currentL10n.errorTooLarge(code),
+      _ => currentL10n.errorRejected(code),
+    };
+  }
+
   String friendlyError(Object error) {
     if (error is RemoteAccessException) {
       return remoteSourceErrorText(
@@ -28957,7 +28014,7 @@ class AppController extends ChangeNotifier {
       return error.toString();
     }
     if (error is SnapshotBootstrapLimitException) {
-      return error.toString();
+      return currentL10n.errorSnapshotTooLarge;
     }
     if (error is SnapshotRedactionResurrectionException) {
       return currentL10n.theServerSnapshotContainsRecordsThis;
@@ -29026,7 +28083,25 @@ class AppController extends ChangeNotifier {
         case 'PG_ADMIN_ACTION_UNSUPPORTED':
           return currentL10n.theCurrentPostgresqlModeSupportsInstance;
       }
-      return currentL10n.messageCode(error.message, error.code);
+      return _apiErrorText(error);
+    }
+    if (error is ApiTransportException ||
+        error is SyncReadTransportUnavailableException ||
+        error is http.ClientException) {
+      return currentL10n.couldntConnectToTheServer;
+    }
+    if (error is TimeoutException) {
+      // Ours carry a translated sentence; `Future.timeout` sets a duration
+      // and says "Future not completed".
+      final message = error.duration == null ? error.message : null;
+      return message ?? currentL10n.errorNoResponse;
+    }
+    if (error is FormatException) {
+      // Parsers and protocol checks describe the fault in English, which
+      // tells the person reading nothing.
+      return error.source == null && _readable(error.message)
+          ? error.message
+          : currentL10n.errorUnreadableData;
     }
     // These carry a sentence written for the user; Dart's "Bad state: "
     // prefix is not part of it.
@@ -29312,6 +28387,7 @@ class AppController extends ChangeNotifier {
     if (_controllerDisposed) return;
     final pendingSync = _activeSyncCompletion?.future;
     _controllerDisposed = true;
+    _terminalJoinHost?.dispose();
     if (_hostActivityStarted) hostActivity.dispose();
     _sessionLogScope.dispose();
     _vaultLoadsBlocked = true;

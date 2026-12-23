@@ -295,7 +295,7 @@ async function safeTrustPanelState(page) {
       revokeDialogVisible: labels.some((label) => label.includes('Revoke SSH host-key trust?')),
       emptyStateVisible: labels.some((label) => label.includes('No host keys have been approved in this Vault.')),
       revokeControlCount: labels.filter((label) => label.includes('Revoke SSH host-key trust')).length,
-      revokeSuccessNoticeVisible: pageText.includes('SSH 主机密钥信任已撤销并加密保存到当前 Vault。'),
+      revokeSuccessNoticeVisible: pageText.includes('SSH 主机密钥信任已撤销并加密保存到当前保险库。'),
       genericErrorNoticeVisible: /(?:failed|error|失败|错误|无法|只读)/i.test(pageText),
       accessibleErrorNoticeVisible: labels.some((label) =>
         /(?:failed|error|失败|错误|无法|只读|不可用|超时)/i.test(label)),
@@ -1539,9 +1539,9 @@ async function observeSshUi(page, expectedHostName) {
       approvalPrompt: text.includes('Verify SSH host key'),
       genericHostKeyError: /已拒绝尚未信任的 SSH 主机密钥|SSH 主机密钥信任检查已停止/i.test(text),
       vaultDecisionStale: /Vault changed after SSH host-key trust was checked/i.test(text),
-      vaultScopeChanged: /当前账户或 Vault 已更改，无法验证 SSH 主机密钥/i.test(text),
+      vaultScopeChanged: /当前账户或保险库已更改，无法验证 SSH 主机密钥/i.test(text),
       approvalNotConfirmed: /Vault sync did not confirm (?:this|the reviewed) SSH host-key approval/i.test(text),
-      vaultTransitionBlocked: /Vault 正在恢复或变更成员状态|正在刷新 Vault 成员状态|快照恢复期间|当前 Vault 已锁定/i.test(text),
+      vaultTransitionBlocked: /保险库正在恢复或变更成员状态|正在刷新保险库成员状态|快照恢复期间|当前保险库已锁定/i.test(text),
       vaultSyncStateError: /Vault 同步状态异常|无法完成当前 Vault 同步/i.test(text),
       tooManyHostKeyChecks: /Too many SSH host-key checks were requested/i.test(text),
       hostKeyVerificationGeneric: /SSH 主机密钥验证失败|SSH host.?key verification failed/i.test(text),
@@ -2321,7 +2321,7 @@ async function main() {
     await waitForText(ownerPage, 'Vault sync is unreachable');
     await click(ownerPage, 'Queue approval and stop');
     await waitForText(ownerPage,
-      'SSH 已停止：首次主机密钥审批已加密排队，Vault 同步确认后请重新连接');
+      'SSH 已停止：首次主机密钥审批已加密排队，保险库同步确认后请重新连接');
     await click(ownerPage, 'Settings');
     await waitForText(ownerPage, 'QUEUED — NOT TRUSTED');
     await click(ownerPage, 'Hosts');
@@ -2352,7 +2352,7 @@ async function main() {
     try {
       await click(secondPage, 'Queue approval and stop');
       await waitForText(secondPage,
-        'SSH 已停止：首次主机密钥审批已加密排队，Vault 同步确认后请重新连接');
+        'SSH 已停止：首次主机密钥审批已加密排队，保险库同步确认后请重新连接');
       await click(secondPage, 'Settings');
       await waitForText(secondPage, 'QUEUED — NOT TRUSTED');
       await click(secondPage, 'Hosts');

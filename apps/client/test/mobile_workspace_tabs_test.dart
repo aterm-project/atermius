@@ -131,10 +131,12 @@ void main() {
         final listRect = tester.getRect(_button);
         expect(menuRect.right, lessThan(homeRect.left));
         expect(homeRect.right, lessThan(listRect.left));
-        for (final rect in [homeRect, listRect]) {
-          expect(rect.top, menuRect.top);
-          expect(rect.height, menuRect.height);
-        }
+        expect(listRect.top, menuRect.top);
+        expect(listRect.height, menuRect.height);
+        // Home draws nothing but its icon; its node is the bar's full height,
+        // a finger's target.
+        expect(homeRect.center.dy, menuRect.center.dy);
+        expect(homeRect.height, greaterThanOrEqualTo(48));
         await tester.tap(menu);
         await tester.pumpAndSettle();
         expect(find.text('Add host'), findsOneWidget);

@@ -309,8 +309,8 @@ void main() {
       expect(find.text('Succeeded'), findsOneWidget);
       expect(find.text('Migration version'), findsOneWidget);
       expect(find.text('23'), findsOneWidget);
-      expect(find.text('Archive bytes'), findsOneWidget);
-      expect(find.textContaining('4.0 KiB (4,096 bytes)'), findsOneWidget);
+      expect(find.text('Archive size'), findsOneWidget);
+      expect(find.textContaining('4.0 KiB'), findsOneWidget);
       expect(find.text('Refresh backup status'), findsOneWidget);
       expect(harness.api.calls, 1);
     } finally {
@@ -335,7 +335,7 @@ void main() {
       // The section loads when it is first shown.
       await tester.pumpAndSettle();
       expect(find.text('Succeeded'), findsOneWidget);
-      expect(find.text('Archive bytes'), findsOneWidget);
+      expect(find.text('Archive size'), findsOneWidget);
       expect(find.text('Unavailable on this node'), findsOneWidget);
     } finally {
       await _dispose(tester, harness);
@@ -356,7 +356,7 @@ void main() {
       expect(find.text('Remote replication'), findsOneWidget);
       expect(find.text('Configured'), findsOneWidget);
       expect(find.text('Remote copy verified'), findsOneWidget);
-      expect(find.textContaining('4.0 KiB (4,096 bytes)'), findsOneWidget);
+      expect(find.textContaining('4.0 KiB'), findsOneWidget);
       expect(find.textContaining('private-backup-bucket'), findsNothing);
       expect(find.textContaining('secret.endpoint.invalid'), findsNothing);
     } finally {

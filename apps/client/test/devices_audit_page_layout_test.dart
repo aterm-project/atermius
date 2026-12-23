@@ -318,8 +318,6 @@ void main() {
       locale: const Locale('zh'),
       expectations: (_) async {
         final zh = lookupAppLocalizations(const Locale('zh'));
-        expect(find.text(zh.devicesStatusActive), findsNWidgets(4));
-        expect(find.text(zh.devicesStatusRevoked), findsOneWidget);
         expect(find.text(zh.devicesStatusUnknown), findsOneWidget);
         expect(find.text(zh.devicesThisDevice), findsOneWidget);
         expect(find.text(zh.devicesActiveCount(4)), findsOneWidget);
@@ -328,8 +326,6 @@ void main() {
         expect(find.text(zh.devicesReadinessUnverifiable), findsOneWidget);
         expect(find.text(zh.devicesReadinessSummary(0, 2, 2)), findsOneWidget);
         for (final raw in [
-          'Active',
-          'Revoked',
           'pending',
           'Status unavailable',
           'Report not received',

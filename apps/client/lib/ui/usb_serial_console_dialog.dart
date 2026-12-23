@@ -238,16 +238,9 @@ class _UsbSerialConsoleDialogState extends State<UsbSerialConsoleDialog> {
             const SizedBox(width: 12),
             Expanded(
               child: list.usbHost
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l10n.usbSerialNoAdapters,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(l10n.usbSerialNoAdaptersDetail, style: muted),
-                      ],
+                  ? Text(
+                      l10n.usbSerialNoAdapters,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
                     )
                   : Text(l10n.usbSerialNoUsbHost, style: muted),
             ),

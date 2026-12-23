@@ -33,6 +33,10 @@ class FakeDesktop implements DirectDesktopConnection {
   void paste(String text) {}
 }
 
+/// The digest as the dialog shows it: groups of four.
+String _grouped(String digest) =>
+    [for (var i = 0; i < 64; i += 4) digest.substring(i, i + 4)].join(' ');
+
 void main() {
   useAppLocaleFixture('zh');
   testWidgets(
@@ -89,8 +93,8 @@ void main() {
       connections.last.stream.addError(RdpCertificateException(pinB));
       await tester.pumpAndSettle();
       expect(find.text(currentL10n.rdpCertificateFingerprintChanged), findsOneWidget);
-      expect(find.text(pinA), findsOneWidget);
-      expect(find.text(pinB), findsOneWidget);
+      expect(find.text(_grouped(pinA)), findsOneWidget);
+      expect(find.text(_grouped(pinB)), findsOneWidget);
       await tester.tap(find.text(currentL10n.updateAndConnect));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump();

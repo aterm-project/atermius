@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 import 'package:intl/date_symbol_data_local.dart' as intl_dates;
+import 'package:intl/intl.dart';
 
 import '../storage/app_language_store.dart';
 import 'app_localizations.dart';
@@ -234,6 +235,10 @@ class AppLanguageController extends ChangeNotifier {
     _systemLocale = resolveAppLocale(AppLanguage.system, system);
     _locale = _preference.locale ?? _systemLocale;
     _current = appLocalizationsFor(_locale);
+    // For `DateFormat` and `NumberFormat` calls that name no locale. Only
+    // what is shown is formatted that way; stored and sent values are
+    // ISO 8601.
+    Intl.defaultLocale = _current.localeName;
   }
 
   void _apply() {

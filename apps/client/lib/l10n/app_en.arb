@@ -11,10 +11,6 @@
   "@languageSettingTitle": {
     "description": "App-owned UI text."
   },
-  "languageSettingDescription": "Choose the display language for this device. System default follows your device language and uses English when it isn't supported.",
-  "@languageSettingDescription": {
-    "description": "App-owned UI text."
-  },
   "languageSettingSystemResolved": "Currently {language}",
   "@languageSettingSystemResolved": {
     "description": "App-owned UI text.",
@@ -26,10 +22,6 @@
   },
   "languageSettingSaveFailed": "The language changed for this session but couldn't be saved on this device.",
   "@languageSettingSaveFailed": {
-    "description": "App-owned UI text."
-  },
-  "languageSettingDevicePreference": "Saved on this device only. Not synced and not stored in the Vault.",
-  "@languageSettingDevicePreference": {
     "description": "App-owned UI text."
   },
   "tabSemanticsLabel": "{title} terminal tab, {status}, {selection}",
@@ -577,14 +569,6 @@
   "@batchTargetsMustBeDistinctConnected": {},
   "bucketAccessVerifiedWithHeadbucketThis": "Bucket access verified with HeadBucket. This check does not verify uploads, multipart operations, restore, or provider-wide interoperability.",
   "@bucketAccessVerifiedWithHeadbucketThis": {},
-  "chooseBetweenTwoAndMaxterminaltabsConnected": "Choose between two and {maxTerminalTabs} connected Hosts.",
-  "@chooseBetweenTwoAndMaxterminaltabsConnected": {
-    "placeholders": {
-      "maxTerminalTabs": {
-        "type": "int"
-      }
-    }
-  },
   "commandExecutionIsUnavailableNoCommand": "Command execution is unavailable. No command was sent.",
   "@commandExecutionIsUnavailableNoCommand": {},
   "conflictingSignedRecoveryKeyboxesExistFor": "Conflicting signed Recovery keyboxes exist for a Vault epoch.",
@@ -849,8 +833,6 @@
   },
   "sshSignInDetails": "SSH sign-in details",
   "@sshSignInDetails": {},
-  "theSshTerminalIsClosedSo": "The SSH terminal is closed, so input control can't be granted.",
-  "@theSshTerminalIsClosedSo": {},
   "theSshConnectionClosedReconnectThe": "The SSH connection closed; reconnect the current workspace pane.",
   "@theSshConnectionClosedReconnectThe": {},
   "selectAVaultBeforeResolvingThis": "Select a Vault before resolving this Credential.",
@@ -943,12 +925,8 @@
   "@thisWorkspaceReferencesAHostThat": {},
   "tooManySshHostKeyChecks": "Too many SSH host-key checks were requested for this route.",
   "@tooManySshHostKeyChecks": {},
-  "vaultChangedWhileSshHostKey": "Vault changed while SSH host-key approval was reviewed.",
-  "@vaultChangedWhileSshHostKey": {},
   "vaultChangedWhileSshHostKey2": "Vault changed while SSH host-key approval was saved.",
   "@vaultChangedWhileSshHostKey2": {},
-  "vaultChangedWhileSshHostKey3": "Vault changed while SSH host-key approval was syncing.",
-  "@vaultChangedWhileSshHostKey3": {},
   "vaultChangedWhileSshHostKey4": "Vault changed while SSH host-key revocation was saved.",
   "@vaultChangedWhileSshHostKey4": {},
   "vaultContainsAnUnsupportedReferenceRecord": "Vault contains an unsupported reference record type.",
@@ -957,14 +935,6 @@
   "@vaultContainsDuplicateCredentialIdentities": {},
   "vaultKeysAreBeingCleared": "Vault keys are being cleared.",
   "@vaultKeysAreBeingCleared": {},
-  "vaultQuotaUpdatedToQuotabytesBytes": "Vault quota updated to {quotaBytes} bytes.",
-  "@vaultQuotaUpdatedToQuotabytesBytes": {
-    "placeholders": {
-      "quotaBytes": {
-        "type": "int"
-      }
-    }
-  },
   "vaultReferenceRecordIdentityIsMalformed": "Vault reference record identity is malformed.",
   "@vaultReferenceRecordIdentityIsMalformed": {},
   "vaultSyncDidNotConfirmThe": "SSH host-key trust changed while the approval was being saved. Review the current key again.",
@@ -1208,8 +1178,6 @@
   "@theVaultDeletionScheduleWasCreated": {},
   "theVaultDeletionScheduleWasCancelled": "The Vault deletion schedule was cancelled and write access restored.",
   "@theVaultDeletionScheduleWasCancelled": {},
-  "theVaultSyncStateIsAbnormal": "The Vault sync state is abnormal, so SSH host keys can't be verified safely.",
-  "@theVaultSyncStateIsAbnormal": {},
   "theVaultNameHasntBeenVerified": "The Vault name hasn't been verified with its key; creating the member invitation was stopped.",
   "@theVaultNameHasntBeenVerified": {},
   "theVaultNameHasntBeenVerified2": "The Vault name hasn't been verified with its key; the member key rotation was stopped.",
@@ -1250,22 +1218,12 @@
   "@theVaultMemberKeyRotationIs": {},
   "theVaultMemberKeyRotationIs2": "The Vault member key rotation is being committed. Wait for it to finish before locking the account.",
   "@theVaultMemberKeyRotationIs2": {},
-  "vaultMembersOrTheSignedIn": "Vault members or the signed-in device changed. Choose the observer devices again.",
-  "@vaultMembersOrTheSignedIn": {},
-  "invalidVaultMembershipVersionSyncAnd": "Invalid Vault membership version. Sync and try again.",
-  "@invalidVaultMembershipVersionSyncAnd": {},
   "vaultMembershipChangedUnlockToVerify": "Vault membership changed; unlock to verify the latest permissions and keys.",
   "@vaultMembershipChangedUnlockToVerify": {},
   "theVaultOrSshConnectionChanged": "The Vault or SSH connection changed; reconnect the current workspace pane.",
   "@theVaultOrSshConnectionChanged": {},
   "theVaultOrSignInSession": "The Vault or sign-in session was switched. Reopen the recycle bin.",
   "@theVaultOrSignInSession": {},
-  "theVaultOrSignedInDevice": "The Vault or signed-in device changed; joining the terminal share was cancelled.",
-  "@theVaultOrSignedInDevice": {},
-  "theVaultOrSignedInDevice2": "The Vault or signed-in device changed; reconnecting the terminal share was cancelled.",
-  "@theVaultOrSignedInDevice2": {},
-  "theVaultOrDeviceStateChanged": "The Vault or device state changed. Reopen the terminal share.",
-  "@theVaultOrDeviceStateChanged": {},
   "vaultOwnershipWasTransferredThisAccount": "Vault ownership was transferred. This account keeps editor access, and the new Owner and every retained active device received the new epoch key. Pending invitation tokens are invalid and must be reissued by the new Owner.",
   "@vaultOwnershipWasTransferredThisAccount": {},
   "theVaultIsRestoringOrChanging": "The Vault is restoring or changing membership, so SSH host keys can't be verified right now.",
@@ -1351,22 +1309,10 @@
   "@aHostCantUseItselfAs": {},
   "theHostCouldntBeReadBack": "The host couldn't be read back after saving.",
   "@theHostCouldntBeReadBack": {},
-  "theHostHasntGrantedThisDevice": "The host hasn't granted this device valid input control.",
-  "@theHostHasntGrantedThisDevice": {},
   "theHostNoLongerExistsResync": "The host no longer exists. Resync and try again.",
   "@theHostNoLongerExistsResync": {},
-  "theHostWasSavedEncryptedAnd": "The host was saved encrypted and added to the local sync queue; refreshing sync status failed and will be retried later.",
-  "@theHostWasSavedEncryptedAnd": {},
-  "theHostWasSavedEncryptedLocally": "The host was saved encrypted locally, waiting to sync.",
-  "@theHostWasSavedEncryptedLocally": {},
-  "theHostRevokedOrEndedInput": "The host revoked or ended input control.",
-  "@theHostRevokedOrEndedInput": {},
   "theHostOrJumpHostRoute": "The host or Jump Host route changed while preparing the connection. Reconnect.",
   "@theHostOrJumpHostRoute": {},
-  "hostInputControlEnded": "Host input control ended.",
-  "@hostInputControlEnded": {},
-  "hostInputControlAuthorizationExpired": "Host input control authorization expired.",
-  "@hostInputControlAuthorizationExpired": {},
   "onlyIsolatedRestoreCopiesInThe": "Only isolated restore copies in the \"prepared\" state can be discarded. Refresh the job list.",
   "@onlyIsolatedRestoreCopiesInThe": {},
   "theJobIsStillRunningAnd": "The job is still running and automatic status checks are paused. You can refresh the job status manually.",
@@ -1387,8 +1333,6 @@
   "@thePreferenceRepairStateCantBe": {},
   "thePreferenceRepairStateCantBe2": "The preference repair state can't be verified; resync before handling it.",
   "@thePreferenceRepairStateCantBe2": {},
-  "theSharedSessionEndedAndThe": "The shared session ended and the input control lease was revoked.",
-  "@theSharedSessionEndedAndThe": {},
   "compatibleSftpDownloadsOnlySupportFiles": "Compatible SFTP downloads only support files up to 16 MiB",
   "@compatibleSftpDownloadsOnlySupportFiles": {},
   "invalidCompatibleDownloadSizeLimit": "Invalid compatible download size limit",
@@ -1447,8 +1391,6 @@
   "@onlyTheCurrentVaultOwnerCan": {},
   "onlyTheCurrentVaultOwnerCan2": "Only the current Vault Owner can permanently purge records.",
   "@onlyTheCurrentVaultOwnerCan2": {},
-  "inputControlCanOnlyBeGranted": "Input control can only be granted to devices explicitly approved for this share.",
-  "@inputControlCanOnlyBeGranted": {},
   "onlyExistingHostsInTheCurrent": "Only existing hosts in the current Vault can be referenced.",
   "@onlyExistingHostsInTheCurrent": {},
   "aVaultWithThisIdAlready": "A Vault with this ID already exists, but it isn't the new empty Vault staged this time.",
@@ -1607,12 +1549,8 @@
   "@theCurrentVaultIsReadOnly5": {},
   "theCurrentVaultSyncRepositoryIsnt": "The current Vault sync repository isn't ready yet.",
   "@theCurrentVaultSyncRepositoryIsnt": {},
-  "theCurrentVaultSyncTimedOut": "The current Vault sync timed out; the SSH host key trust check was stopped.",
-  "@theCurrentVaultSyncTimedOut": {},
   "theCurrentVaultIsLockedSo": "The current Vault is locked, so SSH host keys can't be verified.",
   "@theCurrentVaultIsLockedSo": {},
-  "theCurrentVaultOrSignedIn": "The current Vault or signed-in device can't be used for terminal sharing.",
-  "@theCurrentVaultOrSignedIn": {},
   "refreshingTheCurrentVaultStateTimed": "Refreshing the current Vault state timed out; the SSH host key trust check was stopped.",
   "@refreshingTheCurrentVaultStateTimed": {},
   "theCurrentMasterPasswordOrSix": "The current master password or six-digit authenticator code is invalid or already used. Enter the master password and a new six-digit code again.",
@@ -1633,8 +1571,6 @@
   "@theCurrentSyncHasntFinishedWait": {},
   "theCurrentSyncHasntFinishedWait2": "The current sync hasn't finished. Wait for it before changing Vault members.",
   "@theCurrentSyncHasntFinishedWait2": {},
-  "anInputControlLeaseIsAlready": "An input control lease is already active. Revoke it first.",
-  "@anInputControlLeaseIsAlready": {},
   "theCurrentMemberRoleCantBe": "The current member role can't be revoked through this action.",
   "@theCurrentMemberRoleCantBe": {},
   "theCurrentServerDoesntDeclareSupport": "The current server doesn't declare support for discarding isolated restore copies.",
@@ -1657,8 +1593,6 @@
   "@theCurrentTestSshConnectorDoesnt2": {},
   "thisBrowserHasNoRegisteredDevice": "This browser has no registered device key. Add this device again from an authorized device.",
   "@thisBrowserHasNoRegisteredDevice": {},
-  "thisBrowserHasNoRegisteredDevice2": "This browser has no registered device key. Add this device from an authorized device first.",
-  "@thisBrowserHasNoRegisteredDevice2": {},
   "theCurrentDeviceKeyIsMissing": "The current device key is missing or doesn't match the session. Authorize this device again.",
   "@theCurrentDeviceKeyIsMissing": {},
   "thisDeviceDoesntHaveKeysFor": "This device doesn't have keys for every Vault, so it can't approve that device.",
@@ -1781,12 +1715,8 @@
   "@couldntPrepareTheIsolatedRestoreCopy": {},
   "couldntCreateANewTmuxSession": "Couldn't create a new tmux session. Try again.",
   "@couldntCreateANewTmuxSession": {},
-  "couldntJoinInputControlMakeSure": "Couldn't join input control. Make sure the host still grants control to this device.",
-  "@couldntJoinInputControlMakeSure": {},
   "couldntStartTheLocalShell": "Couldn't start the local shell.",
   "@couldntStartTheLocalShell": {},
-  "couldntStartTerminalSharingCheckThe": "Couldn't start terminal sharing. Check the connection and Vault membership, then try again.",
-  "@couldntStartTerminalSharingCheckThe": {},
   "couldntSafelyCreateRemoteFileName": "Couldn't safely create remote file {name}. It may already exist, or the current user lacks write permission; existing files aren't overwritten. ({error})",
   "@couldntSafelyCreateRemoteFileName": {
     "placeholders": {
@@ -1804,28 +1734,16 @@
   "@theRefreshRequestStateCouldntBe": {},
   "couldntCompleteTheTmuxSessionAction": "Couldn't complete the tmux session action. Check the host status and try again.",
   "@couldntCompleteTheTmuxSessionAction": {},
-  "couldntFinishSyncingTheCurrentVault": "Couldn't finish syncing the current Vault ({syncStatus}); the SSH host key trust check was stopped.",
-  "@couldntFinishSyncingTheCurrentVault": {
-    "placeholders": {
-      "syncStatus": {
-        "type": "String"
-      }
-    }
-  },
   "couldntConfirmTheTmuxSessionStarted": "Couldn't confirm the tmux session started. Check the host and try again.",
   "@couldntConfirmTheTmuxSessionStarted": {},
   "couldntReadEncryptedArchiveSourcesTry": "Couldn't read encrypted archive sources. Try again later.",
   "@couldntReadEncryptedArchiveSourcesTry": {},
   "couldntReadLocalSecuritySettingsCheck": "Couldn't read local security settings. Check browser storage and try again.",
   "@couldntReadLocalSecuritySettingsCheck": {},
-  "couldntReadThisTerminalShare": "Couldn't read this terminal share.",
-  "@couldntReadThisTerminalShare": {},
   "couldntReadTheScheduledBackupSettings": "Couldn't read the scheduled backup settings. Try again.",
   "@couldntReadTheScheduledBackupSettings": {},
   "couldntReadTheRestoreJobStatus2": "Couldn't read the restore job status. Try again later.",
   "@couldntReadTheRestoreJobStatus2": {},
-  "couldntRejoinTheShareMayHave": "Couldn't rejoin; the share may have ended or Vault access may have changed.",
-  "@couldntRejoinTheShareMayHave": {},
   "couldntVerifyTheCurrentDeviceApproval": "Couldn't verify the current device approval.",
   "@couldntVerifyTheCurrentDeviceApproval": {},
   "thePendingVaultRecordsCouldntBe": "The pending Vault records couldn't be verified; turning off sync took effect, but the offline queue wasn't cleared.",
@@ -1840,14 +1758,6 @@
   "@couldntReadTheRestoreJobStatus3": {},
   "couldntReadTheRestoreJobStatus": "Couldn't read the restore job status right now. Retry manually.",
   "@couldntReadTheRestoreJobStatus": {},
-  "upToMaxterminaltabsSshTerminalTabs": "Up to {maxTerminalTabs} SSH terminal tabs can be open at once; close a tab first.",
-  "@upToMaxterminaltabsSshTerminalTabs": {
-    "placeholders": {
-      "maxTerminalTabs": {
-        "type": "int"
-      }
-    }
-  },
   "aVaultIsInItsDeletion": "A Vault is in its deletion grace period, so the server doesn't allow approving new devices right now.",
   "@aVaultIsInItsDeletion": {},
   "theServerSyncGenerationChangedUnlock": "The server sync generation changed; unlock the Vault to resume sync safely.",
@@ -1968,10 +1878,6 @@
   "@refreshingVaultMembershipTryChangingIt": {},
   "anotherVaultMemberInvitationIsBeing": "Another Vault member invitation is being accepted. Try again later.",
   "@anotherVaultMemberInvitationIsBeing": {},
-  "confirmingTheInputControlRevocationTry": "Confirming the input control revocation. Try again shortly.",
-  "@confirmingTheInputControlRevocationTry": {},
-  "connectingHostApprovedInputControl": "Connecting host-approved input control.",
-  "@connectingHostApprovedInputControl": {},
   "thisHostChangedAfterThePreview": "This Host changed after the preview. Resync and review the refresh differences.",
   "@thisHostChangedAfterThePreview": {},
   "thisHostNoLongerExistsOr": "This Host no longer exists or can't be read uniquely; resync before editing.",
@@ -2008,8 +1914,6 @@
   "@thisVaultContainsUnsupportedPreferenceRecords": {},
   "thisVaultContainsPreferencesThatThis": "This Vault contains preferences that this client doesn't support.",
   "@thisVaultContainsPreferencesThatThis": {},
-  "thisVaultCantBeUsedTo": "This Vault can't be used to create a terminal share right now.",
-  "@thisVaultCantBeUsedTo": {},
   "thisVaultIsntCurrentlyInAn": "This Vault isn't currently in an active state that allows deletion.",
   "@thisVaultIsntCurrentlyInAn": {},
   "thisVaultIsCurrentlyReadOnly": "This Vault is currently read-only; members can't be changed.",
@@ -2032,8 +1936,6 @@
   "@thisSessionWasSignedOutIn": {},
   "thisSessionsRefreshTokenStateCant": "This session's refresh token state can't be restored safely. Sign in again.",
   "@thisSessionsRefreshTokenStateCant": {},
-  "thisSharedSessionDoesntHaveHost": "This shared session doesn't have host-approved input control enabled.",
-  "@thisSharedSessionDoesntHaveHost": {},
   "thisGroupIsStillReferencedBy": "This group is still referenced by {hostCount, plural, =1{1 Host} other{{hostCount} Hosts}} and {childCount, plural, =1{1 subgroup} other{{childCount} subgroups}}; move those records first.",
   "@thisGroupIsStillReferencedBy": {
     "placeholders": {
@@ -2077,10 +1979,6 @@
   "@thisBrowserCantSafelyCoordinateSession": {},
   "thisBrowserHasNoDeviceKey": "This browser has no device key awaiting approval. Generate a device request first.",
   "@thisBrowserHasNoDeviceKey": {},
-  "youLeftThisTerminalShareEnter": "You left this terminal share. Enter the session UUID again.",
-  "@youLeftThisTerminalShareEnter": {},
-  "thisTerminalIsAlreadyBeingShared": "This terminal is already being shared.",
-  "@thisTerminalIsAlreadyBeingShared": {},
   "thisRecordIdIsReservedBy": "This record ID is reserved by a deletion tombstone and can't be recreated. Restore it from the recycle bin, or create a record with a new ID.",
   "@thisRecordIdIsReservedBy": {},
   "thisRecordWasUpdatedOnAnother": "This record was updated on another device; the conflict branch was kept.",
@@ -2169,18 +2067,6 @@
   "@theAdminAuditCursorExpiredThe": {},
   "theAdminAuditCursorIsInvalid": "The admin audit cursor is invalid or doesn't belong to the current admin/instance. Reload from the first page.",
   "@theAdminAuditCursorIsInvalid": {},
-  "theTerminalVaultOrSignedIn": "The terminal, Vault or signed-in device changed; sharing was cancelled.",
-  "@theTerminalVaultOrSignedIn": {},
-  "terminalSharingStoppedBecauseAnObservers": "Terminal sharing stopped because an observer's connection was too slow; the SSH connection can still be used.",
-  "@terminalSharingStoppedBecauseAnObservers": {},
-  "terminalSharingHasntDisconnectedYet": "Terminal sharing hasn't disconnected yet.",
-  "@terminalSharingHasntDisconnectedYet": {},
-  "terminalSharingDisconnectedTheSshConnection": "Terminal sharing disconnected. The SSH connection can still be used.",
-  "@terminalSharingDisconnectedTheSshConnection": {},
-  "terminalSharingDisconnectedTheSshConnection2": "Terminal sharing disconnected; the SSH connection can still be used.",
-  "@terminalSharingDisconnectedTheSshConnection2": {},
-  "theTerminalSharingConnectionWasDisconnected": "The terminal sharing connection was disconnected.",
-  "@theTerminalSharingConnectionWasDisconnected": {},
   "terminalFontSize": "Terminal font size",
   "@terminalFontSize": {},
   "terminalFontSizePreferenceSavedEncrypted": "Terminal font size preference saved encrypted; it syncs to other devices through the current Vault.",
@@ -2195,8 +2081,6 @@
   "@terminalShortcutPreferenceSavedEncryptedIt": {},
   "theTerminalShortcutPreferenceNeedsAn": "The terminal shortcut preference needs an explicit repair first.",
   "@theTerminalShortcutPreferenceNeedsAn": {},
-  "theTerminalControlChannelDisconnectedThe": "The terminal control channel disconnected; the SSH connection can still be used.",
-  "@theTerminalControlChannelDisconnectedThe": {},
   "terminalColors": "Terminal colors",
   "@terminalColors": {},
   "terminalColorPreferenceSavedEncryptedIt": "Terminal color preference saved encrypted; it syncs to other devices through the current Vault.",
@@ -2269,10 +2153,6 @@
   "@thisAccountIsAlreadyAnActive": {},
   "thisInvitationIsNoLongerWaiting": "This invitation is no longer waiting to be accepted. Refresh and try again.",
   "@thisInvitationIsNoLongerWaiting": {},
-  "closeASessionTabFirst": "Close a session tab first.",
-  "@closeASessionTabFirst": {},
-  "joinTheHostsTerminalShareFirst": "Join the host's terminal share first.",
-  "@joinTheHostsTerminalShareFirst": {},
   "openThisAccountsSessionListFirst": "Open this account's session list first.",
   "@openThisAccountsSessionListFirst": {},
   "openAtLeastOneTerminalTab": "Open at least one terminal tab first.",
@@ -2301,22 +2181,14 @@
   "@unlockTheVaultFirst": {},
   "unlockTheVaultFirst2": "Unlock the Vault first.",
   "@unlockTheVaultFirst2": {},
-  "unlockAVaultBeforeSharingA": "Unlock a Vault before sharing a terminal.",
-  "@unlockAVaultBeforeSharingA": {},
   "unlockTheWorkspaceFirst": "Unlock the workspace first.",
   "@unlockTheWorkspaceFirst": {},
-  "unlockTheCurrentVaultBeforeVerifying": "Unlock the current Vault before verifying SSH host keys.",
-  "@unlockTheCurrentVaultBeforeVerifying": {},
   "unlockTheWorkspaceThatContainsThe": "Unlock the workspace that contains the current host first.",
   "@unlockTheWorkspaceThatContainsThe": {},
-  "unlockTheVaultThatOwnsThis": "Unlock the Vault that owns this shared session first.",
-  "@unlockTheVaultThatOwnsThis": {},
   "unlockTheAccountBeforeExportingA": "Unlock the account before exporting a share request.",
   "@unlockTheAccountBeforeExportingA": {},
   "connectToAnSshHostFirst": "Connect to an SSH host first",
   "@connectToAnSshHostFirst": {},
-  "connectSshBeforeStartingTerminalSharing": "Connect SSH before starting terminal sharing.",
-  "@connectSshBeforeStartingTerminalSharing": {},
   "connectToTheServerFirst": "Connect to the server first.",
   "@connectToTheServerFirst": {},
   "connectTheHostForThisWorkspace": "Connect the host for this workspace pane first.",
@@ -2345,8 +2217,6 @@
   "@enterTheCurrentAccountNameAnd": {},
   "enterANameForTheNew": "Enter a name for the new Vault.",
   "@enterANameForTheNew": {},
-  "enterAValidTerminalSharingSession": "Enter a valid terminal sharing session UUID.",
-  "@enterAValidTerminalSharingSession": {},
   "enterAValidAccountNameAnd": "Enter a valid account name and a duration of 1 to 30 days.",
   "@enterAValidAccountNameAnd": {},
   "enterTheServerAddress": "Enter the server address",
@@ -2363,8 +2233,6 @@
   "@enterTheAccountEmailUserName": {},
   "enterTheInvitationToken": "Enter the invitation token.",
   "@enterTheInvitationToken": {},
-  "choose1To8ActiveVault": "Choose 1 to 8 active Vault devices.",
-  "@choose1To8ActiveVault": {},
   "chooseALabelPreferenceFromThe": "Choose a {label} preference from the current conflict list.",
   "@chooseALabelPreferenceFromThe": {
     "placeholders": {
@@ -2417,10 +2285,6 @@
   "@theAccountStateJustChangedSign": {},
   "anAccountStateActionIsIn": "An account state action is in progress. Try again later.",
   "@anAccountStateActionIsIn": {},
-  "theInputControlAuthorizationOrVault": "The input control authorization or Vault state changed; joining was cancelled.",
-  "@theInputControlAuthorizationOrVault": {},
-  "theInputControlConnectionWasDisconnected": "The input control connection was disconnected.",
-  "@theInputControlConnectionWasDisconnected": {},
   "theFingerprintYouEnteredDoesntMatch": "The fingerprint you entered doesn't match the candidate instance signing key.",
   "@theFingerprintYouEnteredDoesntMatch": {},
   "invalidMigrationDestinationVaultId": "Invalid migration destination Vault ID.",
@@ -3334,7 +3198,7 @@
   "@theServerLacksTheResourcesFor": {},
   "thisRdpCertificateWasntTrustedThe": "This RDP certificate wasn't trusted; the connection was cancelled.",
   "@thisRdpCertificateWasntTrustedThe": {},
-  "thisVncServerDoesntSupportResizing": "This VNC server doesn't support resizing (ExtendedDesktopSize wasn't negotiated); only local scaling is available. The setting was kept.",
+  "thisVncServerDoesntSupportResizing": "This VNC server doesn’t support resizing.",
   "@thisVncServerDoesntSupportResizing": {},
   "clipboardTextIsTurnedOffFor": "Clipboard text is turned off for this host.",
   "@clipboardTextIsTurnedOffFor": {},
@@ -3608,8 +3472,6 @@
   "@requiresAMatchingPrinterDriverOn": {},
   "requiresCameraRedirectionSupportOnThe": "Requires camera redirection support on the server",
   "@requiresCameraRedirectionSupportOnThe": {},
-  "resolutionAndLocalScaling": "Resolution and local scaling",
-  "@resolutionAndLocalScaling": {},
   "savedRdpOptionsWereWrittenBy": "Saved RDP options were written by a newer version and are ignored. Saving replaces them.",
   "@savedRdpOptionsWereWrittenBy": {},
   "vncDisplay": "VNC display",
@@ -4222,18 +4084,12 @@
   "@noHostsWereImportedTheVault": {},
   "noConcreteHostCandidatesWereFound": "No concrete Host candidates were found.",
   "@noConcreteHostCandidatesWereFound": {},
-  "pasteOrChooseAStaticIni": "Paste or choose a static INI/YAML inventory. Dynamic inventory is rejected; this importer never runs scripts, plugins, Ansible, SSH, or network requests. Only reviewed Host connection fields are imported. Credentials and private keys are ignored.",
-  "@pasteOrChooseAStaticIni": {},
   "pastedInventory": "Pasted inventory",
   "@pastedInventory": {},
   "reviewBlockedThisInventoryCannotBe": "Review blocked: this inventory cannot be imported.",
   "@reviewBlockedThisInventoryCannotBe": {},
-  "reviewEachFieldConflictManualEdits": "Review each field conflict. Manual edits are kept by default. Missing entries stay saved and can only be marked stale after explicit selection.",
-  "@reviewEachFieldConflictManualEdits": {},
   "reviewPastedInventory": "Review pasted inventory",
   "@reviewPastedInventory": {},
-  "savedInEncryptedHostMetadataFile": "Saved in encrypted Host metadata; file paths are not stored.",
-  "@savedInEncryptedHostMetadataFile": {},
   "sourceLabel": "Source label",
   "@sourceLabel": {},
   "staticInventoryText": "Static inventory text",
@@ -4366,8 +4222,6 @@
   },
   "deviceSignedOut": "Device signed out.",
   "@deviceSignedOut": {},
-  "deviceSignedInStatus": "Signed in",
-  "@deviceSignedInStatus": {},
   "accountInvitationCreated": "Account invitation created",
   "@accountInvitationCreated": {},
   "accountInvitations": "Account invitations",
@@ -4388,14 +4242,6 @@
   "@accountSessions": {},
   "accounts": "Accounts",
   "@accounts": {},
-  "actionsForFilename": "Actions for {filename}",
-  "@actionsForFilename": {
-    "placeholders": {
-      "filename": {
-        "type": "String"
-      }
-    }
-  },
   "active2": "Active",
   "@active2": {},
   "activePaneValuevalue": "Active Pane {valueValue}",
@@ -4478,7 +4324,7 @@
       }
     }
   },
-  "archiveBytes": "Archive bytes",
+  "archiveBytes": "Archive size",
   "@archiveBytes": {},
   "archivePassword": "Archive password",
   "@archivePassword": {},
@@ -4543,14 +4389,6 @@
   "@bashNonInteractiveExecutionRequiresA": {},
   "batchCommandExecution": "Batch command execution",
   "@batchCommandExecution": {},
-  "bindingsAreEncryptedInCurrentvaultnameAnd": "Bindings are encrypted in {currentVaultName} and sync to devices with access to this Vault.",
-  "@bindingsAreEncryptedInCurrentvaultnameAnd": {
-    "placeholders": {
-      "currentVaultName": {
-        "type": "String"
-      }
-    }
-  },
   "branchShortauditid": "Branch {shortAuditId}",
   "@branchShortauditid": {
     "placeholders": {
@@ -4569,7 +4407,7 @@
       }
     }
   },
-  "byApprovingThisActiveMemberDevice": "By approving, this active member device sends sealed key envelopes for every Vault and key epoch it can access. Verify the request and device identity with the person who controls the new browser.",
+  "byApprovingThisActiveMemberDevice": "Approving gives the new device access to every vault you can open. Compare the fingerprints with its owner first.",
   "@byApprovingThisActiveMemberDevice": {},
   "conflictConnectionsBlocked": "CONFLICT — CONNECTIONS BLOCKED",
   "@conflictConnectionsBlocked": {},
@@ -4583,7 +4421,7 @@
   "@cancelExecution": {},
   "cancelScheduledDeletion": "Cancel scheduled deletion?",
   "@cancelScheduledDeletion": {},
-  "cancelThePendingDeletionForVaultname": "Cancel the pending deletion for {vaultName}? Server writes become available again and the encrypted outbox can resume syncing. The cancellation is possible only before {vaultLifecycleDate}.",
+  "cancelThePendingDeletionForVaultname": "{vaultName} becomes writable again. Possible until {vaultLifecycleDate}.",
   "@cancelThePendingDeletionForVaultname": {
     "placeholders": {
       "vaultName": {
@@ -4652,22 +4490,14 @@
   "@chooseAHostFromTheActive": {},
   "chooseANewMasterPasswordDifferent": "Choose a new master password different from the current one.",
   "@chooseANewMasterPasswordDifferent": {},
-  "chooseActiveVaultDevicesThatMay": "Choose active Vault devices that may observe encrypted terminal output. Observers cannot type or resize the host terminal. This list is fixed for the session; a device only receives output sent after it joins, with no earlier scrollback replay.",
-  "@chooseActiveVaultDevicesThatMay": {},
   "chooseConnectedHosts": "Choose connected Hosts",
   "@chooseConnectedHosts": {},
-  "chooseOneDeviceAlreadyApprovedFor": "Choose one device already approved for this share. It can type into this SSH session for up to five minutes; the SSH connection stays on this host device.",
-  "@chooseOneDeviceAlreadyApprovedFor": {},
   "chooseTheDefaultPreferenceRecordTo": "Choose the default preference record to keep",
   "@chooseTheDefaultPreferenceRecordTo": {},
-  "chooseTheDefaultWorkspaceSectionFor": "Choose the default workspace section for the active Vault. This preference is encrypted before syncing to devices with access to the Vault.",
-  "@chooseTheDefaultWorkspaceSectionFor": {},
   "chooseTheShortcutPreferenceRecordTo": "Choose the shortcut preference record to keep",
   "@chooseTheShortcutPreferenceRecordTo": {},
   "chooseTheTerminalFontSizeRecord": "Choose the terminal font-size record to keep",
   "@chooseTheTerminalFontSizeRecord": {},
-  "chooseTheTerminalPaletteSharedBy": "Choose the terminal palette shared by every device authorized for this Vault. The selected palette is stored as an encrypted, allowlisted preference.",
-  "@chooseTheTerminalPaletteSharedBy": {},
   "chooseTheTerminalThemeRecordTo": "Choose the terminal-theme record to keep",
   "@chooseTheTerminalThemeRecordTo": {},
   "cleanupPending": "Cleanup pending",
@@ -4740,8 +4570,6 @@
   },
   "connect": "Connect",
   "@connect": {},
-  "connectAnSshHostToBrowse": "Connect an SSH host to browse remote files.",
-  "@connectAnSshHostToBrowse": {},
   "connectionsToEndpointUsingAlgorithmWill": "Connections to {endpoint} using {algorithm} will be blocked on devices after this signed revocation syncs. The fingerprint remains in history.",
   "@connectionsToEndpointUsingAlgorithmWill": {
     "placeholders": {
@@ -4759,8 +4587,6 @@
   "@continueToFinalConfirmation": {},
   "continueToReAuthenticate": "Continue to re-authenticate",
   "@continueToReAuthenticate": {},
-  "controlActive": "Control active",
-  "@controlActive": {},
   "copied": "Copied",
   "@copied": {},
   "copiedPasteThisCommandIntoThe": "Copied. Paste this command into the terminal:",
@@ -4768,6 +4594,47 @@
   "copiesWaiting": "Copies waiting",
   "@copiesWaiting": {},
   "copy": "Copy",
+  "paste": "Paste",
+  "selectAll": "Select all",
+  "liveToolsMenu": "SSH Live Tools",
+  "liveToolsTitle": "Live SSH diagnostics",
+  "liveToolsCopyJson": "Copy JSON",
+  "liveToolsReading": "Reading…",
+  "liveToolsTimeout": "The host took too long to answer. Try again.",
+  "liveToolsFailed": "Couldn’t read from this host. Check the connection and try again.",
+  "liveToolsBadTarget": "Enter a valid host name or IP and a port from 1 to 65535.",
+  "liveToolsBadUnit": "Enter a valid service name, such as sshd.",
+  "liveToolsBadPath": "Enter a file path starting with /.",
+  "liveToolsBadFilter": "The filter is too long or has characters that can’t be used.",
+  "liveToolsOverview": "System",
+  "liveToolsNetwork": "Network",
+  "liveToolsProcesses": "Processes",
+  "liveToolsLogs": "Logs",
+  "liveToolsListening": "Listening ports",
+  "liveToolsTcpCheck": "TCP check",
+  "liveToolsRun": "Check",
+  "liveToolsSortCpu": "By CPU",
+  "liveToolsSortMemory": "By memory",
+  "liveToolsLogFile": "Log file",
+  "liveToolsUnit": "Service unit",
+  "liveToolsPath": "Absolute path",
+  "liveToolsFilter": "Filter",
+  "liveToolsFetch": "Read",
+  "liveToolsHostname": "Hostname",
+  "liveToolsOs": "OS",
+  "liveToolsKernel": "Kernel / arch",
+  "liveToolsCores": "CPU cores",
+  "liveToolsLoad": "Load average",
+  "liveToolsMemory": "Memory",
+  "liveToolsRootDisk": "Root disk",
+  "liveToolsUptime": "Uptime",
+  "liveToolsNoJournal": "No journalctl on this host. Use Log file.",
+  "liveToolsNoLines": "No matching log lines",
+  "liveToolsPortOpen": "open",
+  "liveToolsPortClosed": "closed",
+  "liveToolsPortUnknown": "can’t be checked",
+  "liveToolsMemoryFree": "{free} of {total} MB free",
+  "@liveToolsMemoryFree": {"placeholders": {"free": {"type": "String"}, "total": {"type": "String"}}},
   "@copy": {},
   "copyCode": "Copy code",
   "@copyCode": {},
@@ -4779,8 +4646,6 @@
   "@copyInvitationToken": {},
   "copySignedShareRequest": "Copy signed share request",
   "@copySignedShareRequest": {},
-  "copyTerminalShareId": "Copy terminal share ID",
-  "@copyTerminalShareId": {},
   "copyThisOneTimeInvitationToken": "Copy this one-time invitation token and share it with the intended account holder. It will not be shown again after this dialog closes.",
   "@copyThisOneTimeInvitationToken": {},
   "copyThisResponseToTheNew": "Copy this response to the new browser. It contains public identity material and sealed key envelopes, not private keys.",
@@ -4791,16 +4656,10 @@
   "@copyingEncryptedArchive": {},
   "couldNotClearThisHostsLocal": "Could not clear this host’s local history.",
   "@couldNotClearThisHostsLocal": {},
-  "couldNotConfirmInputControlRevocation": "Could not confirm input control revocation. The host SSH connection remains active.",
-  "@couldNotConfirmInputControlRevocation": {},
   "couldNotCopyTheSetupCommand": "Could not copy the setup command. No command was sent to the remote shell.",
   "@couldNotCopyTheSetupCommand": {},
   "couldNotEnableVaultHistorySync": "Could not enable Vault history sync. Check that the active Vault is writable and try again.",
   "@couldNotEnableVaultHistorySync": {},
-  "couldNotGrantInputControlCheck": "Could not grant input control. Check the session and try again.",
-  "@couldNotGrantInputControlCheck": {},
-  "couldNotJoinCheckTheSession": "Could not join. Check the session ID and Vault access.",
-  "@couldNotJoinCheckTheSession": {},
   "couldNotLoadTheCurrentHost": "Could not load the current Host: {friendlyError}",
   "@couldNotLoadTheCurrentHost": {
     "placeholders": {
@@ -4809,8 +4668,6 @@
       }
     }
   },
-  "couldNotRemoveThisForwardingProfile": "Could not remove this forwarding profile. Check the connection, then sync and retry.",
-  "@couldNotRemoveThisForwardingProfile": {},
   "couldNotSaveForwardingSettingsSync": "Could not save forwarding settings. Sync and retry; your current settings are unchanged.",
   "@couldNotSaveForwardingSettingsSync": {},
   "couldNotSaveTerminalFontSize": "Could not save terminal font size. Check Vault write access and try again.",
@@ -4831,14 +4688,8 @@
   "@couldNotSaveThisGroupYour": {},
   "couldNotSaveThisPreferenceCheck": "Could not save this preference. Check Vault write access and try again.",
   "@couldNotSaveThisPreferenceCheck": {},
-  "couldNotStartOrStopThis": "Could not start or stop this forward. Check port availability and SSH server forwarding policy.",
-  "@couldNotStartOrStopThis": {},
-  "couldNotStartTerminalSharingCheck": "Could not start terminal sharing. Check the Vault and network, then retry.",
-  "@couldNotStartTerminalSharingCheck": {},
   "couldNotTurnOffVaultHistory": "Could not turn off Vault history sync. Please try again.",
   "@couldNotTurnOffVaultHistory": {},
-  "create2": "Create",
-  "@create2": {},
   "createVault": "Create Vault",
   "@createVault": {},
   "createAnotherVault": "Create another Vault",
@@ -4851,8 +4702,6 @@
   "@createGroup": {},
   "createInvitation": "Create invitation",
   "@createInvitation": {},
-  "createRemoteFolder": "Create remote folder",
-  "@createRemoteFolder": {},
   "createResolution": "Create resolution",
   "@createResolution": {},
   "createSnippet": "Create snippet",
@@ -4873,8 +4722,6 @@
       }
     }
   },
-  "createsAV2RoomInputStays": "Creates a v2 room. Input stays off until you grant one approved device a lease of up to five minutes.",
-  "@createsAV2RoomInputStays": {},
   "credential": "Credential",
   "@credential": {},
   "credentialActionsName": "Credential actions: {name}",
@@ -5011,10 +4858,6 @@
   "@deliveryHistoryIsUnavailableOnThis": {},
   "deliveryWindowUtc": "Delivery window (UTC)",
   "@deliveryWindowUtc": {},
-  "destinationOnSshTarget": "Destination on SSH target",
-  "@destinationOnSshTarget": {},
-  "destinationOnThisDevice": "Destination on this device",
-  "@destinationOnThisDevice": {},
   "deviceId": "Device ID",
   "@deviceId": {},
   "deviceSocksListenerAddress": "Device SOCKS listener address",
@@ -5031,22 +4874,12 @@
   "@deviceListenerAddress": {},
   "deviceRevoked3": "Device revoked",
   "@deviceRevoked3": {},
-  "deviceSubstring": "Device {substring}",
-  "@deviceSubstring": {
-    "placeholders": {
-      "substring": {
-        "type": "String"
-      }
-    }
-  },
   "devicesActive": "Devices active",
   "@devicesActive": {},
   "direction": "Direction",
   "@direction": {},
   "directory": "Directory",
   "@directory": {},
-  "directoryIsEmpty": "Directory is empty",
-  "@directoryIsEmpty": {},
   "disableAccount": "Disable account",
   "@disableAccount": {},
   "disableAccountRecovery2": "Disable account recovery",
@@ -5104,18 +4937,6 @@
   "@duplicate": {},
   "duplicateWorkspace": "Duplicate workspace",
   "@duplicateWorkspace": {},
-  "dynamicSocks5": "Dynamic SOCKS5",
-  "@dynamicSocks5": {},
-  "dynamicSocks5Bind": "Dynamic SOCKS5 · {bind}",
-  "@dynamicSocks5Bind": {
-    "placeholders": {
-      "bind": {
-        "type": "String"
-      }
-    }
-  },
-  "dynamicForwardingIsALoopbackOnly": "Dynamic forwarding is a loopback-only SOCKS5 CONNECT proxy without SOCKS authentication. Use it only on a trusted device.",
-  "@dynamicForwardingIsALoopbackOnly": {},
   "eachSelectedHostReceivesReferencedCredential": "Each selected Host receives referenced Credential secrets through its encrypted SSH exec channel. The remote program receives them as arguments and may expose them to processes running as the same remote user.",
   "@eachSelectedHostReceivesReferencedCredential": {},
   "edit2": "Edit",
@@ -5134,8 +4955,6 @@
   "@editHostGroup": {},
   "editQuota": "Edit quota",
   "@editQuota": {},
-  "editText2": "Edit text",
-  "@editText2": {},
   "editorCanEditVaultRecords": "Editor · can edit Vault records",
   "@editorCanEditVaultRecords": {},
   "enableBashCommandHistory": "Enable Bash command history",
@@ -5146,12 +4965,8 @@
   "@enableVaultSync": {},
   "enableAndCopy": "Enable and copy",
   "@enableAndCopy": {},
-  "enableHostApprovedInputControl": "Enable host-approved input control",
-  "@enableHostApprovedInputControl": {},
   "enableScheduledBackups": "Enable scheduled backups",
   "@enableScheduledBackups": {},
-  "enabledForThisDeviceTheServer": "Enabled for this device. The server sends only a generic sync hint.",
-  "@enabledForThisDeviceTheServer": {},
   "enablingSyncUploadsUpTo500": "Enabling sync uploads up to 500 existing local commands for hosts in the active Vault, then uploads future commands. Commands are encrypted with the active Vault key, and any Vault member with access can read them. Turning sync off cancels queued commands that have not been sent. Commands already sent or committed may still arrive and remain in the Vault.",
   "@enablingSyncUploadsUpTo500": {},
   "encryptVaultArchive": "Encrypt Vault archive",
@@ -5160,7 +4975,7 @@
   "@encryptedVaultArchiveSaved": {},
   "encryptedArchive": "Encrypted archive",
   "@encryptedArchive": {},
-  "encryptedArchiveBytes": "Encrypted archive bytes",
+  "encryptedArchiveBytes": "Encrypted archive size",
   "@encryptedArchiveBytes": {},
   "encryptedBackup": "Encrypted backup",
   "@encryptedBackup": {},
@@ -5184,8 +4999,6 @@
   "@enrollmentJsonIsNotValid": {},
   "enterAWorkspaceName": "Enter a Workspace name",
   "@enterAWorkspaceName": {},
-  "enterAQuotaFrom1Byte": "Enter a quota from 1 byte through 1 TiB.",
-  "@enterAQuotaFrom1Byte": {},
   "enterASupportedNonReservedChord": "Enter a supported, non-reserved chord such as mod+alt+shift+f. Each chord must be valid and unique.",
   "@enterASupportedNonReservedChord": {},
   "enterAWholeNumberFrom1": "Enter a whole number from 1 to 720.",
@@ -5196,8 +5009,6 @@
   "@enterRequiredValuesToPreview": {},
   "enterTheCurrentMasterPasswordAt": "Enter the current master password (at least 12 characters).",
   "@enterTheCurrentMasterPasswordAt": {},
-  "enterTheSessionUuidProvidedBy": "Enter the session UUID provided by the host. This opens a separate read-only terminal and does not create an SSH connection.",
-  "@enterTheSessionUuidProvidedBy": {},
   "epochKeyVersionsCount": "Epoch key versions: {count}",
   "@epochKeyVersionsCount": {
     "placeholders": {
@@ -5267,8 +5078,6 @@
   "@firstChild": {},
   "focus": "Focus",
   "@focus": {},
-  "folderName": "Folder name",
-  "@folderName": {},
   "forwardType": "Forward type",
   "@forwardType": {},
   "freeFormScriptLegacy": "Free-form script (legacy)",
@@ -5281,14 +5090,6 @@
   "@generation": {},
   "go": "Go",
   "@go": {},
-  "goToPath": "Go to path",
-  "@goToPath": {},
-  "goToRemotePath": "Go to remote path",
-  "@goToRemotePath": {},
-  "grantFor5Minutes": "Grant for 5 minutes",
-  "@grantFor5Minutes": {},
-  "grantInputControl": "Grant input control",
-  "@grantInputControl": {},
   "groupActionsName2": "Group actions: {name}",
   "@groupActionsName2": {
     "placeholders": {
@@ -5325,8 +5126,6 @@
   "@hostConnectionSettingsReviewedAndQueued": {},
   "hostGroups": "Host groups",
   "@hostGroups": {},
-  "hostIsNoLongerAvailableSync": "Host is no longer available; sync and retry.",
-  "@hostIsNoLongerAvailableSync": {},
   "hostUnavailable": "Host unavailable",
   "@hostUnavailable": {},
   "hostPaneValuevalue": "Host · Pane {valueValue}",
@@ -5337,8 +5136,6 @@
       }
     }
   },
-  "hostApprovedTerminalInput": "Host-approved terminal input",
-  "@hostApprovedTerminalInput": {},
   "hostNameUsernameEndpointValuevalue": "Host: {name}; {username}@{endpoint}{valueValue}",
   "@hostNameUsernameEndpointValuevalue": {
     "placeholders": {
@@ -5386,20 +5183,6 @@
       }
     }
   },
-  "inputControlOff": "Input control: off",
-  "@inputControlOff": {},
-  "inputControlRevoking": "Input control: revoking",
-  "@inputControlRevoking": {},
-  "inputControlControllerlabel": "Input control: {controllerLabel}",
-  "@inputControlControllerlabel": {
-    "placeholders": {
-      "controllerLabel": {
-        "type": "Object"
-      }
-    }
-  },
-  "inputIsEncryptedToTheHost": "Input is encrypted to the host and expires with the host-approved lease. Resize remains disabled; only live output is available.",
-  "@inputIsEncryptedToTheHost": {},
   "instance": "Instance",
   "@instance": {},
   "instanceId": "Instance ID",
@@ -5470,10 +5253,6 @@
   "@issueCategory": {},
   "join": "Join",
   "@join": {},
-  "joinASharedTerminal": "Join a shared terminal",
-  "@joinASharedTerminal": {},
-  "joinHostGrantedControl": "Join host-granted control",
-  "@joinHostGrantedControl": {},
   "keepVault": "Keep Vault",
   "@keepVault": {},
   "keepAccess": "Keep access",
@@ -5500,7 +5279,7 @@
   "@keyPassphraseOptional": {},
   "keyUpdateNeeded": "Key update needed",
   "@keyUpdateNeeded": {},
-  "knownHost": "Known Host",
+  "knownHost": "Known hosts",
   "@knownHost": {},
   "lastChanged": "Last changed",
   "@lastChanged": {},
@@ -5510,20 +5289,10 @@
   "@lastRunStatus": {},
   "lastSuccessfulSync": "Last successful sync",
   "@lastSuccessfulSync": {},
-  "lastVerifiedServerShortkey": "Last verified server: {shortKey}",
-  "@lastVerifiedServerShortkey": {
-    "placeholders": {
-      "shortKey": {
-        "type": "String"
-      }
-    }
-  },
   "latestCopy": "Latest copy",
   "@latestCopy": {},
   "leased": "Leased",
   "@leased": {},
-  "leaveSharedTerminal": "Leave shared terminal",
-  "@leaveSharedTerminal": {},
   "loadVaults": "Load Vaults",
   "@loadVaults": {},
   "loadAccountInvitations": "Load account invitations",
@@ -5568,20 +5337,6 @@
   "@localRevisionItem": {
     "placeholders": {
       "item": {
-        "type": "Object"
-      }
-    }
-  },
-  "localBindDestinationaddressDestinationport": "Local · {bind} → {destinationAddress}:{destinationPort}",
-  "@localBindDestinationaddressDestinationport": {
-    "placeholders": {
-      "bind": {
-        "type": "String"
-      },
-      "destinationAddress": {
-        "type": "Object"
-      },
-      "destinationPort": {
         "type": "Object"
       }
     }
@@ -5660,8 +5415,6 @@
   "@newDevice": {},
   "newFirstChild": "New first child (%)",
   "@newFirstChild": {},
-  "newFolder2": "New folder",
-  "@newFolder2": {},
   "newGroup2": "New group",
   "@newGroup2": {},
   "newHostGroup": "New host group",
@@ -5684,8 +5437,6 @@
   "@nextSessions": {},
   "noCliOrServerTriggeredBackup": "No CLI or server-triggered backup attempt recorded.",
   "@noCliOrServerTriggeredBackup": {},
-  "noVaultIsCurrentlyAvailableTo": "No Vault is currently available to this device. Accept an invitation to restore access, or create an independent encrypted Vault.",
-  "@noVaultIsCurrentlyAvailableTo": {},
   "noVaultsFound": "No Vaults found.",
   "@noVaultsFound": {},
   "noVaultsOnThisPage": "No Vaults on this page.",
@@ -5698,8 +5449,6 @@
   "@noAccountsFound": {},
   "noAccountsOnThisPage": "No accounts on this page.",
   "@noAccountsOnThisPage": {},
-  "noActiveSshSession": "No active SSH session",
-  "@noActiveSshSession": {},
   "noActiveVaultDeviceReportsAre": "No active Vault device reports are available.",
   "@noActiveVaultDeviceReportsAre": {},
   "noActiveCredential": "No active credential",
@@ -5738,8 +5487,6 @@
   "@noMembersWereReturned": {},
   "noNewerBundleIsAvailableAt": "No newer bundle is available at this address yet. Update the self-hosted Web assets, then check again.",
   "@noNewerBundleIsAvailableAt": {},
-  "noOtherActiveVaultDevicesCan": "No other active Vault devices can receive this terminal share.",
-  "@noOtherActiveVaultDevicesCan": {},
   "noPushProviderSnapshotIsAvailable": "No push provider snapshot is available.",
   "@noPushProviderSnapshotIsAvailable": {},
   "noRemoteCopyAttemptRecordedYet": "No remote copy attempt recorded yet.",
@@ -5774,14 +5521,6 @@
   "@notStarted": {},
   "owner": "OWNER",
   "@owner": {},
-  "observerState": "Observer {state}",
-  "@observerState": {
-    "placeholders": {
-      "state": {
-        "type": "String"
-      }
-    }
-  },
   "occurredAt": "Occurred at",
   "@occurredAt": {},
   "offByDefaultEnablingUploadsUp": "Off by default. Enabling uploads up to 500 existing local commands for hosts in this Vault and future commands.",
@@ -5816,8 +5555,6 @@
   "@openSettingsDataAndMigrationTo": {},
   "openTerminal": "Open Terminal",
   "@openTerminal": {},
-  "openTerminalChooseAHostAnd": "Open Terminal, choose a host and connect. SFTP uses the same verified SSH transport.",
-  "@openTerminalChooseAHostAnd": {},
   "openVault": "Open Vault",
   "@openVault": {},
   "openAVaultToReadOr": "Open a Vault to read or save synced preferences.",
@@ -5830,14 +5567,8 @@
   "@openActiveTerminals": {},
   "openConflicts": "Open conflicts",
   "@openConflicts": {},
-  "openTerminal2": "Open terminal",
-  "@openTerminal2": {},
-  "optionalBackgroundSyncHintsForThis": "Optional background sync hints for this device. iOS prefers APNs when available.",
-  "@optionalBackgroundSyncHintsForThis": {},
   "otherSyncIssue": "Other sync issue",
   "@otherSyncIssue": {},
-  "outputIsEncryptedForThisDevice": "Output is encrypted for this device. Input and resize controls stay disabled until the host explicitly grants this device control. Earlier scrollback is unavailable.",
-  "@outputIsEncryptedForThisDevice": {},
   "ownerAccountId": "Owner account ID",
   "@ownerAccountId": {},
   "ownerUserId": "Owner user ID",
@@ -5912,16 +5643,10 @@
   "@passwordFieldMergeIsNoLonger": {},
   "passwordSecret": "Password secret",
   "@passwordSecret": {},
-  "passwordsPrivateKeysAndPassphrasesAre": "Passwords, private keys and passphrases are encrypted on this device before sync. Plaintext secrets are only used in an unlocked session.",
-  "@passwordsPrivateKeysAndPassphrasesAre": {},
-  "pasteThePublicRequestFromThe": "Paste the public request from the new browser. Private keys are never included.",
-  "@pasteThePublicRequestFromThe": {},
   "pending": "Pending",
   "@pending": {},
   "permanentPurgeAfter": "Permanent purge after",
   "@permanentPurgeAfter": {},
-  "permanentPurgeBecomesAvailableAfterThis": "Permanent purge becomes available after this deadline.",
-  "@permanentPurgeBecomesAvailableAfterThis": {},
   "permanentPurgeIsUnavailableBecauseThis": "Permanent purge is unavailable because this server did not provide a restore deadline.",
   "@permanentPurgeIsUnavailableBecauseThis": {},
   "permanentlyPurge": "Permanently purge",
@@ -5964,10 +5689,6 @@
   "@privateKey": {},
   "profileName": "Profile name",
   "@profileName": {},
-  "profilesAreEncryptedAndSyncWith": "Profiles are encrypted and sync with the Vault. This browser cannot open the local TCP listeners required to run port forwarding.",
-  "@profilesAreEncryptedAndSyncWith": {},
-  "profilesAreEncryptedInThisHost": "Profiles are encrypted in this Host and sync with the Vault. Running listeners stay on this device and stop when this SSH tab disconnects.",
-  "@profilesAreEncryptedInThisHost": {},
   "profilesAreEncryptedInsideThisHost": "Profiles are encrypted inside this Host record and sync with the Vault. Running state and sockets are never synced.",
   "@profilesAreEncryptedInsideThisHost": {},
   "program2": "Program",
@@ -5994,14 +5715,8 @@
   "@queued": {},
   "quota": "Quota",
   "@quota": {},
-  "quotaInBytes": "Quota in bytes",
-  "@quotaInBytes": {},
   "readOnly2": "READ ONLY",
   "@readOnly2": {},
-  "reissueRequired": "REISSUE REQUIRED",
-  "@reissueRequired": {},
-  "revoked2": "REVOKED",
-  "@revoked2": {},
   "reAuthenticateToCancel": "Re-authenticate to cancel",
   "@reAuthenticateToCancel": {},
   "reEnterAccountMasterPassword": "Re-enter account master password",
@@ -6016,8 +5731,6 @@
   "@rebuildingSnapshot": {},
   "rebuildingSnapshot2": "Rebuilding snapshot…",
   "@rebuildingSnapshot2": {},
-  "reconnectObserver": "Reconnect observer",
-  "@reconnectObserver": {},
   "record": "Record",
   "@record": {},
   "recordIdIdRevisionRevisionlabel": "Record ID: {id}\nRevision: {revisionLabel}",
@@ -6099,8 +5812,6 @@
   },
   "redactionReadiness": "Redaction readiness",
   "@redactionReadiness": {},
-  "refresh2": "Refresh",
-  "@refresh2": {},
   "refreshVaultList": "Refresh Vault list",
   "@refreshVaultList": {},
   "refreshVaultStates": "Refresh Vault states",
@@ -6141,8 +5852,6 @@
   "@refreshSchedule": {},
   "refreshStatus": "Refresh status",
   "@refreshStatus": {},
-  "refreshToLoadApprovedDevicesFrom": "Refresh to load approved devices from the server.",
-  "@refreshToLoadApprovedDevicesFrom": {},
   "registeredEndpoints": "Registered endpoints",
   "@registeredEndpoints": {},
   "reject2": "Reject",
@@ -6153,8 +5862,6 @@
   "@reloadFirstPage": {},
   "remote": "Remote",
   "@remote": {},
-  "remoteSshListenerAddress": "Remote SSH listener address",
-  "@remoteSshListenerAddress": {},
   "remoteArchiveIntegrityMismatch": "Remote archive integrity mismatch",
   "@remoteArchiveIntegrityMismatch": {},
   "remoteCompletionUnknownNotRetried": "Remote completion unknown · not retried",
@@ -6165,26 +5872,8 @@
   "@remoteCopyVerified": {},
   "remoteCredentialsUnavailable": "Remote credentials unavailable",
   "@remoteCredentialsUnavailable": {},
-  "remoteFilesEndpoint": "Remote files · {endpoint}",
-  "@remoteFilesEndpoint": {
-    "placeholders": {
-      "endpoint": {
-        "type": "Object"
-      }
-    }
-  },
   "remoteHeadIsAbsent": "Remote head is absent",
   "@remoteHeadIsAbsent": {},
-  "remotePath2": "Remote path",
-  "@remotePath2": {},
-  "remotePathSftppath": "Remote path: {sftpPath}",
-  "@remotePathSftppath": {
-    "placeholders": {
-      "sftpPath": {
-        "type": "String"
-      }
-    }
-  },
   "remoteReplica": "Remote replica",
   "@remoteReplica": {},
   "remoteReplication": "Remote replication",
@@ -6199,20 +5888,6 @@
   },
   "remoteStorageUnavailable": "Remote storage unavailable",
   "@remoteStorageUnavailable": {},
-  "remoteSshBindDeviceDestinationaddressDestinationport": "Remote · SSH {bind} → device {destinationAddress}:{destinationPort}",
-  "@remoteSshBindDeviceDestinationaddressDestinationport": {
-    "placeholders": {
-      "bind": {
-        "type": "String"
-      },
-      "destinationAddress": {
-        "type": "Object"
-      },
-      "destinationPort": {
-        "type": "Object"
-      }
-    }
-  },
   "removePaneValuevalue": "Remove Pane {valueValue}",
   "@removePaneValuevalue": {
     "placeholders": {
@@ -6269,7 +5944,7 @@
   "@responsesAreSentOnlyForThis": {},
   "restore": "Restore",
   "@restore": {},
-  "restoreDeadlinePassedAccordingToThis": "Restore deadline passed according to this device clock; the server makes the final decision.",
+  "restoreDeadlinePassedAccordingToThis": "Restore deadline passed",
   "@restoreDeadlinePassedAccordingToThis": {},
   "restoreDeadlineFormat3": "Restore deadline {format}",
   "@restoreDeadlineFormat3": {
@@ -6357,8 +6032,6 @@
   "@reviewEachSynchronizedBindingAndRecord": {},
   "reviewKeys": "Review keys",
   "@reviewKeys": {},
-  "reviewLocalProfileMigration": "Review local profile migration",
-  "@reviewLocalProfileMigration": {},
   "reviewOnCountConnectedHosts": "Review on {count, plural, =1{1 connected Host} other{{count} connected Hosts}}",
   "@reviewOnCountConnectedHosts": {
     "placeholders": {
@@ -6422,8 +6095,6 @@
       }
     }
   },
-  "revokeInputControl": "Revoke input control",
-  "@revokeInputControl": {},
   "revokeInvitation": "Revoke invitation",
   "@revokeInvitation": {},
   "revokeInvitation2": "Revoke invitation?",
@@ -6489,18 +6160,12 @@
   "@running": {},
   "runningOnceThroughANonPty": "Running once through a non-PTY SSH exec channel. Output is limited to 64 KiB.",
   "@runningOnceThroughANonPty": {},
-  "scpUpload": "SCP upload…",
-  "@scpUpload": {},
   "scpDownload": "SCP download…",
   "@scpDownload": {},
   "scpFileManager": "SCP file manager",
   "@scpFileManager": {},
-  "sftpFileBrowser": "SFTP file browser",
-  "@sftpFileBrowser": {},
   "sftpFileManager": "SFTP file manager",
   "@sftpFileManager": {},
-  "socks5ConnectOnlyNoSocksUser": "SOCKS5 CONNECT only, no SOCKS user authentication. The proxy listens on this device loopback address.",
-  "@socks5ConnectOnlyNoSocksUser": {},
   "sshRelayConnected": "SSH Relay connected",
   "@sshRelayConnected": {},
   "sshTerminal": "SSH Terminal",
@@ -6513,8 +6178,6 @@
   "@sshConnecting": {},
   "sshConnectionFailed": "SSH connection failed",
   "@sshConnectionFailed": {},
-  "sshCredentials": "SSH credentials",
-  "@sshCredentials": {},
   "sshDisconnected": "SSH disconnected",
   "@sshDisconnected": {},
   "sshExecFailedAfterDispatchThe": "SSH exec failed after dispatch. The command may have started; its remote completion is unknown. It was not retried.",
@@ -6533,8 +6196,6 @@
   "@sshPortForwarding": {},
   "sshRelay": "SSH relay",
   "@sshRelay": {},
-  "sshSessionIsDisconnected": "SSH session is disconnected.",
-  "@sshSessionIsDisconnected": {},
   "sshTerminalInput": "SSH terminal input",
   "@sshTerminalInput": {},
   "sshUsername": "SSH username",
@@ -6592,14 +6253,6 @@
     "placeholders": {
       "item": {
         "type": "Object"
-      }
-    }
-  },
-  "savedCheckpointShortkey": "Saved checkpoint: {shortKey}",
-  "@savedCheckpointShortkey": {
-    "placeholders": {
-      "shortKey": {
-        "type": "String"
       }
     }
   },
@@ -6681,29 +6334,10 @@
   },
   "sessionId": "Session ID",
   "@sessionId": {},
-  "setTheSharedTerminalTextSize": "Set the shared terminal text size for this Vault. Allowed sizes: {join} px. Default: {defaultTerminalFontSize} px.",
-  "@setTheSharedTerminalTextSize": {
-    "placeholders": {
-      "join": {
-        "type": "String"
-      },
-      "defaultTerminalFontSize": {
-        "type": "int"
-      }
-    }
-  },
   "setUpAccountRecovery": "Set up account recovery",
   "@setUpAccountRecovery": {},
   "setUpRecovery": "Set up recovery",
   "@setUpRecovery": {},
-  "shareThisTerminal": "Share this terminal",
-  "@shareThisTerminal": {},
-  "sharedTerminalOutputReadOnly": "Shared terminal output, read only",
-  "@sharedTerminalOutputReadOnly": {},
-  "sharedTerminalHostApprovedControl": "Shared terminal · host-approved control",
-  "@sharedTerminalHostApprovedControl": {},
-  "sharedTerminalReadOnly": "Shared terminal · read only",
-  "@sharedTerminalReadOnly": {},
   "shellLabel2": "Shell label",
   "@shellLabel2": {},
   "shellLabelShellSentToThe": "Shell label: {shell} · sent to the active SSH PTY",
@@ -6890,8 +6524,6 @@
   "@startResumableTmuxSession": {},
   "startSession": "Start session",
   "@startSession": {},
-  "startSharing": "Start sharing",
-  "@startSharing": {},
   "startedAt": "Started at",
   "@startedAt": {},
   "stopAuthentication": "Stop authentication",
@@ -6900,8 +6532,6 @@
   "@stopForwarding": {},
   "stopLocalCapture": "Stop local capture",
   "@stopLocalCapture": {},
-  "stopTerminalSharing": "Stop terminal sharing",
-  "@stopTerminalSharing": {},
   "stopThisForwardBeforeEditingIts": "Stop this forward before editing its profile.",
   "@stopThisForwardBeforeEditingIts": {},
   "storeYourRecoveryCode": "Store your recovery code",
@@ -6932,8 +6562,6 @@
   "@syncServiceError": {},
   "syncing": "Syncing",
   "@syncing": {},
-  "thisDevice": "THIS DEVICE",
-  "@thisDevice": {},
   "tabValuevalue": "Tab {valueValue}",
   "@tabValuevalue": {
     "placeholders": {
@@ -7039,14 +6667,6 @@
       }
     }
   },
-  "terminalSharePhase": "Terminal share {phase}",
-  "@terminalSharePhase": {
-    "placeholders": {
-      "phase": {
-        "type": "String"
-      }
-    }
-  },
   "terminalThemeThemelabelRecordIdId": "Terminal theme: {themeLabel}; Record ID: {id}; Revision: {valueValue}",
   "@terminalThemeThemelabelRecordIdId": {
     "placeholders": {
@@ -7063,8 +6683,6 @@
   },
   "theHostConflictCanNoLonger": "The Host conflict can no longer be reviewed safely.",
   "@theHostConflictCanNoLonger": {},
-  "theSshServerGatewayportsSettingMay": "The SSH server GatewayPorts setting may widen this loopback bind request. Verify the server configuration before using remote forwarding.",
-  "@theSshServerGatewayportsSettingMay": {},
   "theSshServerRequestedTooMany": "The SSH server requested too many responses. Authentication was stopped.",
   "@theSshServerRequestedTooMany": {},
   "theVaultChangedReopenPortForwarding": "The Vault changed; reopen port forwarding.",
@@ -7137,8 +6755,6 @@
   "@theServiceStaysOnlineWhileIt": {},
   "theServiceStaysOnlineWhileIt2": "The service stays online while it prepares a separate copy. This records a restore job and audit event in the live database and uses the maintenance lock, but does not change active account, Vault, session, or generation data. It does not activate or replace live data. The worker checks the chosen local or remote archive again before publishing the isolated stage.",
   "@theServiceStaysOnlineWhileIt2": {},
-  "theShareExpiresAfter15Minutes": "The share expires after 15 minutes. Terminal output and host resize events are encrypted for each selected device.",
-  "@theShareExpiresAfter15Minutes": {},
   "theSyncCursorExpiredOrThe": "The sync cursor expired or the server generation changed. Rebuild the cache from a verified snapshot; pending local operations are preserved and compared against remote heads.",
   "@theSyncCursorExpiredOrThe": {},
   "theTerminalChangedBeforeTheSuggestion": "The terminal changed before the suggestion could be inserted. Reopen suggestions and try again.",
@@ -7157,8 +6773,6 @@
       }
     }
   },
-  "thisVaultIsReadOnlyFor": "This Vault is read-only for the current account. Reads remain available where the server permits. A portable encrypted archive can be created from Settings.",
-  "@thisVaultIsReadOnlyFor": {},
   "thisVaultIsReadOnlyMember": "This Vault is read-only. Member changes are unavailable.",
   "@thisVaultIsReadOnlyMember": {},
   "thisVaultIsReadOnlyYou": "This Vault is read-only. You can view the preference but cannot change it.",
@@ -7171,8 +6785,6 @@
   "@thisVaultIsReadOnlyYou4": {},
   "thisWebBuildIsCurrent": "This Web build is current.",
   "@thisWebBuildIsCurrent": {},
-  "thisAccountHasNoVaultAvailable": "This account has no Vault available on this device. Create a new encrypted Vault, accept an invitation from an existing member, or ask an Owner to restore your access. Existing encrypted data stays separate from any new Vault.",
-  "@thisAccountHasNoVaultAvailable": {},
   "thisAttachesTheCurrentSshPane": "This attaches the current SSH pane to its saved tmux session. Other attached clients remain connected.",
   "@thisAttachesTheCurrentSshPane": {},
   "thisCardContainsTheAccountAnd": "This card contains the account and device public keys plus a self-proof signature. It contains no private key or Vault key. Send it to the Vault owner over a trusted channel.",
@@ -7205,7 +6817,7 @@
   "@thisInvitationWasInvalidatedAfterA": {},
   "thisInvitationsValidityCouldNotBe": "This invitation's validity could not be confirmed. Send a new invitation from Settings > Invite member.",
   "@thisInvitationsValidityCouldNotBe": {},
-  "thisIsABearerTokenShare": "This is a bearer token. Share it only with the intended recipient through a trusted channel. It is shown once and is bound to the target account and device.",
+  "thisIsABearerTokenShare": "Anyone holding this token holds the invitation. It is shown once.",
   "@thisIsABearerTokenShare": {},
   "thisIsOptInAndBash": "This is opt-in and Bash-only. It does not edit shell startup files or write remote files. After you copy the command, paste it into the connected shell and press Enter. Completed commands are stored encrypted on this device (up to 500). The remote host can forge entries. Password prompts are not read, but secrets typed as command text may be captured.",
   "@thisIsOptInAndBash": {},
@@ -7229,22 +6841,6 @@
   "@thisServerBackendDoesNotSupport": {},
   "thisServerIsNotCurrentlyAccepting": "This server is not currently accepting restore requests. The existing isolated stage and live data are unchanged.",
   "@thisServerIsNotCurrentlyAccepting": {},
-  "thisSettingIsEncryptedInCurrentvaultname": "This setting is encrypted in {currentVaultName} and syncs to devices with access to this Vault.",
-  "@thisSettingIsEncryptedInCurrentvaultname": {
-    "placeholders": {
-      "currentVaultName": {
-        "type": "String"
-      }
-    }
-  },
-  "thisSettingIsStoredAsAn": "This setting is stored as an encrypted record in {currentVaultName} and syncs with that Vault.",
-  "@thisSettingIsStoredAsAn": {
-    "placeholders": {
-      "currentVaultName": {
-        "type": "String"
-      }
-    }
-  },
   "thisSignedOutboxBranchCameFrom": "This signed outbox branch came from another device. Its operation ID and envelope remain preserved locally, but this device will not replay it with a different signing identity. Keeping the local branch will create a new revision signed by this device.",
   "@thisSignedOutboxBranchCameFrom": {},
   "thisSnapshotExceedsThisClientsLimit": "This snapshot exceeds this client’s limit of 64 MiB of serialized manifest data or 100,000 heads. The existing cache, checkpoint, and pending outbox are preserved. Repeating recovery will not help; contact the project maintainer for migration guidance.",
@@ -7355,8 +6951,6 @@
   "@unavailableCredential": {},
   "unavailableGroup": "Unavailable group",
   "@unavailableGroup": {},
-  "unavailableInWeb": "Unavailable in Web",
-  "@unavailableInWeb": {},
   "unavailableOnThisNode": "Unavailable on this node",
   "@unavailableOnThisNode": {},
   "unavailableParentChooseAgain": "Unavailable parent; choose again",
@@ -7381,8 +6975,6 @@
   "@unsupportedTheme": {},
   "unverified": "Unverified",
   "@unverified": {},
-  "upOneDirectory": "Up one directory",
-  "@upOneDirectory": {},
   "updateAndReload": "Update and reload",
   "@updateAndReload": {},
   "updateReadinessChangedFinishTheVisible": "Update readiness changed. Finish the visible blocker before confirming.",
@@ -7391,8 +6983,6 @@
   "@updatingThisDevice": {},
   "upload": "Upload",
   "@upload": {},
-  "uploadAFileOrCreateA": "Upload a file or create a folder to get started.",
-  "@uploadAFileOrCreateA": {},
   "useAtLeast12CharactersIf": "At least 12 characters.",
   "@useAtLeast12CharactersIf": {},
   "useConflictBranch": "Use conflict branch",
@@ -7506,14 +7096,6 @@
   "@vaultRole": {},
   "vaultStatesRefreshedFromTheServer": "Vault states refreshed from the server.",
   "@vaultStatesRefreshedFromTheServer": {},
-  "vaultVaultid": "Vault {vaultId}",
-  "@vaultVaultid": {
-    "placeholders": {
-      "vaultId": {
-        "type": "String"
-      }
-    }
-  },
   "vaultConflictResolved": "Vault conflict resolved",
   "@vaultConflictResolved": {},
   "vaultDeletionCancelled": "Vault deletion cancelled",
@@ -7662,7 +7244,7 @@
       }
     }
   },
-  "countOfCount2VaultKeyContexts": "{count} of {count2} Vault key contexts have recovery boxes.",
+  "countOfCount2VaultKeyContexts": "Recovery covers {count} of {count2} Vault keys.",
   "@countOfCount2VaultKeyContexts": {
     "placeholders": {
       "count": {
@@ -7718,25 +7300,6 @@
   "@displaynameWillBeRestoredFromIts": {
     "placeholders": {
       "displayName": {
-        "type": "String"
-      }
-    }
-  },
-  "filenameWillBeRemovedFromThe": "{filename} will be removed from the remote host.",
-  "@filenameWillBeRemovedFromThe": {
-    "placeholders": {
-      "filename": {
-        "type": "String"
-      }
-    }
-  },
-  "itemSigningKeyShortkey": "{item}\nSigning key · {shortKey}",
-  "@itemSigningKeyShortkey": {
-    "placeholders": {
-      "item": {
-        "type": "Object"
-      },
-      "shortKey": {
         "type": "String"
       }
     }
@@ -7804,17 +7367,6 @@
       }
     }
   },
-  "valuevalueUsernameAndRotateTheVault": "{valueValue} {username} and rotate the Vault key for every remaining active member device? The removed account receives no new key. Existing old copies cannot be erased remotely. Other pending invitation tokens become invalid and must be reissued.",
-  "@valuevalueUsernameAndRotateTheVault": {
-    "placeholders": {
-      "valueValue": {
-        "type": "String"
-      },
-      "username": {
-        "type": "String"
-      }
-    }
-  },
   "previousPage": "Previous page",
   "@previousPage": {},
   "lastArchiveVerificationFailedAtArchivefailurephase": "Last archive verification failed at: {archiveFailurePhase}",
@@ -7857,8 +7409,6 @@
   "@openOneOrMoreTabsOn": {},
   "conflictResolved": "Conflict resolved.",
   "@conflictResolved": {},
-  "setTheTerminalFontSizeColors2": "Set the terminal font size, colors and shortcuts separately; they sync with the current Vault.",
-  "@setTheTerminalFontSizeColors2": {},
   "branchsOriginalBase": "Branch's original base",
   "@branchsOriginalBase": {},
   "branchNotVerifiedYetKeptRead": "Branch not verified yet; kept read-only",
@@ -7914,8 +7464,6 @@
   "@auditLog": {},
   "auditRecords": "Audit records",
   "@auditRecords": {},
-  "importAndExportEncryptedArchivesOr": "Import and export encrypted archives, or migrate local profiles.",
-  "@importAndExportEncryptedArchivesOr": {},
   "notVerifiedYet": "Not verified yet",
   "@notVerifiedYet": {},
   "properties": "Properties",
@@ -8185,14 +7733,6 @@
   "@noEventsInThisScopeOn": {},
   "sourceDevice": "Source device",
   "@sourceDevice": {},
-  "viewInstanceAndPushServiceStatus": "View instance and push service status, and manage monitoring credentials.",
-  "@viewInstanceAndPushServiceStatus": {},
-  "viewTheCurrentAccountDevicesAnd": "View the current account, devices and server information.",
-  "@viewTheCurrentAccountDevicesAnd": {},
-  "reviewInstanceActionsAndAccessAudit": "Review instance actions and access audit records.",
-  "@reviewInstanceActionsAndAccessAudit": {},
-  "reviewTrustedHostKeysAndTheir": "Review trusted host keys and their changes.",
-  "@reviewTrustedHostKeysAndTheir": {},
   "refreshCredentialReplayDetectedTheRelated": "Refresh credential replay detected; the related sessions were revoked",
   "@refreshCredentialReplayDetectedTheRelated": {},
   "readingVaultList": "Reading Vault list…",
@@ -8231,20 +7771,6 @@
   "@confirmKeptVersion": {},
   "windowSetSavedEncrypted": "Window set saved encrypted.",
   "@windowSetSavedEncrypted": {},
-  "windowSetOpenedCountCount2Sessions": "Window set opened {count}/{count2} sessions; {failures, plural, =1{1 couldn't connect} other{{failures} couldn't connect}}.",
-  "@windowSetOpenedCountCount2Sessions": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "count2": {
-        "type": "int"
-      },
-      "failures": {
-        "type": "int"
-      }
-    }
-  },
   "pageValuevalue2": "Page {valueValue}",
   "@pageValuevalue2": {
     "placeholders": {
@@ -8255,10 +7781,6 @@
   },
   "waitingForThisDeviceToSync": "Waiting for this device to sync the selected version",
   "@waitingForThisDeviceToSync": {},
-  "manageTheMasterPasswordTwoFactor": "Manage the master password, two-factor sign-in, recovery and account deletion.",
-  "@manageTheMasterPasswordTwoFactor": {},
-  "manageVaultsMembersAndInvitations": "Manage Vaults, members and invitations.",
-  "@manageVaultsMembersAndInvitations": {},
   "adminBackupFailed": "Admin backup failed",
   "@adminBackupFailed": {},
   "adminBackupInterrupted": "Admin backup interrupted",
@@ -8325,16 +7847,8 @@
   "@adminAccountActionFailed": {},
   "adminAccountInvitationActionFailed": "Admin account invitation action failed",
   "@adminAccountInvitationActionFailed": {},
-  "manageBackupsAndRestoreCopiesAnd": "Manage backups and restore copies, and check instance maintenance jobs.",
-  "@manageBackupsAndRestoreCopiesAnd": {},
-  "manageNotificationsAndClientUpdates": "Manage notifications and client updates.",
-  "@manageNotificationsAndClientUpdates": {},
   "theBranchAndTheCurrentRecord": "The branch and the current record are verified, then this device re-signs and syncs it. The original encrypted branch is kept.",
   "@theBranchAndTheCurrentRecord": {},
-  "terminal2": "Terminal",
-  "@terminal2": {},
-  "terminalAndShortcuts": "Terminal and shortcuts",
-  "@terminalAndShortcuts": {},
   "maintenanceJobs": "Maintenance jobs",
   "@maintenanceJobs": {},
   "editGroup": "Edit group",
@@ -8353,24 +7867,8 @@
   "@settings": {},
   "account2": "Account",
   "@account2": {},
-  "accountShortauditidDeviceShortauditid2Valuevalue": "Account {shortAuditId}  ·  Device {shortAuditId2}  ·  {valueValue}",
-  "@accountShortauditidDeviceShortauditid2Valuevalue": {
-    "placeholders": {
-      "shortAuditId": {
-        "type": "String"
-      },
-      "shortAuditId2": {
-        "type": "String"
-      },
-      "valueValue": {
-        "type": "String"
-      }
-    }
-  },
   "accountAndDeviceInformation": "Account and device information",
   "@accountAndDeviceInformation": {},
-  "accountsAndAccessPolicies": "Accounts and access policies",
-  "@accountsAndAccessPolicies": {},
   "accountEventsAreStillVisibleOnly": "Account events are still visible. Only the Owner and Editors of this Vault can view Vault-scoped records.",
   "@accountEventsAreStillVisibleOnly": {},
   "accountCreated": "Account created",
@@ -8411,8 +7909,6 @@
   "@connect2": {},
   "connectEverySshHostInThe": "Connect every SSH host in the group and restore the layout",
   "@connectEverySshHostInThe": {},
-  "chooseTheWorkspaceModeAndThe2": "Choose the workspace mode and the page that opens by default.",
-  "@chooseTheWorkspaceModeAndThe2": {},
   "choiceSavedOnThisDeviceWaiting": "Choice saved on this device, waiting for sync confirmation.",
   "@choiceSavedOnThisDeviceWaiting": {},
   "choiceSavedTheInboxUpdatesAfter": "Choice saved; the inbox updates after the next sync.",
@@ -8471,8 +7967,6 @@
   "@changeServer": {},
   "commitRecovery": "Commit recovery",
   "@commitRecovery": {},
-  "confirmFingerprintAndContinue": "Confirm fingerprint and continue",
-  "@confirmFingerprintAndContinue": {},
   "confirmMasterPassword": "Confirm master password",
   "@confirmMasterPassword": {},
   "connectSecurely": "Connect securely",
@@ -8499,14 +7993,6 @@
   "@enterAValidRecoveryCodeAnd": {},
   "fingerprintReturnedByThisServerSha": "Fingerprint returned by this server · SHA-256",
   "@fingerprintReturnedByThisServerSha": {},
-  "fingerprintReturnedByThisServerSha2": "Fingerprint returned by this server · SHA-256: {candidateFingerprint}",
-  "@fingerprintReturnedByThisServerSha2": {
-    "placeholders": {
-      "candidateFingerprint": {
-        "type": "String"
-      }
-    }
-  },
   "firstVault": "First Vault",
   "@firstVault": {},
   "generateRequest": "Generate request",
@@ -8549,14 +8035,6 @@
   "@personalVault": {},
   "previouslyTrustedFingerprintSha256": "Previously trusted fingerprint · SHA-256",
   "@previouslyTrustedFingerprintSha256": {},
-  "previouslyTrustedFingerprintSha256Pinnedfingerprint": "Previously trusted fingerprint · SHA-256: {pinnedFingerprint}",
-  "@previouslyTrustedFingerprintSha256Pinnedfingerprint": {
-    "placeholders": {
-      "pinnedFingerprint": {
-        "type": "String"
-      }
-    }
-  },
   "recoverAccount": "Recover account",
   "@recoverAccount": {},
   "recoverAccountWithRecoveryCode": "Recover account with recovery code",
@@ -8569,8 +8047,6 @@
   "@recoveryWasCancelledNoAccountChanges": {},
   "requestThisDevice": "Request this device",
   "@requestThisDevice": {},
-  "restoredServerIdentityNeedsConfirmation": "Restored server identity needs confirmation",
-  "@restoredServerIdentityNeedsConfirmation": {},
   "retryRecoveryCompletion": "Retry recovery completion",
   "@retryRecoveryCompletion": {},
   "selfHosted": "SELF-HOSTED",
@@ -8587,8 +8063,6 @@
   "@theServerReturnedADifferentSigning": {},
   "thisReplacesTheOldCodeStore": "This replaces the old code. Store it outside this device; it cannot be shown again.",
   "@thisReplacesTheOldCodeStore": {},
-  "typeTheCandidateFingerprintExactly": "Type the candidate fingerprint exactly",
-  "@typeTheCandidateFingerprintExactly": {},
   "unlockYourWorkspace": "Unlock your workspace",
   "@unlockYourWorkspace": {},
   "useARecoveryCode": "Use a recovery code",
@@ -8812,8 +8286,6 @@
   "@pinTheCertificateFingerprintSuppliedBy": {},
   "rdpCertificateSha256Optional": "RDP certificate SHA-256 (optional)",
   "@rdpCertificateSha256Optional": {},
-  "routeThroughUpTo8Hosts": "Route through up to 8 Hosts before opening this Host.",
-  "@routeThroughUpTo8Hosts": {},
   "saveEncryptedHost": "Save encrypted host",
   "@saveEncryptedHost": {},
   "separateTagsWithCommas": "Separate tags with commas.",
@@ -8878,8 +8350,6 @@
   },
   "tools": "Tools",
   "@tools": {},
-  "filesSftpScp": "Files · SFTP / SCP",
-  "@filesSftpScp": {},
   "connectionLost": "Connection lost",
   "@connectionLost": {},
   "sshOutputStreamError": "\n[SSH output stream error]\n",
@@ -8918,8 +8388,6 @@
   "@theHostWasUpdatedButThe": {},
   "hostActions": "Host actions",
   "@hostActions": {},
-  "whenAHostDoesntSelectA": "When a Host doesn't select a credential explicitly, the default credential of the nearest ancestor group is used.",
-  "@whenAHostDoesntSelectA": {},
   "localHostRevisionIsMissing": "Local Host revision is missing.",
   "@localHostRevisionIsMissing": {},
   "localDefaultWorkspacePreferenceIsInvalid": "Local default workspace preference is invalid.",
@@ -9096,8 +8564,6 @@
   "@credentialActions": {},
   "theCredentialUpdateResultCouldntBe": "The credential update result couldn't be confirmed. Refresh the list before deciding whether to retry.",
   "@theCredentialUpdateResultCouldntBe": {},
-  "setTheTerminalFontSizeColors": "Set the terminal font size, colors and shortcuts separately.",
-  "@setTheTerminalFontSizeColors": {},
   "groupGroupid": "Group {groupId}",
   "@groupGroupid": {
     "placeholders": {
@@ -9152,8 +8618,6 @@
   "@listView": {},
   "showWorkspaceTabStrip": "Show horizontal tabs",
   "@showWorkspaceTabStrip": {},
-  "afterCreatingALocalProfileYou": "After creating a local profile, you can store Hosts and sign-in credentials encrypted on this device.",
-  "@afterCreatingALocalProfileYou": {},
   "createdFormatdate": "Created {formatDate}",
   "@createdFormatdate": {
     "placeholders": {
@@ -9162,8 +8626,6 @@
       }
     }
   },
-  "createGroupsToOrganizeHostsGroups": "Create groups to organize Hosts; groups and parent relationships are stored only in this local profile.",
-  "@createGroupsToOrganizeHostsGroups": {},
   "createAndUnlock": "Create and unlock",
   "@createAndUnlock": {},
   "createNewProfile": "Create new profile",
@@ -9296,8 +8758,6 @@
   "@theHostRequestedByTheFile": {},
   "theLocalProfileRequestedByThe": "The local profile requested by the file window doesn't exist.",
   "@theLocalProfileRequestedByThe": {},
-  "textParametersAndPasswordCredentialReferences": "Text parameters and password credential references use the same structure as server snippets; all bodies and default values are encrypted.",
-  "@textParametersAndPasswordCredentialReferences": {},
   "disconnectCurrentTerminal": "Disconnect current terminal",
   "@disconnectCurrentTerminal": {},
   "disconnect": "Disconnect",
@@ -9442,8 +8902,6 @@
   "@localvaultInTheBrowserCanManage": {},
   "addHostDetailsToStoreThem": "Add host details to store them encrypted in this local profile.",
   "@addHostDetailsToStoreThem": {},
-  "addCredential": "Add credential",
-  "@addCredential": {},
   "addLocalCredential": "Add local credential",
   "@addLocalCredential": {},
   "addLocalGroup": "Add local group",
@@ -9452,8 +8910,6 @@
   "@addLocalSnippet": {},
   "addSnippet": "Add snippet",
   "@addSnippet": {},
-  "addASignInPasswordOr": "Add a sign-in password or SSH private key; the ciphertext is stored only in this local profile.",
-  "@addASignInPasswordOr": {},
   "addAScriptOrAStructured": "Add a script or a structured Bash command; the body is saved only in the encrypted local profile.",
   "@addAScriptOrAStructured": {},
   "parentGroup": "Parent group",
@@ -9662,14 +9118,10 @@
   "@connectDirectFromThisDevice": {},
   "exitLocalProfile": "Exit local profile",
   "@exitLocalProfile": {},
-  "chooseTheWorkspaceModeAndThe": "Choose the workspace mode and the page that opens by default. Settings are saved in the current local profile.",
-  "@chooseTheWorkspaceModeAndThe": {},
   "chooseAProfileToUnlock": "Choose a profile to unlock",
   "@chooseAProfileToUnlock": {},
   "someSeparateWindowsOrWindowPositions": "Some separate windows or window positions couldn't be restored; sessions stay in the current window.",
   "@someSeparateWindowsOrWindowPositions": {},
-  "profileHostAndCredentialRecordsAre": "Profile, Host and credential records are protected with a local encryption key.",
-  "@profileHostAndCredentialRecordsAre": {},
   "theProfileWasClosedButAutomatic": "The profile was closed, but automatic unlock couldn't be revoked. Unlock again and lock it to retry.",
   "@theProfileWasClosedButAutomatic": {},
   "retryRefresh": "Retry refresh",
@@ -9765,16 +9217,10 @@
   "@unlockWorkspace": {},
   "workspaceLocked": "Workspace locked",
   "@workspaceLocked": {},
-  "allowExternalAiToPerformActions": "Allow external AI to perform actions",
-  "@allowExternalAiToPerformActions": {},
   "actionsAllowed": "Actions allowed",
   "@actionsAllowed": {},
-  "allowsConnectingClosingSessionsTerminalInput": "Allows connecting/closing sessions, terminal input, running commands and writing files. Re-enable MCP after changing this.",
-  "@allowsConnectingClosingSessionsTerminalInput": {},
   "readOnly": "Read-only",
   "@readOnly": {},
-  "availableTools": "Available tools",
-  "@availableTools": {},
   "externalAiAccess": "External AI access",
   "@externalAiAccess": {},
   "failed": "Failed",
@@ -9799,14 +9245,6 @@
   "@theBrowserAndMobileAppsDont": {},
   "portMustBe102465535": "Port must be 1024–65535.",
   "@portMustBe102465535": {},
-  "runningValuevalue": "Running · {valueValue}",
-  "@runningValuevalue": {
-    "placeholders": {
-      "valueValue": {
-        "type": "String"
-      }
-    }
-  },
   "rdpRemoteDesktop": "RDP remote desktop",
   "@rdpRemoteDesktop": {},
   "sshHost": "SSH host",
@@ -9868,8 +9306,6 @@
   "@proxyjumpReferencesCouldNotBeSaved": {},
   "reviewBlockedNoRecordsCanBe": "Review blocked: no records can be imported from this file.",
   "@reviewBlockedNoRecordsCanBe": {},
-  "reviewLiteralHostAliasesHostnameUser": "Review literal Host aliases, HostName, User, Port, and a single ProxyJump alias before saving. Include, Match, wildcard patterns, ProxyCommand, and LocalCommand are blocked. IdentityFile paths are never opened.",
-  "@reviewLiteralHostAliasesHostnameUser": {},
   "theActiveVaultChangedDuringImport": "The active Vault changed during import; remaining Hosts were not saved.",
   "@theActiveVaultChangedDuringImport": {},
   "theActiveVaultIsReadOnly": "The active Vault is read-only; no Hosts were imported.",
@@ -9918,14 +9354,6 @@
   "@modified": {},
   "create": "Create",
   "@create": {},
-  "deleteFilenameFoldersMustBeEmpty": "Delete \"{filename}\"? Folders must be empty. This can't be undone.",
-  "@deleteFilenameFoldersMustBeEmpty": {
-    "placeholders": {
-      "filename": {
-        "type": "String"
-      }
-    }
-  },
   "size": "Size",
   "@size": {},
   "fileActions": "File actions",
@@ -9960,8 +9388,6 @@
   },
   "paneActionsTapTheWhiteHandle": "Pane actions: tap the white handle at the top or press Alt+Shift+P",
   "@paneActionsTapTheWhiteHandle": {},
-  "paneActionsHoverNearTheTop": "Pane actions: hover near the top, touch the top, or press Alt+Shift+P",
-  "@paneActionsHoverNearTheTop": {},
   "settingsCategories": "Settings categories",
   "@settingsCategories": {},
   "backToConflict": "Back to conflict",
@@ -10108,8 +9534,6 @@
   "@moreTerminalKeys": {},
   "pasteClipboard": "Paste clipboard",
   "@pasteClipboard": {},
-  "releaseControlAndAlt": "Release Control and Alt",
-  "@releaseControlAndAlt": {},
   "rightArrow": "Right arrow",
   "@rightArrow": {},
   "upArrow": "Up arrow",
@@ -10164,8 +9588,6 @@
   "@removeSearchTerm": {},
   "filterInputHistory": "Filter input history",
   "@filterInputHistory": {},
-  "filterByNameOrCommand": "Filter by name or command",
-  "@filterByNameOrCommand": {},
   "terminalTools": "Terminal tools",
   "@terminalTools": {},
   "edit": "Edit",
@@ -10364,7 +9786,7 @@
   "@desktopCameras": {
     "description": "Desktop RDP/VNC display or local resource setting."
   },
-  "desktopVncResizeHelp": "Resize requests need a server with ExtendedDesktopSize (for example TigerVNC or x11vnc with -xrandr). Other servers keep their size and the view scales locally.",
+  "desktopVncResizeHelp": "Some VNC servers can’t be resized.",
   "@desktopVncResizeHelp": {
     "description": "Desktop RDP/VNC display or local resource setting."
   },
@@ -10629,9 +10051,7 @@
   },
   "r7UiPaletteGalleryTitle": "Color schemes",
   "@r7UiPaletteGalleryTitle": {},
-  "r7UiPaletteGalleryDescription": "Applies to every terminal on this device, including local, cloud and separate terminal windows. Stored only on this device; the saved terminal theme is not changed.",
-  "@r7UiPaletteGalleryDescription": {},
-  "r7UiPaletteFollowSynced": "Saved theme ({name})",
+  "r7UiPaletteFollowSynced": "Saved: {name}",
   "@r7UiPaletteFollowSynced": {
     "placeholders": {
       "name": {
@@ -10710,7 +10130,6 @@
   "@r7NavCertificateHelper": {
     "description": "R7 navigation: r7NavCertificateHelper"
   },
-  "r7NavKeychainSubtitle": "SSH keys, user certificates and passwords shared by hosts and groups. Hosts can still keep their own sign-in.",
   "@r7NavSignInKeychainNote": {
     "description": "R7 navigation: r7NavSignInKeychainNote"
   },
@@ -10727,9 +10146,6 @@
   },
   "@r7NavImportFileNotText": {
     "description": "R7 navigation: r7NavImportFileNotText"
-  },
-  "@r7NavLogStorageLocal": {
-    "description": "R7 navigation: r7NavLogStorageLocal"
   },
   "r7NavLogs": "Logs",
   "@r7NavCertUnsupported": {
@@ -10792,7 +10208,6 @@
   "r7NavLogStatusConnecting": "Connecting",
   "r7NavSignInKeychainNote": "Uses the Keychain item (including any certificate). Edit it under Keychain; it stays shared with other hosts.",
   "r7NavCertCa": "CA {fingerprint}",
-  "r7NavDeleteBlocked": "In use — change those hosts or groups first",
   "r7NavLogFilterClosed": "Closed",
   "@r7NavLogFailureCredential": {
     "description": "R7 navigation: r7NavLogFailureCredential"
@@ -10806,20 +10221,9 @@
       }
     }
   },
-  "r7NavLogStorageMemory": "Connection journal of this app session (kept in memory, cleared on lock). Separate from command history.",
+  "r7NavLogStorageMemory": "Kept in memory, cleared on lock.",
   "@r7NavKindPassword": {
     "description": "R7 navigation: r7NavKindPassword"
-  },
-  "@r7NavLogRecordPolicy": {
-    "description": "R7 navigation: r7NavLogRecordPolicy",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      },
-      "kib": {
-        "type": "int"
-      }
-    }
   },
   "r7NavLogConnectedAt": "Connected",
   "@r7NavAdd": {
@@ -10837,7 +10241,6 @@
   "@r7NavLogCopyTranscript": {
     "description": "R7 navigation: r7NavLogCopyTranscript"
   },
-  "r7NavLogStorageLocal": "Connection journal of this device, encrypted in this local profile. Separate from command history.",
   "r7NavLogDuration": "Duration",
   "r7NavImportKeyFile": "Import key file",
   "@r7NavFilterKeys": {
@@ -10868,9 +10271,6 @@
   "@r7NavLogSearchHint": {
     "description": "R7 navigation: r7NavLogSearchHint"
   },
-  "@r7NavDeleteBlocked": {
-    "description": "R7 navigation: r7NavDeleteBlocked"
-  },
   "r7NavSignInKeychainItem": "Keychain: {name}",
   "@r7NavSignInInherited": {
     "description": "R7 navigation: r7NavSignInInherited"
@@ -10884,7 +10284,6 @@
   "@r7NavSignInOwn": {
     "description": "R7 navigation: r7NavSignInOwn"
   },
-  "r7NavLogRecordPolicy": "Off by default. Applies to sessions opened after enabling. Saves what the terminal displays (including text the server echoes), never your keystrokes; hidden password prompts are not captured. Avoid displaying secrets while recording. Keeps the newest {count} transcripts of up to {kib} KiB.",
   "r7NavLogStatus": "Status",
   "r7NavLogFailureUnsupported": "route not supported",
   "r7NavLogFailureOther": "other error",
@@ -10994,9 +10393,6 @@
   "@r7NavImportKeyFile": {
     "description": "R7 navigation: r7NavImportKeyFile"
   },
-  "@r7NavKeychainSubtitle": {
-    "description": "R7 navigation: r7NavKeychainSubtitle"
-  },
   "@r7NavNotUsed": {
     "description": "R7 navigation: r7NavNotUsed"
   },
@@ -11097,11 +10493,8 @@
     "description": "A session of the host is still connecting"
   },
   "r7ForwardHostNotConnected": "Not connected",
-  "r7ForwardNoRules": "No forwarding rules yet. Choose “New rule” to add one to a host.",
+  "r7ForwardNoRules": "No forwarding rules",
   "r7ForwardConnectAndStart": "Connect and start",
-  "@r7ForwardNoAutoStart": {
-    "description": "Explains that rules never start automatically"
-  },
   "@r7ForwardNewRule": {
     "description": "Button that creates a forwarding rule on a chosen host"
   },
@@ -11251,11 +10644,10 @@
       }
     }
   },
-  "r7ForwardNoHosts": "No SSH hosts yet. Add an SSH host first.",
+  "r7ForwardNoHosts": "No SSH hosts",
   "@r7ForwardHostConnecting": {
     "description": "Host connection state on the forwarding page"
   },
-  "r7ForwardNoAutoStart": "Rules start only when you start them, over the host's authenticated SSH session.",
   "@r7ForwardChooseSession": {
     "description": "Several sessions are open; the user must choose where rules start"
   },
@@ -11405,7 +10797,6 @@
   "@r7ImportExportFailed": {
     "description": "Termius import/export (R7)."
   },
-  "r7ImportExportIntro": "Export hosts as a Termius CSV template file or as an OpenSSH config. Secrets are left out unless you turn them on. The CSV can carry passwords only; use the OpenSSH bundle for key files.",
   "r7ImportIssueCsvInvalid": "The CSV structure is invalid.",
   "@r7ImportIssueCsvInvalid": {
     "description": "Termius import/export (R7)."
@@ -11502,9 +10893,6 @@
     "description": "Termius import/export (R7)."
   },
   "r7ImportIssueBundleEntryRejected": "Bundle entry “{name}” was refused (link, unsafe path, encryption or unsupported compression).",
-  "@r7ImportNativeUnsupported": {
-    "description": "Termius import/export (R7)."
-  },
   "@r7ImportIssueExtraFields": {
     "description": "Termius import/export (R7)."
   },
@@ -11589,9 +10977,6 @@
     },
     "description": "Termius import/export (R7)."
   },
-  "@r7ImportIntro": {
-    "description": "Termius import/export (R7)."
-  },
   "@r7ImportChooseCsv": {
     "description": "Termius import/export (R7)."
   },
@@ -11635,7 +11020,6 @@
   "r7ImportIssueNonTemplateColumn": "Column “{name}” is not in the Termius template. Atermius reads it, but Termius itself rejects files with this column.",
   "r7ImportExportFormatBundle": "OpenSSH bundle (.zip): config and key files",
   "r7ImportIssueGroupTooDeep": "Groups can be nested at most {count} levels.",
-  "r7ImportNativeUnsupported": "Encrypted Termius app data, Termius cloud vaults and native backups are not read. Export a CSV from Termius or use its OpenSSH export instead.",
   "r7ImportIssueMissingHostname": "The header has no “Hostname/IP” column.",
   "r7ImportRowPassword": "Password included (stored encrypted, never shown)",
   "r7ImportIssueInvalidPassword": "The password is too long or contains a NUL character; it was not imported.",
@@ -11883,7 +11267,6 @@
   "@r7ImportIssueBundleTooLarge": {
     "description": "Termius import/export (R7)."
   },
-  "r7ImportTemplateColumns": "Termius CSV columns: Groups, Label, Tags, Hostname/IP, Protocol, Port, Username, Password. Subgroups are separated by “/” and tags by “,”. An extra SSH_KEY column with an inline private key is accepted on import only.",
   "@r7ImportExportSave": {
     "description": "Termius import/export (R7)."
   },
@@ -11948,7 +11331,6 @@
     "description": "Termius import/export (R7)."
   },
   "r7ImportRowTags": "Tags: {tags}",
-  "r7ImportIntro": "Import hosts from the Termius CSV template, an OpenSSH config (including termius export-ssh-config output) or MobaXterm sessions. Nothing is saved until you review the preview and confirm.",
   "@r7ImportIssueHeaderOrderNotTermius": {
     "description": "Termius import/export (R7)."
   },
@@ -12053,9 +11435,6 @@
     "description": "Termius import/export (R7)."
   },
   "r7ImportIssueExportSkippedProtocol": "{count} RDP/VNC hosts are not exported in this format.",
-  "@r7ImportTemplateColumns": {
-    "description": "Termius import/export (R7)."
-  },
   "@r7ImportImportDuplicates": {
     "description": "Termius import/export (R7)."
   },
@@ -12065,9 +11444,6 @@
     "description": "Termius import/export (R7)."
   },
   "@r7ImportIssueInvalidUsername": {
-    "description": "Termius import/export (R7)."
-  },
-  "@r7ImportExportIntro": {
     "description": "Termius import/export (R7)."
   },
   "r7ImportIssueExportJumpCount": "{count} hosts use a jump host, which this format can’t represent.",
@@ -12241,10 +11617,6 @@
   "@accountSettingsTitle": {
     "description": "Account settings UI text."
   },
-  "accountSettingsDescription": "See which account and server this device uses, manage the session, or sign in to an account.",
-  "@accountSettingsDescription": {
-    "description": "Account settings UI text."
-  },
   "accountSettingsCurrentMode": "Current mode",
   "@accountSettingsCurrentMode": {
     "description": "Account settings UI text."
@@ -12328,9 +11700,6 @@
   "@themeOptionDark": {
     "description": "App-owned UI text."
   },
-  "@themeSettingDescription": {
-    "description": "App-owned UI text."
-  },
   "themeSettingTitle": "Theme",
   "@themeSettingSaveFailed": {
     "description": "App-owned UI text."
@@ -12340,7 +11709,6 @@
   },
   "themeSettingSystemResolved": "Currently {theme}",
   "themeOptionSystem": "Match system",
-  "themeSettingDescription": "Changes the app's windows, menus and panels. Terminal colors and remote desktop images keep their own palette.",
   "@themeOptionLight": {
     "description": "App-owned UI text."
   },
@@ -12370,7 +11738,6 @@
     "description": "Sync settings UI text."
   },
   "syncSettingsSyncingNow": "Syncing…",
-  "syncSettingsDeviceOnly": "These sync choices apply only to this device.",
   "syncSettingsPreferenceSaving": "Saving…",
   "@syncSettingsWaitingToUpload": {
     "description": "Sync settings UI text."
@@ -12396,9 +11763,6 @@
   },
   "syncSettingsTitle": "Sync",
   "syncSettingsResultPending": "Sync ran, but encrypted changes are still waiting to upload: {count}.",
-  "@syncSettingsPreferenceReadFailed": {
-    "description": "Sync settings UI text."
-  },
   "@syncSettingsResultCompleted": {
     "description": "Sync settings UI text."
   },
@@ -12408,9 +11772,6 @@
   "syncSettingsAutomaticTitle": "Automatic sync",
   "syncSettingsPreferenceLoading": "Loading this device's sync choice… Automatic sync starts after it loads.",
   "@syncSettingsAutomaticTitle": {
-    "description": "Sync settings UI text."
-  },
-  "@syncSettingsDeviceOnly": {
     "description": "Sync settings UI text."
   },
   "syncSettingsPreferenceReadFailedShort": "Automatic sync stays paused until the saved choice can be read. Retry, or choose a setting to replace it.",
@@ -12442,11 +11803,7 @@
     }
   },
   "syncSettingsResultCompleted": "Sync complete. Nothing is waiting to upload.",
-  "syncSettingsAutomaticOnDescription": "Edits upload and changes from other devices download in the background.",
   "@syncSettingsPreferenceSaveFailed": {
-    "description": "Sync settings UI text."
-  },
-  "@syncSettingsAutomaticOnDescription": {
     "description": "Sync settings UI text."
   },
   "@syncSettingsNever": {
@@ -12455,7 +11812,6 @@
   "@syncSettingsAutomaticOffDescription": {
     "description": "Sync settings UI text."
   },
-  "syncSettingsPreferenceReadFailed": "Paused: this device's saved choice couldn't be read.",
   "syncSettingsSyncNow": "Sync now",
   "syncSettingsStatus": "Status",
   "@syncSettingsResultFailed": {
@@ -12470,7 +11826,6 @@
   "@settingsThemeShortcutsTitle": {
     "description": "Settings Theme/Shortcuts categories (settings worker)."
   },
-  "settingsThemeShortcutsDescription": "Choose the keyboard shortcuts used in terminals.",
   "@settingsThemeOverlayActive": {
     "description": "Settings Theme/Shortcuts categories (settings worker).",
     "placeholders": {
@@ -12479,24 +11834,13 @@
       }
     }
   },
-  "@settingsThemeDescription": {
-    "description": "Settings Theme/Shortcuts categories (settings worker)."
-  },
   "settingsThemeTitle": "Appearance",
   "settingsThemeOverlayActive": "Terminals on this device show the device palette {name} instead. Selecting the saved theme, or saving another one, switches them back.",
   "@settingsThemeTitle": {
     "description": "Settings Theme/Shortcuts categories (settings worker)."
   },
-  "settingsThemeDescription": "Choose the app theme, accent color and wallpaper.",
-  "@settingsThemeShortcutsDescription": {
-    "description": "Settings Theme/Shortcuts categories (settings worker)."
-  },
   "wallpaperSettingTitle": "Wallpaper",
   "@wallpaperSettingTitle": {
-    "description": "Theme settings wallpaper card (wallpaper worker)."
-  },
-  "wallpaperSettingDescription": "Shows an image behind the app and terminal panes. Only the image is blurred; text, controls, terminal text and remote desktop images stay sharp.",
-  "@wallpaperSettingDescription": {
     "description": "Theme settings wallpaper card (wallpaper worker)."
   },
   "wallpaperChooseImage": "Choose image…",
@@ -12535,16 +11879,8 @@
   "@wallpaperModeWindow": {
     "description": "Theme settings wallpaper card (wallpaper worker)."
   },
-  "wallpaperModeWindowHint": "One image spans the whole window.",
-  "@wallpaperModeWindowHint": {
-    "description": "Theme settings wallpaper card (wallpaper worker)."
-  },
   "wallpaperModePanes": "Follow splits",
   "@wallpaperModePanes": {
-    "description": "Theme settings wallpaper card (wallpaper worker)."
-  },
-  "wallpaperModePanesHint": "Each terminal pane shows its own copy of the image and follows resizing and reordering.",
-  "@wallpaperModePanesHint": {
     "description": "Theme settings wallpaper card (wallpaper worker)."
   },
   "wallpaperBlurValue": "Blur: {value}",
@@ -12588,10 +11924,6 @@
   },
   "wallpaperSaveFailed": "The wallpaper changed for this session but couldn't be saved on this device.",
   "@wallpaperSaveFailed": {
-    "description": "Theme settings wallpaper card (wallpaper worker)."
-  },
-  "wallpaperDeviceNote": "A copy of the image is kept in this app's storage on this device. Separate windows use the same wallpaper when they open.",
-  "@wallpaperDeviceNote": {
     "description": "Theme settings wallpaper card (wallpaper worker)."
   },
   "wallpaperSyncTitle": "Sync across my devices",
@@ -12737,14 +12069,6 @@
       }
     }
   },
-  "@fileManagerUploadConflict": {
-    "description": "File manager UI text.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "fileManagerNameConflictTitle": "Name already in use",
   "fileManagerSkip": "Skip",
   "@fileManagerDeleting": {
@@ -12859,20 +12183,11 @@
       }
     }
   },
-  "@fileManagerNameConflictKeepBoth": {
-    "description": "File manager UI text.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "@fileManagerDropFailed": {
     "description": "File manager UI text."
   },
   "fileManagerBusy": "Another file action is still running.",
   "fileManagerCopyPath": "Copy path",
-  "fileManagerNameConflictKeepBoth": "\"{name}\" already exists in this folder. Keep both by adding \"(copy)\" to the new name? The existing item won't be replaced.",
   "@fileManagerErrorSourceChanged": {
     "description": "File manager UI text."
   },
@@ -12927,7 +12242,6 @@
     }
   },
   "fileManagerDropTargetChanged": "The file tab changed folder or connection while the drop was being checked. Nothing was uploaded; drop the files again.",
-  "fileManagerUploadConflict": "\"{name}\" already exists in this folder. Upload it under a new \"(copy)\" name or skip it? The existing file won't be replaced.",
   "@fileManagerBusy": {
     "description": "File manager UI text."
   },
@@ -12946,13 +12260,11 @@
   "@fileManagerMove": {
     "description": "File manager UI text."
   },
-  "homeAddSerialConsoleDetail": "Choose a port or enter its name to open a local 8N1 serial connection.",
   "homeSharingThisDevice": "Online on this device",
   "homeAddShell": "Shell (system default)",
   "homeSharingSharedPresenceUnknown": "Shared · {members} members · status unknown",
   "homeSharingLoading": "Loading members…",
   "homeAddTooltip": "Add a host or open a local Shell or serial Console",
-  "@homeAddSerialConsoleDetail": {},
   "homeAddButton": "Add",
   "homeSharingLocalOnly": "Local only",
   "@homeAddSerialConsoleOpen": {},
@@ -12972,7 +12284,7 @@
   "homeSharingYou": "{name} (you)",
   "homeAddSerialConsoleTitle": "Open serial Console",
   "homeAddSerialConsole": "Serial Console…",
-  "homeSharingLocalDetail": "This local Profile is stored encrypted on this device only. It has no Vault members, nobody else can see it and no presence is sent. Sign in to an account Vault to share Hosts with other people.",
+  "homeSharingLocalDetail": "Kept only on this device; nobody else sees it. Sign in to share Hosts.",
   "@homeSharingYou": {
     "placeholders": {
       "name": {
@@ -13054,14 +12366,6 @@
   "fileEditUpload": "Upload",
   "fileEditLocalRejected": "The local copy is no longer a regular file in its private folder. Nothing was uploaded.",
   "fileEditConflictTitle": "Server copy changed",
-  "@fileEditOpened": {
-    "description": "External editor (file tab) UI text.",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "fileEditUploadedChangedAgain": "Uploaded \"{name}\", but it changed again locally while sending. Upload again when ready.",
   "@fileEditLocalRejected": {
     "description": "External editor (file tab) UI text."
@@ -13089,9 +12393,6 @@
     "description": "External editor (file tab) UI text."
   },
   "fileEditFooterTitle": "Editing externally ({count})",
-  "@fileEditStatusWatching": {
-    "description": "External editor (file tab) UI text."
-  },
   "fileEditOpenExternal": "Open in external app",
   "@fileEditConflictTitle": {
     "description": "External editor (file tab) UI text."
@@ -13118,12 +12419,10 @@
     "description": "External editor (file tab) UI text."
   },
   "fileEditNotRegular": "Only regular remote files can be edited externally.",
-  "fileEditStatusWatching": "Watching for saves",
   "fileEditIgnore": "Ignore",
   "@fileEditStatusRejected": {
     "description": "External editor (file tab) UI text."
   },
-  "fileEditOpened": "Opened \"{name}\" externally. After saving there, choose Upload below.",
   "fileEditTooLarge": "Only files up to 10 MiB can be edited externally.",
   "fileEditLocalTooLarge": "The local copy is larger than 10 MiB. Nothing was uploaded.",
   "@fileEditUploaded": {
@@ -13460,11 +12759,11 @@
   "@cloudAccessCopied": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
-  "cloudAccessShownOnce": "This is the only time the full link is shown. If it is lost, issue a new secret.",
+  "cloudAccessShownOnce": "The link is shown only now.",
   "@cloudAccessShownOnce": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
-  "cloudAccessSendSafely": "Anyone with this link can open it. Send it only through a channel you trust; some mail scanners may open links and use them up.",
+  "cloudAccessSendSafely": "Anyone with the link can open it.",
   "@cloudAccessSendSafely": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
@@ -13805,15 +13104,6 @@
   "cloudAccessNoOrganizations": "You are not in any organization yet.",
   "@cloudAccessNoOrganizations": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
-  },
-  "cloudAccessMemberCount": "{count} members",
-  "@cloudAccessMemberCount": {
-    "description": "Cloud access (organizations, Host sharing, temporary links).",
-    "placeholders": {
-      "count": {
-        "type": "String"
-      }
-    }
   },
   "cloudAccessOrgRoleOwner": "Owner",
   "@cloudAccessOrgRoleOwner": {
@@ -14300,23 +13590,6 @@
   "@mcpAndroidForwardingHint": {
     "description": "Settings › AI / MCP machine access (external AI permission UI)."
   },
-  "mcpForegroundNotificationTitle": "External AI access is on",
-  "@mcpForegroundNotificationTitle": {
-    "description": "Android MCP foreground-service notification (passed to the native service by the Dart lifecycle binder)."
-  },
-  "mcpForegroundNotificationText": "MCP is listening on 127.0.0.1:{port}. Stop it to end external AI access.",
-  "@mcpForegroundNotificationText": {
-    "description": "Android MCP foreground-service notification (passed to the native service by the Dart lifecycle binder).",
-    "placeholders": {
-      "port": {
-        "type": "int"
-      }
-    }
-  },
-  "mcpForegroundNotificationStop": "Stop MCP",
-  "@mcpForegroundNotificationStop": {
-    "description": "Android MCP foreground-service notification (passed to the native service by the Dart lifecycle binder)."
-  },
   "mcpAndroidForegroundOnly": "Listens only while the app is visible and resumes when you return.",
   "mcpAndroidProtectedNoNotification": "Running in the background, but its notification can't be shown.",
   "@mcpAndroidProtectedNoNotification": {"description": "Settings › AI / MCP on Android: the foreground service runs but its notification is hidden."},
@@ -14338,22 +13611,6 @@
   "@mcpResetTokenFailed": {"description": "Settings › AI / MCP: the persistent bearer token."},
   "mcpAutoStartFailed": "MCP is enabled but couldn't start by itself. Another window may be using the port.",
   "@mcpAutoStartFailed": {"description": "Settings › AI / MCP: MCP as a background service that stays enabled."},
-  "mcpTrayTooltip": "Atermius — MCP running on port {port}",
-  "@mcpTrayTooltip": {"description": "Windows notification-area icon while MCP runs with the window closed.", "placeholders": {"port": {"type": "int"}}},
-  "mcpTrayOpen": "Open Atermius",
-  "@mcpTrayOpen": {"description": "Windows notification-area icon while MCP runs with the window closed."},
-  "mcpTrayQuit": "Quit Atermius",
-  "@mcpTrayQuit": {"description": "Windows notification-area icon while MCP runs with the window closed."},
-  "mcpTrayNoticeTitle": "Atermius is still running",
-  "@mcpTrayNoticeTitle": {"description": "Windows notification-area icon while MCP runs with the window closed."},
-  "mcpTrayNoticeBody": "External AI can keep using MCP. Click the Atermius icon here to open the window again; right-click it to quit.",
-  "@mcpTrayNoticeBody": {"description": "Windows notification-area icon while MCP runs with the window closed."},
-  "mcpResident": "Run in background",
-  "@mcpResident": {"description": "Settings › AI / MCP: switch. On: closing the main window keeps Atermius and MCP running behind a notification-area icon (resident mode)."},
-  "mcpStartAtLogin": "Start at login",
-  "@mcpStartAtLogin": {"description": "Settings › AI / MCP: switch. Atermius starts in the background when the user signs in to the computer."},
-  "mcpStartAtLoginFailed": "Couldn't change how Atermius starts with the system.",
-  "@mcpStartAtLoginFailed": {"description": "Settings › AI / MCP: registering or removing the start with the system failed."},
   "mcpNotRunning": "Not running",
   "@mcpNotRunning": {"description": "Settings › AI / MCP: status line while MCP is switched on but nothing listens."},
   "desktopKeyboardShow": "Open keyboard and special keys",
@@ -14451,9 +13708,9 @@
   "keyboardCaptureOff": "Off",
   "keyboardCaptureFullscreen": "Only in full screen",
   "keyboardCaptureFocused": "When the session is focused",
-  "keyboardCapturePermissionRequired": "macOS needs Accessibility access before Atermius can capture system shortcuts. Allow Atermius in System Settings › Privacy & Security › Accessibility.",
+  "keyboardCapturePermissionRequired": "Accessibility access isn’t granted yet.",
   "keyboardCaptureGrantPermission": "Allow Accessibility access",
-  "keyboardCaptureUnsupported": "This version of Atermius can’t capture system shortcuts on this device.",
+  "keyboardCaptureUnsupported": "Not supported on this device.",
   "rdpAddDisk": "Add disk",
   "rdpChooseDisk": "Choose a disk",
   "rdpLocalStorage": "Local Storage",
@@ -14473,7 +13730,6 @@
   "rdpStoragePickerFailed": "Could not choose a local folder. Try another folder on this device.",
   "rdpRenameMapping": "Rename mapping",
   "rdpMappingName": "Mapping name",
-  "rdpMappingReconnect": "Connect to the remote session again to apply mapping changes.",
   "@rdpMapLocalDisks": {
     "description": "RDP local disk mapping."
   },
@@ -15547,17 +14803,9 @@
   "@serverIdentityChangedPrompt": {
     "description": "Title of the confirmation dialog for a changed server identity."
   },
-  "serverReinstalledTitle": "This server was reinstalled",
-  "@serverReinstalledTitle": {
-    "description": "Title of the notice shown when the hosted server answers as a new instance."
-  },
   "serverReinstalledBody": "This address now returns a different server instance. Continue to remove the previous sign-in saved on this device and connect to the new instance.",
   "@serverReinstalledBody": {
     "description": "Body of the confirmation dialog when a previously saved address answers as a different instance."
-  },
-  "serverReinstalledConfirm": "Continue with the new server",
-  "@serverReinstalledConfirm": {
-    "description": "Button that accepts the new server instance."
   },
   "adminSiteTitle": "Admin console",
   "adminSiteBackToWorkspace": "Back to workspace",
@@ -15573,10 +14821,6 @@
   "@adminPanelNav": {
     "description": "Sidebar entry that opens the instance administration panel; shown to instance administrators only."
   },
-  "adminPanelTitle": "Administration",
-  "@adminPanelTitle": {
-    "description": "Heading of the instance administration panel."
-  },
   "adminPanelSections": "Admin sections",
   "@adminPanelSections": {
     "description": "Label of the section picker of the administration panel on narrow layouts."
@@ -15585,25 +14829,13 @@
   "@adminPanelUsersTitle": {
     "description": "Administration panel section that lists and edits instance accounts."
   },
-  "adminPanelUsersDescription": "Review the accounts on this instance, disable or re-enable them, revoke their sessions and issue invitations.",
-  "@adminPanelUsersDescription": {
-    "description": "Description of the users section of the administration panel."
-  },
   "adminPanelAccessTitle": "Access",
   "@adminPanelAccessTitle": {
     "description": "Administration panel section for credential visibility."
   },
-  "adminPanelAccessDescription": "Manage credential visibility: the default mode for new accounts and the escrow key.",
-  "@adminPanelAccessDescription": {
-    "description": "Description of the access section of the administration panel."
-  },
   "adminPanelVaultsTitle": "Vaults and quotas",
   "@adminPanelVaultsTitle": {
     "description": "Administration panel section that lists vault metadata and storage quotas."
-  },
-  "adminPanelVaultsDescription": "Review vault metadata on this instance and adjust storage quotas. Vault contents stay encrypted.",
-  "@adminPanelVaultsDescription": {
-    "description": "Description of the vaults section of the administration panel."
   },
   "adminPanelUserFilterHint": "Filter by username or user ID",
   "@adminPanelUserFilterHint": {
@@ -15642,7 +14874,6 @@
     "description": "Name of the record in which the browser client keeps its open tabs by itself. Only clients older than this record show it, as a saved workspace."
   },
   "waTitle": "Workspace agents",
-  "waDescription": "Manage external nodes, SSH services and workspace migrations.",
   "waNotConfigured": "Workspace Hub is turned off on this server. Enable the optional compose.agent.yaml service to manage nodes here.",
   "waUnavailable": "Cannot reach Workspace Hub. Refresh the status before retrying.",
   "waConflict": "The state changed or these settings conflict. Refresh and check the node, port and migration phase.",
@@ -15663,7 +14894,7 @@
   "waDisableInfo": "Disabling this node revokes its access and disconnects its SSH streams.",
   "waOnline": "Online",
   "waNeverSeen": "Awaiting first connection",
-  "waLastSeen": "Last seen {seconds}s ago",
+  "waLastSeen": "{seconds}s ago",
   "@waLastSeen": {
     "placeholders": {
       "seconds": {
@@ -15691,11 +14922,11 @@
       }
     }
   },
-  "waSnapshot": "Snapshot · {size} bytes",
+  "waSnapshot": "Snapshot · {size}",
   "@waSnapshot": {
     "placeholders": {
       "size": {
-        "type": "int"
+        "type": "String"
       }
     }
   },
@@ -16032,27 +15263,14 @@
       }
     }
   },
-  "temporaryJumpPickerTitle": "Connect through a temporary jump host",
-  "temporaryJumpPickerHint": "Used for this tab only. The saved settings of {name} are not changed.",
-  "@temporaryJumpPickerHint": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
+  "temporaryJumpPickerTitle": "Temporary jump host",
   "temporaryJumpPickerEmpty": "No other SSH host can be used as a jump host.",
-  "temporaryJumpPickerNoMatch": "No matching hosts.",
   "temporaryJumpPickerSavedRoute": "Use the saved route (no temporary jump host)",
   "temporaryJumpPickerSearch": "Search hosts",
   "webUpdateDownloading": "A new Web version is being downloaded in the background. You can keep working; this page stays on the current version until the download is complete and you reload.",
   "@webUpdateDownloading": {
     "description": "Web update: a newer bundle is being downloaded into the browser cache; the page keeps running the current one."
   },
-  "syncUpToDate": "Up to date",
-  "@syncUpToDate": {},
-  "syncHealthAllSynced": "This device is in sync with the server.",
-  "@syncHealthAllSynced": {},
   "syncHealthSyncingNow": "Exchanging encrypted changes with the server…",
   "@syncHealthSyncingNow": {},
   "syncHealthReadOnlyHint": "This Vault is read-only here, so local edits are not uploaded.",
@@ -16115,15 +15333,6 @@
   "recordHistoryNotAvailable": "Version history is not available on this server.",
   "@recordHistoryNotAvailable": {
     "description": "App-owned UI text."
-  },
-  "recordHistoryKeepsLimit": "The server keeps the latest {count} versions of each record.",
-  "@recordHistoryKeepsLimit": {
-    "description": "App-owned UI text.",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
   },
   "recordHistoryOpCreated": "Created",
   "@recordHistoryOpCreated": {
@@ -16305,10 +15514,6 @@
   "@keychainTypeCertificate": {},
   "keychainNoMatchesHint": "Try another search, or show all types.",
   "@keychainNoMatchesHint": {},
-  "devicesStatusActive": "Active",
-  "@devicesStatusActive": {},
-  "devicesStatusRevoked": "Revoked",
-  "@devicesStatusRevoked": {},
   "devicesStatusUnknown": "Status unavailable",
   "@devicesStatusUnknown": {},
   "devicesThisDevice": "This device",
@@ -16319,7 +15524,10 @@
   "@devicesRevokeAction": {},
   "devicesActiveCount": "{count, plural, =1{1 active} other{{count} active}}",
   "@devicesActiveCount": {"placeholders": {"count": {"type": "int"}}},
-  "devicesRevokedCount": "{count, plural, =1{1 revoked} other{{count} revoked}}",
+  "devicesDetails": "Details",
+  "devicesLastActive": "Last active {date}",
+  "@devicesLastActive": {"placeholders": {"date": {"type": "String"}}},
+  "devicesRevokedCount": "Revoked devices ({count})",
   "@devicesRevokedCount": {"placeholders": {"count": {"type": "int"}}},
   "devicesReadinessSummary": "{ready} of {total} active Vault devices are ready; {blocked} report(s) block permanent purge.",
   "@devicesReadinessSummary": {"placeholders": {"ready": {"type": "int"}, "total": {"type": "int"}, "blocked": {"type": "int"}}},
@@ -16498,10 +15706,6 @@
   "@usbSerialNoAdapters": {
     "description": "Android serial Console through USB-to-serial adapters (USB host / OTG)."
   },
-  "usbSerialNoAdaptersDetail": "Plug the adapter in with an OTG cable or adapter, then tap Refresh.",
-  "@usbSerialNoAdaptersDetail": {
-    "description": "Android serial Console through USB-to-serial adapters (USB host / OTG)."
-  },
   "usbSerialNoUsbHost": "This device doesn't support USB host (OTG), so it can't use USB serial adapters.",
   "@usbSerialNoUsbHost": {
     "description": "Android serial Console through USB-to-serial adapters (USB host / OTG)."
@@ -16569,7 +15773,7 @@
     "description": "Android serial Console through USB-to-serial adapters (USB host / OTG)."
   },
   "legacySshCompatibility": "Legacy SSH compatibility",
-  "legacySshCompatibilityHelp": "Allows older encryption and signing algorithms required by some Cisco IOS devices.",
+  "legacySshCompatibilityHelp": "Allows weaker, older algorithms",
   "sshAlgorithmNegotiationFailed": "No common SSH algorithms with {endpoint}. Check the device’s SSH settings and the host’s Legacy SSH compatibility option.",
   "@sshAlgorithmNegotiationFailed": {
     "placeholders": {
@@ -16581,10 +15785,6 @@
   "mobaXtermImportChoose": "Choose MobaXterm sessions (.mxtsessions / .ini)",
   "@mobaXtermImportChoose": {
     "description": "MobaXterm import: button that opens a .mxtsessions export or MobaXterm.ini."
-  },
-  "mobaXtermImportHelp": "MobaXterm: right-click “User sessions” and export the sessions to a .mxtsessions file, or choose MobaXterm.ini. SSH, SFTP, Telnet, RDP and VNC sessions are imported; folders become groups and SSH gateways become jump hosts. Saved passwords and private key files are not imported.",
-  "@mobaXtermImportHelp": {
-    "description": "MobaXterm import: how to get the file and what is imported. “User sessions” is the MobaXterm UI label and stays in English."
   },
   "mobaXtermIssueNoSessions": "No MobaXterm sessions were found. Choose a .mxtsessions export or MobaXterm.ini.",
   "@mobaXtermIssueNoSessions": {
@@ -16922,10 +16122,7 @@
   "@tabSettingsTitle": {"description": "Settings › Workspace › Tabs: what Duplicate tab does."},
   "tabDuplicateSwitchToCopy": "Switch to a duplicated tab",
   "@tabDuplicateSwitchToCopy": {"description": "Settings › Workspace › Tabs: what Duplicate tab does."},
-  "settingsTerminalDescription": "Set the terminal font size, colors, scrollback and keyword highlighting.",
   "settingsConnectionsTitle": "Connections",
-  "settingsConnectionsDescription": "Set how sessions reconnect and how SSH checks whether a connection is still alive.",
-  "settingsDataMigrationDescription": "Transfer hosts from other apps or import and export an encrypted archive.",
   "serialDetectedPorts": "Detected ports",
   "serialListFailed": "Couldn’t list serial ports. You can enter a port name below.",
   "serialNoPorts": "No serial ports detected.",
@@ -16975,14 +16172,7 @@
   "@recordCompareSet": {"description": "Version history: comparison shown before restoring a version."},
   "chooseAtLeastTwoConnectedHosts": "Choose at least two connected Hosts.",
   "@chooseAtLeastTwoConnectedHosts": {"description": "Batch command: fewer than two connected Hosts were chosen."},
-  "cloudSshRunning": "Cloud running servers",
-  "cloudSshEmpty": "No cloud windows running",
-  "cloudSshRememberChoice": "Your choice is saved for this host. You can change it in Edit.",
-  "cloudSshAskFirst": "Choose on first connection",
-  "cloudSshConnectionMode": "Connect from",
   "cloudSshConnectionFailed": "The cloud server could not open the SSH terminal. Check that the host address is reachable from the server and that its SSH login is correct. Private addresses require a route from the cloud server.",
-  "cloudSshConnectTitle": "Connect to server",
-  "cloudSshDirect": "Connect from this device",
   "cloudSshStart": "Server Sync",
   "cloudSshDefaultTitle": "Use Server Sync by default",
   "cloudSshDefaultDescription": "The server keeps SSH running while devices share its terminal. Closing a view disconnects that view.",
@@ -16991,8 +16181,6 @@
   "cloudSshCloseNotice": "This ends the SSH connection for all connected devices.",
   "cloudSshCloseLocalTab": "Close this view",
   "cloudSshCloseWindow": "End SSH",
-  "cloudSshChooseWindow": "Choose a cloud window",
-  "cloudSshNewWindow": "New SSH session",
   "cloudSshHostNeedsSync": "Sync this SSH host to the server, then try connecting from cloud again.",
   "cloudSshUnsupported": "Cloud SSH requires an enabled server and a saved SSH host without jump hosts or port forwarding.",
   "cloudSshSyncHint": "Server Sync · Live SSH session",
@@ -17003,7 +16191,6 @@
   "deviceCodeApproveTitle": "Approve terminal sign-in?",
   "deviceCodeApproveDetails": "{device} will sign in as {account}.",
   "deviceCodeApproveButton": "Approve sign-in",
-  "deviceCodeApproved": "Sign-in approved. Return to your terminal.",
   "deviceCodeInvalid": "Enter the eight-character code shown in your terminal.",
   "deviceCodeUnavailable": "This code is invalid, has expired, or has already been used.",
   "deviceCodeSessionsTitle": "Terminal sessions",
@@ -17096,7 +16283,6 @@
     }
   },
   "connectViaCloud": "Connect via cloud",
-  "saveAndConnectViaCloud": "Save changes and connect from the server.",
   "keybarWinGuidance": "Win: tap for the next key only, double-tap to lock",
   "@keybarWinGuidance": {
     "description": "Remote desktop keybar Windows (Super) key tooltip explaining one-shot tap and double-tap lock."
@@ -17478,8 +16664,6 @@
   "@sshServerEndedSignIn": {},
   "icloudMode": "iCloud Workspace",
   "@icloudMode": {},
-  "icloudBadge": "iCloud",
-  "@icloudBadge": {},
   "icloudWorkspaceDescription": "End-to-end encrypted sync across your iPhone, iPad, and Mac via your private iCloud database — no server required.",
   "@icloudWorkspaceDescription": {},
   "openInICloud": "Open iCloud Workspace",
@@ -17534,8 +16718,6 @@
   "@icloudImportFromLocalEmpty": {},
   "icloudSyncSummaryCounts": "{records} records · {knownHosts} SSH host keys",
   "@icloudSyncSummaryCounts": {"placeholders": {"records": {"type": "int"}, "knownHosts": {"type": "int"}}},
-  "hostChooseWindow": "Choose a window",
-  "@hostChooseWindow": {},
   "hostNewConnection": "New connection",
   "@hostNewConnection": {},
   "hostWindowOnDevice": "On {device}",
@@ -17586,7 +16768,6 @@
   "mpUiAddedProtocolsNotice": "Added {protocols} to “{name}”",
   "@mpUiAddedProtocolsNotice": {"description": "App-owned UI text.", "placeholders": {"protocols": {"type": "String"}, "name": {"type": "String"}}},
   "mpUiProtocols": "Protocols",
-  "mpUiProtocolsHelp": "Each protocol has its own port and sign-in. Select one to edit it.",
   "@mpUiProtocols": {"description": "App-owned UI text."},
   "mpUiAddProtocol": "Add protocol",
   "@mpUiAddProtocol": {"description": "App-owned UI text."},
@@ -17975,6 +17156,10 @@
   "@sessionJoinRemove": {},
   "sessionJoinStarter": "Host of the session",
   "@sessionJoinStarter": {},
+  "sessionJoinUnverified": "Could not verify that device",
+  "@sessionJoinUnverified": {},
+  "sessionJoinFailed": "Could not share the terminal",
+  "@sessionJoinFailed": {},
   "sessionJoinYou": "You",
   "@sessionJoinYou": {},
   "vaultManagerBadge": "Manager",
@@ -17985,12 +17170,6 @@
   "@vaultManagerRemove": {},
   "vaultManagerDevicesTitle": "Devices to update first",
   "@vaultManagerDevicesTitle": {},
-  "vaultManagerColumnPerson": "Person",
-  "@vaultManagerColumnPerson": {},
-  "vaultManagerColumnDevice": "Device",
-  "@vaultManagerColumnDevice": {},
-  "vaultManagerColumnRole": "Role",
-  "@vaultManagerColumnRole": {},
   "vaultManagerTakeOver": "Take over as owner",
   "@vaultManagerTakeOver": {},
   "vaultManagerTakeOverTitle": "Take over {vault}?",
@@ -18083,8 +17262,6 @@
   "adminStorageLine": "{used} used · {reserved} reserved · {quota} quota",
   "@adminStorageLine": {"placeholders": {"used": {"type": "String"}, "reserved": {"type": "String"}, "quota": {"type": "String"}}},
   "adminConfigured": "Configured",
-  "adminLocalTime": "{time} (local time)",
-  "@adminLocalTime": {"placeholders": {"time": {"type": "String"}}},
   "adminIsolatedCopy": "Isolated copy",
   "adminSubmitting": "Submitting…",
   "adminArchiveManual": "Manual",
@@ -18101,8 +17278,6 @@
   "adminEventDetails": "Event details",
   "adminJobDetails": "Job details",
   "adminInvitationDetails": "Invitation details",
-  "vaultMemberInvited": "INVITED",
-  "vaultMemberExpired": "EXPIRED",
   "vaultStatusUnavailable": "UNAVAILABLE",
   "vaultDeletionScheduling": "Scheduling…",
   "vaultDeletionCanceling": "Canceling…",
@@ -18162,6 +17337,7 @@
   "hostsColorYellow": "Yellow",
   "hostsColorOrange": "Orange",
   "hostsColorPurple": "Purple",
+  "hostsColorOther": "Other color",
   "desktopSoundMute": "Mute sound",
   "desktopSoundUnmute": "Unmute sound",
   "desktopSoundOn": "Sound on",
@@ -18206,5 +17382,42 @@
       "count": {"type": "int"}
     }
   },
-  "iosProbeLink": "Check Connection Now"
+  "iosProbeLink": "Check Connection Now",
+  "adminQuotaRange": "Enter 1 MiB to 1 TiB.",
+  "adminQuotaUpdated": "Quota updated.",
+  "adminInvite": "Invite",
+  "adminIssuedBy": "Issued by",
+  "adminValidFor": "Valid for",
+  "waHeartbeat": "Last seen",
+  "waDaysAgo": "{count, plural, =1{1 day ago} other{{count} days ago}}",
+  "@waDaysAgo": {"placeholders": {"count": {"type": "int"}}},
+  "localTermiusHostsSynced": "Synced Termius hosts: {created} added, {updated} updated",
+  "@localTermiusHostsSynced": {
+    "placeholders": {
+      "created": {"type": "int"},
+      "updated": {"type": "int"}
+    }
+  },
+  "vaultAccessPending": "Waiting for access",
+  "@vaultAccessPending": {},
+  "vaultManagerDormantTitle": "Unused for 30 days: update before next use",
+  "@vaultManagerDormantTitle": {},
+  "errorServerFailed": "The server ran into an error ({code})",
+  "@errorServerFailed": {"placeholders": {"code": {"type": "String"}}},
+  "errorServerBusy": "The server can't handle this right now ({code})",
+  "@errorServerBusy": {"placeholders": {"code": {"type": "String"}}},
+  "errorForbidden": "You don't have permission for this ({code})",
+  "@errorForbidden": {"placeholders": {"code": {"type": "String"}}},
+  "errorNotFound": "The server can't find this item ({code})",
+  "@errorNotFound": {"placeholders": {"code": {"type": "String"}}},
+  "errorConflict": "This changed in the meantime. Refresh and try again ({code})",
+  "@errorConflict": {"placeholders": {"code": {"type": "String"}}},
+  "errorTooLarge": "Larger than the server accepts ({code})",
+  "@errorTooLarge": {"placeholders": {"code": {"type": "String"}}},
+  "errorRejected": "The server refused the request ({code})",
+  "@errorRejected": {"placeholders": {"code": {"type": "String"}}},
+  "errorNoResponse": "The server didn't respond",
+  "errorUnreadableData": "The data couldn't be read",
+  "errorSnapshotTooLarge": "The server holds more data than this device can load. The local cache and pending changes are kept.",
+  "auditOtherAccount": "Another account"
 }

@@ -785,8 +785,18 @@ void main() {
       );
       expect(harness.api.pollRequests, hasLength(1));
       expect(harness.app.adminRestorePolling, isTrue);
-      // Signing out waits on storage and on bounded real-time deadlines.
-      await tester.runAsync(harness.app.logout);
+      // Signing out waits on storage, in real time, and on work started under
+      // the fake clock. Turn both, and give up long before the test's own
+      // ten-minute limit.
+      var signedOut = false;
+      unawaited(harness.app.logout().whenComplete(() => signedOut = true));
+      for (var i = 0; i < 500 && !signedOut; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 1));
+      }
+      expect(signedOut, isTrue);
       expect(harness.app.adminRestoreJob, isNull);
       expect(harness.app.adminRestorePolling, isFalse);
       await tester.pump(const Duration(seconds: 3));

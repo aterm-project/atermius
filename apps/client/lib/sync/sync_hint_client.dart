@@ -63,6 +63,7 @@ class SyncHintClient {
     required this._fetchTicket,
     required this._onHint,
     required this._refreshSession,
+    this.onTerminalJoin,
     SyncHintSocketFactory? connect,
     this._retryDelay,
     Random? random,
@@ -72,6 +73,9 @@ class SyncHintClient {
 
   final SyncHintTicketProvider _fetchTicket;
   final SyncHintCallback _onHint;
+
+  /// Somebody asks to join one of this login's terminals, or took it back.
+  final void Function()? onTerminalJoin;
   final SyncHintSessionRefresh _refreshSession;
   final SyncHintSocketFactory _connect;
   final Duration Function(int attempt)? _retryDelay;
@@ -223,6 +227,8 @@ class SyncHintClient {
           return;
         }
         _dispatchHint(SyncHint(vaultId: scope.vaultId), runId);
+      case 'terminal_join':
+        if (_active && runId == _runId) onTerminalJoin?.call();
       case 'sync_required':
         final commitShape = _hasExactKeys(decoded, const {
           'type',

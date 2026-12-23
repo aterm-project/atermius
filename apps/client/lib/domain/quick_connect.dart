@@ -32,7 +32,7 @@ class QuickConnectRequest {
       baudRate,
     ),
     _ =>
-      '${kind.name.toUpperCase()} ${username.isEmpty ? '' : '$username@'}$address:$port',
+      '${kind.name.toUpperCase()} ${username.isEmpty ? '' : '$username@'}${displayEndpoint(address, port)}',
   };
   /// Whether [host] is the saved Host this command reaches: same address,
   /// and the Host offers [protocol] (any of its protocols, not only the

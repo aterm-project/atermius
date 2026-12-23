@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
@@ -35,6 +36,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:xterm/xterm.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:sodium/sodium_sumo.dart';
 
 import 'support/settings_navigation.dart';
@@ -624,6 +627,61 @@ void main() {
     },
   );
 
+  testWidgets('a Host open only for files is reported as in use', (
+    tester,
+  ) async {
+    final fixture = await _fixture();
+    final reports = <List<dynamic>>[];
+    try {
+      final app = fixture.app
+        ..api = ApiClient(
+          baseUrl: 'https://server.test',
+          client: MockClient((request) async {
+            if (request.method == 'PUT' &&
+                request.url.path.endsWith('/host-activity')) {
+              reports.add(jsonDecode(request.body)['connections'] as List);
+            }
+            return http.Response(
+              jsonEncode({'ttl_seconds': 90, 'usage': [], 'maintenance': []}),
+              200,
+              headers: {'content-type': 'application/json'},
+            );
+          }),
+        )
+        ..instance = const InstanceInfo(
+          instanceId: 'instance',
+          serverSpaceId: 'space',
+          generation: '1',
+          protocolVersion: 1,
+          setupRequired: false,
+          capabilities: ['host_activity_v1'],
+        );
+      app.setVaultActiveMembersForTesting(_vault, 2);
+      await tester.runAsync(() => app.openTerminalTabForFiles(_a));
+      await tester.pumpAndSettle();
+      // The report left while the connection opened, on real time.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      expect(reports.last.single['host_id'], _a.id);
+      expect((reports.last.single as Map).keys, {
+        'connection_id',
+        'host_id',
+        'via',
+        'started_at',
+      });
+      // The mark goes when the last use ends.
+      await tester.runAsync(
+        () => app.closeTerminalTab(app.terminalTabs.single.id),
+      );
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(reports.last, isEmpty);
+    } finally {
+      await _cleanup(tester, fixture);
+      await tester.pump(const Duration(seconds: 6));
+    }
+  });
   testWidgets('cloud SFTP and SCP tabs preserve separate paths and SSH owner', (
     tester,
   ) async {

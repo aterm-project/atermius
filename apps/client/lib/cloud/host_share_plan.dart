@@ -76,7 +76,7 @@ class HostSharePlan {
       HostShareDependency(
         kind: HostShareDependencyKind.knownHost,
         id: known.id,
-        label: '${known.host}:${known.port} ${known.algorithm}',
+        label: '${known.endpoint} ${known.algorithm}',
         requiredBy: known.host,
       ),
     for (final group in droppedGroups)

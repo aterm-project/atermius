@@ -290,14 +290,22 @@ class DropdownWell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final compact = AppDensity.of(context).isCompact;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: context.palette.fill,
         borderRadius: BorderRadius.circular(AppDensity.of(context).radiusMd),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-        child: DropdownButtonHideUnderline(child: child),
+        // For a finger the dropdown itself fills the well: padding around it
+        // would not open it.
+        padding: compact
+            ? const EdgeInsets.fromLTRB(12, 8, 8, 8)
+            : const EdgeInsets.fromLTRB(12, 0, 8, 0),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: compact ? 0 : 48),
+          child: DropdownButtonHideUnderline(child: child),
+        ),
       ),
     );
   }

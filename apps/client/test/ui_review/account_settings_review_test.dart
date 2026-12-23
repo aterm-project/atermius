@@ -87,6 +87,7 @@ Map<String, dynamic> _row(
   'status': status,
   'signing_public_key': 'c2lnbmluZy1rZXktcHVibGljc2lnbmluZy1rZXktcHU',
   'created_at': '2026-09-01T12:34:00Z',
+  if (status == 'active') 'last_active_at': '2026-09-20T09:15:00Z',
   if (status == 'revoked') 'revoked_at': '2026-09-04T08:00:00Z',
   'signed_in': signedIn,
   'activity': {
@@ -273,6 +274,32 @@ void main() {
           _row('d', 'Browser', 'active', platform: 'web'),
           _row('e', 'Old tablet', 'revoked', platform: 'android', signedIn: false),
         ],
+      );
+    });
+    testWidgets('device details ${v.name}', (tester) async {
+      await _case(
+        tester,
+        'device_details',
+        v,
+        page: WorkspacePage.devices,
+        setup: (app) => app.devices = [
+          _row('d', 'Browser', 'active', platform: 'web'),
+        ],
+        act: (app) => _key(tester, 'device_details_d'),
+      );
+    });
+    testWidgets('devices removed ${v.name}', (tester) async {
+      await _case(
+        tester,
+        'devices_removed',
+        v,
+        page: WorkspacePage.devices,
+        setup: (app) => app.devices = [
+          _row(_device, 'This computer', 'active', platform: 'windows'),
+          for (var i = 0; i < 12; i++)
+            _row('r$i', 'Old phone $i', 'revoked', platform: 'android'),
+        ],
+        act: (app) => _key(tester, 'devices_revoked_toggle'),
       );
     });
     testWidgets('devices empty ${v.name}', (tester) async {

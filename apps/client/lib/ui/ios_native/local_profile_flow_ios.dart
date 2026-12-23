@@ -329,7 +329,7 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
   ) {
     List<String> usedBy(String id) => [
       for (final host in _hosts)
-        if (host.credentialId == id) context.l10n.quotedHostName(host.name),
+        if (host.credentialId == id) host.name,
       for (final group in _groups)
         if (group.defaultCredentialId == id) context.l10n.groupName(group.name),
     ];
@@ -633,7 +633,6 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
     if (_profileListError != null) {
       return IosUnlockView(
         title: l10n.localProfile2,
-        subtitle: l10n.profileHostAndCredentialRecordsAre,
         requiresPassword: false,
         errorText: _profileListError,
         unlockLabel: l10n.retry,
@@ -647,7 +646,6 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
     if (!_catalogLoading && _profiles.isEmpty) {
       return IosUnlockView(
         title: l10n.createNewProfile,
-        subtitle: l10n.afterCreatingALocalProfileYou,
         passwordController: _createPassword,
         passwordPlaceholder: l10n.masterPasswordAtLeast12Characters,
         passwordFieldKey: const ValueKey('local_profile_create_password'),
@@ -676,7 +674,6 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
     return IosUnlockView(
       loading: _catalogLoading,
       title: l10n.localProfile2,
-      subtitle: l10n.profileHostAndCredentialRecordsAre,
       vaultName: selected == null
           ? null
           : l10n.localProfileSubstring2(selected.profileId.substring(0, 8)),
@@ -832,7 +829,6 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
         },
         children: [
           IosListSection(
-            footer: l10n.afterCreatingALocalProfileYou,
             children: [
               IosTextFieldRow(
                 fieldKey: const ValueKey('local_profile_create_password'),
@@ -861,7 +857,6 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
         if (widget.workspaceMode == WorkspaceMode.icloud &&
             widget.icloudSync != null)
           ICloudSyncSettingsCard(controller: widget.icloudSync!),
-        const SettingsCard(child: TabDuplicateSetting()),
         IosListSection(
           margin: EdgeInsets.zero,
           children: [
@@ -908,7 +903,6 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
                 glyphColor: Colors.black,
               ),
               title: Text(l10n.legacySharedCredentials),
-              subtitle: Text(l10n.passwordsAndKeysForNewHosts),
               accessory: IosRowAccessory.chevron,
               onTap: () =>
                   _iosSetState(() => _workspace = _LocalWorkspace.credentials),
@@ -918,6 +912,21 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
       ],
     );
   }
+
+  Widget _iosPasswordSectionBody(BuildContext context) => IosListSection(
+    margin: EdgeInsets.zero,
+    children: [
+      IosListActionRow(
+        key: const ValueKey('local_profile_change_password'),
+        icon: null,
+        label:
+            _deviceManagedProfiles.contains(_activeProfile?.record.profileId)
+            ? context.l10n.setLocalProfilePassword
+            : context.l10n.changeLocalProfilePassword,
+        onTap: _busy ? null : _openLocalPasswordDialog,
+      ),
+    ],
+  );
 
   Widget _iosTerminalSectionBody(BuildContext context) {
     final l10n = context.l10n;
@@ -1334,7 +1343,6 @@ class _IosLocalGroupEditorSheetState extends State<_IosLocalGroupEditorSheet> {
       isDirty: () => _isDirty,
       children: [
         IosListSection(
-          footer: l10n.whenAHostDoesntSelectA,
           children: [
             IosTextFieldRow(
               label: l10n.groupName2,
@@ -1640,7 +1648,6 @@ class _IosLocalSnippetEditorSheetState
           )
         else
           IosListSection(
-            footer: l10n.textParametersAndPasswordCredentialReferences,
             children: [
               IosTextFieldRow(
                 label: l10n.program,
@@ -2098,7 +2105,7 @@ class _IosLocalKnownHostsSheetState extends State<_IosLocalKnownHostsSheet> {
                           ? c.green
                           : c.gray,
                     ),
-                    title: Text('${record.host}:${record.port}'),
+                    title: Text(displayEndpoint(record.host, record.port)),
                     subtitle: Text(
                       '${record.algorithm} · ${record.fingerprint}',
                     ),

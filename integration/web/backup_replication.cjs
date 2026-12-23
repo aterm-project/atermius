@@ -1383,7 +1383,7 @@ async function main() {
         uiReplicaStatus.latest_attempt.failure_category === null,
     'administrator Settings did not receive the completed replica DTO');
     await waitFor(() => hasVisibleSemanticText(adminPage, 'Remote copy verified'));
-    await waitFor(() => hasVisibleSemanticText(adminPage, 'Encrypted archive bytes'));
+    await waitFor(() => hasVisibleSemanticText(adminPage, 'Encrypted archive size'));
     await waitFor(() => hasVisibleSemanticText(adminPage, 'Copies waiting'));
     const completedAdminText = await pageVisibleText(adminPage);
     assertNoLeaks(completedAdminText);

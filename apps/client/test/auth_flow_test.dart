@@ -79,6 +79,48 @@ void main() {
     await database.close();
   });
 
+  testWidgets('every sign-in control is a screen-reader node of its own size', (
+    tester,
+  ) async {
+    final sodium = await SodiumSumoInit.init();
+    final database = ClientDatabase.forTesting(NativeDatabase.memory());
+    final controller = AppController(
+      sodium: sodium,
+      database: database,
+      secureStore: ClientSecureStore(),
+    )..stage = ClientStage.login;
+    final semantics = tester.ensureSemantics();
+    for (final size in const [Size(1200, 900), Size(390, 844)]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: AuthFlow(controller: controller),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (final (finder, label) in [
+        (find.byType(EditableText).first, 'Email or username'),
+        (find.byType(EditableText).at(1), 'Master password'),
+        (find.byType(FilledButton), 'Sign in and unlock'),
+        (
+          find.byKey(const ValueKey('account_recovery_open')),
+          'Recover account with recovery code',
+        ),
+      ]) {
+        final node = tester.getSemantics(finder);
+        expect(node.label, label, reason: '$size');
+        expect(node.rect.height, lessThan(70), reason: '$label at $size');
+      }
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.binding.setSurfaceSize(null);
+    semantics.dispose();
+    controller.dispose();
+    await database.close();
+  });
+
   test(
     'early login update signal cannot clear a new in-memory session',
     () async {

@@ -1429,8 +1429,8 @@ void main() {
       try {
         expect(find.text('Version history · Deploy'), findsOneWidget);
         expect(
-          find.text('The server keeps the latest 20 versions of each record.'),
-          findsOneWidget,
+          find.textContaining('versions of each record'),
+          findsNothing,
         );
         expect(
           find.byKey(

@@ -11,8 +11,12 @@ import '../api/workspace_agents.dart';
 import '../app_controller.dart';
 import '../domain/quick_connect.dart';
 import '../l10n/l10n.dart';
+import 'admin_reauth.dart';
+import 'admin_table.dart';
 import 'app_density.dart';
 import 'app_motion.dart';
+import 'app_theme.dart';
+import 'page_kit.dart';
 
 class WorkspaceAgentsAdmin extends StatefulWidget {
   const WorkspaceAgentsAdmin({
@@ -34,6 +38,9 @@ class _WorkspaceAgentsAdminState extends State<WorkspaceAgentsAdmin>
   bool _loading = false, _editing = false;
   Route<dynamic>? _dialog;
   int _epoch = 0;
+
+  /// Bumped with every change, for the panel open beside the tables.
+  final _changes = ValueNotifier(0);
   late final _scope = (
     widget.app,
     widget.app.api,
@@ -65,6 +72,12 @@ class _WorkspaceAgentsAdminState extends State<WorkspaceAgentsAdmin>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_current) unawaited(_load());
     });
+  }
+
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    _changes.value++;
   }
 
   @override
@@ -194,6 +207,31 @@ class _WorkspaceAgentsAdminState extends State<WorkspaceAgentsAdmin>
     ),
   );
 
+  Future<void> _details(String title, Widget Function(BuildContext) body) =>
+      showAdminSideSheet(
+        context: context,
+        app: widget.app,
+        title: title,
+        allowed: () => _current,
+        builder: (_) => ValueListenableBuilder(
+          valueListenable: _changes,
+          builder: (sheet, _, _) => !_current
+              ? const SizedBox.shrink()
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [if (_error != null) _errorLine(), body(sheet)],
+                ),
+        ),
+      );
+
+  Widget _errorLine() => Semantics(
+    liveRegion: true,
+    child: Text(
+      _error!,
+      style: TextStyle(color: Theme.of(context).colorScheme.error),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     if (!_current) return const SizedBox.shrink();
@@ -209,14 +247,7 @@ class _WorkspaceAgentsAdminState extends State<WorkspaceAgentsAdmin>
             child: _refreshButton(busy),
           ),
         if (_loading && data == null) const LinearProgressIndicator(),
-        if (_error != null)
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ),
+        if (_error != null) _errorLine(),
         if (data != null && !data.configured)
           Card(
             child: Padding(
@@ -225,8 +256,10 @@ class _WorkspaceAgentsAdminState extends State<WorkspaceAgentsAdmin>
             ),
           ),
         if (data != null && data.configured) ...[
-          _card(l.waNodes, action: _refreshButton(busy), [
-            OutlinedButton.icon(
+          AdminCard(
+            title: l.waNodes,
+            actions: [_refreshButton(busy)],
+            primary: TextButton.icon(
               key: const ValueKey('workspace_register_node'),
               onPressed: busy
                   ? null
@@ -234,91 +267,77 @@ class _WorkspaceAgentsAdminState extends State<WorkspaceAgentsAdmin>
               icon: const Icon(Icons.add),
               label: Text(l.waRegister),
             ),
-            if (data.nodes.isEmpty) Text(l.waNoNodes),
-            for (final n in data.nodes)
-              ExpansionTile(
-                key: PageStorageKey('workspace_node_${n.name}'),
-                tilePadding: EdgeInsets.zero,
-                title: Text(n.name),
-                subtitle: Text(
-                  [
-                    n.enabled ? l.enabled : l.disabled,
-                    n.online ? l.waOnline : l.offline,
-                    n.seen == null ? l.waNeverSeen : l.waLastSeen(n.seen!),
-                  ].join(' · '),
+            children: [
+              const SizedBox(height: 10),
+              if (data.nodes.isEmpty)
+                _empty(l.waNoNodes)
+              else
+                AdminTable(
+                  columns: [
+                    AdminColumn(l.name, flex: 3),
+                    AdminColumn(l.adminUsersColumnStatus, width: 120),
+                    AdminColumn(l.waNetwork, flex: 2),
+                    AdminColumn(l.waHeartbeat, flex: 3),
+                  ],
+                  rows: [for (final n in data.nodes) _nodeRow(n)],
                 ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          AdminCard(
+            title: l.waClusters,
+            children: [
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
                 children: [
-                  _detail(l.waFingerprint, n.fingerprint),
-                  if (n.image.isNotEmpty) _detail(l.waImage, n.image),
-                  _detail(l.waNetwork, n.network),
-                  if (n.hostSsh) _detail(l.waHost, l.enabled),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton(
-                      key: ValueKey('workspace_toggle_${n.name}'),
-                      onPressed: busy
+                  for (final host in [false, true])
+                    TextButton.icon(
+                      key: ValueKey(
+                        host
+                            ? 'workspace_publish_host'
+                            : 'workspace_create_cluster',
+                      ),
+                      onPressed:
+                          busy || !data.nodes.any((n) => _serves(n, host))
                           ? null
-                          : () => _confirm(
-                              n.enabled ? l.waDisable : l.waEnable,
-                              n.enabled
-                                  ? '${n.name}\n${l.waDisableInfo}'
-                                  : n.name,
-                              {
-                                'action': 'set_node_enabled',
-                                'node': n.name,
-                                'enabled': !n.enabled,
-                                'expected_revision': n.revision,
-                              },
+                          : () => _edit(
+                              (_) => _CreateCluster(
+                                nodes: data.nodes
+                                    .where((n) => _serves(n, host))
+                                    .toList(),
+                                host: host,
+                              ),
                             ),
-                      child: Text(n.enabled ? l.waDisable : l.waEnable),
+                      icon: const Icon(Icons.add),
+                      label: Text(host ? l.waPublish : l.waCreate),
                     ),
-                  ),
                 ],
               ),
-          ]),
-          _card(l.waClusters, [
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                for (final host in [false, true])
-                  OutlinedButton(
-                    key: ValueKey(
-                      host
-                          ? 'workspace_publish_host'
-                          : 'workspace_create_cluster',
-                    ),
-                    onPressed:
-                        busy ||
-                            !data.nodes.any(
-                              (n) =>
-                                  n.enabled &&
-                                  (host ? n.hostSsh : n.image.isNotEmpty),
-                            )
-                        ? null
-                        : () => _edit(
-                            (_) => _CreateCluster(
-                              nodes: data.nodes
-                                  .where(
-                                    (n) =>
-                                        n.enabled &&
-                                        (host ? n.hostSsh : n.image.isNotEmpty),
-                                  )
-                                  .toList(),
-                              host: host,
-                            ),
-                          ),
-                    child: Text(host ? l.waPublish : l.waCreate),
-                  ),
-              ],
-            ),
-            if (data.clusters.isEmpty) Text(l.waNoClusters),
-            for (final c in data.clusters) _cluster(data, c, busy),
-          ]),
+              const SizedBox(height: 10),
+              if (data.clusters.isEmpty)
+                _empty(l.waNoClusters)
+              else
+                AdminTable(
+                  columns: [
+                    AdminColumn(l.name, flex: 3),
+                    AdminColumn(l.adminColumnType, flex: 3),
+                    AdminColumn(l.adminUsersColumnStatus, width: 150),
+                    AdminColumn(l.waNode, flex: 3),
+                    AdminColumn(l.port, width: 70),
+                  ],
+                  rows: [for (final c in data.clusters) _clusterRow(c)],
+                ),
+            ],
+          ),
         ],
       ],
     );
   }
+
+  static bool _serves(WorkspaceAgentNode n, bool host) =>
+      n.enabled && (host ? n.hostSsh : n.image.isNotEmpty);
 
   Widget _refreshButton(bool busy) => IconButton(
     key: const ValueKey('workspace_agents_refresh'),
@@ -327,38 +346,131 @@ class _WorkspaceAgentsAdminState extends State<WorkspaceAgentsAdmin>
     onPressed: busy ? null : () => _load(),
   );
 
-  Widget _card(String title, List<Widget> children, {Widget? action}) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(17),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-              ?action,
-            ],
-          ),
-          const SizedBox(height: 8),
-          ...children,
-        ],
-      ),
-    ),
+  Widget _empty(String text) => Text(
+    text,
+    style: TextStyle(color: context.palette.muted, fontSize: 12),
   );
-  Widget _detail(String label, String value) => Align(
-    alignment: AlignmentDirectional.centerStart,
-    child: Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: SelectableText('$label · $value', key: PageStorageKey(label)),
-    ),
-  );
-  Widget _cluster(WorkspaceAgentOverview data, ManagedCluster c, bool busy) {
+
+  Widget _nodeStatus(WorkspaceAgentNode n) => !n.enabled
+      ? StatusChip(label: context.l10n.disabled, tone: context.palette.orange)
+      : n.online
+      ? StatusChip(label: context.l10n.waOnline, tone: context.palette.lime)
+      : StatusChip(label: context.l10n.offline, tone: context.palette.muted);
+
+  /// How long ago a node reported, in the largest whole unit.
+  String _seen(int? seconds) {
     final l = context.l10n;
+    if (seconds == null) return l.waNeverSeen;
+    final age = Duration(seconds: seconds);
+    if (age.inMinutes < 1) return l.waLastSeen(seconds);
+    if (age.inHours < 1) return l.syncMinutesAgo(age.inMinutes);
+    if (age.inDays < 1) return l.syncHoursAgo(age.inHours);
+    return l.waDaysAgo(age.inDays);
+  }
+
+  AdminRow _nodeRow(WorkspaceAgentNode n) => AdminRow(
+    key: ValueKey('workspace_node_${n.name}'),
+    onTap: () => unawaited(
+      _details(context.l10n.waNodeDetails, (sheet) => _node(sheet, n.name)),
+    ),
+    cells: [
+      adminCellTitle(n.name),
+      _nodeStatus(n),
+      adminCell(context, n.network),
+      adminCell(context, _seen(n.seen), muted: true),
+    ],
+    compact: [
+      adminCellTitle(n.name),
+      const SizedBox(height: 5),
+      _nodeStatus(n),
+      const SizedBox(height: 5),
+      adminCell(context, _seen(n.seen), muted: true),
+    ],
+  );
+
+  Widget _node(BuildContext sheet, String name) {
+    final l = sheet.l10n;
+    final n = _data?.nodes.where((n) => n.name == name).firstOrNull;
+    if (n == null) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _title(n.name),
+        const SizedBox(height: 6),
+        _nodeStatus(n),
+        const SizedBox(height: 8),
+        AdminField(l.waHeartbeat, _seen(n.seen)),
+        AdminField(l.waFingerprint, n.fingerprint, id: true),
+        if (n.image.isNotEmpty) AdminField(l.waImage, n.image, id: true),
+        AdminField(l.waNetwork, n.network),
+        if (n.hostSsh) AdminField(l.waHost, l.enabled),
+        const SizedBox(height: 10),
+        OutlinedButton(
+          key: ValueKey('workspace_toggle_${n.name}'),
+          onPressed: _editing || _loading
+              ? null
+              : () => _confirm(
+                  n.enabled ? l.waDisable : l.waEnable,
+                  n.enabled ? '${n.name}\n${l.waDisableInfo}' : n.name,
+                  {
+                    'action': 'set_node_enabled',
+                    'node': n.name,
+                    'enabled': !n.enabled,
+                    'expected_revision': n.revision,
+                  },
+                ),
+          child: Text(n.enabled ? l.waDisable : l.waEnable),
+        ),
+      ],
+    );
+  }
+
+  Widget _title(String name) => Text(
+    name,
+    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+  );
+
+  String _type(ManagedCluster c) =>
+      c.kind == 'host' ? context.l10n.waHost : context.l10n.waWorkspace;
+
+  Widget _phase(ManagedCluster c) => StatusChip(
+    label: context.l10n.waPhase(c.phase),
+    tone: c.retryingOn != null
+        ? context.palette.red
+        : c.phase == 'Running'
+        ? context.palette.lime
+        : context.palette.orange,
+  );
+
+  String _placement(ManagedCluster c) =>
+      c.target == null ? c.node : '${c.node} → ${c.target}';
+
+  AdminRow _clusterRow(ManagedCluster c) => AdminRow(
+    key: ValueKey('workspace_cluster_${c.name}'),
+    onTap: () => unawaited(
+      _details(_type(c), (sheet) => _cluster(sheet, c.name)),
+    ),
+    cells: [
+      adminCellTitle(c.name),
+      adminCell(context, _type(c)),
+      _phase(c),
+      adminCell(context, _placement(c)),
+      adminCell(context, '${c.port}'),
+    ],
+    compact: [
+      adminCellTitle(c.name),
+      const SizedBox(height: 5),
+      _phase(c),
+      const SizedBox(height: 5),
+      adminCell(context, '${_type(c)} · ${_placement(c)}', muted: true),
+    ],
+  );
+
+  Widget _cluster(BuildContext sheet, String name) {
+    final l = sheet.l10n, data = _data;
+    final c = data?.clusters.where((c) => c.name == name).firstOrNull;
+    if (data == null || c == null) return const SizedBox.shrink();
+    final busy = _editing || _loading;
     final targets = data.destinations(c);
     final address = data.sshHost;
     final hasAddress =
@@ -368,62 +480,67 @@ class _WorkspaceAgentsAdminState extends State<WorkspaceAgentsAdmin>
         address != '::';
     final endpoint = hasAddress
         ? '${address.contains(':') ? '[$address]' : address}:${c.port}'
-        : '${l.port} · ${c.port}';
-    return ExpansionTile(
-      key: PageStorageKey('workspace_cluster_${c.name}'),
-      tilePadding: EdgeInsets.zero,
-      title: Text(c.name),
-      subtitle: Text(
-        [
-          l.waPhase(c.phase),
-          c.target == null ? c.node : '${c.node} → ${c.target}',
-        ].join(' · '),
-      ),
+        : null;
+    final percent = c.transferred != null && (c.total ?? 0) > 0
+        ? c.transferred! / c.total!
+        : null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _detail(c.kind == 'host' ? l.waHost : l.waWorkspace, endpoint),
+        _title(c.name),
+        const SizedBox(height: 6),
+        _phase(c),
+        const SizedBox(height: 8),
+        AdminField(l.waNode, _placement(c)),
+        endpoint == null
+            ? AdminField(l.port, '${c.port}')
+            : AdminField(l.address, endpoint),
         if (c.retryingOn != null)
           Text(
             l.waRetrying(c.retryingOn!),
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
+            style: TextStyle(color: Theme.of(sheet).colorScheme.error),
           ),
-        if (c.transferred != null && (c.total ?? 0) > 0) ...[
+        if (percent != null) ...[
           LinearProgressIndicator(
-            value: c.transferred! / c.total!,
+            value: percent,
             semanticsLabel: l.waPhase(c.phase),
           ),
-          Text(
-            '${l.waPhase(c.phase)} · ${(100 * c.transferred! / c.total!).floor()}%',
-          ),
+          const SizedBox(height: 4),
+          Text('${l.waPhase(c.phase)} · ${(100 * percent).floor()}%'),
         ] else if (c.snapshotBytes != null)
-          _detail(l.waPhase(c.phase), l.waSnapshot(c.snapshotBytes!)),
-        if (c.cleanup > 0) _detail(l.waNodes, l.waCleanup(c.cleanup)),
+          Text(l.waSnapshot(adminBytes(c.snapshotBytes!))),
+        if (c.cleanup > 0) Text(l.waCleanup(c.cleanup)),
+        const SizedBox(height: 10),
         Wrap(
           spacing: 8,
-          runSpacing: 4,
+          runSpacing: 8,
           children: [
-            if (hasAddress)
-              IconButton(
-                tooltip: l.copy,
+            if (endpoint != null)
+              OutlinedButton.icon(
                 icon: const Icon(Icons.copy_outlined),
+                label: Text(l.copy),
                 onPressed: () =>
                     Clipboard.setData(ClipboardData(text: endpoint)),
               ),
             if (hasAddress && c.phase == 'Running')
-              TextButton(
+              FilledButton(
                 onPressed:
                     busy ||
                         !data.nodes.any(
                           (n) => n.name == c.node && n.online && n.enabled,
                         )
                     ? null
-                    : () => widget.onConnect(
-                        QuickConnectRequest(
-                          QuickConnectKind.ssh,
-                          address: address,
-                          port: c.port,
-                          username: c.kind == 'workspace' ? 'sandbox' : '',
-                        ),
-                      ),
+                    : () {
+                        Navigator.pop(sheet);
+                        widget.onConnect(
+                          QuickConnectRequest(
+                            QuickConnectKind.ssh,
+                            address: address,
+                            port: c.port,
+                            username: c.kind == 'workspace' ? 'sandbox' : '',
+                          ),
+                        );
+                      },
                 child: Text(l.connect),
               ),
             if (c.phase == 'Running' && c.kind == 'workspace')
@@ -548,8 +665,7 @@ class _CreateClusterState extends State<_CreateCluster> {
             controller: _id,
             decoration: InputDecoration(
               labelText: l.name,
-              helperText: l.waNameHint,
-              helperMaxLines: 3,
+              errorMaxLines: 3,
             ),
             validator: (s) =>
                 _slug.hasMatch(s?.trim() ?? '') ? null : l.waNameHint,

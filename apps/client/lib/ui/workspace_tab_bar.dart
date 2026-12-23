@@ -1058,6 +1058,28 @@ class WorkspaceTabBar extends StatelessWidget {
       );
     }
     if (tab.isHome) return content;
+    // The chip, and so its close button, is lower than a finger's target:
+    // the bar's whole height at the chip's end closes the tab.
+    if (mobile) {
+      content = Stack(
+        children: [
+          content,
+          PositionedDirectional(
+            end: 0,
+            top: 0,
+            bottom: 0,
+            width: 48,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: () => _closeTab(tab),
+              onLongPressStart: (details) =>
+                  _longPressMenu(context, tab, details.globalPosition),
+            ),
+          ),
+        ],
+      );
+    }
     // Where the tab is thrown from when it moves to a window of its own.
     content = WorkspaceTabMergeAnchor(
       id: tab.id,
@@ -1928,10 +1950,7 @@ class _CompactWorkspaceTabsState extends State<_CompactWorkspaceTabs> {
                   bar.onSelect(home.id);
                 },
                 child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 2,
-                  vertical: widget.metrics.tabInset,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 2),
                 child: SizedBox(
                   width: widget.metrics.actionWidth,
                   child: _InBarChrome(
@@ -2017,11 +2036,20 @@ class _CompactWorkspaceTabsState extends State<_CompactWorkspaceTabs> {
                                 ],
                                 if (showTitle) ...[
                                   Expanded(
-                                    child: Text(
-                                      selected?.title ?? countLabel,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
+                                    // "Home" is shown whole (large text,
+                                    // Russian); other titles may be cut.
+                                    child: selected?.isHome ?? false
+                                        ? FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: AlignmentDirectional
+                                                .centerStart,
+                                            child: Text(selected!.title),
+                                          )
+                                        : Text(
+                                            selected?.title ?? countLabel,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
                                   ),
                                   const SizedBox(width: 8),
                                 ],
@@ -2418,8 +2446,11 @@ class _WorkspaceMenuButton extends StatelessWidget {
       _ => false,
     };
     final inset = EdgeInsets.symmetric(vertical: metrics.tabInset);
+    // A finger also has the space left of the button: 48 wide in all.
+    final side = touch ? const EdgeInsets.only(left: 8) : EdgeInsets.zero;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 0, 2, 0) +
+      padding:
+          const EdgeInsets.fromLTRB(8, 0, 2, 0) - side +
           (touch ? EdgeInsets.zero : inset),
       // The bar is not a Material; the trigger's ink needs one of its own.
       child: Material(
@@ -2429,7 +2460,7 @@ class _WorkspaceMenuButton extends StatelessWidget {
           tooltip: context.l10n.hostMenuClickToOpen,
           actions: actions,
           borderRadius: radius,
-          hitPadding: touch ? inset : EdgeInsets.zero,
+          hitPadding: touch ? inset + side : EdgeInsets.zero,
           builder: (context, open, hovered) => AnimatedContainer(
             duration: AppMotion.duration(context, MotionDurations.quick),
             curve: MotionCurves.move,

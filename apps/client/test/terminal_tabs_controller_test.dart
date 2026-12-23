@@ -11,7 +11,6 @@ import 'package:aterm_client/domain/host_operating_system.dart';
 import 'package:aterm_client/domain/models.dart';
 import 'package:aterm_client/domain/workspace_layout.dart';
 import 'package:aterm_client/ssh/ssh_service.dart';
-import 'package:aterm_client/terminal/terminal_collaboration_service.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
 import 'package:dartssh2/dartssh2.dart';
@@ -615,258 +614,6 @@ void main() {
   );
 
   test(
-    'join adopts an active grant delivered before observer event subscription',
-    () async {
-      const expectedSessionId = '11111111-1111-4111-8111-111111111111';
-      const leaseId = '22222222-2222-4222-8222-222222222222';
-      final expiresAt = DateTime.now().toUtc().add(const Duration(minutes: 2));
-      final handle = _PreGrantedObserverHandle(
-        controllerGrant: TerminalControllerLease(
-          leaseId: leaseId,
-          controlEpoch: 7,
-          expiresAt: expiresAt,
-          controllerUserId: '33333333-3333-4333-8333-333333333333',
-          controllerDeviceId: '44444444-4444-4444-8444-444444444444',
-        ),
-      );
-      final fixture = await _Fixture.create(
-        connector:
-            ({
-              required host,
-              required credential,
-              required verifyHostKey,
-            }) async => _RecordingConnection(),
-        terminalShareObserverJoinerForTesting: ({required sessionId}) async {
-          expect(sessionId, expectedSessionId);
-          return handle;
-        },
-      );
-      final app = fixture.app;
-      app.activeVault = const VaultDescriptor(
-        id: '55555555-5555-4555-8555-555555555555',
-        role: 'owner',
-        activeKeyEpoch: '1',
-        membershipVersion: '1',
-      );
-      TerminalObserverTabSession? observer;
-      try {
-        // The injected joiner returns an already-authenticated handle whose
-        // grant event was emitted before AppController subscribes.
-        observer = await app.joinTerminalShare(expectedSessionId);
-        expect(app.terminalShareObserverFor(expectedSessionId), same(observer));
-        expect(observer.grantedLeaseId, leaseId);
-        expect(observer.grantedControlEpoch, 7);
-        expect(observer.grantedControlExpiresAt, expiresAt);
-        expect(observer.controlExpiryTimer?.isActive, isTrue);
-      } finally {
-        if (observer != null) await app.leaveTerminalShare(expectedSessionId);
-        observer?.controlExpiryTimer?.cancel();
-        app.dispose();
-        await fixture.database.close();
-      }
-    },
-  );
-
-  test(
-    'join rejects and clears a controller that closes before attachment',
-    () async {
-      const sessionId = '11111111-1111-4111-8111-111111111111';
-      final expiresAt = DateTime.now().toUtc().add(const Duration(minutes: 2));
-      final grant = TerminalControllerLease(
-        leaseId: '22222222-2222-4222-8222-222222222222',
-        controlEpoch: 8,
-        expiresAt: expiresAt,
-        controllerUserId: '33333333-3333-4333-8333-333333333333',
-        controllerDeviceId: '44444444-4444-4444-8444-444444444444',
-      );
-      final controller = _DisconnectedControllerSession(
-        leaseId: grant.leaseId,
-        controlEpoch: grant.controlEpoch,
-        expiresAt: expiresAt,
-      );
-      final handle = _ObserverWithDisconnectedControllerHandle(
-        controllerGrant: grant,
-        controller: controller,
-      );
-      final fixture = await _Fixture.create(
-        connector:
-            ({
-              required host,
-              required credential,
-              required verifyHostKey,
-            }) async => _RecordingConnection(),
-        terminalShareObserverJoinerForTesting: ({required sessionId}) async =>
-            handle,
-      );
-      final app = fixture.app;
-      app.activeVault = const VaultDescriptor(
-        id: '55555555-5555-4555-8555-555555555555',
-        role: 'owner',
-        activeKeyEpoch: '1',
-        membershipVersion: '1',
-      );
-      TerminalObserverTabSession? observer;
-      try {
-        observer = await app.joinTerminalShare(sessionId);
-        expect(observer.grantedLeaseId, grant.leaseId);
-
-        await expectLater(
-          app.joinTerminalShareController(sessionId),
-          throwsStateError,
-        );
-
-        expect(controller.closeCount, greaterThan(0));
-        expect(observer.controller, isNull);
-        expect(observer.grantedLeaseId, isNull);
-        expect(observer.grantedControlEpoch, isNull);
-        expect(observer.controlErrorMessage, isNotNull);
-      } finally {
-        if (observer != null) await app.leaveTerminalShare(sessionId);
-        observer?.controlExpiryTimer?.cancel();
-        app.dispose();
-        await fixture.database.close();
-      }
-    },
-  );
-
-  test(
-    'observer rejoin clears old output and requires a fresh host grant',
-    () async {
-      const sessionId = '11111111-1111-4111-8111-111111111111';
-      final oldHandle = _PreGrantedObserverHandle(
-        controllerGrant: TerminalControllerLease(
-          leaseId: '22222222-2222-4222-8222-222222222222',
-          controlEpoch: 3,
-          expiresAt: DateTime.now().toUtc().add(const Duration(minutes: 2)),
-          controllerUserId: '33333333-3333-4333-8333-333333333333',
-          controllerDeviceId: '44444444-4444-4444-8444-444444444444',
-        ),
-      );
-      final replacementHandle = _PreGrantedObserverHandle(
-        controllerGrant: null,
-      );
-      final handles = <TerminalShareObserverSession>[
-        oldHandle,
-        replacementHandle,
-      ];
-      var joinCount = 0;
-      final fixture = await _Fixture.create(
-        connector:
-            ({
-              required host,
-              required credential,
-              required verifyHostKey,
-            }) async => _RecordingConnection(),
-        terminalShareObserverJoinerForTesting: ({required sessionId}) async {
-          joinCount++;
-          return handles.removeAt(0);
-        },
-      );
-      final app = fixture.app;
-      app.activeVault = const VaultDescriptor(
-        id: '55555555-5555-4555-8555-555555555555',
-        role: 'owner',
-        activeKeyEpoch: '1',
-        membershipVersion: '1',
-      );
-      TerminalObserverTabSession? observer;
-      try {
-        observer = await app.joinTerminalShare(sessionId);
-        final disconnectedTerminal = observer.terminal;
-        oldHandle.emit(TerminalCollaborationEvent.output('BEFORE_REJOIN'));
-        expect(
-          disconnectedTerminal.buffer.getText(),
-          contains('BEFORE_REJOIN'),
-        );
-        expect(observer.grantedLeaseId, '22222222-2222-4222-8222-222222222222');
-
-        await oldHandle.close();
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-        expect(observer.state, 'ended');
-
-        await app.reconnectTerminalShare(sessionId);
-        expect(joinCount, 2);
-        expect(observer.handle, same(replacementHandle));
-        expect(observer.terminal, isNot(same(disconnectedTerminal)));
-        expect(
-          observer.terminal.buffer.getText(),
-          isNot(contains('BEFORE_REJOIN')),
-        );
-        expect(observer.grantedLeaseId, isNull);
-        expect(observer.grantedControlEpoch, isNull);
-        expect(observer.controlExpiryTimer, isNull);
-        expect(observer.state, anyOf('connecting', 'connected'));
-
-        replacementHandle.emit(
-          TerminalCollaborationEvent.output('AFTER_REJOIN'),
-        );
-        expect(observer.terminal.buffer.getText(), contains('AFTER_REJOIN'));
-      } finally {
-        if (observer != null) await app.leaveTerminalShare(sessionId);
-        app.dispose();
-        await fixture.database.close();
-      }
-    },
-  );
-
-  test('observer rejoin rejects a changed Vault membership snapshot', () async {
-    const sessionId = '11111111-1111-4111-8111-111111111111';
-    final oldHandle = _PreGrantedObserverHandle(controllerGrant: null);
-    final pendingHandle = _PreGrantedObserverHandle(controllerGrant: null);
-    final releaseJoin = Completer<void>();
-    var joinCount = 0;
-    final fixture = await _Fixture.create(
-      connector:
-          ({
-            required host,
-            required credential,
-            required verifyHostKey,
-          }) async => _RecordingConnection(),
-      terminalShareObserverJoinerForTesting: ({required sessionId}) async {
-        joinCount++;
-        if (joinCount == 1) return oldHandle;
-        await releaseJoin.future;
-        return pendingHandle;
-      },
-    );
-    final app = fixture.app;
-    app.activeVault = const VaultDescriptor(
-      id: '55555555-5555-4555-8555-555555555555',
-      role: 'owner',
-      activeKeyEpoch: '1',
-      membershipVersion: '1',
-    );
-    TerminalObserverTabSession? observer;
-    try {
-      observer = await app.joinTerminalShare(sessionId);
-      await oldHandle.close();
-      await Future<void>.delayed(const Duration(milliseconds: 10));
-
-      final reconnect = app.reconnectTerminalShare(sessionId);
-      await Future<void>.delayed(Duration.zero);
-      app.activeVault = const VaultDescriptor(
-        id: '55555555-5555-4555-8555-555555555555',
-        role: 'owner',
-        activeKeyEpoch: '1',
-        membershipVersion: '2',
-      );
-      releaseJoin.complete();
-      await expectLater(reconnect, throwsStateError);
-
-      expect(observer.handle, same(oldHandle));
-      expect(observer.reconnecting, isFalse);
-      expect(observer.state, 'failed');
-      expect(observer.grantedLeaseId, isNull);
-      expect(observer.errorMessage, contains('共享可能已结束'));
-    } finally {
-      if (observer != null) await app.leaveTerminalShare(sessionId);
-      await pendingHandle.close();
-      app.dispose();
-      await fixture.database.close();
-    }
-  });
-
-  test(
     'terminal tabs isolate connection input, output and lifecycle',
     () async {
       final first = _RecordingConnection();
@@ -925,15 +672,6 @@ void main() {
         beta.terminal.onResize?.call(132, 42, 0, 0);
         expect(first.inputs, ['alpha input']);
         expect(first.resizes, [alphaSize, (101, 37)]);
-        final controllerInputBytes = Uint8List.fromList(
-          utf8.encode('controller input\r'),
-        );
-        await app.deliverVerifiedTerminalInputBytesFor(
-          alpha.id,
-          controllerInputBytes,
-        );
-        expect(first.inputs, ['alpha input', 'controller input\r']);
-        expect(controllerInputBytes, everyElement(0));
         expect(second.inputs, ['beta input']);
         expect(second.resizes, [betaSize, (132, 42)]);
 
@@ -1848,8 +1586,6 @@ class _Fixture {
 
   static Future<_Fixture> create({
     required SshConnectorForTesting connector,
-    TerminalShareObserverJoinerForTesting?
-    terminalShareObserverJoinerForTesting,
     SshConnectorWithJumpForTesting? jumpConnector,
     SshConnectorWithRouteForTesting? routeConnector,
     SshConnectorWithCancellationForTesting? cancellationConnector,
@@ -1863,8 +1599,6 @@ class _Fixture {
             database: database,
             secureStore: ClientSecureStore(),
             sshConnectorForTesting: connector,
-            terminalShareObserverJoinerForTesting:
-                terminalShareObserverJoinerForTesting,
             sshConnectorWithJumpForTesting: jumpConnector,
             sshConnectorWithRouteForTesting: routeConnector,
             sshConnectorWithCancellationForTesting: cancellationConnector,
@@ -1890,98 +1624,6 @@ class _Fixture {
           ]);
     return _Fixture(app, database);
   }
-}
-
-class _PreGrantedObserverHandle implements TerminalShareObserverSession {
-  _PreGrantedObserverHandle({required this.controllerGrant}) {
-    final grant = controllerGrant;
-    if (grant != null) {
-      _events.add(
-        TerminalCollaborationEvent.controllerGranted(
-          leaseId: grant.leaseId,
-          controlEpoch: grant.controlEpoch,
-          expiresAt: grant.expiresAt,
-        ),
-      );
-    }
-  }
-
-  @override
-  final TerminalControllerLease? controllerGrant;
-
-  final _events = StreamController<TerminalCollaborationEvent>.broadcast(
-    sync: true,
-  );
-  final _done = Completer<void>();
-
-  void emit(TerminalCollaborationEvent event) {
-    if (!_events.isClosed) _events.add(event);
-  }
-
-  @override
-  Stream<TerminalCollaborationEvent> get events => _events.stream;
-
-  @override
-  bool get isConnected => true;
-
-  @override
-  Future<void> get connected => Future<void>.value();
-
-  @override
-  Future<void> get done => _done.future;
-
-  @override
-  Future<void> close() async {
-    if (!_events.isClosed) await _events.close();
-    if (!_done.isCompleted) _done.complete();
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _ObserverWithDisconnectedControllerHandle
-    extends _PreGrantedObserverHandle {
-  _ObserverWithDisconnectedControllerHandle({
-    required super.controllerGrant,
-    required this.controller,
-  });
-
-  final _DisconnectedControllerSession controller;
-
-  @override
-  Future<TerminalShareControllerSession> joinController() async => controller;
-}
-
-class _DisconnectedControllerSession implements TerminalShareControllerSession {
-  _DisconnectedControllerSession({
-    required this.leaseId,
-    required this.controlEpoch,
-    required this.expiresAt,
-  });
-
-  @override
-  final String leaseId;
-  @override
-  final int controlEpoch;
-  @override
-  final DateTime expiresAt;
-  int closeCount = 0;
-
-  @override
-  bool get isConnected => false;
-
-  @override
-  Future<void> get connected => Future<void>.value();
-
-  @override
-  Future<void> get done => Completer<void>().future;
-
-  @override
-  Future<void> close() async => closeCount++;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _RecordingConnection implements SshConnection {

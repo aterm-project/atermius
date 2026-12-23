@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'app_density.dart';
 import 'app_theme.dart';
 import 'surfaces.dart';
+import 'whole_words.dart';
 
 /// Shared building blocks of the workspace pages (Sync health, Groups,
 /// Keychain, Devices, …), so every page has the same header, panels,
@@ -185,14 +186,16 @@ class StatusHero extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: narrow ? 20 : 24,
-                height: 1.2,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -.4,
-                color: palette.text,
+            WholeWords(
+              child: Text(
+                title,
+                style: TextStyle(
+                  fontSize: narrow ? 20 : 24,
+                  height: 1.2,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -.4,
+                  color: palette.text,
+                ),
               ),
             ),
             const SizedBox(height: 6),
@@ -660,4 +663,100 @@ class _RelativeTimeTickerState extends State<RelativeTimeTicker> {
 
   @override
   Widget build(BuildContext context) => widget.builder(context, DateTime.now());
+}
+
+/// A text field whose label stays whole: inside the field where it fits on one
+/// line, else above it, wrapped. [field] is given the label to put into its
+/// decoration (null when it is above).
+class FieldLabel extends StatelessWidget {
+  const FieldLabel({required this.label, required this.field, super.key});
+
+  final String label;
+  final Widget Function(String? labelText) field;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: Theme.of(context).textTheme.bodyLarge,
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        maxLines: 1,
+      )..layout();
+      // The field's padding on both sides.
+      final fits =
+          painter.width <=
+          constraints.maxWidth -
+              AppDensity.of(context).inputPadding.horizontal;
+      painter.dispose();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // The same shape either way, so the field keeps its text and focus
+          // when the room changes.
+          fits
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(label, style: TextStyle(color: context.palette.muted)),
+                ),
+          field(fits ? label : null),
+        ],
+      );
+    },
+  );
+}
+
+/// A dropdown field that cuts neither its label nor its chosen value: a long
+/// value wraps, a long label moves above the field ([FieldLabel]).
+class WrappingDropdownField<T> extends StatelessWidget {
+  const WrappingDropdownField({
+    required this.fieldKey,
+    required this.label,
+    required this.value,
+    required this.choices,
+    required this.textOf,
+    required this.keyOf,
+    required this.onChanged,
+    super.key,
+  });
+
+  final Key fieldKey;
+  final String label;
+  final T value;
+  final List<T> choices;
+  final String Function(T) textOf;
+  final Key Function(T) keyOf;
+  final ValueChanged<T?>? onChanged;
+
+  @override
+  Widget build(BuildContext context) => FieldLabel(
+    label: label,
+    field: (labelText) => DropdownButtonFormField<T>(
+      key: fieldKey,
+      borderRadius: dropdownRadius(context),
+      initialValue: value,
+      isExpanded: true,
+      // As high as the wrapped value, not one fixed line.
+      isDense: false,
+      itemHeight: null,
+      decoration: InputDecoration(labelText: labelText),
+      selectedItemBuilder: (_) => [
+        for (final choice in choices) Text(textOf(choice)),
+      ],
+      items: [
+        for (final choice in choices)
+          DropdownMenuItem<T>(
+            key: keyOf(choice),
+            value: choice,
+            child: Text(textOf(choice)),
+          ),
+      ],
+      onChanged: onChanged,
+    ),
+  );
 }

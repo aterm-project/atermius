@@ -11,6 +11,7 @@ import 'insecure_server.dart';
 import 'server_transport.dart';
 import 'workspace_agents.dart';
 import '../domain/conflict_feed.dart';
+import '../domain/vault_managers.dart';
 import '../l10n/l10n.dart';
 
 const _clientCapabilityMarkerHeader = 'X-Atermius-Capability-Marker';
@@ -2382,6 +2383,7 @@ class AdminAccountInvitationMetadata {
     required this.expiresAt,
     required this.status,
     this.credentialVisibility,
+    this.issuedBy,
   });
 
   final String invitationId;
@@ -2393,6 +2395,9 @@ class AdminAccountInvitationMetadata {
   /// credential-visibility: the invitation's mode; null = instance default.
   final String? credentialVisibility;
 
+  /// The administrator who issued it; null when the server does not say.
+  final String? issuedBy;
+
   factory AdminAccountInvitationMetadata.fromJson(Map<String, dynamic> json) {
     final credentialVisibility = json['credential_visibility'];
     final expectedKeys = {
@@ -2403,7 +2408,9 @@ class AdminAccountInvitationMetadata {
       'status',
       // credential-visibility: optional key on servers with the capability.
       if (json.containsKey('credential_visibility')) 'credential_visibility',
+      if (json.containsKey('issued_by')) 'issued_by',
     };
+    final issuedBy = json['issued_by'];
     final invitationId = json['invitation_id'];
     final username = json['username'];
     final createdAt = _adminTimestamp(json['created_at']);
@@ -2418,6 +2425,7 @@ class AdminAccountInvitationMetadata {
         createdAt == null ||
         expiresAt == null ||
         !const {'pending', 'expired', 'consumed', 'revoked'}.contains(status) ||
+        (issuedBy != null && issuedBy is! String) ||
         (credentialVisibility != null &&
             !_credentialVisibilityModes.contains(credentialVisibility))) {
       throw const FormatException('Invalid admin account invitation response.');
@@ -2429,6 +2437,7 @@ class AdminAccountInvitationMetadata {
       expiresAt: expiresAt,
       status: status as String,
       credentialVisibility: credentialVisibility as String?,
+      issuedBy: issuedBy as String?,
     );
   }
 }
@@ -4680,7 +4689,7 @@ class ApiClient {
     return AdminAccountInvitationsPage.fromJson(
       await get(
         '/api/v1/admin/account-invitations',
-        query: {'limit': '$limit', 'offset': '$offset'},
+        query: {'limit': '$limit', 'offset': '$offset', 'with_issuer': 'true'},
       ),
       limit: limit,
       offset: offset,
@@ -4835,6 +4844,7 @@ class ApiClient {
   Future<InstanceAdminAuditPage> adminAudit({
     String? cursor,
     int limit = 100,
+    bool newestFirst = false,
   }) async {
     if (limit < 1 || limit > 200) {
       throw ArgumentError.value(limit, 'limit', 'Must be between 1 and 200.');
@@ -4845,7 +4855,11 @@ class ApiClient {
     return InstanceAdminAuditPage.fromJson(
       await get(
         '/api/v1/admin/audit',
-        query: {'limit': '$limit', if (cursor != null) 'cursor': cursor},
+        query: {
+          'limit': '$limit',
+          if (cursor != null) 'cursor': cursor,
+          if (newestFirst) 'order': 'newest',
+        },
       ),
     );
   }
@@ -4988,7 +5002,13 @@ class ApiClient {
     return job;
   }
 
-  Future<AuditPage> audit({String? cursor, int limit = 100}) async {
+  /// [newestFirst] needs the `audit_newest_first` capability; a cursor only
+  /// continues the order it was issued for.
+  Future<AuditPage> audit({
+    String? cursor,
+    int limit = 100,
+    bool newestFirst = false,
+  }) async {
     if (limit < 1 || limit > 200) {
       throw ArgumentError.value(limit, 'limit', 'Must be between 1 and 200.');
     }
@@ -4998,6 +5018,7 @@ class ApiClient {
         query: {
           if (cursor != null) 'cursor': cursor,
           if (limit != 100) 'limit': '$limit',
+          if (newestFirst) 'order': 'newest',
         },
       ),
     );
@@ -5083,10 +5104,20 @@ class ApiClient {
   Future<void> signOutDevice(String deviceId) async =>
       post('/api/v1/devices/${Uri.encodeComponent(deviceId)}/sign-out');
 
-  Future<List<VaultDescriptor>> vaults() async => _list(
-    await get('/api/v1/vaults'),
-    'vaults',
-  ).map(VaultDescriptor.fromJson).toList(growable: false);
+  Future<List<VaultDescriptor>> vaults() async {
+    final body = await get('/api/v1/vaults');
+    pendingVaultAccess = [
+      for (final item in body['pending_vaults'] as List? ?? const [])
+        PendingVaultAccess.fromJson(item as Map),
+    ];
+    return _list(
+      body,
+      'vaults',
+    ).map(VaultDescriptor.fromJson).toList(growable: false);
+  }
+
+  /// Vaults the last [vaults] answer said this account waits to get back into.
+  List<PendingVaultAccess> pendingVaultAccess = const [];
 
   Future<Map<String, dynamic>> createVault(Map<String, Object?> body) =>
       post('/api/v1/vaults', body);

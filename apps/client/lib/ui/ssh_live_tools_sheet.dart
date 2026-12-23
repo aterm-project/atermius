@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../domain/models.dart';
+import '../l10n/l10n.dart';
 import '../ssh/ssh_live_tools.dart';
 import '../ssh/ssh_service.dart';
 import 'app_density.dart';
@@ -15,15 +16,8 @@ import 'ios_native/ios_native.dart';
 import 'surfaces.dart';
 import 'app_motion.dart';
 
-/// 四语在线 SSH 诊断小工具菜单文案。
-String sshLiveToolsMenuLabel(BuildContext context) => switch (
-  Localizations.localeOf(context).languageCode
-) {
-  'zh' => 'SSH 诊断小工具',
-  'ja' => 'SSH 診断ツール',
-  'ru' => 'Диагностика SSH',
-  _ => 'SSH Live Tools',
-};
+String sshLiveToolsMenuLabel(BuildContext context) =>
+    context.l10n.liveToolsMenu;
 
 /// 弹出只读「在线 SSH 诊断小工具」工作台，在不干扰交互终端的情况下快速巡检远端主机。
 Future<void> showSshLiveToolsSheet(
@@ -116,18 +110,6 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
   final _pathCtrl = TextEditingController(text: '/var/log/syslog');
   final _filterCtrl = TextEditingController();
 
-  String _t({
-    required String zh,
-    required String en,
-    required String ja,
-    required String ru,
-  }) => switch (Localizations.localeOf(context).languageCode) {
-    'zh' => zh,
-    'ja' => ja,
-    'ru' => ru,
-    _ => en,
-  };
-
   @override
   void initState() {
     super.initState();
@@ -204,27 +186,27 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
       }
     } on SshLiveToolAbortedException catch (e) {
       if (mounted && identical(_activeCancel, cancel) && !e.cancelled) {
-        setState(
-          () => _error = _t(
-            zh: '远端诊断超时，请重试。',
-            en: 'Remote diagnostic probe timed out.',
-            ja: '診断プローブがタイムアウトしました。',
-            ru: 'Превышено время ожидания диагностики.',
-          ),
-        );
+        setState(() => _error = context.l10n.liveToolsTimeout);
       }
-    } on FormatException catch (e) {
+    } on FormatException {
+      // What the tool refused to send: one of the fields of this tab.
       if (mounted && identical(_activeCancel, cancel)) {
-        setState(() => _error = e.message);
+        setState(
+          () => _error = switch (_tab) {
+            _LiveToolTab.logs when _badLogFilter =>
+              context.l10n.liveToolsBadFilter,
+            _LiveToolTab.logs when _logSource == 'file' =>
+              context.l10n.liveToolsBadPath,
+            _LiveToolTab.logs => context.l10n.liveToolsBadUnit,
+            _ => context.l10n.liveToolsBadTarget,
+          },
+        );
       }
     } on Object catch (e) {
       if (mounted && identical(_activeCancel, cancel)) {
-        // Only what happened, not the name of the Dart error around it.
         setState(
-          () => _error = switch (e) {
-            StateError(:final message) => message,
-            _ => '$e'.replaceFirst(RegExp(r'^(\w*(Exception|Error)): '), ''),
-          },
+          () => _error =
+              sshConnectionFriendlyError(e) ?? context.l10n.liveToolsFailed,
         );
       }
     } finally {
@@ -233,6 +215,10 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
       }
     }
   }
+
+  bool get _badLogFilter =>
+      _filterCtrl.text.length > 256 ||
+      _filterCtrl.text.contains(RegExp(r'[\x00-\x1f\x7f]'));
 
   Map<String, Object?>? get _currentPayload => switch (_tab) {
     _LiveToolTab.overview => _overview,
@@ -274,12 +260,7 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
                   const CupertinoActivityIndicator(),
                   const SizedBox(height: 10),
                   Text(
-                    _t(
-                      zh: '正在通过独立 SSH 只读通道探测…',
-                      en: 'Running read-only SSH probe…',
-                      ja: '読み取り専用 SSH プローブを実行中…',
-                      ru: 'Выполняется read-only опрос SSH…',
-                    ),
+                    context.l10n.liveToolsReading,
                     style: TextStyle(color: p.muted, fontSize: 12),
                   ),
                 ],
@@ -315,12 +296,7 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final title = Text(
-                _t(
-                  zh: '在线 SSH 诊断小工具',
-                  en: 'Live SSH Diagnostics',
-                  ja: 'ライブ SSH 診断',
-                  ru: 'Живая диагностика SSH',
-                ),
+                context.l10n.liveToolsTitle,
                 style: TextStyle(
                   color: p.text,
                   fontSize: 17,
@@ -334,7 +310,7 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
               );
               final actions = <Widget>[
                 IconButton(
-                  tooltip: _t(zh: '复制 JSON', en: 'Copy JSON', ja: 'JSON をコピー', ru: 'Копировать JSON'),
+                  tooltip: context.l10n.liveToolsCopyJson,
                   onPressed: _currentPayload == null ? null : _copyPayload,
                   icon: Icon(
                     _copied ? IosIcons.check : IosIcons.copy,
@@ -343,13 +319,13 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
                   ),
                 ),
                 IconButton(
-                  tooltip: _t(zh: '刷新', en: 'Refresh', ja: '更新', ru: 'Обновить'),
+                  tooltip: context.l10n.refresh,
                   onPressed: _loading ? null : _runCurrentTab,
                   icon: Icon(Icons.refresh_rounded, size: 18, color: p.text),
                 ),
               ];
               final close = IconButton(
-                tooltip: _t(zh: '关闭', en: 'Close', ja: '閉じる', ru: 'Закрыть'),
+                tooltip: context.l10n.close,
                 onPressed: () => Navigator.of(context).pop(),
                 icon: Icon(IosIcons.clear, size: 20, color: p.muted),
               );
@@ -401,7 +377,7 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
-                      _t(zh: '概览', en: 'System', ja: '概要', ru: 'Система'),
+                      context.l10n.liveToolsOverview,
                       style: const TextStyle(fontSize: 12.5),
                     ),
                   ),
@@ -411,7 +387,7 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
-                      _t(zh: '网络', en: 'Network', ja: '通信', ru: 'Сеть'),
+                      context.l10n.liveToolsNetwork,
                       style: const TextStyle(fontSize: 12.5),
                     ),
                   ),
@@ -421,7 +397,7 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
-                      _t(zh: '进程', en: 'Processes', ja: 'プロセス', ru: 'Процессы'),
+                      context.l10n.liveToolsProcesses,
                       style: const TextStyle(fontSize: 12.5),
                     ),
                   ),
@@ -431,7 +407,7 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
-                      _t(zh: '日志', en: 'Logs', ja: 'ログ', ru: 'Логи'),
+                      context.l10n.liveToolsLogs,
                       style: const TextStyle(fontSize: 12.5),
                     ),
                   ),
@@ -479,7 +455,7 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
             runSpacing: 8,
             children: [
               ChoiceChip(
-                label: Text(_t(zh: '本机监听端口', en: 'Listening Ports', ja: '待受ポート', ru: 'Порты')),
+                label: Text(context.l10n.liveToolsListening),
                 selected: _netMode == 'listening_ports',
                 onSelected: (_) {
                   setState(() => _netMode = 'listening_ports');
@@ -487,7 +463,7 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
                 },
               ),
               ChoiceChip(
-                label: Text(_t(zh: 'TCP 连通探测', en: 'TCP Check', ja: 'TCP 疎通', ru: 'TCP проверка')),
+                label: Text(context.l10n.liveToolsTcpCheck),
                 selected: _netMode == 'tcp_check',
                 onSelected: (_) => setState(() => _netMode = 'tcp_check'),
               ),
@@ -502,8 +478,7 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
                   child: TextField(
                     controller: _tcpHostCtrl,
                     decoration: InputDecoration(
-                      isDense: true,
-                      labelText: _t(zh: '目标主机/IP', en: 'Host', ja: 'ホスト', ru: 'Хост'),
+                      labelText: context.l10n.host,
                     ),
                   ),
                 ),
@@ -514,15 +489,14 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
                     controller: _tcpPortCtrl,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
-                      isDense: true,
-                      labelText: _t(zh: '端口', en: 'Port', ja: 'ポート', ru: 'Порт'),
+                      labelText: context.l10n.port,
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
                 FilledButton(
                   onPressed: _loading ? null : _runCurrentTab,
-                  child: Text(_t(zh: '探测', en: 'Run', ja: '実行', ru: 'Пуск')),
+                  child: Text(context.l10n.liveToolsRun),
                 ),
               ],
             ),
@@ -539,7 +513,7 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
         spacing: 8,
         children: [
           ChoiceChip(
-            label: Text(_t(zh: '按 CPU 排序', en: 'Sort by CPU', ja: 'CPU 順', ru: 'По CPU')),
+            label: Text(context.l10n.liveToolsSortCpu),
             selected: _procSort == 'cpu',
             onSelected: (_) {
               setState(() => _procSort = 'cpu');
@@ -547,7 +521,7 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
             },
           ),
           ChoiceChip(
-            label: Text(_t(zh: '按内存排序', en: 'Sort by Memory', ja: 'メモリ順', ru: 'По RAM')),
+            label: Text(context.l10n.liveToolsSortMemory),
             selected: _procSort == 'memory',
             onSelected: (_) {
               setState(() => _procSort = 'memory');
@@ -579,7 +553,7 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
                 onSelected: (_) => setState(() => _logSource = 'journal'),
               ),
               ChoiceChip(
-                label: Text(_t(zh: '日志文件', en: 'Log File', ja: 'ログファイル', ru: 'Файл лога')),
+                label: Text(context.l10n.liveToolsLogFile),
                 selected: _logSource == 'file',
                 onSelected: (_) => setState(() => _logSource = 'file'),
               ),
@@ -593,10 +567,9 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
                 child: TextField(
                   controller: _logSource == 'journal' ? _unitCtrl : _pathCtrl,
                   decoration: InputDecoration(
-                    isDense: true,
                     labelText: _logSource == 'journal'
-                        ? 'Systemd Unit'
-                        : _t(zh: '绝对路径', en: 'Absolute Path', ja: '絶対パス', ru: 'Путь'),
+                        ? context.l10n.liveToolsUnit
+                        : context.l10n.liveToolsPath,
                   ),
                 ),
               ),
@@ -606,15 +579,14 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
                 child: TextField(
                   controller: _filterCtrl,
                   decoration: InputDecoration(
-                    isDense: true,
-                    labelText: _t(zh: '过滤词', en: 'Filter', ja: '絞り込み', ru: 'Фильтр'),
+                    labelText: context.l10n.liveToolsFilter,
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               FilledButton(
                 onPressed: _loading ? null : _runCurrentTab,
-                child: Text(_t(zh: '读取', en: 'Fetch', ja: '取得', ru: 'Читать')),
+                child: Text(context.l10n.liveToolsFetch),
               ),
             ],
           ),
@@ -638,26 +610,29 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
           ),
           child: Column(
             children: [
-              _kvRow(p, _t(zh: '主机名', en: 'Hostname', ja: 'ホスト名', ru: 'Имя хоста'), '${data['hostname'] ?? '-'}'),
-              _kvRow(p, _t(zh: '操作系统', en: 'OS', ja: 'OS', ru: 'ОС'), '${data['os'] ?? '-'}'),
-              _kvRow(p, _t(zh: '内核 / 架构', en: 'Kernel / Arch', ja: 'カーネル / アーキ', ru: 'Ядро / Арх'), '${data['kernel'] ?? '-'} · ${data['arch'] ?? '-'}'),
-              _kvRow(p, _t(zh: 'CPU 核心', en: 'CPU Cores', ja: 'CPU コア数', ru: 'Ядра CPU'), '${data['cpu_cores'] ?? '-'}'),
-              _kvRow(p, _t(zh: '系统负载', en: 'Load Average', ja: 'ロードアベレージ', ru: 'Нагрузка'), '${data['load_average'] ?? '-'}'),
+              _kvRow(p, context.l10n.liveToolsHostname, '${data['hostname'] ?? '-'}'),
+              _kvRow(p, context.l10n.liveToolsOs, '${data['os'] ?? '-'}'),
+              _kvRow(p, context.l10n.liveToolsKernel, '${data['kernel'] ?? '-'} · ${data['arch'] ?? '-'}'),
+              _kvRow(p, context.l10n.liveToolsCores, '${data['cpu_cores'] ?? '-'}'),
+              _kvRow(p, context.l10n.liveToolsLoad, '${data['load_average'] ?? '-'}'),
               if (mem != null)
                 _kvRow(
                   p,
-                  _t(zh: '内存', en: 'Memory', ja: 'メモリ', ru: 'Память'),
+                  context.l10n.liveToolsMemory,
                   mem['used_mb'] != null
                       ? '${mem['used_mb']} / ${mem['total_mb']} MB'
-                      : '${mem['available_mb'] ?? '-'} free / ${mem['total_mb'] ?? '-'} MB',
+                      : context.l10n.liveToolsMemoryFree(
+                          '${mem['available_mb'] ?? '-'}',
+                          '${mem['total_mb'] ?? '-'}',
+                        ),
                 ),
               if (disk != null)
                 _kvRow(
                   p,
-                  _t(zh: '根分区磁盘', en: 'Root Disk', ja: 'ルートディスク', ru: 'Диск /'),
+                  context.l10n.liveToolsRootDisk,
                   '${disk['capacity'] ?? '-'} (${disk['mount'] ?? '/'})',
                 ),
-              _kvRow(p, _t(zh: '运行时间', en: 'Uptime', ja: '稼働時間', ru: 'Аптайм'), '${data['uptime'] ?? '-'}', last: true),
+              _kvRow(p, context.l10n.liveToolsUptime, '${data['uptime'] ?? '-'}', last: true),
             ],
           ),
         );
@@ -682,7 +657,11 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    '${data['host']}:${data['port']} → ${'${data['status']}'.toUpperCase()}',
+                    '${data['host']}:${data['port']} → ${switch (data['status']) {
+                      'open' => context.l10n.liveToolsPortOpen,
+                      'closed' => context.l10n.liveToolsPortClosed,
+                      _ => context.l10n.liveToolsPortUnknown,
+                    }}',
                     style: TextStyle(
                       color: p.text,
                       fontWeight: FontWeight.w600,
@@ -728,15 +707,10 @@ class _SshLiveToolsViewState extends State<_SshLiveToolsView> {
         final data = _logs;
         if (data == null) return const SizedBox.shrink();
         final text = data['journalctl_available'] == false
-            ? _t(
-                zh: '目标主机未安装 journalctl，请切换为「日志文件」读取绝对路径。',
-                en: 'journalctl is unavailable on this host; switch to Log File.',
-                ja: 'このホストでは journalctl が利用できません。ログファイルをお試しください。',
-                ru: 'journalctl недоступен на сервере; переключитесь на «Файл лога».',
-              )
+            ? context.l10n.liveToolsNoJournal
             : ((data['text'] as String?)?.trim().isNotEmpty == true
                   ? data['text'] as String
-                  : _t(zh: '（无匹配日志行）', en: '(no matching log lines)', ja: '（一致するログなし）', ru: '(нет совпадений)'));
+                  : context.l10n.liveToolsNoLines);
         return _monoBlock(p, text);
     }
   }

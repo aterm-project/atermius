@@ -27,10 +27,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get languageSettingTitle => 'Язык';
 
   @override
-  String get languageSettingDescription =>
-      'Выберите язык интерфейса на этом устройстве. «Как в системе» использует язык устройства, а если он не поддерживается — английский.';
-
-  @override
   String languageSettingSystemResolved(Object language) {
     return 'Сейчас $language';
   }
@@ -38,10 +34,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get languageSettingSaveFailed =>
       'Язык изменён для этого сеанса, но его не удалось сохранить на устройстве.';
-
-  @override
-  String get languageSettingDevicePreference =>
-      'Сохраняется только на этом устройстве. Не синхронизируется и не хранится в сейфе.';
 
   @override
   String tabSemanticsLabel(Object title, Object status, Object selection) {
@@ -539,11 +531,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Доступ к бакету подтверждён через HeadBucket. Эта проверка не проверяет отправку, многочастные операции, восстановление и совместимость с провайдером в целом.';
 
   @override
-  String chooseBetweenTwoAndMaxterminaltabsConnected(int maxTerminalTabs) {
-    return 'Выберите от 2 до $maxTerminalTabs подключённых хостов.';
-  }
-
-  @override
   String get commandExecutionIsUnavailableNoCommand =>
       'Выполнение команд недоступно. Команда не отправлена.';
 
@@ -908,10 +895,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sshSignInDetails => 'Данные для входа SSH';
 
   @override
-  String get theSshTerminalIsClosedSo =>
-      'SSH-терминал закрыт, поэтому передать управление вводом нельзя.';
-
-  @override
   String get theSshConnectionClosedReconnectThe =>
       'SSH-соединение закрыто; переподключите текущую панель рабочего пространства.';
 
@@ -1082,16 +1065,8 @@ class AppLocalizationsRu extends AppLocalizations {
       'Для этого маршрута запрошено слишком много проверок ключей SSH-хостов.';
 
   @override
-  String get vaultChangedWhileSshHostKey =>
-      'Сейф изменился во время проверки одобрения ключа SSH-хоста.';
-
-  @override
   String get vaultChangedWhileSshHostKey2 =>
       'Сейф изменился во время сохранения одобрения ключа SSH-хоста.';
-
-  @override
-  String get vaultChangedWhileSshHostKey3 =>
-      'Сейф изменился во время синхронизации одобрения ключа SSH-хоста.';
 
   @override
   String get vaultChangedWhileSshHostKey4 =>
@@ -1107,11 +1082,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get vaultKeysAreBeingCleared => 'Ключи сейфа удаляются.';
-
-  @override
-  String vaultQuotaUpdatedToQuotabytesBytes(int quotaBytes) {
-    return 'Квота сейфа обновлена: $quotaBytes байт.';
-  }
 
   @override
   String get vaultReferenceRecordIdentityIsMalformed =>
@@ -1286,10 +1256,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Запланированное удаление сейфа отменено, запись снова разрешена.';
 
   @override
-  String get theVaultSyncStateIsAbnormal =>
-      'Состояние синхронизации сейфа нарушено, поэтому безопасно проверить ключи SSH-хостов нельзя.';
-
-  @override
   String get theVaultNameHasntBeenVerified =>
       'Имя сейфа не проверено ключом; создание приглашения остановлено.';
 
@@ -1370,14 +1336,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Фиксируется смена ключа участников сейфа. Дождитесь завершения, прежде чем блокировать учётную запись.';
 
   @override
-  String get vaultMembersOrTheSignedIn =>
-      'Участники сейфа или устройство входа изменились. Выберите устройства-наблюдатели заново.';
-
-  @override
-  String get invalidVaultMembershipVersionSyncAnd =>
-      'Недопустимая версия членства в сейфе. Выполните синхронизацию и повторите попытку.';
-
-  @override
   String get vaultMembershipChangedUnlockToVerify =>
       'Членство в сейфе изменилось; разблокируйте, чтобы проверить актуальные права и ключи.';
 
@@ -1388,18 +1346,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get theVaultOrSignInSession =>
       'Сейф или сеанс входа переключены. Откройте корзину заново.';
-
-  @override
-  String get theVaultOrSignedInDevice =>
-      'Сейф или устройство входа изменились; присоединение к общему терминалу отменено.';
-
-  @override
-  String get theVaultOrSignedInDevice2 =>
-      'Сейф или устройство входа изменились; переподключение к общему терминалу отменено.';
-
-  @override
-  String get theVaultOrDeviceStateChanged =>
-      'Состояние сейфа или устройства изменилось. Откройте общий терминал заново.';
 
   @override
   String get vaultOwnershipWasTransferredThisAccount =>
@@ -1522,35 +1468,12 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось перечитать хост после сохранения.';
 
   @override
-  String get theHostHasntGrantedThisDevice =>
-      'Хост не предоставил этому устройству действующего управления вводом.';
-
-  @override
   String get theHostNoLongerExistsResync =>
       'Хост больше не существует. Синхронизируйте заново и повторите попытку.';
 
   @override
-  String get theHostWasSavedEncryptedAnd =>
-      'Хост сохранён в зашифрованном виде и добавлен в локальную очередь синхронизации; обновить состояние синхронизации не удалось, попытка будет повторена позже.';
-
-  @override
-  String get theHostWasSavedEncryptedLocally =>
-      'Хост сохранён локально в зашифрованном виде и ждёт синхронизации.';
-
-  @override
-  String get theHostRevokedOrEndedInput =>
-      'Хост отозвал или завершил управление вводом.';
-
-  @override
   String get theHostOrJumpHostRoute =>
       'Маршрут хоста или промежуточного хоста изменился во время подготовки подключения. Переподключитесь.';
-
-  @override
-  String get hostInputControlEnded => 'Управление вводом хоста завершено.';
-
-  @override
-  String get hostInputControlAuthorizationExpired =>
-      'Срок разрешения на управление вводом хоста истёк.';
 
   @override
   String get onlyIsolatedRestoreCopiesInThe =>
@@ -1591,10 +1514,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get thePreferenceRepairStateCantBe2 =>
       'Состояние исправления настроек нельзя проверить; синхронизируйте заново, прежде чем продолжать.';
-
-  @override
-  String get theSharedSessionEndedAndThe =>
-      'Общий сеанс завершён, аренда управления вводом отозвана.';
 
   @override
   String get compatibleSftpDownloadsOnlySupportFiles =>
@@ -1706,10 +1625,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get onlyTheCurrentVaultOwnerCan2 =>
       'Окончательно удалять записи может только владелец текущего сейфа.';
-
-  @override
-  String get inputControlCanOnlyBeGranted =>
-      'Управление вводом можно передать только устройствам, явно одобренным для этого доступа.';
 
   @override
   String get onlyExistingHostsInTheCurrent =>
@@ -1958,16 +1873,8 @@ class AppLocalizationsRu extends AppLocalizations {
       'Репозиторий синхронизации текущего сейфа ещё не готов.';
 
   @override
-  String get theCurrentVaultSyncTimedOut =>
-      'Истекло время синхронизации текущего сейфа; проверка доверия к ключу SSH-хоста остановлена.';
-
-  @override
   String get theCurrentVaultIsLockedSo =>
       'Текущий сейф заблокирован, поэтому ключи SSH-хостов нельзя проверить.';
-
-  @override
-  String get theCurrentVaultOrSignedIn =>
-      'Текущий сейф или устройство входа нельзя использовать для общего терминала.';
 
   @override
   String get refreshingTheCurrentVaultStateTimed =>
@@ -2009,10 +1916,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Текущая синхронизация не завершена. Дождитесь её, прежде чем менять участников сейфа.';
 
   @override
-  String get anInputControlLeaseIsAlready =>
-      'Аренда управления вводом уже активна. Сначала отзовите её.';
-
-  @override
   String get theCurrentMemberRoleCantBe =>
       'Текущую роль участника нельзя отозвать этим действием.';
 
@@ -2043,10 +1946,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get thisBrowserHasNoRegisteredDevice =>
       'В этом браузере нет зарегистрированного ключа устройства. Добавьте устройство заново с авторизованного устройства.';
-
-  @override
-  String get thisBrowserHasNoRegisteredDevice2 =>
-      'В этом браузере нет зарегистрированного ключа устройства. Сначала добавьте это устройство с авторизованного устройства.';
 
   @override
   String get theCurrentDeviceKeyIsMissing =>
@@ -2272,16 +2171,8 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось создать новый сеанс tmux. Повторите попытку.';
 
   @override
-  String get couldntJoinInputControlMakeSure =>
-      'Не удалось присоединиться к управлению вводом. Убедитесь, что хост всё ещё предоставляет управление этому устройству.';
-
-  @override
   String get couldntStartTheLocalShell =>
       'Не удалось запустить локальную оболочку.';
-
-  @override
-  String get couldntStartTerminalSharingCheckThe =>
-      'Не удалось начать общий доступ к терминалу. Проверьте подключение и членство в сейфе и повторите попытку.';
 
   @override
   String couldntSafelyCreateRemoteFileName(String name, Object error) {
@@ -2301,11 +2192,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось выполнить действие с сеансом tmux. Проверьте состояние хоста и повторите попытку.';
 
   @override
-  String couldntFinishSyncingTheCurrentVault(String syncStatus) {
-    return 'Не удалось завершить синхронизацию текущего сейфа ($syncStatus); проверка доверия к ключу SSH-хоста остановлена.';
-  }
-
-  @override
   String get couldntConfirmTheTmuxSessionStarted =>
       'Не удалось подтвердить запуск сеанса tmux. Проверьте хост и повторите попытку.';
 
@@ -2318,20 +2204,12 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось прочитать локальные настройки безопасности. Проверьте хранилище браузера и повторите попытку.';
 
   @override
-  String get couldntReadThisTerminalShare =>
-      'Не удалось прочитать этот общий терминал.';
-
-  @override
   String get couldntReadTheScheduledBackupSettings =>
       'Не удалось прочитать настройки планового резервного копирования. Повторите попытку.';
 
   @override
   String get couldntReadTheRestoreJobStatus2 =>
       'Не удалось прочитать состояние задания восстановления. Повторите попытку позже.';
-
-  @override
-  String get couldntRejoinTheShareMayHave =>
-      'Не удалось присоединиться снова; возможно, общий доступ завершён или доступ к сейфу изменился.';
 
   @override
   String get couldntVerifyTheCurrentDeviceApproval =>
@@ -2360,11 +2238,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get couldntReadTheRestoreJobStatus =>
       'Сейчас не удаётся прочитать состояние задания восстановления. Повторите вручную.';
-
-  @override
-  String upToMaxterminaltabsSshTerminalTabs(int maxTerminalTabs) {
-    return 'Одновременно можно открыть не более $maxTerminalTabs вкладок SSH-терминала; сначала закройте одну из них.';
-  }
 
   @override
   String get aVaultIsInItsDeletion =>
@@ -2595,14 +2468,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Принимается другое приглашение в сейф. Повторите попытку позже.';
 
   @override
-  String get confirmingTheInputControlRevocationTry =>
-      'Подтверждается отзыв управления вводом. Повторите попытку чуть позже.';
-
-  @override
-  String get connectingHostApprovedInputControl =>
-      'Подключение управления вводом, одобренного хостом.';
-
-  @override
   String get thisHostChangedAfterThePreview =>
       'Хост изменился после предпросмотра. Синхронизируйте заново и проверьте различия.';
 
@@ -2656,10 +2521,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'В этом сейфе есть настройки, которые не поддерживаются этим клиентом.';
 
   @override
-  String get thisVaultCantBeUsedTo =>
-      'Этот сейф сейчас нельзя использовать для создания общего терминала.';
-
-  @override
   String get thisVaultIsntCurrentlyInAn =>
       'Сейф сейчас не находится в активном состоянии, допускающем удаление.';
 
@@ -2703,10 +2564,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get thisSessionsRefreshTokenStateCant =>
       'Состояние токена обновления этого сеанса нельзя безопасно восстановить. Войдите снова.';
-
-  @override
-  String get thisSharedSessionDoesntHaveHost =>
-      'В этом общем сеансе управление вводом с одобрения хоста не включено.';
 
   @override
   String thisGroupIsStillReferencedBy(int hostCount, int childCount) {
@@ -2765,14 +2622,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get thisBrowserHasNoDeviceKey =>
       'В этом браузере нет ключа устройства, ожидающего одобрения. Сначала создайте запрос устройства.';
-
-  @override
-  String get youLeftThisTerminalShareEnter =>
-      'Вы покинули этот общий терминал. Введите UUID сеанса снова.';
-
-  @override
-  String get thisTerminalIsAlreadyBeingShared =>
-      'Этот терминал уже используется совместно.';
 
   @override
   String get thisRecordIdIsReservedBy =>
@@ -2936,30 +2785,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Курсор аудита администратора недействителен или не относится к текущему администратору или экземпляру. Загрузите заново с первой страницы.';
 
   @override
-  String get theTerminalVaultOrSignedIn =>
-      'Терминал, сейф или устройство входа изменились; общий доступ отменён.';
-
-  @override
-  String get terminalSharingStoppedBecauseAnObservers =>
-      'Общий доступ к терминалу остановлен из-за слишком медленного подключения наблюдателя; SSH-соединение можно использовать дальше.';
-
-  @override
-  String get terminalSharingHasntDisconnectedYet =>
-      'Общий доступ к терминалу ещё не отключён.';
-
-  @override
-  String get terminalSharingDisconnectedTheSshConnection =>
-      'Общий доступ к терминалу отключён. SSH-соединение можно использовать дальше.';
-
-  @override
-  String get terminalSharingDisconnectedTheSshConnection2 =>
-      'Общий доступ к терминалу отключён; SSH-соединение можно использовать дальше.';
-
-  @override
-  String get theTerminalSharingConnectionWasDisconnected =>
-      'Соединение общего терминала разорвано.';
-
-  @override
   String get terminalFontSize => 'Размер шрифта терминала';
 
   @override
@@ -2984,10 +2809,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get theTerminalShortcutPreferenceNeedsAn =>
       'Настройку сочетаний клавиш терминала сначала нужно явно исправить.';
-
-  @override
-  String get theTerminalControlChannelDisconnectedThe =>
-      'Канал управления терминалом отключён; SSH-соединение можно использовать дальше.';
 
   @override
   String get terminalColors => 'Цвета терминала';
@@ -3087,13 +2908,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Это приглашение больше не ожидает принятия. Обновите и повторите попытку.';
 
   @override
-  String get closeASessionTabFirst => 'Сначала закройте одну вкладку сеанса.';
-
-  @override
-  String get joinTheHostsTerminalShareFirst =>
-      'Сначала присоединитесь к общему терминалу хоста.';
-
-  @override
   String get openThisAccountsSessionListFirst =>
       'Сначала откройте список сеансов этой учётной записи.';
 
@@ -3147,24 +2961,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get unlockTheVaultFirst2 => 'Сначала разблокируйте сейф.';
 
   @override
-  String get unlockAVaultBeforeSharingA =>
-      'Разблокируйте сейф, прежде чем делиться терминалом.';
-
-  @override
   String get unlockTheWorkspaceFirst =>
       'Сначала разблокируйте рабочее пространство.';
 
   @override
-  String get unlockTheCurrentVaultBeforeVerifying =>
-      'Разблокируйте текущий сейф, прежде чем проверять ключи SSH-хостов.';
-
-  @override
   String get unlockTheWorkspaceThatContainsThe =>
       'Сначала разблокируйте рабочее пространство с текущим хостом.';
-
-  @override
-  String get unlockTheVaultThatOwnsThis =>
-      'Сначала разблокируйте сейф, которому принадлежит этот общий сеанс.';
 
   @override
   String get unlockTheAccountBeforeExportingA =>
@@ -3172,10 +2974,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get connectToAnSshHostFirst => 'Сначала подключитесь к SSH-хосту';
-
-  @override
-  String get connectSshBeforeStartingTerminalSharing =>
-      'Подключитесь по SSH, прежде чем начинать общий доступ к терминалу.';
 
   @override
   String get connectToTheServerFirst => 'Сначала подключитесь к серверу.';
@@ -3226,10 +3024,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get enterANameForTheNew => 'Введите имя нового сейфа.';
 
   @override
-  String get enterAValidTerminalSharingSession =>
-      'Введите действительный UUID сеанса общего терминала.';
-
-  @override
   String get enterAValidAccountNameAnd =>
       'Введите допустимое имя учётной записи и срок от 1 до 30 дней.';
 
@@ -3257,10 +3051,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get enterTheInvitationToken => 'Введите токен приглашения.';
-
-  @override
-  String get choose1To8ActiveVault =>
-      'Выберите от 1 до 8 активных устройств сейфа.';
 
   @override
   String chooseALabelPreferenceFromThe(String label) {
@@ -3324,14 +3114,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get anAccountStateActionIsIn =>
       'Выполняется действие с состоянием учётной записи. Повторите попытку позже.';
-
-  @override
-  String get theInputControlAuthorizationOrVault =>
-      'Разрешение на управление вводом или состояние сейфа изменилось; присоединение отменено.';
-
-  @override
-  String get theInputControlConnectionWasDisconnected =>
-      'Соединение управления вводом разорвано.';
 
   @override
   String get theFingerprintYouEnteredDoesntMatch =>
@@ -4917,7 +4699,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get thisVncServerDoesntSupportResizing =>
-      'Этот VNC-сервер не поддерживает изменение разрешения (ExtendedDesktopSize не согласован); доступно только локальное масштабирование. Настройка сохранена.';
+      'Этот VNC-сервер не поддерживает изменение разрешения.';
 
   @override
   String get clipboardTextIsTurnedOffFor =>
@@ -5268,10 +5050,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get requiresCameraRedirectionSupportOnThe =>
       'Требуется поддержка перенаправления камеры на сервере';
-
-  @override
-  String get resolutionAndLocalScaling =>
-      'Разрешение и локальное масштабирование';
 
   @override
   String get savedRdpOptionsWereWrittenBy =>
@@ -6168,10 +5946,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Конкретные хосты-кандидаты не найдены.';
 
   @override
-  String get pasteOrChooseAStaticIni =>
-      'Вставьте или выберите статический инвентарь INI/YAML. Динамический инвентарь отклоняется; импорт никогда не запускает скрипты, плагины, Ansible, SSH или сетевые запросы. Импортируются только проверенные поля подключения хостов; учётные данные и закрытые ключи игнорируются.';
-
-  @override
   String get pastedInventory => 'Вставленный инвентарь';
 
   @override
@@ -6179,15 +5953,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Проверка заблокирована: этот инвентарь нельзя импортировать.';
 
   @override
-  String get reviewEachFieldConflictManualEdits =>
-      'Проверьте каждый конфликт полей. По умолчанию ручные правки сохраняются. Отсутствующие записи остаются сохранёнными и помечаются устаревшими только при явном выборе.';
-
-  @override
   String get reviewPastedInventory => 'Проверить вставленный инвентарь';
-
-  @override
-  String get savedInEncryptedHostMetadataFile =>
-      'Сохраняется в зашифрованных метаданных хоста; пути к файлам не хранятся.';
 
   @override
   String get sourceLabel => 'Метка источника';
@@ -6341,9 +6107,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get deviceSignedOut => 'Сеансы устройства завершены.';
 
   @override
-  String get deviceSignedInStatus => 'Вход выполнен';
-
-  @override
   String get accountInvitationCreated => 'Приглашение в учётную запись создано';
 
   @override
@@ -6366,11 +6129,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get accounts => 'Учётные записи';
-
-  @override
-  String actionsForFilename(String filename) {
-    return 'Действия для $filename';
-  }
 
   @override
   String get active2 => 'Активен';
@@ -6477,7 +6235,7 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get archiveBytes => 'Размер архива в байтах';
+  String get archiveBytes => 'Размер архива';
 
   @override
   String get archivePassword => 'Пароль архива';
@@ -6561,11 +6319,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get batchCommandExecution => 'Пакетное выполнение команд';
 
   @override
-  String bindingsAreEncryptedInCurrentvaultnameAnd(String currentVaultName) {
-    return 'Привязки зашифрованы в $currentVaultName и синхронизируются на устройства с доступом к сейфу.';
-  }
-
-  @override
   String branchShortauditid(String shortAuditId) {
     return 'Ветка $shortAuditId';
   }
@@ -6580,7 +6333,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get byApprovingThisActiveMemberDevice =>
-      'После одобрения это активное устройство участника отправит запечатанные конверты ключей для каждого доступного ему сейфа и эпохи ключей. Сверьте запрос и идентичность устройства с владельцем нового браузера.';
+      'После одобрения новое устройство получит доступ ко всем доступным вам сейфам. Сначала сверьте отпечатки с его владельцем.';
 
   @override
   String get conflictConnectionsBlocked =>
@@ -6606,7 +6359,7 @@ class AppLocalizationsRu extends AppLocalizations {
     String vaultName,
     String vaultLifecycleDate,
   ) {
-    return 'Отменить ожидающее удаление $vaultName? Запись на сервер снова станет доступна, и зашифрованная очередь отправки сможет продолжить синхронизацию. Отменить можно только до $vaultLifecycleDate.';
+    return '$vaultName снова станет доступен для записи. Можно отменить до $vaultLifecycleDate.';
   }
 
   @override
@@ -6677,23 +6430,11 @@ class AppLocalizationsRu extends AppLocalizations {
       'Выберите новый мастер-пароль, отличный от текущего.';
 
   @override
-  String get chooseActiveVaultDevicesThatMay =>
-      'Выберите активные устройства сейфа, которые смогут наблюдать зашифрованный вывод терминала. Наблюдатели не могут вводить текст или менять размер терминала хоста. Список фиксируется на весь сеанс; устройство получает только вывод после подключения, без воспроизведения прежней истории.';
-
-  @override
   String get chooseConnectedHosts => 'Выберите подключённые хосты';
-
-  @override
-  String get chooseOneDeviceAlreadyApprovedFor =>
-      'Выберите одно устройство, уже одобренное для этого доступа. Оно сможет вводить в этот SSH-сеанс до пяти минут; само SSH-соединение остаётся на этом устройстве.';
 
   @override
   String get chooseTheDefaultPreferenceRecordTo =>
       'Выберите запись настройки по умолчанию, которую нужно сохранить';
-
-  @override
-  String get chooseTheDefaultWorkspaceSectionFor =>
-      'Выберите раздел рабочего пространства по умолчанию для активного сейфа. Настройка шифруется перед синхронизацией на устройства с доступом к сейфу.';
 
   @override
   String get chooseTheShortcutPreferenceRecordTo =>
@@ -6702,10 +6443,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get chooseTheTerminalFontSizeRecord =>
       'Выберите запись размера шрифта терминала, которую нужно сохранить';
-
-  @override
-  String get chooseTheTerminalPaletteSharedBy =>
-      'Выберите палитру терминала, общую для всех устройств с доступом к этому сейфу. Выбранная палитра хранится как зашифрованная настройка из разрешённого списка.';
 
   @override
   String get chooseTheTerminalThemeRecordTo =>
@@ -6815,10 +6552,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get connect => 'Подключить';
 
   @override
-  String get connectAnSshHostToBrowse =>
-      'Подключитесь к SSH-хосту, чтобы просматривать удалённые файлы.';
-
-  @override
   String connectionsToEndpointUsingAlgorithmWill(
     String endpoint,
     String algorithm,
@@ -6837,9 +6570,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get continueToReAuthenticate => 'Продолжить повторную аутентификацию';
 
   @override
-  String get controlActive => 'Управление активно';
-
-  @override
   String get copied => 'Скопировано';
 
   @override
@@ -6851,6 +6581,133 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get copy => 'Копировать';
+
+  @override
+  String get paste => 'Вставить';
+
+  @override
+  String get selectAll => 'Выделить всё';
+
+  @override
+  String get liveToolsMenu => 'Диагностика SSH';
+
+  @override
+  String get liveToolsTitle => 'Диагностика SSH';
+
+  @override
+  String get liveToolsCopyJson => 'Копировать JSON';
+
+  @override
+  String get liveToolsReading => 'Чтение…';
+
+  @override
+  String get liveToolsTimeout =>
+      'Сервер не ответил вовремя. Повторите попытку.';
+
+  @override
+  String get liveToolsFailed =>
+      'Не удалось получить данные с сервера. Проверьте подключение и повторите.';
+
+  @override
+  String get liveToolsBadTarget =>
+      'Укажите имя или IP сервера и порт от 1 до 65535.';
+
+  @override
+  String get liveToolsBadUnit => 'Укажите имя службы, например sshd.';
+
+  @override
+  String get liveToolsBadPath => 'Укажите путь к файлу, начинающийся с /.';
+
+  @override
+  String get liveToolsBadFilter =>
+      'Фильтр слишком длинный или содержит недопустимые символы.';
+
+  @override
+  String get liveToolsOverview => 'Система';
+
+  @override
+  String get liveToolsNetwork => 'Сеть';
+
+  @override
+  String get liveToolsProcesses => 'Процессы';
+
+  @override
+  String get liveToolsLogs => 'Журналы';
+
+  @override
+  String get liveToolsListening => 'Открытые порты';
+
+  @override
+  String get liveToolsTcpCheck => 'Проверка TCP';
+
+  @override
+  String get liveToolsRun => 'Проверить';
+
+  @override
+  String get liveToolsSortCpu => 'По CPU';
+
+  @override
+  String get liveToolsSortMemory => 'По памяти';
+
+  @override
+  String get liveToolsLogFile => 'Файл журнала';
+
+  @override
+  String get liveToolsUnit => 'Служба';
+
+  @override
+  String get liveToolsPath => 'Полный путь';
+
+  @override
+  String get liveToolsFilter => 'Фильтр';
+
+  @override
+  String get liveToolsFetch => 'Читать';
+
+  @override
+  String get liveToolsHostname => 'Имя сервера';
+
+  @override
+  String get liveToolsOs => 'ОС';
+
+  @override
+  String get liveToolsKernel => 'Ядро / арх.';
+
+  @override
+  String get liveToolsCores => 'Ядра CPU';
+
+  @override
+  String get liveToolsLoad => 'Нагрузка';
+
+  @override
+  String get liveToolsMemory => 'Память';
+
+  @override
+  String get liveToolsRootDisk => 'Корневой диск';
+
+  @override
+  String get liveToolsUptime => 'Время работы';
+
+  @override
+  String get liveToolsNoJournal =>
+      'На сервере нет journalctl. Выберите «Файл журнала».';
+
+  @override
+  String get liveToolsNoLines => 'Нет подходящих строк';
+
+  @override
+  String get liveToolsPortOpen => 'открыт';
+
+  @override
+  String get liveToolsPortClosed => 'закрыт';
+
+  @override
+  String get liveToolsPortUnknown => 'проверить нельзя';
+
+  @override
+  String liveToolsMemoryFree(String free, String total) {
+    return 'Свободно $free из $total МБ';
+  }
 
   @override
   String get copyCode => 'Копировать код';
@@ -6868,9 +6725,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get copySignedShareRequest =>
       'Копировать подписанный запрос на доступ';
-
-  @override
-  String get copyTerminalShareId => 'Копировать ID общего терминала';
 
   @override
   String get copyThisOneTimeInvitationToken =>
@@ -6891,10 +6745,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось очистить локальную историю этого хоста.';
 
   @override
-  String get couldNotConfirmInputControlRevocation =>
-      'Не удалось подтвердить отзыв управления вводом. SSH-подключение хоста остаётся активным.';
-
-  @override
   String get couldNotCopyTheSetupCommand =>
       'Не удалось скопировать команду настройки. В удалённую оболочку ничего не отправлено.';
 
@@ -6903,21 +6753,9 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось включить синхронизацию истории с сейфом. Проверьте, что активный сейф доступен для записи, и повторите попытку.';
 
   @override
-  String get couldNotGrantInputControlCheck =>
-      'Не удалось передать управление вводом. Проверьте сеанс и повторите попытку.';
-
-  @override
-  String get couldNotJoinCheckTheSession =>
-      'Не удалось присоединиться. Проверьте ID сеанса и доступ к сейфу.';
-
-  @override
   String couldNotLoadTheCurrentHost(String friendlyError) {
     return 'Не удалось загрузить текущий хост: $friendlyError';
   }
-
-  @override
-  String get couldNotRemoveThisForwardingProfile =>
-      'Не удалось удалить профиль переадресации. Проверьте подключение, синхронизируйте и повторите попытку.';
 
   @override
   String get couldNotSaveForwardingSettingsSync =>
@@ -6949,19 +6787,8 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось сохранить настройку. Проверьте права записи в сейф и повторите попытку.';
 
   @override
-  String get couldNotStartOrStopThis =>
-      'Не удалось запустить или остановить переадресацию. Проверьте доступность порта и политику переадресации SSH-сервера.';
-
-  @override
-  String get couldNotStartTerminalSharingCheck =>
-      'Не удалось начать общий доступ к терминалу. Проверьте сейф и сеть и повторите попытку.';
-
-  @override
   String get couldNotTurnOffVaultHistory =>
       'Не удалось отключить синхронизацию истории с сейфом. Повторите попытку.';
-
-  @override
-  String get create2 => 'Создать';
 
   @override
   String get createVault => 'Создать сейф';
@@ -6980,9 +6807,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get createInvitation => 'Создать приглашение';
-
-  @override
-  String get createRemoteFolder => 'Создать удалённую папку';
 
   @override
   String get createResolution => 'Создать решение';
@@ -7006,10 +6830,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String createdFormat(String format) {
     return 'Создано · $format';
   }
-
-  @override
-  String get createsAV2RoomInputStays =>
-      'Создаёт комнату v2. Ввод остаётся выключенным, пока вы не выдадите одному одобренному устройству аренду до пяти минут.';
 
   @override
   String get credential => 'Учётные данные';
@@ -7152,12 +6972,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get deliveryWindowUtc => 'Окно доставки (UTC)';
 
   @override
-  String get destinationOnSshTarget => 'Назначение на SSH-цели';
-
-  @override
-  String get destinationOnThisDevice => 'Назначение на этом устройстве';
-
-  @override
   String get deviceId => 'ID устройства';
 
   @override
@@ -7185,11 +6999,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get deviceRevoked3 => 'Устройство отозвано';
 
   @override
-  String deviceSubstring(String substring) {
-    return 'Устройство $substring';
-  }
-
-  @override
   String get devicesActive => 'Активные устройства';
 
   @override
@@ -7197,9 +7006,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get directory => 'Каталог';
-
-  @override
-  String get directoryIsEmpty => 'Каталог пуст';
 
   @override
   String get disableAccount => 'Отключить учётную запись';
@@ -7270,18 +7076,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get duplicateWorkspace => 'Дублировать рабочее пространство';
 
   @override
-  String get dynamicSocks5 => 'Динамический SOCKS5';
-
-  @override
-  String dynamicSocks5Bind(String bind) {
-    return 'Динамический SOCKS5 · $bind';
-  }
-
-  @override
-  String get dynamicForwardingIsALoopbackOnly =>
-      'Динамическая переадресация — это прокси SOCKS5 CONNECT только на loopback-адресе без аутентификации SOCKS. Используйте её только на доверенном устройстве.';
-
-  @override
   String get eachSelectedHostReceivesReferencedCredential =>
       'Каждый выбранный хост получает секреты указанных учётных данных через зашифрованный канал SSH exec. Удалённая программа получает их как аргументы и может раскрыть процессам того же удалённого пользователя.';
 
@@ -7310,9 +7104,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get editQuota => 'Изменить квоту';
 
   @override
-  String get editText2 => 'Редактировать текст';
-
-  @override
   String get editorCanEditVaultRecords =>
       'Редактор · может изменять записи сейфа';
 
@@ -7329,16 +7120,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get enableAndCopy => 'Включить и скопировать';
 
   @override
-  String get enableHostApprovedInputControl =>
-      'Включить управление вводом с одобрения хоста';
-
-  @override
   String get enableScheduledBackups =>
       'Включить плановое резервное копирование';
-
-  @override
-  String get enabledForThisDeviceTheServer =>
-      'Включено для этого устройства. Сервер отправляет только общую подсказку синхронизации.';
 
   @override
   String get enablingSyncUploadsUpTo500 =>
@@ -7355,7 +7138,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get encryptedArchive => 'Зашифрованный архив';
 
   @override
-  String get encryptedArchiveBytes => 'Размер зашифрованного архива в байтах';
+  String get encryptedArchiveBytes => 'Размер зашифрованного архива';
 
   @override
   String get encryptedBackup => 'Зашифрованное резервное копирование';
@@ -7386,9 +7169,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get enterAWorkspaceName => 'Введите имя рабочего пространства';
 
   @override
-  String get enterAQuotaFrom1Byte => 'Введите квоту от 1 байта до 1 ТиБ.';
-
-  @override
   String get enterASupportedNonReservedChord =>
       'Введите поддерживаемое незарезервированное сочетание, например mod+alt+shift+f. Каждое сочетание должно быть допустимым и уникальным.';
 
@@ -7405,10 +7185,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get enterTheCurrentMasterPasswordAt =>
       'Введите текущий мастер-пароль (не менее 12 символов).';
-
-  @override
-  String get enterTheSessionUuidProvidedBy =>
-      'Введите UUID сеанса, полученный от хоста. Откроется отдельный терминал только для чтения; SSH-подключение не создаётся.';
 
   @override
   String epochKeyVersionsCount(int count) {
@@ -7483,9 +7259,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get focus => 'Фокус';
 
   @override
-  String get folderName => 'Имя папки';
-
-  @override
   String get forwardType => 'Тип переадресации';
 
   @override
@@ -7503,18 +7276,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get go => 'Перейти';
-
-  @override
-  String get goToPath => 'Перейти к пути';
-
-  @override
-  String get goToRemotePath => 'Перейти к удалённому пути';
-
-  @override
-  String get grantFor5Minutes => 'Разрешить на 5 минут';
-
-  @override
-  String get grantInputControl => 'Передать управление вводом';
 
   @override
   String groupActionsName2(String name) {
@@ -7551,19 +7312,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get hostGroups => 'Группы хостов';
 
   @override
-  String get hostIsNoLongerAvailableSync =>
-      'Хост больше недоступен; синхронизируйте и повторите попытку.';
-
-  @override
   String get hostUnavailable => 'Хост недоступен';
 
   @override
   String hostPaneValuevalue(int valueValue) {
     return 'Хост · панель $valueValue';
   }
-
-  @override
-  String get hostApprovedTerminalInput => 'Ввод в терминал с одобрения хоста';
 
   @override
   String hostNameUsernameEndpointValuevalue(
@@ -7617,21 +7371,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String importedImportedHostSRecordsAre(int imported) {
     return 'Импортировано хостов: $imported; записи зашифрованы и поставлены в очередь синхронизации.';
   }
-
-  @override
-  String get inputControlOff => 'Управление вводом: выключено';
-
-  @override
-  String get inputControlRevoking => 'Управление вводом: отзыв';
-
-  @override
-  String inputControlControllerlabel(Object controllerLabel) {
-    return 'Управление вводом: $controllerLabel';
-  }
-
-  @override
-  String get inputIsEncryptedToTheHost =>
-      'Ввод шифруется для хоста и истекает вместе с арендой, одобренной хостом. Изменение размера отключено; доступен только живой вывод.';
 
   @override
   String get instance => 'Экземпляр';
@@ -7728,13 +7467,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get join => 'Присоединиться';
 
   @override
-  String get joinASharedTerminal => 'Присоединиться к общему терминалу';
-
-  @override
-  String get joinHostGrantedControl =>
-      'Присоединиться к управлению, выданному хостом';
-
-  @override
   String get keepVault => 'Сохранить сейф';
 
   @override
@@ -7778,7 +7510,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get keyUpdateNeeded => 'Требуется обновление ключа';
 
   @override
-  String get knownHost => 'Известный хост';
+  String get knownHost => 'Известные хосты';
 
   @override
   String get lastChanged => 'Последнее изменение';
@@ -7793,18 +7525,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get lastSuccessfulSync => 'Последняя успешная синхронизация';
 
   @override
-  String lastVerifiedServerShortkey(String shortKey) {
-    return 'Последний проверенный сервер: $shortKey';
-  }
-
-  @override
   String get latestCopy => 'Последняя копия';
 
   @override
   String get leased => 'Арендовано';
-
-  @override
-  String get leaveSharedTerminal => 'Покинуть общий терминал';
 
   @override
   String get loadVaults => 'Загрузить сейфы';
@@ -7873,15 +7597,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String localRevisionItem(Object item) {
     return 'Локальная версия  $item';
-  }
-
-  @override
-  String localBindDestinationaddressDestinationport(
-    String bind,
-    Object destinationAddress,
-    Object destinationPort,
-  ) {
-    return 'Локальная · $bind → $destinationAddress:$destinationPort';
   }
 
   @override
@@ -7972,9 +7687,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get newFirstChild => 'Новый первый элемент (%)';
 
   @override
-  String get newFolder2 => 'Новая папка';
-
-  @override
   String get newGroup2 => 'Новая группа';
 
   @override
@@ -8009,10 +7721,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Попыток резервного копирования из CLI или сервера не записано.';
 
   @override
-  String get noVaultIsCurrentlyAvailableTo =>
-      'На этом устройстве сейчас нет доступных сейфов. Примите приглашение, чтобы восстановить доступ, или создайте отдельный зашифрованный сейф.';
-
-  @override
   String get noVaultsFound => 'Сейфы не найдены.';
 
   @override
@@ -8029,9 +7737,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get noAccountsOnThisPage => 'На этой странице нет учётных записей.';
-
-  @override
-  String get noActiveSshSession => 'Нет активного SSH-сеанса';
 
   @override
   String get noActiveVaultDeviceReportsAre =>
@@ -8099,10 +7804,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'По этому адресу пока нет новой сборки. Обновите веб-ресурсы на своём сервере и проверьте снова.';
 
   @override
-  String get noOtherActiveVaultDevicesCan =>
-      'Нет других активных устройств сейфа, которые могут получить этот общий терминал.';
-
-  @override
   String get noPushProviderSnapshotIsAvailable =>
       'Снимок провайдеров push недоступен.';
 
@@ -8161,11 +7862,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get owner => 'ВЛАДЕЛЕЦ';
 
   @override
-  String observerState(String state) {
-    return 'Наблюдатель $state';
-  }
-
-  @override
   String get occurredAt => 'Время события';
 
   @override
@@ -8217,10 +7913,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get openTerminal => 'Открыть терминал';
 
   @override
-  String get openTerminalChooseAHostAnd =>
-      'Откройте терминал, выберите хост и подключитесь. SFTP использует тот же проверенный SSH-транспорт.';
-
-  @override
   String get openVault => 'Открыть сейф';
 
   @override
@@ -8242,18 +7934,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get openConflicts => 'Открытые конфликты';
 
   @override
-  String get openTerminal2 => 'Открыть терминал';
-
-  @override
-  String get optionalBackgroundSyncHintsForThis =>
-      'Необязательные подсказки фоновой синхронизации для этого устройства. На iOS по возможности используется APNs.';
-
-  @override
   String get otherSyncIssue => 'Другая проблема синхронизации';
-
-  @override
-  String get outputIsEncryptedForThisDevice =>
-      'Вывод шифруется для этого устройства. Ввод и изменение размера отключены, пока хост явно не передаст управление этому устройству. Предыдущая история прокрутки недоступна.';
 
   @override
   String get ownerAccountId => 'ID учётной записи владельца';
@@ -8320,22 +8001,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get passwordSecret => 'Секрет пароля';
 
   @override
-  String get passwordsPrivateKeysAndPassphrasesAre =>
-      'Пароли, закрытые ключи и парольные фразы шифруются на этом устройстве до синхронизации. Секреты в открытом виде используются только в разблокированном сеансе.';
-
-  @override
-  String get pasteThePublicRequestFromThe =>
-      'Вставьте открытый запрос из нового браузера. Закрытые ключи в него никогда не входят.';
-
-  @override
   String get pending => 'Ожидает';
 
   @override
   String get permanentPurgeAfter => 'Окончательное удаление после';
-
-  @override
-  String get permanentPurgeBecomesAvailableAfterThis =>
-      'Окончательное удаление станет доступно после этого срока.';
 
   @override
   String get permanentPurgeIsUnavailableBecauseThis =>
@@ -8407,14 +8076,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get profileName => 'Имя профиля';
 
   @override
-  String get profilesAreEncryptedAndSyncWith =>
-      'Профили шифруются и синхронизируются с сейфом. Этот браузер не может открывать локальные TCP-слушатели, необходимые для переадресации портов.';
-
-  @override
-  String get profilesAreEncryptedInThisHost =>
-      'Профили шифруются в этом хосте и синхронизируются с сейфом. Активные слушатели работают на этом устройстве и останавливаются при отключении этой вкладки SSH.';
-
-  @override
   String get profilesAreEncryptedInsideThisHost =>
       'Профили шифруются в записи хоста и синхронизируются с сейфом. Состояние работы и сокеты никогда не синхронизируются.';
 
@@ -8457,16 +8118,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get quota => 'Квота';
 
   @override
-  String get quotaInBytes => 'Квота (байты)';
-
-  @override
   String get readOnly2 => 'ТОЛЬКО ЧТЕНИЕ';
-
-  @override
-  String get reissueRequired => 'ТРЕБУЕТСЯ ПОВТОРНАЯ ВЫДАЧА';
-
-  @override
-  String get revoked2 => 'ОТОЗВАНО';
 
   @override
   String get reAuthenticateToCancel =>
@@ -8490,9 +8142,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get rebuildingSnapshot2 => 'Перестроение снимка…';
-
-  @override
-  String get reconnectObserver => 'Переподключить наблюдателя';
 
   @override
   String get record => 'Запись';
@@ -8563,9 +8212,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get redactionReadiness => 'Готовность к скрытию данных';
 
   @override
-  String get refresh2 => 'Обновить';
-
-  @override
   String get refreshVaultList => 'Обновить список сейфов';
 
   @override
@@ -8627,10 +8273,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get refreshStatus => 'Обновить состояние';
 
   @override
-  String get refreshToLoadApprovedDevicesFrom =>
-      'Обновите, чтобы загрузить одобренные устройства с сервера.';
-
-  @override
   String get registeredEndpoints => 'Зарегистрированные конечные точки';
 
   @override
@@ -8644,9 +8286,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get remote => 'Удалённо';
-
-  @override
-  String get remoteSshListenerAddress => 'Адрес прослушивания на удалённом SSH';
 
   @override
   String get remoteArchiveIntegrityMismatch =>
@@ -8667,20 +8306,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Удалённые учётные данные недоступны';
 
   @override
-  String remoteFilesEndpoint(Object endpoint) {
-    return 'Удалённые файлы · $endpoint';
-  }
-
-  @override
   String get remoteHeadIsAbsent => 'Удалённая голова отсутствует';
-
-  @override
-  String get remotePath2 => 'Удалённый путь';
-
-  @override
-  String remotePathSftppath(String sftpPath) {
-    return 'Удалённый путь: $sftpPath';
-  }
 
   @override
   String get remoteReplica => 'Удалённая реплика';
@@ -8695,15 +8321,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get remoteStorageUnavailable => 'Удалённое хранилище недоступно';
-
-  @override
-  String remoteSshBindDeviceDestinationaddressDestinationport(
-    String bind,
-    Object destinationAddress,
-    Object destinationPort,
-  ) {
-    return 'Удалённая · SSH $bind → устройство $destinationAddress:$destinationPort';
-  }
 
   @override
   String removePaneValuevalue(int valueValue) {
@@ -8781,7 +8398,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get restoreDeadlinePassedAccordingToThis =>
-      'По часам этого устройства срок восстановления истёк; окончательное решение принимает сервер.';
+      'Срок восстановления истёк';
 
   @override
   String restoreDeadlineFormat3(String format) {
@@ -8898,10 +8515,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get reviewKeys => 'Проверить ключи';
 
   @override
-  String get reviewLocalProfileMigration =>
-      'Проверить перенос локальных профилей';
-
-  @override
   String reviewOnCountConnectedHosts(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -8983,9 +8596,6 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get revokeInputControl => 'Отозвать управление вводом';
-
-  @override
   String get revokeInvitation => 'Отозвать приглашение';
 
   @override
@@ -9062,23 +8672,13 @@ class AppLocalizationsRu extends AppLocalizations {
       'Однократный запуск через канал SSH exec без PTY. Вывод ограничен 64 КиБ.';
 
   @override
-  String get scpUpload => 'Отправка по SCP…';
-
-  @override
   String get scpDownload => 'Загрузка по SCP…';
 
   @override
   String get scpFileManager => 'Файловый менеджер SCP';
 
   @override
-  String get sftpFileBrowser => 'Файловый браузер SFTP';
-
-  @override
   String get sftpFileManager => 'Файловый менеджер SFTP';
-
-  @override
-  String get socks5ConnectOnlyNoSocksUser =>
-      'Только SOCKS5 CONNECT, без аутентификации пользователей SOCKS. Прокси слушает loopback-адрес этого устройства.';
 
   @override
   String get sshRelayConnected => 'SSH Relay подключён';
@@ -9097,9 +8697,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get sshConnectionFailed => 'Не удалось подключиться по SSH';
-
-  @override
-  String get sshCredentials => 'Учётные данные SSH';
 
   @override
   String get sshDisconnected => 'SSH отключён';
@@ -9121,9 +8718,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get sshRelay => 'SSH-ретранслятор';
-
-  @override
-  String get sshSessionIsDisconnected => 'SSH-сеанс отключён.';
 
   @override
   String get sshTerminalInput => 'Ввод в SSH-терминал';
@@ -9202,11 +8796,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String savedAsItemThisPreferenceIs(Object item) {
     return 'Сохранено как $item. Настройка зашифрована в активном сейфе и синхронизируется на его авторизованные устройства.';
-  }
-
-  @override
-  String savedCheckpointShortkey(String shortKey) {
-    return 'Сохранённая контрольная точка: $shortKey';
   }
 
   @override
@@ -9300,32 +8889,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionId => 'ID сеанса';
 
   @override
-  String setTheSharedTerminalTextSize(
-    String join,
-    int defaultTerminalFontSize,
-  ) {
-    return 'Задайте общий размер текста терминала для этого сейфа. Допустимые размеры: $join px. По умолчанию: $defaultTerminalFontSize px.';
-  }
-
-  @override
   String get setUpAccountRecovery => 'Настроить восстановление учётной записи';
 
   @override
   String get setUpRecovery => 'Настроить восстановление';
-
-  @override
-  String get shareThisTerminal => 'Поделиться этим терминалом';
-
-  @override
-  String get sharedTerminalOutputReadOnly =>
-      'Общий вывод терминала, только чтение';
-
-  @override
-  String get sharedTerminalHostApprovedControl =>
-      'Общий терминал · управление с одобрения хоста';
-
-  @override
-  String get sharedTerminalReadOnly => 'Общий терминал · только чтение';
 
   @override
   String get shellLabel2 => 'Метка оболочки';
@@ -9495,9 +9062,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get startSession => 'Начать сеанс';
 
   @override
-  String get startSharing => 'Начать общий доступ';
-
-  @override
   String get startedAt => 'Начало';
 
   @override
@@ -9508,9 +9072,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get stopLocalCapture => 'Остановить локальную запись';
-
-  @override
-  String get stopTerminalSharing => 'Остановить общий доступ к терминалу';
 
   @override
   String get stopThisForwardBeforeEditingIts =>
@@ -9559,9 +9120,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get syncing => 'Синхронизация';
-
-  @override
-  String get thisDevice => 'ЭТО УСТРОЙСТВО';
 
   @override
   String tabValuevalue(int valueValue) {
@@ -9638,11 +9196,6 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String terminalSharePhase(String phase) {
-    return 'Общий терминал: $phase';
-  }
-
-  @override
   String terminalThemeThemelabelRecordIdId(
     String themeLabel,
     String id,
@@ -9654,10 +9207,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get theHostConflictCanNoLonger =>
       'Этот конфликт хоста больше нельзя безопасно проверить.';
-
-  @override
-  String get theSshServerGatewayportsSettingMay =>
-      'Параметр GatewayPorts на SSH-сервере может расширить этот запрос привязки к loopback. Проверьте настройки сервера перед использованием удалённой переадресации.';
 
   @override
   String get theSshServerRequestedTooMany =>
@@ -9781,10 +9330,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Служба остаётся в сети, пока готовит отдельную копию. В рабочей базе записываются задание восстановления и событие аудита, используется блокировка обслуживания, но активные данные учётных записей, сейфов, сеансов и поколений не меняются, а рабочие данные не активируются и не заменяются. Перед публикацией изолированной копии воркер повторно проверяет выбранный локальный или удалённый архив.';
 
   @override
-  String get theShareExpiresAfter15Minutes =>
-      'Доступ истекает через 15 минут. Вывод терминала и события изменения размера шифруются для каждого выбранного устройства.';
-
-  @override
   String get theSyncCursorExpiredOrThe =>
       'Курсор синхронизации истёк или поколение сервера изменилось. Перестройте кэш из проверенного снимка; ожидающие локальные операции сохраняются и сравниваются с удалёнными головами.';
 
@@ -9810,10 +9355,6 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get thisVaultIsReadOnlyFor =>
-      'Для текущей учётной записи этот сейф доступен только для чтения. Чтение доступно там, где это разрешает сервер. Переносимый зашифрованный архив можно создать в настройках.';
-
-  @override
   String get thisVaultIsReadOnlyMember =>
       'Сейф доступен только для чтения; изменение участников недоступно.';
 
@@ -9835,10 +9376,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get thisWebBuildIsCurrent => 'Эта веб-сборка актуальна.';
-
-  @override
-  String get thisAccountHasNoVaultAvailable =>
-      'У этой учётной записи нет сейфов, доступных на этом устройстве. Создайте новый зашифрованный сейф, примите приглашение от участника или попросите владельца восстановить доступ. Существующие зашифрованные данные хранятся отдельно от нового сейфа.';
 
   @override
   String get thisAttachesTheCurrentSshPane =>
@@ -9893,7 +9430,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get thisIsABearerTokenShare =>
-      'Это токен на предъявителя. Передавайте его только нужному получателю по доверенному каналу. Он показывается один раз и привязан к целевой учётной записи и устройству.';
+      'Кто владеет токеном, владеет приглашением. Показывается один раз.';
 
   @override
   String get thisIsOptInAndBash =>
@@ -9927,16 +9464,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get thisServerIsNotCurrentlyAccepting =>
       'Этот сервер сейчас не принимает запросы на восстановление. Существующая изолированная копия и рабочие данные не изменены.';
-
-  @override
-  String thisSettingIsEncryptedInCurrentvaultname(String currentVaultName) {
-    return 'Этот параметр зашифрован в $currentVaultName и синхронизируется на устройства с доступом к сейфу.';
-  }
-
-  @override
-  String thisSettingIsStoredAsAn(String currentVaultName) {
-    return 'Этот параметр хранится как зашифрованная запись в $currentVaultName и синхронизируется с этим сейфом.';
-  }
 
   @override
   String get thisSignedOutboxBranchCameFrom =>
@@ -10037,9 +9564,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get unavailableGroup => 'Недоступная группа';
 
   @override
-  String get unavailableInWeb => 'Недоступно в веб-версии';
-
-  @override
   String get unavailableOnThisNode => 'Недоступно на этом узле';
 
   @override
@@ -10070,9 +9594,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get unverified => 'Не проверено';
 
   @override
-  String get upOneDirectory => 'На уровень вверх';
-
-  @override
   String get updateAndReload => 'Обновить и перезагрузить';
 
   @override
@@ -10084,10 +9605,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get upload => 'Отправить';
-
-  @override
-  String get uploadAFileOrCreateA =>
-      'Отправьте файл или создайте папку, чтобы начать.';
 
   @override
   String get useAtLeast12CharactersIf => 'Не менее 12 символов.';
@@ -10198,11 +9715,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get vaultStatesRefreshedFromTheServer =>
       'Состояние сейфов обновлено с сервера.';
-
-  @override
-  String vaultVaultid(String vaultId) {
-    return 'Сейф $vaultId';
-  }
 
   @override
   String get vaultConflictResolved => 'Конфликт сейфа решён';
@@ -10374,7 +9886,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String countOfCount2VaultKeyContexts(int count, int count2) {
-    return 'Ящики восстановления есть у $count из $count2 контекстов ключей сейфа.';
+    return 'Можно восстановить ключей сейфов: $count из $count2.';
   }
 
   @override
@@ -10421,16 +9933,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String displaynameWillBeRestoredFromIts(String displayName) {
     return '$displayName будет восстановлен из последней проверенной активной версии. Это удастся, только пока соответствующая метка удаления остаётся текущей головой на сервере.';
-  }
-
-  @override
-  String filenameWillBeRemovedFromThe(String filename) {
-    return '$filename будет удалён с удалённого хоста.';
-  }
-
-  @override
-  String itemSigningKeyShortkey(Object item, String shortKey) {
-    return '$item\nКлюч подписи · $shortKey';
   }
 
   @override
@@ -10483,14 +9985,6 @@ class AppLocalizationsRu extends AppLocalizations {
       one: 'Ещё $valueValue устройство требует проверки.',
     );
     return '$_temp0';
-  }
-
-  @override
-  String valuevalueUsernameAndRotateTheVault(
-    String valueValue,
-    String username,
-  ) {
-    return '$valueValue $username и сменить ключ сейфа для всех оставшихся активных устройств участников? Удалённая учётная запись не получит новый ключ. Уже существующие старые копии удалённо стереть нельзя. Другие ожидающие токены приглашений станут недействительными, и их нужно будет выдать заново.';
   }
 
   @override
@@ -10555,10 +10049,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get conflictResolved => 'Конфликт решён.';
-
-  @override
-  String get setTheTerminalFontSizeColors2 =>
-      'Отдельно настройте размер шрифта, цвета и сочетания клавиш терминала; они синхронизируются с текущим сейфом.';
 
   @override
   String get branchsOriginalBase => 'Исходная база ветки';
@@ -10640,10 +10130,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get auditRecords => 'Записи аудита';
-
-  @override
-  String get importAndExportEncryptedArchivesOr =>
-      'Импорт и экспорт зашифрованных архивов или перенос локальных профилей.';
 
   @override
   String get notVerifiedYet => 'Ещё не проверено';
@@ -10970,22 +10456,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sourceDevice => 'Исходное устройство';
 
   @override
-  String get viewInstanceAndPushServiceStatus =>
-      'Просмотр состояния экземпляра и службы push, управление учётными данными мониторинга.';
-
-  @override
-  String get viewTheCurrentAccountDevicesAnd =>
-      'Просмотр текущей учётной записи, устройств и сведений о сервере.';
-
-  @override
-  String get reviewInstanceActionsAndAccessAudit =>
-      'Проверьте действия с экземпляром и журнал аудита доступа.';
-
-  @override
-  String get reviewTrustedHostKeysAndTheir =>
-      'Проверьте доверенные ключи хостов и их изменения.';
-
-  @override
   String get refreshCredentialReplayDetectedTheRelated =>
       'Обнаружено повторное использование токена обновления; связанные сеансы отозваны';
 
@@ -11052,15 +10522,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Набор окон сохранён в зашифрованном виде.';
 
   @override
-  String windowSetOpenedCountCount2Sessions(
-    int count,
-    int count2,
-    int failures,
-  ) {
-    return 'Набор окон открыл сеансы: $count из $count2; не удалось подключить: $failures.';
-  }
-
-  @override
   String pageValuevalue2(int valueValue) {
     return 'Страница $valueValue';
   }
@@ -11068,14 +10529,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get waitingForThisDeviceToSync =>
       'Ожидание синхронизации выбранной версии на этом устройстве';
-
-  @override
-  String get manageTheMasterPasswordTwoFactor =>
-      'Управление мастер-паролем, двухфакторным входом, восстановлением и удалением учётной записи.';
-
-  @override
-  String get manageVaultsMembersAndInvitations =>
-      'Управление сейфами, участниками и приглашениями.';
 
   @override
   String get adminBackupFailed =>
@@ -11210,22 +10663,8 @@ class AppLocalizationsRu extends AppLocalizations {
       'Действие администратора с приглашением не выполнено';
 
   @override
-  String get manageBackupsAndRestoreCopiesAnd =>
-      'Управление резервными копиями и копиями для восстановления, проверка заданий обслуживания экземпляра.';
-
-  @override
-  String get manageNotificationsAndClientUpdates =>
-      'Управление уведомлениями и обновлениями клиента.';
-
-  @override
   String get theBranchAndTheCurrentRecord =>
       'Ветка и текущая запись проверяются, затем это устройство заново подписывает и синхронизирует её. Исходная зашифрованная ветка сохраняется.';
-
-  @override
-  String get terminal2 => 'Терминал';
-
-  @override
-  String get terminalAndShortcuts => 'Терминал и сочетания клавиш';
 
   @override
   String get maintenanceJobs => 'Задания обслуживания';
@@ -11257,20 +10696,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get account2 => 'Учётная запись';
 
   @override
-  String accountShortauditidDeviceShortauditid2Valuevalue(
-    String shortAuditId,
-    String shortAuditId2,
-    String valueValue,
-  ) {
-    return 'Учётная запись $shortAuditId  ·  устройство $shortAuditId2  ·  $valueValue';
-  }
-
-  @override
   String get accountAndDeviceInformation =>
       'Сведения об учётной записи и устройстве';
-
-  @override
-  String get accountsAndAccessPolicies => 'Учётные записи и политики доступа';
 
   @override
   String get accountEventsAreStillVisibleOnly =>
@@ -11333,10 +10760,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get connectEverySshHostInThe =>
       'Подключить все SSH-хосты группы и восстановить макет';
-
-  @override
-  String get chooseTheWorkspaceModeAndThe2 =>
-      'Выберите режим рабочего пространства и страницу по умолчанию.';
 
   @override
   String get choiceSavedOnThisDeviceWaiting =>
@@ -11429,10 +10852,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get commitRecovery => 'Завершить восстановление';
 
   @override
-  String get confirmFingerprintAndContinue =>
-      'Подтвердить отпечаток и продолжить';
-
-  @override
   String get confirmMasterPassword => 'Повтор мастер-пароля';
 
   @override
@@ -11473,11 +10892,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get fingerprintReturnedByThisServerSha =>
       'Отпечаток, полученный от этого сервера · SHA-256';
-
-  @override
-  String fingerprintReturnedByThisServerSha2(String candidateFingerprint) {
-    return 'Отпечаток, полученный от этого сервера · SHA-256: $candidateFingerprint';
-  }
 
   @override
   String get firstVault => 'Первый сейф';
@@ -11539,13 +10953,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Ранее доверенный отпечаток · SHA-256';
 
   @override
-  String previouslyTrustedFingerprintSha256Pinnedfingerprint(
-    String pinnedFingerprint,
-  ) {
-    return 'Ранее доверенный отпечаток · SHA-256: $pinnedFingerprint';
-  }
-
-  @override
   String get recoverAccount => 'Восстановить учётную запись';
 
   @override
@@ -11564,10 +10971,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get requestThisDevice => 'Запросить добавление устройства';
-
-  @override
-  String get restoredServerIdentityNeedsConfirmation =>
-      'Требуется подтвердить восстановленную идентичность сервера';
 
   @override
   String get retryRecoveryCompletion => 'Повторить завершение восстановления';
@@ -11594,10 +10997,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get thisReplacesTheOldCodeStore =>
       'Он заменяет старый код. Храните его вне этого устройства — повторно он показан не будет.';
-
-  @override
-  String get typeTheCandidateFingerprintExactly =>
-      'Введите предлагаемый отпечаток точно';
 
   @override
   String get unlockYourWorkspace => 'Разблокируйте рабочее пространство';
@@ -11910,10 +11309,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'SHA-256 сертификата RDP (необязательно)';
 
   @override
-  String get routeThroughUpTo8Hosts =>
-      'Маршрут через не более чем 8 хостов перед подключением к этому хосту.';
-
-  @override
   String get saveEncryptedHost => 'Сохранить зашифрованный хост';
 
   @override
@@ -12004,9 +11399,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get tools => 'Функции';
 
   @override
-  String get filesSftpScp => 'Файлы · SFTP / SCP';
-
-  @override
   String get connectionLost => 'Соединение потеряно';
 
   @override
@@ -12062,10 +11454,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get hostActions => 'Действия с хостом';
-
-  @override
-  String get whenAHostDoesntSelectA =>
-      'Если для хоста учётные данные не выбраны явно, используются учётные данные по умолчанию ближайшей родительской группы.';
 
   @override
   String get localHostRevisionIsMissing =>
@@ -12314,10 +11702,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Не удалось подтвердить обновление учётных данных. Обновите список, прежде чем решать, повторять ли действие.';
 
   @override
-  String get setTheTerminalFontSizeColors =>
-      'Отдельно настройте размер шрифта, цвета и сочетания клавиш терминала.';
-
-  @override
   String groupGroupid(String groupId) {
     return 'Группа $groupId';
   }
@@ -12389,17 +11773,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get showWorkspaceTabStrip => 'Показать горизонтальные вкладки';
 
   @override
-  String get afterCreatingALocalProfileYou =>
-      'Создав локальный профиль, вы сможете хранить хосты и учётные данные в зашифрованном виде на этом устройстве.';
-
-  @override
   String createdFormatdate(String formatDate) {
     return 'Создан $formatDate';
   }
-
-  @override
-  String get createGroupsToOrganizeHostsGroups =>
-      'Создавайте группы, чтобы упорядочить хосты; группы и их иерархия хранятся только в этом локальном профиле.';
 
   @override
   String get createAndUnlock => 'Создать и разблокировать';
@@ -12585,10 +11961,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get theLocalProfileRequestedByThe =>
       'Локальный профиль, запрошенный окном файлов, не существует.';
-
-  @override
-  String get textParametersAndPasswordCredentialReferences =>
-      'Текстовые параметры и ссылки на парольные учётные данные имеют ту же структуру, что и серверные сниппеты; все тексты и значения по умолчанию зашифрованы.';
 
   @override
   String get disconnectCurrentTerminal => 'Отключить текущий терминал';
@@ -12830,9 +12202,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Добавьте сведения о хосте, чтобы сохранить их в зашифрованном виде в этом локальном профиле.';
 
   @override
-  String get addCredential => 'Добавить учётные данные';
-
-  @override
   String get addLocalCredential => 'Добавить локальные учётные данные';
 
   @override
@@ -12843,10 +12212,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get addSnippet => 'Добавить сниппет';
-
-  @override
-  String get addASignInPasswordOr =>
-      'Добавьте пароль для входа или закрытый ключ SSH; шифротекст хранится только в этом локальном профиле.';
 
   @override
   String get addAScriptOrAStructured =>
@@ -13116,19 +12481,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get exitLocalProfile => 'Выйти из локального профиля';
 
   @override
-  String get chooseTheWorkspaceModeAndThe =>
-      'Выберите режим рабочего пространства и страницу по умолчанию. Настройки сохраняются в текущем локальном профиле.';
-
-  @override
   String get chooseAProfileToUnlock => 'Выберите профиль для разблокировки';
 
   @override
   String get someSeparateWindowsOrWindowPositions =>
       'Не удалось восстановить некоторые отдельные окна или их положение; сеансы остаются в текущем окне.';
-
-  @override
-  String get profileHostAndCredentialRecordsAre =>
-      'Записи профиля, хостов и учётных данных защищены локальным ключом шифрования.';
 
   @override
   String get theProfileWasClosedButAutomatic =>
@@ -13290,21 +12647,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get workspaceLocked => 'Рабочее пространство заблокировано';
 
   @override
-  String get allowExternalAiToPerformActions =>
-      'Разрешить внешнему ИИ выполнять действия';
-
-  @override
   String get actionsAllowed => 'Действия разрешены';
 
   @override
-  String get allowsConnectingClosingSessionsTerminalInput =>
-      'Разрешает подключать и закрывать сеансы, вводить в терминал, выполнять команды и записывать файлы. После изменения включите MCP заново.';
-
-  @override
   String get readOnly => 'Только чтение';
-
-  @override
-  String get availableTools => 'Доступные инструменты';
 
   @override
   String get externalAiAccess => 'Доступ внешнего ИИ';
@@ -13344,11 +12690,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get portMustBe102465535 => 'Порт должен быть в диапазоне 1024–65535.';
-
-  @override
-  String runningValuevalue(String valueValue) {
-    return 'Работает · $valueValue';
-  }
 
   @override
   String get rdpRemoteDesktop => 'Удалённый рабочий стол RDP';
@@ -13439,10 +12780,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Проверка заблокирована: в этом файле нет записей для импорта.';
 
   @override
-  String get reviewLiteralHostAliasesHostnameUser =>
-      'Перед сохранением проверьте буквальные псевдонимы Host, HostName, User, Port и один псевдоним ProxyJump. Include, Match, шаблоны с подстановкой, ProxyCommand и LocalCommand блокируются. Пути IdentityFile никогда не открываются.';
-
-  @override
   String get theActiveVaultChangedDuringImport =>
       'Во время импорта активный сейф изменился; остальные хосты не сохранены.';
 
@@ -13509,11 +12846,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get create => 'Создать';
 
   @override
-  String deleteFilenameFoldersMustBeEmpty(String filename) {
-    return 'Удалить «$filename»? Папка должна быть пустой. Это действие нельзя отменить.';
-  }
-
-  @override
   String get size => 'Размер';
 
   @override
@@ -13557,10 +12889,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get paneActionsTapTheWhiteHandle =>
       'Действия с панелью: коснитесь белого маркера вверху или нажмите Alt+Shift+P';
-
-  @override
-  String get paneActionsHoverNearTheTop =>
-      'Действия с панелью: наведите на верхний край, коснитесь его или нажмите Alt+Shift+P';
 
   @override
   String get settingsCategories => 'Категории настроек';
@@ -13741,9 +13069,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get pasteClipboard => 'Вставить из буфера обмена';
 
   @override
-  String get releaseControlAndAlt => 'Отпустить Control и Alt';
-
-  @override
   String get rightArrow => 'Стрелка вправо';
 
   @override
@@ -13830,9 +13155,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get filterInputHistory => 'Фильтр истории ввода';
-
-  @override
-  String get filterByNameOrCommand => 'Фильтр по имени или команде';
 
   @override
   String get terminalTools => 'Инструменты терминала';
@@ -14112,8 +13434,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get desktopCameras => 'Камеры';
 
   @override
-  String get desktopVncResizeHelp =>
-      'Для изменения размера нужен сервер с ExtendedDesktopSize (например, TigerVNC или x11vnc с -xrandr). Другие серверы сохраняют размер, а масштабирование выполняется локально.';
+  String get desktopVncResizeHelp => 'Некоторые VNC-серверы не меняют размер.';
 
   @override
   String get desktopAutomaticFitWindow => 'Автоматически (по размеру окна)';
@@ -14465,12 +13786,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get r7UiPaletteGalleryTitle => 'Цветовые схемы';
 
   @override
-  String get r7UiPaletteGalleryDescription =>
-      'Применяется ко всем терминалам на этом устройстве, включая локальные, облачные и отдельные окна терминала. Хранится только на этом устройстве; сохранённая тема терминала не меняется.';
-
-  @override
   String r7UiPaletteFollowSynced(String name) {
-    return 'Сохранённая тема ($name)';
+    return 'Сохранено: $name';
   }
 
   @override
@@ -14532,10 +13849,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get r7NavHomeNavigation => 'Навигация главной';
-
-  @override
-  String get r7NavKeychainSubtitle =>
-      'SSH-ключи, пользовательские сертификаты и пароли, общие для хостов и групп. У хостов по-прежнему может быть собственный вход.';
 
   @override
   String get r7NavAdd => 'Добавить';
@@ -14610,10 +13923,6 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get r7NavDeleteBlocked =>
-      'Используется — сначала измените эти хосты или группы';
-
-  @override
   String get r7NavLogFilterClosed => 'Закрытые';
 
   @override
@@ -14621,7 +13930,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get r7NavLogStorageMemory =>
-      'Журнал подключений текущего сеанса приложения (только в памяти, очищается при блокировке). Отдельно от истории команд.';
+      'Только в памяти, очищается при блокировке.';
 
   @override
   String get r7NavLogConnectedAt => 'Подключено';
@@ -14645,10 +13954,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get r7NavSnippets => 'Быстрые команды';
-
-  @override
-  String get r7NavLogStorageLocal =>
-      'Журнал подключений этого устройства, зашифрован в этом локальном профиле. Отдельно от истории команд.';
 
   @override
   String get r7NavLogDuration => 'Длительность';
@@ -14683,11 +13988,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get r7NavNotUsed => 'Не используется хостами или группами';
-
-  @override
-  String r7NavLogRecordPolicy(int count, int kib) {
-    return 'По умолчанию выключено. Действует для сеансов, открытых после включения. Сохраняет то, что показывает терминал (включая эхо сервера), но не нажатия клавиш; скрытый ввод паролей не записывается. Не выводите секреты во время записи. Хранятся последние $count записей до $kib КиБ.';
-  }
 
   @override
   String get r7NavLogStatus => 'Состояние';
@@ -14839,8 +14139,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get r7ForwardHostNotConnected => 'Не подключён';
 
   @override
-  String get r7ForwardNoRules =>
-      'Правил переадресации пока нет. Нажмите «Новое правило», чтобы добавить его к хосту.';
+  String get r7ForwardNoRules => 'Нет правил переадресации';
 
   @override
   String get r7ForwardConnectAndStart => 'Подключить и запустить';
@@ -14942,12 +14241,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Подключение… правило запустится после аутентификации';
 
   @override
-  String get r7ForwardNoHosts =>
-      'SSH-хостов пока нет. Сначала добавьте SSH-хост.';
-
-  @override
-  String get r7ForwardNoAutoStart =>
-      'Правила запускаются только вручную, через аутентифицированный SSH-сеанс хоста.';
+  String get r7ForwardNoHosts => 'Нет SSH-хостов';
 
   @override
   String get r7ForwardShowAllHosts => 'Показать хосты без правил';
@@ -15024,10 +14318,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String r7ImportIssueExportCertificatesOmitted(int count) {
     return 'Сертификаты ($count) не экспортированы, так как файлы ключей выключены.';
   }
-
-  @override
-  String get r7ImportExportIntro =>
-      'Экспорт хостов в файл по шаблону CSV Termius или в конфигурацию OpenSSH. Секреты не включаются, пока вы их не включите. CSV может содержать только пароли; для файлов ключей используйте пакет OpenSSH.';
 
   @override
   String get r7ImportIssueCsvInvalid => 'Некорректная структура CSV.';
@@ -15207,10 +14497,6 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get r7ImportNativeUnsupported =>
-      'Зашифрованные данные приложения Termius, облачные хранилища Termius и нативные резервные копии не читаются. Экспортируйте CSV из Termius или используйте его экспорт OpenSSH.';
-
-  @override
   String get r7ImportIssueMissingHostname =>
       'В заголовке нет столбца «Hostname/IP».';
 
@@ -15370,10 +14656,6 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get r7ImportTemplateColumns =>
-      'Столбцы CSV Termius: Groups, Label, Tags, Hostname/IP, Protocol, Port, Username, Password. Подгруппы разделяются «/», теги — «,». Дополнительный столбец SSH_KEY с закрытым ключом принимается только при импорте.';
-
-  @override
   String get r7ImportExportOpenSshNoSecrets =>
       'Эта конфигурация не содержит паролей и файлов ключей. Чтобы включить ключи, используйте пакет OpenSSH.';
 
@@ -15414,10 +14696,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String r7ImportRowTags(String tags) {
     return 'Теги: $tags';
   }
-
-  @override
-  String get r7ImportIntro =>
-      'Импорт хостов из CSV-шаблона Termius, конфигурации OpenSSH (включая вывод termius export-ssh-config) или сеансов MobaXterm. Ничего не сохраняется, пока вы не просмотрите предпросмотр и не подтвердите импорт.';
 
   @override
   String get r7ImportExportIncludeDesktops =>
@@ -15706,10 +14984,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get accountSettingsTitle => 'Аккаунт и вход';
 
   @override
-  String get accountSettingsDescription =>
-      'Аккаунт и сервер, которые использует это устройство, управление сеансом и вход в аккаунт.';
-
-  @override
   String get accountSettingsCurrentMode => 'Текущий режим';
 
   @override
@@ -15788,10 +15062,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get themeOptionSystem => 'Как в системе';
 
   @override
-  String get themeSettingDescription =>
-      'Меняет вид окон, меню и панелей приложения. Цвета терминала и изображение удалённого рабочего стола сохраняют свою палитру.';
-
-  @override
   String get themeOptionLight => 'Светлая';
 
   @override
@@ -15814,10 +15084,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get syncSettingsSyncingNow => 'Синхронизация…';
-
-  @override
-  String get syncSettingsDeviceOnly =>
-      'Эти настройки синхронизации действуют только на этом устройстве.';
 
   @override
   String get syncSettingsPreferenceSaving => 'Сохранение…';
@@ -15875,14 +15141,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Синхронизация завершена. Ничего не ожидает отправки.';
 
   @override
-  String get syncSettingsAutomaticOnDescription =>
-      'Изменения отправляются, а изменения с других устройств загружаются в фоне.';
-
-  @override
-  String get syncSettingsPreferenceReadFailed =>
-      'Приостановлено: не удалось прочитать сохранённую настройку устройства.';
-
-  @override
   String get syncSettingsSyncNow => 'Синхронизировать сейчас';
 
   @override
@@ -15890,10 +15148,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get settingsThemeShortcutsTitle => 'Сочетания клавиш';
-
-  @override
-  String get settingsThemeShortcutsDescription =>
-      'Выберите сочетания клавиш для работы в терминалах.';
 
   @override
   String get settingsThemeTitle => 'Внешний вид';
@@ -15904,15 +15158,7 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get settingsThemeDescription =>
-      'Выберите тему приложения, акцентный цвет и обои.';
-
-  @override
   String get wallpaperSettingTitle => 'Обои';
-
-  @override
-  String get wallpaperSettingDescription =>
-      'Показывает изображение за приложением и панелями терминала. Размывается только изображение: текст, элементы управления, текст терминала и удалённый рабочий стол остаются чёткими.';
 
   @override
   String get wallpaperChooseImage => 'Выбрать изображение…';
@@ -15943,14 +15189,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get wallpaperModeWindow => 'Всё окно';
 
   @override
-  String get wallpaperModeWindowHint => 'Одно изображение на всё окно.';
-
-  @override
   String get wallpaperModePanes => 'По панелям';
-
-  @override
-  String get wallpaperModePanesHint =>
-      'Каждая панель терминала показывает своё изображение и следует за изменением размера и порядка.';
 
   @override
   String wallpaperBlurValue(String value) {
@@ -15982,10 +15221,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get wallpaperSaveFailed =>
       'Обои изменены для этого сеанса, но их не удалось сохранить на этом устройстве.';
-
-  @override
-  String get wallpaperDeviceNote =>
-      'Копия изображения хранится в хранилище приложения на этом устройстве. Отдельные окна при открытии используют те же обои.';
 
   @override
   String get wallpaperSyncTitle => 'Синхронизировать между моими устройствами';
@@ -16169,11 +15404,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get fileManagerCopyPath => 'Копировать путь';
 
   @override
-  String fileManagerNameConflictKeepBoth(String name) {
-    return '«$name» уже есть в этой папке. Сохранить оба, добавив «(copy)» к новому имени? Существующий элемент не будет заменён.';
-  }
-
-  @override
   String fileManagerMoving(String name) {
     return 'Перемещение «$name»…';
   }
@@ -16214,16 +15444,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Пока проверялись перетащенные файлы, папка или подключение вкладки изменились. Ничего не загружено — перетащите файлы снова.';
 
   @override
-  String fileManagerUploadConflict(String name) {
-    return '«$name» уже есть в этой папке. Загрузить под новым именем с «(copy)» или пропустить? Существующий файл не будет заменён.';
-  }
-
-  @override
   String get fileManagerMove => 'Переместить';
-
-  @override
-  String get homeAddSerialConsoleDetail =>
-      'Выберите порт или введите его имя, чтобы открыть локальное последовательное соединение в режиме 8N1.';
 
   @override
   String get homeSharingThisDevice => 'В сети на этом устройстве';
@@ -16281,7 +15502,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get homeSharingLocalDetail =>
-      'Этот локальный профиль хранится в зашифрованном виде только на этом устройстве. У него нет участников хранилища, другие его не видят, и статус присутствия не отправляется. Войдите в хранилище аккаунта, чтобы делиться хостами с другими.';
+      'Хранится только на этом устройстве, другим не видно. Чтобы делиться хостами, войдите.';
 
   @override
   String get homeAddSerialConsoleUnavailable =>
@@ -16381,15 +15602,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Во внешних приложениях можно редактировать только обычные удалённые файлы.';
 
   @override
-  String get fileEditStatusWatching => 'Ожидание сохранения';
-
-  @override
   String get fileEditIgnore => 'Игнорировать';
-
-  @override
-  String fileEditOpened(String name) {
-    return '«$name» открыт во внешнем приложении. После сохранения нажмите «Загрузить» ниже.';
-  }
 
   @override
   String get fileEditTooLarge =>
@@ -16632,12 +15845,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get cloudAccessCopied => 'Скопировано';
 
   @override
-  String get cloudAccessShownOnce =>
-      'Полная ссылка показывается только сейчас. Если она потеряна, выпустите новый секрет.';
+  String get cloudAccessShownOnce => 'Ссылка показывается только сейчас.';
 
   @override
   String get cloudAccessSendSafely =>
-      'Открыть ссылку может любой, у кого она есть. Отправляйте только по доверенному каналу; некоторые почтовые сканеры открывают ссылки и расходуют их.';
+      'Открыть может любой, у кого есть ссылка.';
 
   @override
   String get cloudAccessDone => 'Готово';
@@ -16882,11 +16094,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Вы пока не состоите ни в одной организации.';
 
   @override
-  String cloudAccessMemberCount(String count) {
-    return 'участников: $count';
-  }
-
-  @override
   String get cloudAccessOrgRoleOwner => 'Владелец';
 
   @override
@@ -16905,7 +16112,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get cloudAccessInviteMember => 'Пригласить';
 
   @override
-  String get cloudAccessInviteUsername => 'Имя пользователя (необязательно)';
+  String get cloudAccessInviteUsername => 'Логин (необязательно)';
 
   @override
   String get cloudAccessRole => 'Роль';
@@ -17294,17 +16501,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Выполните на компьютере, подключённом по USB';
 
   @override
-  String get mcpForegroundNotificationTitle => 'Доступ внешнего ИИ включён';
-
-  @override
-  String mcpForegroundNotificationText(int port) {
-    return 'MCP прослушивает 127.0.0.1:$port. Остановите его, чтобы закрыть доступ внешнему ИИ.';
-  }
-
-  @override
-  String get mcpForegroundNotificationStop => 'Остановить MCP';
-
-  @override
   String get mcpAndroidForegroundOnly =>
       'Работает, только пока приложение на экране, и возобновляется при возврате.';
 
@@ -17342,34 +16538,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get mcpAutoStartFailed =>
       'MCP включён, но не смог запуститься сам. Возможно, порт занят другим окном.';
-
-  @override
-  String mcpTrayTooltip(int port) {
-    return 'Atermius — MCP работает на порту $port';
-  }
-
-  @override
-  String get mcpTrayOpen => 'Открыть Atermius';
-
-  @override
-  String get mcpTrayQuit => 'Выйти из Atermius';
-
-  @override
-  String get mcpTrayNoticeTitle => 'Atermius продолжает работать';
-
-  @override
-  String get mcpTrayNoticeBody =>
-      'Внешний ИИ может и дальше использовать MCP. Нажмите значок Atermius здесь, чтобы снова открыть окно, или щёлкните правой кнопкой, чтобы выйти.';
-
-  @override
-  String get mcpResident => 'Работа в фоне';
-
-  @override
-  String get mcpStartAtLogin => 'Запускать при входе в систему';
-
-  @override
-  String get mcpStartAtLoginFailed =>
-      'Не удалось изменить запуск при входе в систему.';
 
   @override
   String get mcpNotRunning => 'Не запущен';
@@ -17542,14 +16710,14 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get keyboardCapturePermissionRequired =>
-      'Чтобы перехватывать системные сочетания, Atermius нужно разрешение «Универсальный доступ» в macOS. Разрешите Atermius в «Системные настройки › Конфиденциальность и безопасность › Универсальный доступ».';
+      'Нет доступа «Универсальный доступ».';
 
   @override
   String get keyboardCaptureGrantPermission => 'Разрешить универсальный доступ';
 
   @override
   String get keyboardCaptureUnsupported =>
-      'Эта версия Atermius не может перехватывать системные сочетания на этом устройстве.';
+      'Не поддерживается на этом устройстве.';
 
   @override
   String get rdpAddDisk => 'Добавить диск';
@@ -17586,10 +16754,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get rdpMappingName => 'Имя ресурса';
-
-  @override
-  String get rdpMappingReconnect =>
-      'Переподключитесь к удалённому сеансу, чтобы применить изменения перенаправления.';
 
   @override
   String get rdpMapLocalDisks => 'Подключать локальные диски (\\\\tsclient)';
@@ -18564,14 +17728,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get serverIdentityChangedPrompt => 'Идентификатор сервера изменился';
 
   @override
-  String get serverReinstalledTitle => 'Этот сервер был переустановлен';
-
-  @override
   String get serverReinstalledBody =>
       'По этому адресу отвечает другой экземпляр сервера. Если продолжить, сохранённые на этом устройстве данные входа для прежнего экземпляра будут удалены, и приложение подключится к новому экземпляру.';
-
-  @override
-  String get serverReinstalledConfirm => 'Продолжить с новым сервером';
 
   @override
   String get adminSiteTitle => 'Консоль администратора';
@@ -18608,31 +17766,16 @@ class AppLocalizationsRu extends AppLocalizations {
   String get adminPanelNav => 'Управление';
 
   @override
-  String get adminPanelTitle => 'Администрирование';
-
-  @override
   String get adminPanelSections => 'Разделы администрирования';
 
   @override
   String get adminPanelUsersTitle => 'Пользователи';
 
   @override
-  String get adminPanelUsersDescription =>
-      'Просматривайте учётные записи этого экземпляра, отключайте и снова включайте их, отзывайте сеансы и выдавайте приглашения.';
-
-  @override
   String get adminPanelAccessTitle => 'Доступ';
 
   @override
-  String get adminPanelAccessDescription =>
-      'Управляйте видимостью учётных данных: режимом по умолчанию для новых учётных записей и ключом депонирования.';
-
-  @override
   String get adminPanelVaultsTitle => 'Хранилища и квоты';
-
-  @override
-  String get adminPanelVaultsDescription =>
-      'Просматривайте метаданные хранилищ этого экземпляра и изменяйте квоты. Содержимое хранилищ остаётся зашифрованным.';
 
   @override
   String get adminPanelUserFilterHint => 'Фильтр по имени пользователя или ID';
@@ -18666,10 +17809,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get waTitle => 'Агенты рабочих пространств';
-
-  @override
-  String get waDescription =>
-      'Управление внешними узлами, SSH-сервисами и переносом рабочих пространств.';
 
   @override
   String get waNotConfigured =>
@@ -18739,7 +17878,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String waLastSeen(int seconds) {
-    return 'Последняя связь $seconds с назад';
+    return '$seconds с назад';
   }
 
   @override
@@ -18796,8 +17935,8 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String waSnapshot(int size) {
-    return 'Снимок · $size байт';
+  String waSnapshot(String size) {
+    return 'Снимок · $size';
   }
 
   @override
@@ -19078,20 +18217,11 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get temporaryJumpPickerTitle =>
-      'Подключение через временный промежуточный хост';
-
-  @override
-  String temporaryJumpPickerHint(String name) {
-    return 'Действует только для этой вкладки. Сохранённые настройки $name не изменяются.';
-  }
+  String get temporaryJumpPickerTitle => 'Временный промежуточный хост';
 
   @override
   String get temporaryJumpPickerEmpty =>
       'Нет других SSH-хостов, которые можно использовать как промежуточные.';
-
-  @override
-  String get temporaryJumpPickerNoMatch => 'Подходящих хостов нет.';
 
   @override
   String get temporaryJumpPickerSavedRoute =>
@@ -19103,13 +18233,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get webUpdateDownloading =>
       'Новая веб-версия загружается в фоне. Можно продолжать работу: страница остаётся на текущей версии, пока загрузка не завершится и вы не перезагрузите её.';
-
-  @override
-  String get syncUpToDate => 'Всё синхронизировано';
-
-  @override
-  String get syncHealthAllSynced =>
-      'Это устройство синхронизировано с сервером.';
 
   @override
   String get syncHealthSyncingNow =>
@@ -19221,11 +18344,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get recordHistoryNotAvailable =>
       'История версий недоступна на этом сервере.';
-
-  @override
-  String recordHistoryKeepsLimit(int count) {
-    return 'Сервер хранит последние версии каждой записи: $count.';
-  }
 
   @override
   String get recordHistoryOpCreated => 'Создание';
@@ -19403,12 +18521,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get keychainNoMatchesHint => 'Измените запрос или покажите все типы.';
 
   @override
-  String get devicesStatusActive => 'Активно';
-
-  @override
-  String get devicesStatusRevoked => 'Отозвано';
-
-  @override
   String get devicesStatusUnknown => 'Статус неизвестен';
 
   @override
@@ -19434,16 +18546,16 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get devicesDetails => 'Сведения';
+
+  @override
+  String devicesLastActive(String date) {
+    return 'Активность: $date';
+  }
+
+  @override
   String devicesRevokedCount(int count) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: '$count отозванного',
-      many: '$count отозванных',
-      few: '$count отозванных',
-      one: '$count отозванное',
-    );
-    return '$_temp0';
+    return 'Отозванные устройства ($count)';
   }
 
   @override
@@ -19678,10 +18790,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Подключите USB-адаптер последовательного порта (OTG)';
 
   @override
-  String get usbSerialNoAdaptersDetail =>
-      'Подключите адаптер через OTG-кабель или переходник и нажмите «Обновить».';
-
-  @override
   String get usbSerialNoUsbHost =>
       'Это устройство не поддерживает режим USB-хоста (OTG), поэтому USB-адаптеры последовательного порта недоступны.';
 
@@ -19742,8 +18850,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get legacySshCompatibility => 'Совместимость со старым SSH';
 
   @override
-  String get legacySshCompatibilityHelp =>
-      'Разрешает устаревшие алгоритмы шифрования и подписи, необходимые некоторым устройствам Cisco IOS.';
+  String get legacySshCompatibilityHelp => 'Разрешает слабые старые алгоритмы';
 
   @override
   String sshAlgorithmNegotiationFailed(String endpoint) {
@@ -19753,10 +18860,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get mobaXtermImportChoose =>
       'Выбрать сеансы MobaXterm (.mxtsessions / .ini)';
-
-  @override
-  String get mobaXtermImportHelp =>
-      'MobaXterm: щёлкните правой кнопкой «User sessions» и экспортируйте сеансы в файл .mxtsessions или выберите MobaXterm.ini. Импортируются сеансы SSH, SFTP, Telnet, RDP и VNC; папки становятся группами, а шлюзы SSH — промежуточными хостами. Сохранённые пароли и файлы закрытых ключей не импортируются.';
 
   @override
   String get mobaXtermIssueNoSessions =>
@@ -20149,19 +19252,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get tabDuplicateSwitchToCopy => 'Переходить на дубликат вкладки';
 
   @override
-  String get settingsTerminalDescription =>
-      'Настройте размер шрифта, цвета, историю вывода и подсветку слов в терминале.';
-
-  @override
   String get settingsConnectionsTitle => 'Подключения';
-
-  @override
-  String get settingsConnectionsDescription =>
-      'Настройте автоматическое переподключение сеансов и проверку доступности SSH-соединений.';
-
-  @override
-  String get settingsDataMigrationDescription =>
-      'Переносите хосты из других приложений, импортируйте и экспортируйте зашифрованные архивы.';
 
   @override
   String get serialDetectedPorts => 'Обнаруженные порты';
@@ -20292,30 +19383,8 @@ class AppLocalizationsRu extends AppLocalizations {
       'Выберите не менее двух подключённых хостов.';
 
   @override
-  String get cloudSshRunning => 'Серверы в облаке';
-
-  @override
-  String get cloudSshEmpty => 'Нет запущенных облачных окон';
-
-  @override
-  String get cloudSshRememberChoice =>
-      'Выбор сохраняется для этого хоста. Его можно изменить в редакторе.';
-
-  @override
-  String get cloudSshAskFirst => 'Выбрать при первом подключении';
-
-  @override
-  String get cloudSshConnectionMode => 'Источник подключения';
-
-  @override
   String get cloudSshConnectionFailed =>
       'Облачный сервер не смог открыть SSH-терминал. Проверьте доступность адреса с сервера и данные входа SSH. Для частных адресов необходим маршрут с облачного сервера.';
-
-  @override
-  String get cloudSshConnectTitle => 'Подключение к серверу';
-
-  @override
-  String get cloudSshDirect => 'С этого устройства';
 
   @override
   String get cloudSshStart => 'Server Sync';
@@ -20343,12 +19412,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get cloudSshCloseWindow => 'Завершить SSH';
-
-  @override
-  String get cloudSshChooseWindow => 'Выберите облачное окно';
-
-  @override
-  String get cloudSshNewWindow => 'Новый SSH-сеанс';
 
   @override
   String get cloudSshHostNeedsSync =>
@@ -20383,9 +19446,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get deviceCodeApproveButton => 'Подтвердить вход';
-
-  @override
-  String get deviceCodeApproved => 'Вход подтверждён. Вернитесь в терминал.';
 
   @override
   String get deviceCodeInvalid =>
@@ -20500,10 +19560,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get connectViaCloud => 'Подключиться через облако';
-
-  @override
-  String get saveAndConnectViaCloud =>
-      'Сохранить изменения и подключиться с сервера.';
 
   @override
   String get keybarWinGuidance =>
@@ -21552,9 +20608,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get icloudMode => 'Рабочее пространство iCloud';
 
   @override
-  String get icloudBadge => 'iCloud';
-
-  @override
   String get icloudWorkspaceDescription =>
       'Сквозное шифрование и синхронизация хостов, учётных данных, сниппетов и ключей хостов между iPhone, iPad и Mac через личную базу iCloud без собственного сервера.';
 
@@ -21655,9 +20708,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String icloudSyncSummaryCounts(int records, int knownHosts) {
     return 'Записей: $records · SSH-ключей хостов: $knownHosts';
   }
-
-  @override
-  String get hostChooseWindow => 'Выберите окно';
 
   @override
   String get hostNewConnection => 'Новое подключение';
@@ -21772,10 +20822,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get mpUiProtocols => 'Протоколы';
-
-  @override
-  String get mpUiProtocolsHelp =>
-      'У каждого протокола свои порт и данные входа. Выберите протокол для редактирования.';
 
   @override
   String get mpUiAddProtocol => 'Добавить протокол';
@@ -22515,6 +21561,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get sessionJoinStarter => 'Начал сеанс';
 
   @override
+  String get sessionJoinUnverified => 'Не удалось проверить устройство';
+
+  @override
+  String get sessionJoinFailed => 'Не удалось открыть общий доступ';
+
+  @override
   String get sessionJoinYou => 'Вы';
 
   @override
@@ -22528,15 +21580,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get vaultManagerDevicesTitle => 'Сначала обновите устройства';
-
-  @override
-  String get vaultManagerColumnPerson => 'Участник';
-
-  @override
-  String get vaultManagerColumnDevice => 'Устройство';
-
-  @override
-  String get vaultManagerColumnRole => 'Роль';
 
   @override
   String get vaultManagerTakeOver => 'Стать владельцем';
@@ -22723,11 +21766,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get adminConfigured => 'Настроено';
 
   @override
-  String adminLocalTime(String time) {
-    return '$time (местное время)';
-  }
-
-  @override
   String get adminIsolatedCopy => 'Изолированная копия';
 
   @override
@@ -22773,12 +21811,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get adminInvitationDetails => 'Сведения о приглашении';
-
-  @override
-  String get vaultMemberInvited => 'ПРИГЛАШЁН';
-
-  @override
-  String get vaultMemberExpired => 'ИСТЕКЛО';
 
   @override
   String get vaultStatusUnavailable => 'НЕДОСТУПЕН';
@@ -22955,6 +21987,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get hostsColorPurple => 'Фиолетовый';
 
   @override
+  String get hostsColorOther => 'Другой цвет';
+
+  @override
   String get desktopSoundMute => 'Выключить звук';
 
   @override
@@ -23061,4 +22096,94 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get iosProbeLink => 'Проверить связь';
+
+  @override
+  String get adminQuotaRange => 'Введите от 1 МиБ до 1 ТиБ.';
+
+  @override
+  String get adminQuotaUpdated => 'Квота обновлена.';
+
+  @override
+  String get adminInvite => 'Пригласить';
+
+  @override
+  String get adminIssuedBy => 'Кем выдано';
+
+  @override
+  String get adminValidFor => 'Срок';
+
+  @override
+  String get waHeartbeat => 'Последняя связь';
+
+  @override
+  String waDaysAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count дней назад',
+      few: '$count дня назад',
+      one: '$count день назад',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String localTermiusHostsSynced(int created, int updated) {
+    return 'Хосты Termius синхронизированы: добавлено $created, обновлено $updated';
+  }
+
+  @override
+  String get vaultAccessPending => 'Ожидает доступа';
+
+  @override
+  String get vaultManagerDormantTitle =>
+      'Не использовались 30 дней: обновите перед входом';
+
+  @override
+  String errorServerFailed(String code) {
+    return 'Ошибка на сервере ($code)';
+  }
+
+  @override
+  String errorServerBusy(String code) {
+    return 'Сервер пока не может выполнить это ($code)';
+  }
+
+  @override
+  String errorForbidden(String code) {
+    return 'Нет прав на это действие ($code)';
+  }
+
+  @override
+  String errorNotFound(String code) {
+    return 'Сервер не нашёл этот объект ($code)';
+  }
+
+  @override
+  String errorConflict(String code) {
+    return 'Данные изменились. Обновите и повторите ($code)';
+  }
+
+  @override
+  String errorTooLarge(String code) {
+    return 'Превышен допустимый сервером размер ($code)';
+  }
+
+  @override
+  String errorRejected(String code) {
+    return 'Сервер отклонил запрос ($code)';
+  }
+
+  @override
+  String get errorNoResponse => 'Сервер не отвечает';
+
+  @override
+  String get errorUnreadableData => 'Не удалось прочитать данные';
+
+  @override
+  String get errorSnapshotTooLarge =>
+      'На сервере больше данных, чем может загрузить это устройство. Локальный кэш и неотправленные изменения сохранены.';
+
+  @override
+  String get auditOtherAccount => 'Другая учётная запись';
 }

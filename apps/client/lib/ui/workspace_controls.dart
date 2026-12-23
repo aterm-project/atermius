@@ -30,6 +30,7 @@ class WorkspaceAction {
     this.enabled = true,
     this.destructive = false,
     this.checked = false,
+    this.shortcut,
   }) : children = const [],
        _kind = _WorkspaceActionKind.action;
 
@@ -42,6 +43,7 @@ class WorkspaceAction {
     this.children, {
     this.enabled = true,
   }) : run = _noAction,
+       shortcut = null,
        destructive = false,
        checked = false,
        _kind = _WorkspaceActionKind.submenu;
@@ -56,6 +58,7 @@ class WorkspaceAction {
       destructive = false,
       checked = false,
       children = const [],
+      shortcut = null,
       _kind = _WorkspaceActionKind.divider;
 
   static const _dividerId = '-';
@@ -67,6 +70,9 @@ class WorkspaceAction {
   final FutureOr<void> Function() run;
   final bool enabled;
   final bool destructive;
+
+  /// The keys that do the same, shown at the end of a context-menu row.
+  final String? shortcut;
 
   /// Marks the current choice in a set of alternatives (the open Vault).
   final bool checked;
@@ -226,6 +232,7 @@ Future<void> showWorkspaceContextMenu(
             child: AppMenuLabel(
               action.icon,
               action.label,
+              shortcut: action.shortcut,
               color: action.destructive
                   ? Theme.of(context).colorScheme.error
                   : null,

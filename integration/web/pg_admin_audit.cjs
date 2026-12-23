@@ -807,7 +807,8 @@ async function main() {
     await (await button('Edit quota')).click();
     await waitFor(() => hasVisibleSemanticText('Edit Vault quota'));
     const requestedQuota = String(adminVault.quota_bytes + (1 << 30));
-    await fill('Quota in bytes', requestedQuota);
+    // The editor opens in GiB for a quota of 1 GiB and up.
+    await fill('Quota', String(Number(requestedQuota) / 2 ** 30));
     setStage('save PostgreSQL Vault quota through Settings');
     vaultStart = adminVaultResponses.length;
     await (await button('Save quota')).click();

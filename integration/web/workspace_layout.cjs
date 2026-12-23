@@ -994,8 +994,8 @@ async function observeWorkspaceSaveFeedback(page, workspaceName) {
       if (body.includes('Workspace saved encrypted to this Vault.') ||
           body.includes('工作区已加密保存')) return 'save-success-notice';
       if (body.includes('请先打开至少一个终端标签')) return 'no-terminal-tabs';
-      if (body.includes('终端引用的主机已不在当前 Vault')) return 'stale-terminal-host';
-      if (body.includes('工作区只能新增引用当前 Vault 中现有的主机')) return 'missing-active-host';
+      if (body.includes('终端引用的主机已不在当前保险库')) return 'stale-terminal-host';
+      if (body.includes('工作区只能新增引用当前保险库中现有的主机')) return 'missing-active-host';
       const visibleAlert = [...document.querySelectorAll('[role="alert"]')]
         .some((node) => {
           const rect = node.getBoundingClientRect();
@@ -1167,8 +1167,8 @@ async function splitWorkspaceSaveSnapshot(page, splitName) {
         'Split workspaces require exactly two Hosts.',
         'Workspace could not be saved',
         'Split Workspace could not be saved',
-        '工作区只能新增引用当前 Vault 中现有的主机。',
-        '此 Vault 正处于删除宽限期',
+        '工作区只能新增引用当前保险库中现有的主机。',
+        '此保险库正处于删除宽限期',
         '此记录在另一设备上已更新',
       ].some((prefix) =>
         `${node.getAttribute('aria-label') || ''} ${node.innerText || node.textContent || ''}`
@@ -1184,7 +1184,7 @@ async function splitWorkspaceSaveSnapshot(page, splitName) {
       if (text.includes('selected Hosts is no longer') ||
           text.includes('工作区只能新增引用')) return 'host-reference';
       if (text.includes('Vault') || text.includes('vault') ||
-          text.includes('请先选择一个 Vault')) return 'vault-context';
+          text.includes('请先选择一个保险库')) return 'vault-context';
       if (text.includes('REVISION_CONFLICT') || text.includes('另一设备上已更新')) {
         return 'revision';
       }
@@ -1638,7 +1638,7 @@ async function installSplitSaveFeedbackProbe(page) {
     };
     const classify = (text) => {
       if (/selected Hosts is no longer|工作区只能新增引用/i.test(text)) return 'host-reference';
-      if (/Vault|vault|请先选择一个 Vault/i.test(text)) return 'vault-context';
+      if (/Vault|vault|请先选择一个保险库/i.test(text)) return 'vault-context';
       if (/REVISION_CONFLICT|另一设备上已更新/i.test(text)) return 'revision';
       if (/split_ratio_basis_points|exactly two Hosts|Workspace name must/i.test(text)) return 'format';
       if (/FormatException|invalid argument/i.test(text)) return 'format-error';
@@ -1666,8 +1666,8 @@ async function installSplitSaveFeedbackProbe(page) {
           'Split workspaces require exactly two Hosts.',
           'Workspace could not be saved',
           'Split Workspace could not be saved',
-          '工作区只能新增引用当前 Vault 中现有的主机。',
-          '此 Vault 正处于删除宽限期',
+          '工作区只能新增引用当前保险库中现有的主机。',
+          '此保险库正处于删除宽限期',
           '此记录在另一设备上已更新',
         ].some((prefix) => text.includes(prefix));
         if (!roleAlert && !liveRegion && !knownFeedback) continue;
@@ -8828,8 +8828,8 @@ async function main() {
         if (body.includes(workspaceName)) return 'workspace-name-visible';
         if (body.includes('加密同步有序终端标签和 Host 引用')) return 'workspace-page-visible';
         if (body.includes('请先打开至少一个终端标签')) return 'no-terminal-tabs';
-        if (body.includes('终端引用的主机已不在当前 Vault')) return 'stale-terminal-host';
-        if (body.includes('工作区只能新增引用当前 Vault 中现有的主机')) return 'missing-active-host';
+        if (body.includes('终端引用的主机已不在当前保险库')) return 'stale-terminal-host';
+        if (body.includes('工作区只能新增引用当前保险库中现有的主机')) return 'missing-active-host';
         if (body.includes('Workspace saved encrypted to this Vault.')) return 'save-handler-returned';
         if (body.includes('工作区已加密保存')) return 'save-handler-returned';
         if (body.includes('Save workspace')) return 'save-dialog-still-open';

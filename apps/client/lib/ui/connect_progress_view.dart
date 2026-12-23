@@ -286,8 +286,9 @@ class ConnectProgressPane extends StatelessWidget {
           // controls become icon buttons (same keys, tooltips) instead of
           // overflowing.
           compact: constraints.maxWidth < 260 || constraints.maxHeight < 220,
-          // A small phone: only Retry keeps its label, so the reason of the
-          // failure above the buttons stays readable.
+          // A small phone: only Retry keeps its label and the host's name and
+          // address are cut short, so the reason of the failure above the
+          // buttons stays readable.
           tight:
               constraints.maxWidth < 360 &&
               constraints.maxHeight <
@@ -414,25 +415,27 @@ class ConnectProgressPane extends StatelessWidget {
               semanticsLabel: l10n.connectProgressStageConnecting,
             ),
           )
-        else
+        else if (!tight)
           Icon(
             failed ? Icons.error_outline_rounded : Icons.stop_circle_outlined,
             size: 30,
             color: failed ? palette.red : palette.muted,
           ),
-        const SizedBox(height: 12),
+        if (loading || !tight) const SizedBox(height: 12),
         Text(
           heading,
           key: const ValueKey('connect_progress_title'),
+          maxLines: tight ? 2 : null,
+          overflow: tight ? TextOverflow.ellipsis : null,
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
-        if (detail != null && detail!.isNotEmpty) ...[
+        if (!tight && detail != null && detail!.isNotEmpty) ...[
           const SizedBox(height: 4),
           Text(
             detail!,
             textAlign: TextAlign.center,
-            maxLines: 2,
+            maxLines: tight ? 1 : 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(color: palette.muted, fontSize: 12),
           ),
@@ -448,7 +451,7 @@ class ConnectProgressPane extends StatelessWidget {
             style: TextStyle(color: palette.muted, fontSize: 12),
           ),
         ],
-        const SizedBox(height: 12),
+        SizedBox(height: tight ? 8 : 12),
         Semantics(
           liveRegion: true,
           child: Text(
@@ -464,6 +467,17 @@ class ConnectProgressPane extends StatelessWidget {
             style: TextStyle(color: failed ? palette.red : null, height: 1.4),
           ),
         ),
+        // On a small phone the address follows the reason.
+        if (tight && detail != null && detail!.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            detail!,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: palette.muted, fontSize: 12),
+          ),
+        ],
         if (!loading && !canRetry) ...[
           const SizedBox(height: 8),
           Text(
@@ -485,7 +499,7 @@ class ConnectProgressPane extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Flexible(child: SingleChildScrollView(child: info)),
+              Flexible(child: _ScrollingText(child: info)),
               SizedBox(height: compact ? 8 : 16),
               Wrap(
                 alignment: WrapAlignment.center,
@@ -499,6 +513,37 @@ class ConnectProgressPane extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Scrolls text that does not fit, with the scrollbar showing that there is
+/// more: without it a long reason only looks cut off.
+class _ScrollingText extends StatefulWidget {
+  const _ScrollingText({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_ScrollingText> createState() => _ScrollingTextState();
+}
+
+class _ScrollingTextState extends State<_ScrollingText> {
+  final _controller = ScrollController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scrollbar(
+    controller: _controller,
+    thumbVisibility: true,
+    child: SingleChildScrollView(
+      controller: _controller,
+      child: widget.child,
+    ),
+  );
 }
 
 /// Non-secret one-line endpoint for the progress surface, e.g.

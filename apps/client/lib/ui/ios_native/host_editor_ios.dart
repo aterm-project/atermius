@@ -308,10 +308,9 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
 
         // 4. 高级折叠区（跳板机、标签、桌面协议扩展）
         IosListSection(
-          footer: _iosAdvancedExpanded && _showsJumpHost
-              ? (unavailableJumpHost
-                    ? l10n.thisSavedJumpHostIsUnavailable
-                    : l10n.routeThroughUpTo8Hosts)
+          footer:
+              _iosAdvancedExpanded && _showsJumpHost && unavailableJumpHost
+              ? l10n.thisSavedJumpHostIsUnavailable
               : null,
           children: [
             IosListRow(
@@ -489,7 +488,6 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
     return IosListSection(
       key: ValueKey('${prefix}_protocols'),
       header: l10n.mpUiProtocols,
-      footer: l10n.mpUiProtocolsHelp,
       children: [
         for (final protocol in _protocolsInOrder)
           IosListRow(

@@ -759,7 +759,14 @@ class _DialogFrameLayerState extends State<DialogFrameLayer> {
     Size window,
     MediaQueryData media,
   ) {
-    final scale = dialogFrameScale(size, window);
+    // A finger's device: dialogs scroll in a short room there, and shrinking
+    // them would shrink their buttons below a finger's size.
+    final scale = dialogFrameScale(
+      size,
+      window,
+      touch: defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS,
+    );
     final room = Size(size.width / scale, size.height / scale);
     return Positioned(
       key: frame.hostKey,
@@ -836,10 +843,15 @@ const dialogFrameMinRoom = Size(360, 600);
 
 /// How much a frame of [frame] size in a window of [window] size scales its
 /// dialogs: 1 when the frame has [dialogFrameMinRoom], less for a small pane.
-double dialogFrameScale(Size frame, Size window) {
+double dialogFrameScale(Size frame, Size window, {bool touch = false}) {
   if (frame.isEmpty) return 1;
   final width = math.min(dialogFrameMinRoom.width, window.width);
-  final height = math.min(dialogFrameMinRoom.height, window.height);
+  // Touch: little more than a keyboard leaves of a phone, so that dialogs
+  // above it keep their size and scroll.
+  final height = math.min(
+    touch ? 320.0 : dialogFrameMinRoom.height,
+    window.height,
+  );
   return math.min(1.0, math.min(frame.width / width, frame.height / height));
 }
 

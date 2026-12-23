@@ -7,6 +7,7 @@ import '../api/insecure_server.dart';
 WebSocketChannel createTerminalCollaborationWebSocketChannel(
   Uri uri, {
   InsecureServerPermission? insecure,
+  String? origin,
 }) => HtmlWebSocketChannel.connect(uri);
 
 int? terminalCollaborationWebSocketBufferedAmount(WebSocketChannel channel) =>

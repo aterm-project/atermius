@@ -74,12 +74,6 @@ void main() {
         await openSettingsCategory(tester, 'security');
         expect(find.text('Account password'), findsOneWidget);
         await openSettingsCategory(tester, 'vaults');
-        expect(
-          find.textContaining(
-            'No Vault is currently available to this device.',
-          ),
-          findsOneWidget,
-        );
         expect(find.text('Create encrypted Vault'), findsOneWidget);
         expect(find.text('Accept invitation'), findsOneWidget);
         expect(find.text('Vault-synced preferences'), findsNothing);

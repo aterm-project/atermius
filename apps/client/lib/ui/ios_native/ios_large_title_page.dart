@@ -250,6 +250,26 @@ class IosBackButton extends StatelessWidget {
   }
 }
 
+/// A page title stays on one line: a longer one (Russian, large text) shrinks
+/// by up to a quarter before it is cut, instead of wrapping out of the bar.
+class _FittedTitle extends StatelessWidget {
+  const _FittedTitle(this.title);
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: AlignmentDirectional.centerStart,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: constraints.maxWidth / 0.75),
+        child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
+    ),
+  );
+}
+
 /// 大标题页骨架：`CupertinoSliverNavigationBar`（34pt→17pt 折叠、滚动后毛玻璃）
 /// + 可选搜索槽 + 下拉刷新 + 自动底部留白（读取 MediaQuery 与 [IosChromeInsets]）。
 ///
@@ -334,7 +354,7 @@ class IosLargeTitlePage extends StatelessWidget {
     // A clear bar must not blur the wallpaper behind it either: the page
     // would show a soft band under the bar and a sharp image below it.
     final barBlur = !clearBar;
-    final titleText = Text(title);
+    final titleText = _FittedTitle(title);
     final bottom = iosScrollBottomPadding(context);
 
     // 二级详情页（largeTitle: false）或横屏紧凑高度：使用固定 44pt CupertinoNavigationBar，

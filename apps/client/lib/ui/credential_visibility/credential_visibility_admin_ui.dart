@@ -318,7 +318,6 @@ class _CredentialVisibilityAdminCardState
               isExpanded: true,
               decoration: InputDecoration(
                 labelText: l10n.cvAdminDefaultMode,
-                isDense: true,
               ),
               items: [
                 for (final mode in CredentialVisibilityMode.values)
@@ -860,7 +859,6 @@ class CredentialVisibilityInvitationField extends StatelessWidget {
         isExpanded: true,
         decoration: InputDecoration(
           labelText: l10n.cvSectionTitle,
-          isDense: true,
         ),
         items: [
           DropdownMenuItem<CredentialVisibilityMode?>(
@@ -1284,7 +1282,7 @@ class CredentialEscrowHostTile extends StatelessWidget {
         ),
         label: l10n.cvViewerAddress,
         value:
-            '${host.address}:${endpoint.port} · ${endpoint.protocol.name.toUpperCase()}',
+            '${displayEndpoint(host.address, endpoint.port)} · ${endpoint.protocol.name.toUpperCase()}',
       ),
       if (endpoint.username.isNotEmpty)
         _EscrowField(label: l10n.cvViewerUsername, value: endpoint.username),

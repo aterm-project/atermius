@@ -300,64 +300,52 @@ class _AdminRolesSectionState extends State<AdminRolesSection> {
     final roles = _roles;
     return SettingsCards(
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(17),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.adminRoleSection,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                    ),
-                    if (app.canInstance(InstanceCapability.rolesWrite))
-                      TextButton.icon(
-                        key: const ValueKey('admin_roles_give'),
-                        // A role is given from the account's details.
-                        onPressed: () => AdminPanel.requestSection('users'),
-                        icon: const Icon(Icons.add, size: 18),
-                        label: Text(l10n.adminRoleGive),
-                      ),
-                    IconButton(
-                      key: const ValueKey('admin_roles_refresh'),
-                      tooltip: l10n.refresh,
-                      onPressed: _loading ? null : () => unawaited(_load()),
-                      icon: const Icon(Icons.refresh_rounded),
-                    ),
-                  ],
+        AdminCard(
+          title: l10n.adminRoleSection,
+          primary: !app.canInstance(InstanceCapability.rolesWrite)
+              ? null
+              : TextButton.icon(
+                  key: const ValueKey('admin_roles_give'),
+                  // A role is given from the account's details.
+                  onPressed: () => AdminPanel.requestSection('users'),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(l10n.adminRoleGive),
                 ),
-                if (_loading) const LinearProgressIndicator(),
-                if (_error case final error?)
-                  Text(
-                    adminErrorText(context, error),
-                    style: TextStyle(color: palette.red),
-                  ),
-                if (!_twoStepAvailable)
-                  Text(
-                    l10n.adminRoleNoTwoStepServer,
-                    key: const ValueKey('admin_roles_no_two_step'),
-                    style: TextStyle(color: palette.orange, fontSize: 12),
-                  ),
-                if (roles != null && roles.isEmpty)
-                  Text(
-                    l10n.adminRoleEmpty,
-                    style: TextStyle(color: palette.muted, fontSize: 12),
-                  )
-                else if (roles != null) ...[
-                  const SizedBox(height: 10),
-                  _RolesTable(
-                    roles: roles,
-                    openId: _openId,
-                    onOpen: (entry) => unawaited(_open(entry)),
-                  ),
-                ],
-              ],
+          actions: [
+            IconButton(
+              key: const ValueKey('admin_roles_refresh'),
+              tooltip: l10n.refresh,
+              onPressed: _loading ? null : () => unawaited(_load()),
+              icon: const Icon(Icons.refresh_rounded),
             ),
-          ),
+          ],
+          children: [
+            if (_loading) const LinearProgressIndicator(),
+            if (_error case final error?)
+              Text(
+                adminErrorText(context, error),
+                style: TextStyle(color: palette.red),
+              ),
+            if (!_twoStepAvailable)
+              Text(
+                l10n.adminRoleNoTwoStepServer,
+                key: const ValueKey('admin_roles_no_two_step'),
+                style: TextStyle(color: palette.orange, fontSize: 12),
+              ),
+            if (roles != null && roles.isEmpty)
+              Text(
+                l10n.adminRoleEmpty,
+                style: TextStyle(color: palette.muted, fontSize: 12),
+              )
+            else if (roles != null) ...[
+              const SizedBox(height: 10),
+              _RolesTable(
+                roles: roles,
+                openId: _openId,
+                onOpen: (entry) => unawaited(_open(entry)),
+              ),
+            ],
+          ],
         ),
       ],
     );

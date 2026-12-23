@@ -960,7 +960,7 @@ async function main() {
           shownSchedule.last_run.status === 'succeeded',
         'schedule UI refresh did not return the durable successful run');
       await waitFor(() => hasVisibleSemanticText(adminPage, 'Succeeded'));
-      await waitFor(() => hasVisibleSemanticText(adminPage, 'Archive bytes'));
+      await waitFor(() => hasVisibleSemanticText(adminPage, 'Archive size'));
       await waitFor(() => hasVisibleSemanticText(adminPage, 'Scheduled for'));
       const rendered = await pageVisibleText(adminPage);
       const formattedBytes = `${new Intl.NumberFormat('en-US').format(run.archive_bytes)} bytes`;

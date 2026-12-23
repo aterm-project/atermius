@@ -23,6 +23,7 @@ import 'mcp_activity_panel.dart';
 import 'responsive_layout.dart';
 import 'settings_scaffold.dart';
 import 'surfaces.dart';
+import 'whole_words.dart';
 
 /// Localized name of an MCP access level, shared by every MCP surface.
 String mcpAccessModeLabel(AppLocalizations l10n, McpAccessMode mode) =>
@@ -1417,11 +1418,13 @@ class _McpSettingsPanelState extends State<McpSettingsPanel> {
   /// Horizontal padding of [_actionStyle].
   static const _actionPadding = 10.0;
 
-  /// Compact icon + text action under a value.
-  static const _actionStyle = ButtonStyle(
-    visualDensity: VisualDensity.compact,
-    iconSize: WidgetStatePropertyAll(16),
-    padding: WidgetStatePropertyAll(
+  /// Compact icon + text action under a value; full size for a finger.
+  ButtonStyle get _actionStyle => ButtonStyle(
+    visualDensity: AppDensity.of(context).isCompact
+        ? VisualDensity.compact
+        : null,
+    iconSize: const WidgetStatePropertyAll(16),
+    padding: const WidgetStatePropertyAll(
       EdgeInsets.symmetric(horizontal: _actionPadding),
     ),
   );
@@ -1961,13 +1964,13 @@ class _McpSettingsPanelState extends State<McpSettingsPanel> {
             if (hosts.length > 6) ...[
               const SizedBox(height: 12),
               TextField(
+                textAlignVertical: TextAlignVertical.center,
                 key: const ValueKey('mcp_machine_search'),
                 controller: _query,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   labelText: l10n.mcpSearchMachines,
                   prefixIcon: const Icon(Icons.search),
-                  isDense: true,
                 ),
                 onChanged: (_) => setState(
                   () => _visibleMachines = McpSettingsPanel.machinePageSize,
@@ -2062,7 +2065,6 @@ class _McpSettingsPanelState extends State<McpSettingsPanel> {
         isExpanded: true,
         isDense: true,
         decoration: InputDecoration(
-          isDense: true,
           prefixIcon: Icon(mcpAccessModeIcon(effective), size: 18),
           prefixIconConstraints: const BoxConstraints(
             minWidth: 36,
@@ -2472,7 +2474,9 @@ class _Segments<T extends Object> extends StatelessWidget {
                             option,
                             style,
                             radius: blockRadius,
-                            minHeight: density.controlHeight - 2 * _inset,
+                            minHeight: density.isCompact
+                                ? density.controlHeight - 2 * _inset
+                                : 48,
                             icons: icons,
                             color: !enabled
                                 ? palette.muted.withValues(alpha: .5)
@@ -2527,15 +2531,17 @@ class _Segments<T extends Object> extends StatelessWidget {
                     const SizedBox(width: 6),
                   ],
                 Flexible(
-                  child: Text(
-                    option.label,
-                    maxLines: 2,
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                    style: style?.copyWith(
-                      color: color,
-                      height: 1.2,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  child: WholeWords(
+                    child: Text(
+                      option.label,
+                      textAlign: TextAlign.center,
+                      style: style?.copyWith(
+                        color: color,
+                        height: 1.2,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                      ),
                     ),
                   ),
                 ),

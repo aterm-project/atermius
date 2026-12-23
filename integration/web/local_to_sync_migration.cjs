@@ -3584,7 +3584,7 @@ async function main() {
         '本地存储写入中断',
         '请先释放存储空间',
         '重新加载页面',
-        '同步 Vault 已切换',
+        '同步保险库已切换',
         '本地迁移日志已保留',
       ];
       const visibleSemantics = [...document.querySelectorAll('flt-semantics')].filter((element) => {

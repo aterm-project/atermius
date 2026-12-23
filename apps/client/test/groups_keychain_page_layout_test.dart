@@ -396,7 +396,7 @@ void main() {
 
         expect(_inRow('c-key', find.text('1 host · 1 group')), findsOneWidget);
         expect(
-          _inRow('c-key', find.text('Host “db-primary”, Group "Production"')),
+          _inRow('c-key', find.text('db-primary, Group "Production"')),
           findsOneWidget,
         );
         expect(_inRow('c-cert', find.text('2 hosts')), findsOneWidget);

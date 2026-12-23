@@ -197,7 +197,7 @@ void main() {
       expect(find.text('Accepted by adapter (7 UTC days)'), findsNWidgets(2));
       expect(find.text('Invalid token (7 UTC days)'), findsNWidgets(2));
       expect(find.text('Retryable failure (7 UTC days)'), findsNWidgets(2));
-      expect(find.textContaining('2026-10-05 – 2026-10-11'), findsOneWidget);
+      expect(find.textContaining('Oct 5, 2026 – Oct 11, 2026'), findsOneWidget);
       expect(find.text('12'), findsOneWidget);
       expect(find.text('device-secret'), findsNothing);
 

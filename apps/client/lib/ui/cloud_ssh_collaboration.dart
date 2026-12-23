@@ -1,6 +1,6 @@
-// Joining a colleague's Server Sync window (`cloud_ssh_join_v1`): the waiting
-// state of a request, and who is in a shared window with who has the
-// keyboard.
+// Joining a colleague's session, a Server Sync window (`cloud_ssh_join_v1`)
+// or a directly connected terminal (`terminal_join_v1`): the waiting state of a
+// request, and who is in a shared window with who has the keyboard.
 import 'dart:async';
 
 import 'package:clock/clock.dart';
@@ -19,7 +19,7 @@ import 'mcp_ui_protected.dart';
 /// answers. True once approved; cancelling or leaving withdraws the request.
 Future<bool> showCloudSshJoinDialog(
   BuildContext context,
-  CloudSshApi api,
+  SharedJoinApi api,
   CloudSshJoinable window,
 ) async =>
     await showAppDialog<bool>(
@@ -34,7 +34,7 @@ enum _JoinState { waiting, denied, expired, busy, gone }
 class _JoinDialog extends StatefulWidget {
   const _JoinDialog({required this.api, required this.window});
 
-  final CloudSshApi api;
+  final SharedJoinApi api;
   final CloudSshJoinable window;
 
   @override
@@ -170,7 +170,7 @@ class _JoinDialogState extends State<_JoinDialog> {
   }
 }
 
-/// [child] (a Server Sync window's terminal) with the shared window's
+/// [child] (a session's terminal) with the shared window's
 /// participants and requests over its top right corner. Nothing is added
 /// while the window is not shared.
 class CloudSshSessionOverlay extends StatelessWidget {
@@ -209,7 +209,7 @@ class CloudSshSessionOverlay extends StatelessWidget {
                 alignment: AlignmentDirectional.topEnd,
                 child: CloudSshParticipants(
                   roster: roster,
-                  attachment: () => app.terminalTabFor(tabId)?.cloudSsh,
+                  attachment: () => app.sharedWindowFor(tabId),
                 ),
               ),
             );
@@ -229,7 +229,7 @@ class CloudSshParticipants extends StatefulWidget {
   });
 
   final CloudSshRoster roster;
-  final CloudSshAttachment? Function() attachment;
+  final SharedWindowActions? Function() attachment;
 
   @override
   State<CloudSshParticipants> createState() => _CloudSshParticipantsState();
@@ -257,7 +257,7 @@ class _CloudSshParticipantsState extends State<CloudSshParticipants> {
   }
 
   /// An AI tool never lets anybody in or hands over the keyboard.
-  void _act(void Function(CloudSshAttachment attachment) action) {
+  void _act(void Function(SharedWindowActions attachment) action) {
     final attachment = widget.attachment();
     if (attachment != null && !McpUiGuard.active) action(attachment);
   }
@@ -390,65 +390,78 @@ class _CloudSshParticipantsState extends State<CloudSshParticipants> {
     final l10n = context.l10n;
     final roster = widget.roster;
     final starter = roster.youAreStarter;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        for (final person in roster.participants)
-          Row(
-            key: ValueKey('session-participant-${person.userId}'),
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                person.userId == roster.controller
-                    ? Icons.keyboard_alt_outlined
-                    : Icons.visibility_outlined,
-                size: 16,
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  [
-                    person.username,
-                    if (person.userId == roster.you) l10n.sessionJoinYou,
-                    if (person.starter) l10n.sessionJoinStarter,
-                  ].join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    // As wide as its widest row: names start on one line, actions end on one.
+    return IntrinsicWidth(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final person in roster.participants)
+            Row(
+              key: ValueKey('session-participant-${person.userId}'),
+              children: [
+                Icon(
+                  person.userId == roster.controller
+                      ? Icons.keyboard_alt_outlined
+                      : Icons.visibility_outlined,
+                  size: 16,
                 ),
-              ),
-              if (starter && !person.starter)
-                IconButton(
-                  key: ValueKey('session-remove-${person.userId}'),
-                  tooltip: l10n.sessionJoinRemove,
-                  icon: const Icon(Icons.close, size: 16),
-                  onPressed: () => _act((a) => a.removeGuest(person.userId)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    [
+                      person.username,
+                      if (person.userId == roster.you) l10n.sessionJoinYou,
+                      if (person.starter) l10n.sessionJoinStarter,
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-            ],
-          ),
-        if (starter && !roster.youControl)
-          TextButton(
-            key: const ValueKey('session-take-control'),
-            onPressed: () => _act((a) => a.takeControl()),
-            child: Text(l10n.sessionJoinTakeControl),
-          ),
-        if (!starter && roster.youControl)
-          TextButton(
-            key: const ValueKey('session-give-back'),
-            onPressed: () => _act((a) => a.releaseControl()),
-            child: Text(l10n.sessionJoinGiveBack),
-          ),
-        if (!starter && !roster.youControl && roster.youMayControl)
-          TextButton(
-            key: const ValueKey('session-ask-control'),
-            onPressed: _asked == null ? _askForControl : null,
-            child: Text(
-              _asked == null
-                  ? l10n.sessionJoinAskControl
-                  : l10n.sessionJoinAsked,
+                if (starter &&
+                    !person.starter &&
+                    (widget.attachment()?.canRemove(person.userId) ?? false))
+                  IconButton(
+                    key: ValueKey('session-remove-${person.userId}'),
+                    tooltip: l10n.sessionJoinRemove,
+                    icon: const Icon(Icons.close, size: 16),
+                    onPressed: () => _act((a) => a.removeGuest(person.userId)),
+                  ),
+              ],
             ),
-          ),
-      ],
+          if (starter && !roster.youControl)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton(
+                key: const ValueKey('session-take-control'),
+                onPressed: () => _act((a) => a.takeControl()),
+                child: Text(l10n.sessionJoinTakeControl),
+              ),
+            ),
+          if (!starter && roster.youControl)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton(
+                key: const ValueKey('session-give-back'),
+                onPressed: () => _act((a) => a.releaseControl()),
+                child: Text(l10n.sessionJoinGiveBack),
+              ),
+            ),
+          if (!starter && !roster.youControl && roster.youMayControl)
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: TextButton(
+                key: const ValueKey('session-ask-control'),
+                onPressed: _asked == null ? _askForControl : null,
+                child: Text(
+                  _asked == null
+                      ? l10n.sessionJoinAskControl
+                      : l10n.sessionJoinAsked,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

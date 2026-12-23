@@ -1964,7 +1964,7 @@ async function main() {
     'Viewer account audit scope omitted the member’s own account events');
     setStage('Viewer selects Vault audit scope');
     viewerAuditAfter = apiEvents.length - 1;
-    await memberPage.getByText('当前 Vault', { exact: true }).click();
+    await memberPage.getByText('当前保险库', { exact: true }).click();
     const viewerVaultAuditEvent = await waitEvent(
       apiEvents, 'member', 'audit', viewerAuditAfter);
     assertStatus(viewerVaultAuditEvent, 200, 'viewer_vault_audit');
@@ -1979,14 +1979,14 @@ async function main() {
       (event) => event.scope === 'vault' && event.action === 'vault.created' &&
         event.vault_id !== expectedSharedVaultId).length;
     await waitFor(async () => await memberPage.getByText(
-      'Vault 范围审计仅对当前 Vault 的 Owner 和 Editor 开放；当前权限不会返回 Vault 事件。',
+      '保险库范围审计仅对当前保险库的所有者和编辑者开放；当前权限不会返回保险库事件。',
       { exact: true },
     ).count() === 1);
     const sharedInvitationAuditLabelCount = await memberPage.getByText(
       '成员邀请已接受', { exact: false },
     ).count();
     const personalVaultCreatedLabelCount = await memberPage.getByText(
-      'Vault 已创建', { exact: false },
+      '保险库已创建', { exact: false },
     ).count();
     assertThat(viewerSharedVaultAuditEvents.length === 0 &&
       viewerOtherVaultAuditEventCount > 0 &&
@@ -2134,7 +2134,7 @@ async function main() {
     const accountAuditEvent = await waitEvent(apiEvents, 'owner', 'audit', auditAfter);
     assertStatus(accountAuditEvent, 200, 'owner_account_audit');
     auditAfter = apiEvents.length - 1;
-    await ownerPage.getByText('当前 Vault', { exact: true }).click();
+    await ownerPage.getByText('当前保险库', { exact: true }).click();
     const vaultAuditEvent = await waitEvent(apiEvents, 'owner', 'audit', auditAfter);
     assertStatus(vaultAuditEvent, 200, 'owner_vault_audit');
     const auditPage = await vaultAuditEvent.payloadPromise;
@@ -2196,7 +2196,7 @@ async function main() {
       ['成员邀请已接受', 1],
       ['成员访问已撤销', 2],
       ['成员权限已更改', 2],
-      ['Vault 密钥已轮换', 4],
+      ['保险库密钥已轮换', 4],
     ];
     for (const [label, minimumCount] of auditLabels) {
       await waitFor(async () =>

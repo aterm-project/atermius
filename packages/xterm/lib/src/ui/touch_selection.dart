@@ -225,6 +225,7 @@ class TerminalTouchSelection extends StatefulWidget {
     required this.textStyle,
     required this.readOnly,
     required this.onPaste,
+    this.onSelectAll,
     required this.child,
   });
 
@@ -246,6 +247,8 @@ class TerminalTouchSelection extends StatefulWidget {
 
   /// Sends pasted clipboard text to the terminal.
   final ValueChanged<String> onPaste;
+
+  final VoidCallback? onSelectAll;
 
   final Widget child;
 
@@ -954,6 +957,14 @@ class TerminalTouchSelectionState extends State<TerminalTouchSelection> {
         ContextMenuButtonItem(
           type: ContextMenuButtonType.paste,
           onPressed: _paste,
+        ),
+      if (widget.onSelectAll != null)
+        ContextMenuButtonItem(
+          type: ContextMenuButtonType.selectAll,
+          onPressed: () {
+            widget.onSelectAll!();
+            showToolbarForSelection();
+          },
         ),
     ];
     if (items.isEmpty) return null;

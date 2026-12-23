@@ -891,8 +891,8 @@ async function main() {
     await fill(page, '主密码', PROFILE_PASSWORD);
     await (await button(page, '创建并解锁')).click();
     await visibleText(page, '还没有 Host', 90000);
-    await visibleText(page, 'Web LocalVault 暂不支持 SSH / SFTP');
-    await visibleText(page, '浏览器中的 LocalVault 可在本地加密管理 Host 和凭据');
+    await visibleText(page, '网页版本地配置暂不支持 SSH / SFTP');
+    await visibleText(page, '浏览器中的本地配置可在本地加密管理主机和凭据');
     await button(page, '返回工作区选择');
 
     setActiveStage('create hierarchical encrypted Groups');

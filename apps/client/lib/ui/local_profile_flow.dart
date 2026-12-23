@@ -3,6 +3,7 @@ import '../domain/host_sort.dart';
 import 'app_notice.dart';
 import 'dialog_frames.dart';
 import 'host_sort_menu.dart';
+import 'terminal_context_menu.dart';
 import 'terminal_font_zoom.dart';
 import 'app_menu.dart';
 import '../platform/file_window_tracking.dart';
@@ -135,6 +136,7 @@ import 'password_field.dart';
 import 'session_logs_page.dart';
 import 'host_system_icon.dart';
 import 'atermius_icons.dart';
+import 'group_color_name.dart';
 import 'host_card_layout.dart';
 import 'terminal_palette.dart';
 import 'terminal_keyword_highlight_settings.dart';
@@ -159,6 +161,7 @@ import 'app_animations.dart';
 import 'app_theme_mode.dart';
 import 'wallpaper.dart';
 import 'wallpaper_settings.dart';
+import 'ios_native/ios_host_key_review.dart';
 import 'ios_native/ios_hosts_tab.dart';
 import 'ios_native/ios_native.dart';
 import 'ios_native/ios_snippets_tab.dart';
@@ -782,7 +785,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
             _requireDatabaseReload();
           } on Object {
             if (_isCurrentOperation(operation)) {
-              _showMessage(currentL10n.couldntSafelySaveTheDeviceUnlock);
+              _showError(currentL10n.couldntSafelySaveTheDeviceUnlock);
             }
           } finally {
             await created?.lock();
@@ -931,7 +934,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     } on Object {
       if (profile != null) await profile.lock();
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.couldntCreateTheLocalProfileTry);
+        _showError(currentL10n.couldntCreateTheLocalProfileTry);
       }
     } finally {
       if (profile != null) await profile.lock();
@@ -980,7 +983,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       if (profile != null) await profile.lock();
       profile = null;
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.localProfileDataIsMissingOr);
+        _showError(currentL10n.localProfileDataIsMissingOr);
       }
     } on DatabaseRecoveryRequiredException {
       if (profile != null) {
@@ -991,7 +994,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     } on Object {
       if (profile != null) await profile.lock();
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.wrongPasswordOrTheLocalProfile);
+        _showError(currentL10n.wrongPasswordOrTheLocalProfile);
       }
     } finally {
       if (profile != null) await profile.lock();
@@ -1201,11 +1204,11 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         _groups = groups;
         _credentials = credentials;
       });
-      final lang = Localizations.localeOf(context).languageCode;
       _showMessage(
-        lang == 'zh'
-            ? '已自动同步有备注的 Termius 主机（新增 ${report.createdHosts} 台，更新 ${report.updatedHosts} 台）'
-            : 'Synced labeled Termius hosts (${report.createdHosts} added, ${report.updatedHosts} updated)',
+        currentL10n.localTermiusHostsSynced(
+          report.createdHosts,
+          report.updatedHosts,
+        ),
       );
     } on Object {
       // Seed sync is opportunistic and never blocks profile activation.
@@ -1372,7 +1375,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       await widget.onExit();
     } on Object {
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.couldntExitTheLocalProfileSafely);
+        _showError(currentL10n.couldntExitTheLocalProfileSafely);
       }
     } finally {
       _finishOperation(generation);
@@ -1386,7 +1389,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       if (bytes != null &&
           bytes.length > LocalProfileArchiveCodec.maxContainerBytes) {
         bytes.fillRange(0, bytes.length, 0);
-        _showMessage(currentL10n.theLocalArchiveFileExceedsThe);
+        _showError(currentL10n.theLocalArchiveFileExceedsThe);
         return null;
       }
       return bytes;
@@ -1404,7 +1407,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       if (oversizedBytes != null) {
         oversizedBytes.fillRange(0, oversizedBytes.length, 0);
       }
-      _showMessage(currentL10n.theLocalArchiveFileExceedsThe);
+      _showError(currentL10n.theLocalArchiveFileExceedsThe);
       return null;
     }
     final bytes = file.bytes;
@@ -1412,7 +1415,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         bytes.length != file.size ||
         bytes.length > LocalProfileArchiveCodec.maxContainerBytes) {
       if (bytes != null) bytes.fillRange(0, bytes.length, 0);
-      _showMessage(currentL10n.theLocalArchiveFileIsInvalid);
+      _showError(currentL10n.theLocalArchiveFileIsInvalid);
       return null;
     }
     return bytes;
@@ -1466,7 +1469,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       }
     } on Object {
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.couldntExportTheLocalProfileTry);
+        _showError(currentL10n.couldntExportTheLocalProfileTry);
       }
     } finally {
       bytes?.fillRange(0, bytes.length, 0);
@@ -1483,14 +1486,14 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         return;
       }
     } on Object {
-      _showMessage(currentL10n.couldntConfirmThatTheTargetProfile);
+      _showError(currentL10n.couldntConfirmThatTheTargetProfile);
       return;
     }
     Uint8List? container;
     try {
       container = await _pickLocalArchive();
     } on Object {
-      _showMessage(currentL10n.couldntReadTheLocalArchiveFile);
+      _showError(currentL10n.couldntReadTheLocalArchiveFile);
       return;
     }
     if (container == null) return;
@@ -1546,7 +1549,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       );
     } on Object {
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.couldntImportTheLocalArchiveNothing);
+        _showError(currentL10n.couldntImportTheLocalArchiveNothing);
       }
     } finally {
       container.fillRange(0, container.length, 0);
@@ -1622,7 +1625,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       }
     } on Object {
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.theHostSaveResultCouldntBe);
+        _showError(currentL10n.theHostSaveResultCouldntBe);
       }
     } finally {
       _finishOperation(generation);
@@ -1774,7 +1777,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       }
     } on Object {
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.mpLocalMergeFailed);
+        _showError(currentL10n.mpLocalMergeFailed);
         await _reloadHosts(generation);
       }
     } finally {
@@ -1836,7 +1839,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         await _reloadHosts(generation);
       }
     } on Object {
-      if (_isCurrentOperation(generation)) _showMessage(currentL10n.couldntUpdateTheHostTryAgain);
+      if (_isCurrentOperation(generation)) _showError(currentL10n.couldntUpdateTheHostTryAgain);
     } finally {
       _finishOperation(generation);
     }
@@ -2128,7 +2131,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         await _reloadHosts(generation);
       }
     } on Object {
-      if (_isCurrentOperation(generation)) _showMessage(currentL10n.couldntDeleteTheHostTryAgain);
+      if (_isCurrentOperation(generation)) _showError(currentL10n.couldntDeleteTheHostTryAgain);
     } finally {
       _finishOperation(generation);
     }
@@ -2688,7 +2691,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       saved = await _storeNewHost(repository, draft, placement.target);
       if (_isCurrentOperation(generation)) await _reloadHosts(generation);
     } catch (_) {
-      if (mounted) _showMessage(context.l10n.couldntSaveTheHostCheckThe);
+      if (mounted) _showError(context.l10n.couldntSaveTheHostCheckThe);
     } finally {
       _finishOperation(generation);
     }
@@ -3240,36 +3243,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
 
   Future<bool> _confirmLocalHostKey(
     LocalKnownHostApprovalRequest request,
-  ) async {
-    final l10n = context.l10n;
-    final message = [
-      l10n.targetHostPortAlgorithmAlgorithmFingerprint(
-        request.host,
-        request.port,
-        request.algorithm,
-        request.fingerprint,
-        request.previouslyRevoked
-            ? l10n.thisKeyWasRevokedBeforeOnly
-            : l10n.verifyThisFingerprintOverATrusted,
-      ),
-      if (request.legacyAlgorithms.isNotEmpty)
-        l10n.sshLegacyAlgorithmsNegotiated(request.legacyAlgorithms.join(', ')),
-    ].join('\n\n');
-    final title = request.previouslyRevoked
-        ? l10n.thisHostKeyWasRevokedBefore
-        : l10n.firstConnectionUnknownSshHostKey;
-    if (isIosPhone(context)) {
-      return showIosConfirmAlert(
-        context,
-        title: title,
-        message: message,
-        confirm: l10n.verifyAndTrustThisKey,
-        cancel: l10n.reject,
-        destructive: request.previouslyRevoked,
-        confirmKey: const ValueKey('local_ssh_host_key_approve'),
-      );
-    }
-    return await showAppDialog<bool>(
+  ) async =>
+      await showAppDialog<bool>(
         context: context,
         barrierDismissible: false,
         builder: (dialogContext) => _localHostKeyReview(
@@ -3279,7 +3254,6 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         ),
       ) ??
       false;
-  }
 
   /// The SSH host key review, shown in the pane of the tab that asks
   /// ([ConnectProgressView.questionBuilder]) or, for a tab in another window,
@@ -3307,23 +3281,15 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         l10n.sshLegacyAlgorithmsNegotiated(request.legacyAlgorithms.join(', ')),
     ].join('\n\n');
     if (isIosPhone(context)) {
-      return CupertinoAlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          CupertinoDialogAction(
-            key: const ValueKey('local_ssh_host_key_reject'),
-            onPressed: () => answer(false),
-            child: Text(l10n.reject),
-          ),
-          CupertinoDialogAction(
-            key: const ValueKey('local_ssh_host_key_approve'),
-            isDefaultAction: !request.previouslyRevoked,
-            isDestructiveAction: request.previouslyRevoked,
-            onPressed: () => answer(true),
-            child: Text(l10n.verifyAndTrustThisKey),
-          ),
-        ],
+      return IosHostKeyReview(
+        title: title,
+        message: message,
+        rejectLabel: l10n.reject,
+        approveLabel: l10n.verifyAndTrustThisKey,
+        destructive: request.previouslyRevoked,
+        rejectKey: const ValueKey('local_ssh_host_key_reject'),
+        approveKey: const ValueKey('local_ssh_host_key_approve'),
+        onAnswer: answer,
       );
     }
     return AlertDialog(
@@ -3474,7 +3440,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
                               final trusted =
                                   record.state == KnownHostState.trusted;
                               return ListTile(
-                                title: Text('${record.host}:${record.port}'),
+                                title: Text(record.endpoint),
                                 subtitle: SelectableText(
                                   '${record.algorithm}\n${record.fingerprint}\n${trusted ? context.l10n.trusted : context.l10n.revoked}',
                                 ),
@@ -3584,7 +3550,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       try {
         credential = await _repository?.resolveCredentialForHost(existing);
       } on Object {
-        if (mounted) _showMessage(context.l10n.couldntReadThisHostsSignIn);
+        if (mounted) _showError(context.l10n.couldntReadThisHostsSignIn);
         return null;
       }
     }
@@ -4232,7 +4198,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       );
       return true;
     } on Object {
-      if (mounted) _showMessage(context.l10n.theFileWindowDidntOpenTry);
+      if (mounted) _showError(context.l10n.theFileWindowDidntOpenTry);
       return false;
     }
   }
@@ -4341,7 +4307,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
           : (protocol) => unawaited(_openSessionFiles(session, protocol: protocol)),
     );
     if (!opened && mounted && !_disposing) {
-      _showMessage(context.l10n.theNewWindowDidntOpenThe);
+      _showError(context.l10n.theNewWindowDidntOpenThe);
     }
     _finishWindowMerge(opened && receiver != null);
     return opened;
@@ -4396,7 +4362,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       },
     );
     if (!opened && mounted && !_disposing) {
-      _showMessage(context.l10n.theNewWindowDidntOpenThe2);
+      _showError(context.l10n.theNewWindowDidntOpenThe2);
     }
     return opened;
   }
@@ -4466,7 +4432,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     try {
       await openNewWindow();
     } on Object {
-      if (mounted) _showMessage(context.l10n.couldntOpenANewWindowTry);
+      if (mounted) _showError(context.l10n.couldntOpenANewWindowTry);
     }
   }
 
@@ -4837,7 +4803,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       if (!_isCurrentOperation(generation)) return;
       await _reloadDefaultSectionPreference(generation);
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.thePreferenceSaveResultCouldntBe);
+        _showError(currentL10n.thePreferenceSaveResultCouldntBe);
       }
     } finally {
       _finishOperation(generation);
@@ -4947,7 +4913,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       if (!_isCurrentOperation(generation)) return;
       await _reloadDefaultSectionPreference(generation);
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.thePreferenceSaveResultCouldntBe);
+        _showError(currentL10n.thePreferenceSaveResultCouldntBe);
       }
     } finally {
       _finishOperation(generation);
@@ -4996,7 +4962,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       }
     } on Object {
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.theSnippetSaveResultCouldntBe);
+        _showError(currentL10n.theSnippetSaveResultCouldntBe);
       }
     } finally {
       _finishOperation(generation);
@@ -5033,7 +4999,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       }
     } on Object {
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.theSnippetUpdateResultCouldntBe);
+        _showError(currentL10n.theSnippetUpdateResultCouldntBe);
       }
     } finally {
       _finishOperation(generation);
@@ -5081,7 +5047,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       }
     } on Object {
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.theSnippetDeletionResultCouldntBe);
+        _showError(currentL10n.theSnippetDeletionResultCouldntBe);
       }
     } finally {
       _finishOperation(generation);
@@ -5712,7 +5678,7 @@ _showMessage(
     } on LocalGroupConflictException {
       if (_isCurrentOperation(generation)) _showMessage(currentL10n.theGroupChangedRefreshAndSave);
     } on Object {
-      if (_isCurrentOperation(generation)) _showMessage(currentL10n.couldntSaveTheGroupLayoutTry);
+      if (_isCurrentOperation(generation)) _showError(currentL10n.couldntSaveTheGroupLayoutTry);
     } finally {
       _finishOperation(generation);
     }
@@ -5750,7 +5716,7 @@ _showMessage(
       }
     } on Object {
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.theGroupSaveResultCouldntBe);
+        _showError(currentL10n.theGroupSaveResultCouldntBe);
       }
     } finally {
       _finishOperation(generation);
@@ -5793,7 +5759,7 @@ _showMessage(
       }
     } on Object {
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.theGroupUpdateResultCouldntBe);
+        _showError(currentL10n.theGroupUpdateResultCouldntBe);
       }
     } finally {
       _finishOperation(generation);
@@ -5846,7 +5812,7 @@ _showMessage(
       }
     } on Object {
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.theGroupDeletionResultCouldntBe);
+        _showError(currentL10n.theGroupDeletionResultCouldntBe);
       }
     } finally {
       _finishOperation(generation);
@@ -5890,7 +5856,7 @@ _showMessage(
       }
     } on Object {
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.theCredentialSaveResultCouldntBe);
+        _showError(currentL10n.theCredentialSaveResultCouldntBe);
       }
     } finally {
       _finishOperation(generation);
@@ -5946,7 +5912,7 @@ _showMessage(
       }
     } on Object {
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.theCredentialUpdateResultCouldntBe);
+        _showError(currentL10n.theCredentialUpdateResultCouldntBe);
       }
     } finally {
       _finishOperation(generation);
@@ -6002,7 +5968,7 @@ _showMessage(
       }
     } on Object {
       if (_isCurrentOperation(generation)) {
-        _showMessage(currentL10n.theCredentialDeletionResultCouldntBe);
+        _showError(currentL10n.theCredentialDeletionResultCouldntBe);
       }
     } finally {
       _finishOperation(generation);
@@ -6047,15 +6013,24 @@ _showMessage(
               _LocalCredentialEditorDialog(existing: existing),
         );
 
-  void _showMessage(String message) {
+  void _showError(String message) => _showMessage(message, error: true);
+
+  void _showMessage(String message, {bool error = false}) {
     if (!mounted || _storageRecoveryRequired) return;
     if (isIosPhone(context)) {
-      IosToast.show(context, message);
+      IosToast.show(
+        context,
+        message,
+        kind: error ? IosToastKind.error : IosToastKind.info,
+      );
       return;
     }
     AppNotices.of(context)
       ..clear()
-      ..show(message);
+      ..show(
+        message,
+        tone: error ? AppNoticeTone.error : AppNoticeTone.plain,
+      );
   }
 
   @override
@@ -6484,7 +6459,10 @@ _showMessage(
                         if (session.isTelnet) {
                           return _withLocalConnectProgress(session, SessionRecoveryOverlay(recovery: session.recovery, onClose: () => _closeTerminalTab(session.id), child: ExcludeFocus(
                             excluding: _selectedTabId != id,
-                            child: WallpaperTerminalBackdrop(
+                            child: TerminalContextMenu(
+                              id: id,
+                              canPaste: () => session.connected.value,
+                              child: WallpaperTerminalBackdrop(
                               child: TerminalFontZoom(
                                 terminal: session.terminal,
                                 builder: (context, fontScale) => TerminalView(
@@ -6515,6 +6493,7 @@ _showMessage(
                                 ),
                               ),
                             ),
+                            ),
                           ),
                 ),
               );
@@ -6522,7 +6501,10 @@ _showMessage(
                         if (session.console != null) {
                           return ExcludeFocus(
                             excluding: _selectedTabId != id,
-                            child: WallpaperTerminalBackdrop(
+                            child: TerminalContextMenu(
+                              id: id,
+                              canPaste: () => session.connected.value,
+                              child: WallpaperTerminalBackdrop(
                               child: TerminalFontZoom(
                                 terminal: session.terminal,
                                 builder: (context, fontScale) => TerminalView(
@@ -6550,6 +6532,7 @@ _showMessage(
                                   ),
                                 ),
                               ),
+                            ),
                             ),
                           );
                         }
@@ -7344,7 +7327,7 @@ _showMessage(
                   (values) => values.where((r) => r.id != recipe.id).toList(),
                 );
               } catch (_) {
-                _showMessage(currentL10n.couldntDeleteTheWindowSet);
+                _showError(currentL10n.couldntDeleteTheWindowSet);
               }
             },
           ),
@@ -7569,10 +7552,8 @@ _showMessage(
     // icon tile's corner is concentric with the card's.
     final cardShape = HostCardMetrics.cardShape(context);
     final cardPadding = HostCardMetrics.padding.copyWith(right: 4);
-    final subtitle = Text(
+    final subtitle = HostCardText(
       '${host.username}@${host.endpoint}',
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
       strutStyle: metrics.subtitleTextStrut,
       style: TextStyle(
         color: palette.muted,
@@ -7660,10 +7641,8 @@ _showMessage(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      HostCardText(
                         host.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         strutStyle: metrics.titleTextStrut,
                         style: TextStyle(
                           fontSize: metrics.titleTextSize,
@@ -7732,7 +7711,7 @@ _showMessage(
   Widget _buildCredentials(UnlockedLocalProfile profile) {
     List<String> usedBy(String id) => [
       for (final host in _hosts)
-        if (host.credentialId == id) context.l10n.quotedHostName(host.name),
+        if (host.credentialId == id) host.name,
       for (final group in _groups)
         if (group.defaultCredentialId == id) context.l10n.groupName(group.name),
     ];
@@ -8077,7 +8056,9 @@ _showMessage(
         id: 'security',
         title: context.l10n.localProfilePassword,
         icon: Icons.shield_outlined,
-        builder: (sectionContext) => Align(
+        builder: (sectionContext) => isIosPhone(sectionContext)
+            ? _iosPasswordSectionBody(sectionContext)
+            : Align(
           alignment: AlignmentDirectional.centerStart,
           child: OutlinedButton.icon(
             key: const ValueKey('local_profile_change_password'),
@@ -8099,7 +8080,9 @@ _showMessage(
         // must not be able to change its own authorization.
         builder: (_) => const McpUiProtected(child: McpSettingsPanel()),
       ),
-      // Device-level items only: a local profile has no remote access.
+      // Device-level items only: a local profile has no remote access. An
+      // iPhone or iPad app has no background service or start at login.
+      if (kIsWeb || Theme.of(context).platform != TargetPlatform.iOS)
       SettingsSection(
         id: remoteAccessSettingsSectionId,
         title: context.l10n.remoteAccessSettingsLocalTitle,
@@ -8264,6 +8247,8 @@ _showMessage(
           icon: AtermiusIcons.remoteDesktop,
           builder: (_) => const SettingsCard(child: DesktopKeyboardSettings()),
         ),
+      // An iPad keeps them for its hardware keyboard.
+      if (!isIosPhone(context))
       SettingsSection(
         id: settingsShortcutsSectionId,
         title: context.l10n.settingsThemeShortcutsTitle,
@@ -8465,7 +8450,6 @@ _showMessage(
             ? _EmptyState(
                 icon: Icons.folder_outlined,
                 title: context.l10n.noGroupsYet,
-                description: context.l10n.createGroupsToOrganizeHostsGroups,
               )
             : ListView.separated(
                 key: const ValueKey('local_group_list'),
@@ -9117,7 +9101,7 @@ class _LocalGroupEditorDialogState extends State<_LocalGroupEditorDialog> {
                         Text(
                           color == 0
                               ? context.l10n.defaultLabel
-                              : '#${color.toRadixString(16).toUpperCase()}',
+                              : groupColorName(context.l10n, color),
                         ),
                       ],
                     ),
@@ -9957,7 +9941,9 @@ class _LocalTerminalSession {
         onError: (Object error) {
           if (_closed || !identical(telnet, session)) return;
           _resetOutputCoalescer(flushPending: true);
-          telnetError = error.toString();
+          telnetError = error is TelnetException
+              ? error.toString()
+              : telnetFailureMessage(TelnetFailure.connectionLost);
           log?.markClosed(SessionLogEndReason.error, error: error);
         },
         onDone: () {
@@ -10606,7 +10592,10 @@ throw StateError(context.l10n.snippetChanged);
       body: Column(
         children: [
           Expanded(
-            child: WallpaperTerminalBackdrop(
+            child: TerminalContextMenu(
+              id: widget.session.id,
+              canPaste: () => widget.session.connected.value,
+              child: WallpaperTerminalBackdrop(
               child: TerminalFontZoom(
                 terminal: _terminal,
                 builder: (context, fontScale) => TerminalView(
@@ -10648,6 +10637,7 @@ throw StateError(context.l10n.snippetChanged);
                   ),
                 ),
               ),
+            ),
             ),
           ),
         ],

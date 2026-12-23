@@ -7,6 +7,7 @@ import 'app_density.dart';
 import 'app_motion.dart';
 import 'apple_hig.dart';
 import 'visual_platform.dart';
+import 'whole_words.dart';
 
 abstract final class AppColors {
   static const background = Color(0xFF0B0F10);
@@ -15,7 +16,7 @@ abstract final class AppColors {
   static const surfaceSoft = Color(0xFF1F2C31);
   static const line = Color(0xFF28383E);
   static const text = Color(0xFFECF3F2);
-  static const muted = Color(0xFF91A3A0);
+  static const muted = Color(0xFF98AAA7);
 
   /// Obsidian-Emerald app emphasis. `accent` fills large controls (filled
   /// buttons, switches, selection borders) and always pairs with [onAccent];
@@ -245,6 +246,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
   Color get lime => accentText;
   Color get teal => accentSoft;
 
+  /// Solid fill of a control that is off (switch track, unfilled slider):
+  /// 3:1 against every block depth and against the white thumb on it.
+  Color get controlOff => Color.lerp(muted, surface, isDark ? .3 : .08)!;
+
   // Surface-system fills (see surfaces.dart): areas are told apart by these,
   // never by an outline.
 
@@ -284,7 +289,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     line: AppColors.line,
     text: AppColors.text,
     muted: AppColors.muted,
-    hint: Color(0xFF677A77),
+    hint: Color(0xFF93A6A3),
     accent: AppColors.accent,
     onAccent: AppColors.onAccent,
     accentContainer: AppColors.accentContainer,
@@ -318,7 +323,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     line: Color(0xFFD6E2DF),
     text: Color(0xFF14211F),
     muted: Color(0xFF516360),
-    hint: Color(0xFF5E716E),
+    hint: Color(0xFF566866),
     accent: AppColors.accent,
     onAccent: AppColors.onAccent,
     accentContainer: Color(0xFFD4F5EC),
@@ -530,7 +535,9 @@ ThemeData buildAppTheme({
     BorderRadius.circular(density.radiusLg - menuInset),
     platform: effectivePlatform,
   );
-  final noOutline = OutlineInputBorder(
+  // Not an outline border: Flutter then puts a floating label inside the
+  // filled field, above the value, instead of across its top edge.
+  final noOutline = UnderlineInputBorder(
     borderRadius: radiusMd,
     borderSide: BorderSide.none,
   );
@@ -541,6 +548,11 @@ ThemeData buildAppTheme({
     visualDensity: isTouchFirstBrowser && isDesktopOs(effectivePlatform)
         ? VisualDensity.standard
         : null,
+    // A touch browser on a desktop system would otherwise keep the desktop's
+    // shrink-wrapped controls.
+    materialTapTargetSize: density.isCompact
+        ? null
+        : MaterialTapTargetSize.padded,
     splashFactory: apple ? NoSplash.splashFactory : null,
     splashColor: apple ? Colors.transparent : null,
     highlightColor: apple ? p.text.withValues(alpha: dark ? 0.07 : 0.05) : null,
@@ -651,7 +663,7 @@ ThemeData buildAppTheme({
         foregroundColor: p.accentText,
         padding: EdgeInsets.symmetric(horizontal: density.space5),
         shape: appleSquircleBorder(radiusMd, platform: effectivePlatform),
-      ),
+      ).copyWith(foregroundBuilder: _wholeWords),
     ),
     // Secondary buttons are tonal: a translucent fill, no outline.
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -662,13 +674,13 @@ ThemeData buildAppTheme({
         side: BorderSide.none,
         padding: EdgeInsets.symmetric(horizontal: density.space6),
         shape: appleSquircleBorder(radiusMd, platform: effectivePlatform),
-      ),
+      ).copyWith(foregroundBuilder: _wholeWords),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         padding: EdgeInsets.symmetric(horizontal: density.space6),
         shape: appleSquircleBorder(radiusMd, platform: effectivePlatform),
-      ),
+      ).copyWith(foregroundBuilder: _wholeWords),
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
@@ -710,14 +722,18 @@ ThemeData buildAppTheme({
       trackOutlineWidth: const WidgetStatePropertyAll(0),
       trackColor: _AppleSwitchTrackColor(
         accent: p.accent,
-        // Reads on the canvas, on blocks and on dialogs of both themes.
-        off: p.text.withValues(alpha: dark ? .18 : .2),
+        off: p.controlOff,
       ),
       thumbColor: _AppleSwitchThumbColor(dark: dark),
       overlayColor: apple
           ? const WidgetStatePropertyAll(Colors.transparent)
           : null,
       splashRadius: apple ? 0 : null,
+    ),
+    // Material's inactive track is the faint accent container. It stays
+    // lighter than 3:1 so that it cannot be mistaken for the filled part.
+    sliderTheme: SliderThemeData(
+      inactiveTrackColor: p.controlOff.withValues(alpha: .6),
     ),
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: p.accentText,
@@ -786,18 +802,19 @@ ThemeData buildAppTheme({
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       contentPadding: density.inputPadding,
-      // Compact desktop drops the 48px minimum field height (pointer input);
-      // touch keeps it so fields stay >= 48dp hit targets.
-      isDense: density.isCompact,
+      // Every field is at least 48 high and centres its text. A field with an
+      // icon needs TextAlignVertical.center for that, and an icon as high as the
+      // field; a drop-down with an icon needs dropdownIconConstraints.
+      isDense: false,
       // Helper/error copy wraps instead of ellipsizing at large text scales
       // or in narrower compact panels.
       helperMaxLines: 3,
       errorMaxLines: 3,
       prefixIconConstraints: density.isCompact
-          ? const BoxConstraints(minWidth: 40, minHeight: 36)
+          ? const BoxConstraints(minWidth: 40, minHeight: 48)
           : null,
       suffixIconConstraints: density.isCompact
-          ? const BoxConstraints(minWidth: 40, minHeight: 36)
+          ? const BoxConstraints(minWidth: 40, minHeight: 48)
           : null,
       // Fields are filled wells without an outline. Focus tints the well
       // toward the accent, an error toward red; hover lifts it a step.
@@ -884,6 +901,12 @@ ThemeData buildAppTheme({
     ),
   );
 }
+
+Widget _wholeWords(
+  BuildContext context,
+  Set<WidgetState> states,
+  Widget? child,
+) => child == null ? const SizedBox.shrink() : WholeWords(child: child);
 
 /// Field well: [fill], tinted toward the accent when focused and toward red
 /// on error. A value type, so equal themes stay equal (AnimatedTheme).

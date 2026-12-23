@@ -92,13 +92,14 @@ class _FolderRowTag {
 /// Holding a drag over a folder this long opens it (spring-loading).
 const _springLoadDelay = Duration(seconds: 1);
 
-/// Toolbar buttons and the path/search fields share one height.
-const double _toolExtent = 36;
 const double _toolGap = 4;
 
 /// Listing rows have a fixed height (keyboard navigation scrolls by it). A
 /// narrow pane puts date and size under the name in a taller row.
 const double _rowExtent = 36;
+
+/// A finger's row and ⋯ column.
+const double _touchExtent = 48;
 const double _compactRowExtent = 52;
 const double _compactWidth = 440;
 
@@ -314,6 +315,10 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
   /// Set by the last layout of the listing.
   bool _compact = false;
   double _extent = _rowExtent;
+
+  /// Toolbar buttons and the path/search fields share one height; a finger's
+  /// target on touch devices.
+  double get _toolExtent => AppDensity.of(context).isCompact ? 36 : 48;
   bool _searching = false;
   FileWorkspaceController get model => widget.controller;
 
@@ -475,6 +480,7 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
         const SingleActivator(LogicalKeyboardKey.arrowDown): _searchToListing,
       },
       child: TextField(
+        textAlignVertical: TextAlignVertical.center,
         key: const ValueKey('remote_file_search_input'),
         controller: _search,
         focusNode: _searchFocus,
@@ -487,9 +493,11 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
         decoration: InputDecoration(
           isDense: true,
           hintText: context.l10n.fileManagerSearchHint,
-          contentPadding: const EdgeInsets.symmetric(vertical: 8),
+          contentPadding: EdgeInsets.symmetric(
+            vertical: AppDensity.of(context).isCompact ? 8 : 14,
+          ),
           prefixIcon: const Icon(Icons.search, size: 18),
-          prefixIconConstraints: const BoxConstraints.tightFor(
+          prefixIconConstraints: BoxConstraints.tightFor(
             width: _toolExtent,
             height: _toolExtent,
           ),
@@ -501,7 +509,7 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
             iconSize: 18,
             icon: const Icon(Icons.close),
           ),
-          suffixIconConstraints: const BoxConstraints.tightFor(
+          suffixIconConstraints: BoxConstraints.tightFor(
             width: _toolExtent,
             height: _toolExtent,
           ),
@@ -779,7 +787,7 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
 
   Widget _pathControl(bool disabled) => SizedBox(
     key: const ValueKey('remote_file_path_control'),
-    height: 36,
+    height: _toolExtent,
     child: _editingPath
         ? CallbackShortcuts(
             bindings: {
@@ -797,9 +805,9 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
               decoration: InputDecoration(
                 isDense: true,
                 hintText: context.l10n.remotePath,
-                contentPadding: const EdgeInsets.symmetric(
+                contentPadding: EdgeInsets.symmetric(
                   horizontal: 10,
-                  vertical: 8,
+                  vertical: AppDensity.of(context).isCompact ? 8 : 14,
                 ),
               ),
               onSubmitted: (value) {
@@ -1633,7 +1641,7 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
         child: child,
       );
 
-  /// One 36 px toolbar button; all of them share size and spacing.
+  /// One toolbar button; all of them share size and spacing.
   Widget _toolButton({
     required String tooltip,
     required IconData icon,
@@ -1710,8 +1718,8 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
       icon: Icon(appMoreIcon(context)),
       iconSize: 20,
       style: IconButton.styleFrom(
-        minimumSize: const Size.square(_toolExtent),
-        maximumSize: const Size.square(_toolExtent),
+        minimumSize: Size.square(_toolExtent),
+        maximumSize: Size.square(_toolExtent),
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       padding: EdgeInsets.zero,
@@ -1832,7 +1840,9 @@ class _RemoteFileWorkspaceState extends State<RemoteFileWorkspace> {
           _compact = constraints.maxWidth < _compactWidth;
           _extent = _compact
               ? MediaQuery.textScalerOf(context).scale(_compactRowExtent)
-              : _rowExtent;
+              : AppDensity.of(context).isCompact
+              ? _rowExtent
+              : _touchExtent;
           return Column(
             children: [
               if (!_compact)
@@ -2115,7 +2125,9 @@ class _FileManagerBar extends StatelessWidget {
                         if (!narrow) paste,
                         IconButton(
                           tooltip: l10n.fileManagerClearClipboard,
-                          visualDensity: VisualDensity.compact,
+                          visualDensity: AppDensity.of(context).isCompact
+                              ? VisualDensity.compact
+                              : null,
                           onPressed: model.clearClipboard,
                           icon: const Icon(Icons.close, size: 18),
                         ),
@@ -2176,17 +2188,20 @@ class _FileDetailsRow extends StatelessWidget {
 
   @override
   // Merged, so the rows keep the app's font and its CJK fallback.
-  Widget build(BuildContext context) => DefaultTextStyle.merge(
-    style: TextStyle(
-      fontSize: 12,
-      color: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    child: compact ? _twoLines() : _columns(),
-  );
+  Widget build(BuildContext context) {
+    final touch = !AppDensity.of(context).isCompact;
+    return DefaultTextStyle.merge(
+      style: TextStyle(
+        fontSize: 12,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      child: compact ? _twoLines(touch) : _columns(touch),
+    );
+  }
 
-  Widget _twoLines() => Padding(
+  Widget _twoLines(bool touch) => Padding(
     padding: const EdgeInsets.only(left: 12),
     child: Row(
       children: [
@@ -2211,13 +2226,17 @@ class _FileDetailsRow extends StatelessWidget {
             ],
           ),
         ),
-        SizedBox(width: 40, child: trailing),
+        SizedBox(width: touch ? _touchExtent : 40, child: trailing),
       ],
     ),
   );
 
-  Widget _columns() => SizedBox(
-    height: header ? 30 : _rowExtent,
+  Widget _columns(bool touch) => SizedBox(
+    height: header
+        ? 30
+        : touch
+        ? _touchExtent
+        : _rowExtent,
     child: Padding(
       padding: const EdgeInsets.only(left: 12, right: 4),
       child: Row(
@@ -2230,7 +2249,7 @@ class _FileDetailsRow extends StatelessWidget {
             width: 66,
             child: Text(size, textAlign: TextAlign.right),
           ),
-          SizedBox(width: 32, child: trailing),
+          SizedBox(width: touch ? _touchExtent : 32, child: trailing),
         ],
       ),
     ),

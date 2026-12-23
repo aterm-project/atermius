@@ -118,7 +118,7 @@ void main() {
         expect(harness.api.accessToken, 'active-token');
         expect(harness.api.logoutCalls, 0);
         expect(harness.secureStore.deletedRefreshTokens, isEmpty);
-        expect(harness.app.errorMessage, contains('共享 Vault Owner'));
+        expect(harness.app.errorMessage, contains('共享保险库所有者'));
       } finally {
         await harness.dispose();
       }
@@ -167,7 +167,7 @@ void main() {
         expect(harness.app.stage, ClientStage.login);
         expect(harness.api.cancelUsername, 'user@example.test');
         expect(harness.app.noticeMessage, contains('账户删除计划已撤销'));
-        expect(harness.app.noticeMessage, contains('该 token 已在服务端撤销'));
+        expect(harness.app.noticeMessage, contains('该令牌已在服务端撤销'));
         expect(harness.app.errorMessage, isNull);
       } finally {
         await harness.dispose();

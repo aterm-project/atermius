@@ -409,6 +409,7 @@ class _HostSearchFieldState extends State<HostSearchField> {
             shape: appleSquircleBorder(searchRadius, platform: platform),
           ),
           child: TextField(
+            textAlignVertical: TextAlignVertical.center,
             key: widget.fieldKey,
             controller: controller,
             focusNode: _focusNode,
@@ -458,6 +459,7 @@ class _HostSearchFieldState extends State<HostSearchField> {
       );
     } else {
       searchField = TextField(
+        textAlignVertical: TextAlignVertical.center,
         key: widget.fieldKey,
         controller: controller,
         focusNode: _focusNode,
@@ -477,7 +479,6 @@ class _HostSearchFieldState extends State<HostSearchField> {
         decoration: InputDecoration(
           prefixIcon: const Icon(Icons.search, size: 20),
           hintText: hintText,
-          isDense: true,
           suffixIcon: !hasText
               ? null
               : IconButton(

@@ -714,6 +714,12 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
       id: 'address',
       icon: Icons.language_rounded,
     );
+    // Beside another field the port keeps a quarter of the row, too narrow
+    // for its label on a small phone or with large text. No LayoutBuilder:
+    // the editor also sits in dialogs that ask for intrinsic sizes.
+    final stacked =
+        MediaQuery.sizeOf(context).width <
+        MediaQuery.textScalerOf(context).scale(360);
     final port = _field(
       _port,
       l10n.port2,
@@ -727,11 +733,11 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
       icon: Icons.person_outline,
     );
     final tags = TextField(
+      textAlignVertical: TextAlignVertical.center,
       key: ValueKey('${prefix}_tags'),
       controller: _tags,
       decoration: InputDecoration(
         labelText: l10n.tags,
-        helperText: l10n.separateTagsWithCommas,
         prefixIcon: const Icon(Icons.sell_outlined),
       ),
     );
@@ -786,13 +792,18 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
         ...connectionSource,
         name,
         fieldGap,
-        Row(
-          children: [
-            Expanded(flex: 3, child: address),
-            const SizedBox(width: 10),
-            Expanded(child: port),
-          ],
-        ),
+        if (stacked) ...[
+          address,
+          fieldGap,
+          port,
+        ] else
+          Row(
+            children: [
+              Expanded(flex: 3, child: address),
+              const SizedBox(width: 10),
+              Expanded(child: port),
+            ],
+          ),
         fieldGap,
         if (_showsUsername) ...[username, fieldGap],
         tags,
@@ -825,15 +836,20 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                if (_showsUsername) ...[
-                  Expanded(flex: 3, child: username),
-                  const SizedBox(width: 10),
+            if (stacked && _showsUsername) ...[
+              username,
+              fieldGap,
+              port,
+            ] else
+              Row(
+                children: [
+                  if (_showsUsername) ...[
+                    Expanded(flex: 3, child: username),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(child: port),
                 ],
-                Expanded(child: port),
-              ],
-            ),
+              ),
             fieldGap,
             ..._endpointFields(context, canEdit: canEdit, fieldGap: fieldGap),
             ...legacySsh,
@@ -1156,6 +1172,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
         // The ink takes the filled well's shape.
         borderRadius: BorderRadius.circular(AppDensity.of(context).radiusMd),
         child: InputDecorator(
+          textAlignVertical: TextAlignVertical.center,
           decoration: InputDecoration(
             enabled: widget.canEdit,
             labelText: l10n.jumpHost,
@@ -1292,6 +1309,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
     IconData? icon,
     TextInputType? keyboard,
   }) => TextField(
+    textAlignVertical: icon == null ? null : TextAlignVertical.center,
     key: ValueKey('${widget.keyPrefix}_$id'),
     controller: controller,
     keyboardType: keyboard,

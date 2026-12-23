@@ -11,10 +11,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  for (final width in [1440.0, 390.0, 240.0]) {
-    testWidgets('path toolbar fits a $width pixel pane and keeps navigation', (
-      tester,
-    ) async {
+  // A mouse keeps 36 px buttons; a finger gets 48.
+  for (final (width, platform, extent) in [
+    (1440.0, TargetPlatform.windows, 36.0),
+    (390.0, TargetPlatform.windows, 36.0),
+    (240.0, TargetPlatform.windows, 36.0),
+    (390.0, TargetPlatform.android, 48.0),
+    (320.0, TargetPlatform.android, 48.0),
+  ]) {
+    testWidgets('path toolbar fits a $width pixel ${platform.name} pane and '
+        'keeps navigation', (tester) async {
       await tester.binding.setSurfaceSize(Size(width, 700));
       final transport = _Transport();
       final model = FileWorkspaceController(
@@ -27,21 +33,21 @@ void main() {
       try {
         await tester.pumpWidget(
           MaterialApp(
-            theme: buildAppTheme(),
+            theme: buildAppTheme(platform: platform),
             home: Scaffold(body: RemoteFileWorkspace(controller: model)),
           ),
         );
         await tester.pumpAndSettle();
         final path = find.byKey(const ValueKey('remote_file_path_control'));
-        expect(tester.getSize(path).height, 36);
-        // The path fills the row; Up, search, refresh and ⋯ are 36 px and
+        expect(tester.getSize(path).height, extent);
+        // The path fills the row; Up, search, refresh and ⋯ are one size and
         // evenly spaced, with Up and ⋯ on the listing's icon and ⋯ columns.
         final up = tester.getRect(find.byTooltip('Parent folder'));
         final search = tester.getRect(find.byTooltip('Search this folder'));
         final reload = tester.getRect(find.byTooltip('Refresh'));
         final more = tester.getRect(find.byTooltip('File actions'));
         for (final button in [up, search, reload, more]) {
-          expect(button.size, const Size(36, 36));
+          expect(button.size, Size.square(extent));
           expect(button.center.dy, tester.getRect(path).center.dy);
         }
         expect(up.left, 3);

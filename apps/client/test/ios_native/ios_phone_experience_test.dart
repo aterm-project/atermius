@@ -18,6 +18,7 @@ import 'package:aterm_client/sync/known_host_decision_lock.dart';
 import 'package:aterm_client/ui/app_notice.dart';
 import 'package:aterm_client/ui/app_theme.dart';
 import 'package:aterm_client/ui/home_sidebar.dart';
+import 'package:aterm_client/ui/ios_native/ios_host_key_review.dart';
 import 'package:aterm_client/ui/ios_native/ios_native.dart';
 import 'package:aterm_client/ui/ios_native/ios_unlock_view.dart';
 import 'package:aterm_client/ui/local_profile_flow.dart';
@@ -368,13 +369,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(hostRow);
 
-      // 首次未知指纹确认自动拦截为原生 CupertinoAlertDialog！
+      // 首次未知指纹确认自动拦截为原生样式的确认卡片！
       await pumpUntilVisible(
         tester,
         find.byKey(const ValueKey('local_ssh_host_key_approve')),
       );
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+      expect(find.byType(IosHostKeyReview), findsOneWidget);
       final loadingPanel = tester.widget<Material>(
         find.byKey(const ValueKey('connect_progress_pane')),
       );

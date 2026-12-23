@@ -225,7 +225,7 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(1280, 960));
     final (app, database) = await _makeController(
       canWrite: true,
-      preferenceError: '此 Vault 中默认工作区偏好存在重复记录，已暂停应用该设置。',
+      preferenceError: '此保险库中默认工作区偏好存在重复记录，已暂停应用该设置。',
     );
 
     try {
@@ -237,7 +237,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('此 Vault 中默认工作区偏好存在重复记录，已暂停应用该设置。'), findsOneWidget);
+      expect(find.text('此保险库中默认工作区偏好存在重复记录，已暂停应用该设置。'), findsOneWidget);
       expect(
         tester
             .widget<DropdownButtonFormField<String>>(

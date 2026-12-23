@@ -8,6 +8,7 @@ import 'app_motion.dart';
 import 'host_search_palette.dart' show hostSearchGroupLabels;
 import 'ios_native/ios_native.dart';
 import 'mcp_ui_scope.dart';
+import 'whole_words.dart';
 
 /// A null result dismisses the picker. A choice with a null ID selects the
 /// direct connection (in the editor) or the saved route (on a retry).
@@ -149,6 +150,7 @@ class _JumpHostPickerState extends State<_JumpHostPicker> {
             onSubmitted: _submit,
           )
         : TextField(
+            textAlignVertical: TextAlignVertical.center,
             key: ValueKey('${prefix}_search'),
             controller: _search,
             autofocus: true,
@@ -156,7 +158,6 @@ class _JumpHostPickerState extends State<_JumpHostPicker> {
             onChanged: (_) => setState(() {}),
             onSubmitted: _submit,
             decoration: InputDecoration(
-              isDense: true,
               prefixIcon: const Icon(Icons.search),
               hintText: l10n.temporaryJumpPickerSearch,
               suffixIcon: _search.text.isEmpty
@@ -168,14 +169,9 @@ class _JumpHostPickerState extends State<_JumpHostPicker> {
                     ),
             ),
           );
+    // The rows start and end with the title and the search field.
+    const rowPadding = EdgeInsets.symmetric(horizontal: 20);
     final slivers = <Widget>[
-      if (target != null)
-        SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          sliver: SliverToBoxAdapter(
-            child: Text(l10n.temporaryJumpPickerHint(target.name)),
-          ),
-        ),
       if (target == null || widget.selectedId != null)
         SliverToBoxAdapter(
           child: widget.ios
@@ -189,6 +185,7 @@ class _JumpHostPickerState extends State<_JumpHostPicker> {
                 )
               : ListTile(
                   key: ValueKey('${prefix}_saved_route'),
+                  contentPadding: rowPadding,
                   leading: const Icon(Icons.alt_route_rounded),
                   title: Text(defaultRoute),
                   trailing: widget.selectedId == null
@@ -237,12 +234,17 @@ class _JumpHostPickerState extends State<_JumpHostPicker> {
                     )
                   : ListTile(
                       key: key,
+                      contentPadding: rowPadding,
                       title: Text(
                         target == null
                             ? '${host.name} · ${host.endpoint}'
                             : host.name,
                       ),
-                      subtitle: Text(target == null ? host.username : endpoint),
+                      subtitle: target != null
+                          ? Text(endpoint)
+                          : host.username.isEmpty
+                          ? null
+                          : Text(host.username),
                       trailing: selected ? const Icon(Icons.check) : null,
                       onTap: () => _pick(host.id),
                     ),
@@ -278,9 +280,11 @@ class _JumpHostPickerState extends State<_JumpHostPicker> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Text(
-                          title,
-                          style: Theme.of(context).textTheme.titleLarge,
+                        child: WholeWords(
+                          child: Text(
+                            title,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
                         ),
                       ),
                       IconButton(

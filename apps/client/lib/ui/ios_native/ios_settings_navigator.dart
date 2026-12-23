@@ -256,7 +256,6 @@ class _IosSettingsRootPage extends StatelessWidget {
     final l10n = context.l10n;
     return switch (section.id) {
       'appearance' => AppThemeController.instance.preference.label(l10n),
-      'workspace' => AppLanguageController.instance.preference.nativeName(l10n),
       'remote-desktop' =>
         DesktopKeyboardController.instance.mode == DesktopKeyboardMode.overlay
             ? l10n.desktopKeyboardOverlay

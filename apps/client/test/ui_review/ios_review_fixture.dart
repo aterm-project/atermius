@@ -65,6 +65,11 @@ const iosVariants = [
   IosVariant('p320_dark_en', Size(320, 568), brightness: Brightness.dark, language: 'en'),
 ];
 
+const iPadVariants = [
+  IosVariant('ipad_light_zh', Size(820, 1180)),
+  IosVariant('ipad_dark_ru', Size(1180, 820), brightness: Brightness.dark, language: 'ru'),
+];
+
 Future<void> loadIosFonts() async {
   await loadUiFonts();
   final material =
@@ -238,6 +243,14 @@ class IosFixture {
         ),
       );
     }
+  }
+
+  /// A first start: no local profile yet.
+  Future<void> forgetProfile() async {
+    await catalog.close();
+    catalog = LocalProfileCatalog.forTesting(
+      NativeDatabase(File('${directory.path}/empty-catalog.sqlite')),
+    );
   }
 
   Future<void> tearDown() async {

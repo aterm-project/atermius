@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import 'app_density.dart';
 import 'app_theme.dart';
@@ -336,4 +337,54 @@ class HostCardSurface extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A one-line name or address of a card. When the card cuts it, a resting
+/// pointer shows it whole. (A [LayoutBuilder] cannot tell: the grid asks its
+/// rows for their intrinsic height.)
+class HostCardText extends StatefulWidget {
+  const HostCardText(this.text, {this.style, this.strutStyle, super.key});
+
+  final String text;
+  final TextStyle? style;
+  final StrutStyle? strutStyle;
+
+  @override
+  State<HostCardText> createState() => _HostCardTextState();
+}
+
+class _HostCardTextState extends State<HostCardText> {
+  final _textKey = GlobalKey();
+  bool _cut = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) {
+      var box = _textKey.currentContext?.findRenderObject();
+      // Text may wrap its paragraph (selection, cursor).
+      while (box != null && box is! RenderParagraph) {
+        RenderObject? child;
+        box.visitChildren((value) => child ??= value);
+        box = child;
+      }
+      final cut = box is RenderParagraph && box.didExceedMaxLines;
+      if (cut != _cut) setState(() => _cut = cut);
+    },
+    child: TooltipVisibility(
+      visible: _cut,
+      child: Tooltip(
+        message: widget.text,
+        waitDuration: const Duration(milliseconds: 400),
+        excludeFromSemantics: true,
+        child: Text(
+          widget.text,
+          key: _textKey,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: widget.style,
+          strutStyle: widget.strutStyle,
+        ),
+      ),
+    ),
+  );
 }

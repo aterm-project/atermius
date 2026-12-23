@@ -282,6 +282,7 @@ class _KeychainCertificateFieldState extends State<KeychainCertificateField> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             TextField(
+              textAlignVertical: TextAlignVertical.center,
               key: const ValueKey('keychain_certificate'),
               controller: widget.controller,
               minLines: 1,
@@ -539,7 +540,8 @@ class _KeychainPageState extends State<KeychainPage> {
           ),
           child: SizedBox(
             width: double.infinity,
-            child: CupertinoSlidingSegmentedControl<KeychainFilter>(
+            child: LayoutBuilder(
+              builder: (context, constraints) => CupertinoSlidingSegmentedControl<KeychainFilter>(
               groupValue: _filter,
               backgroundColor: c.fill,
               thumbColor: c.isDark ? const Color(0xFF636366) : Colors.white,
@@ -556,7 +558,7 @@ class _KeychainPageState extends State<KeychainPage> {
                       horizontal: 6,
                       vertical: 6,
                     ),
-                    child: Text(
+                    child: IosSegmentLabel(
                       switch (filter) {
                         KeychainFilter.all => l10n.r7NavLogFilterAll,
                         KeychainFilter.passwords => l10n.r7NavFilterPasswords,
@@ -564,8 +566,11 @@ class _KeychainPageState extends State<KeychainPage> {
                         KeychainFilter.certificates =>
                           l10n.r7NavFilterCertificates,
                       },
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      width: IosSegmentLabel.widthIn(
+                        constraints.maxWidth,
+                        KeychainFilter.values.length,
+                        6,
+                      ),
                       style: IosType.footnote.copyWith(
                         color: c.label,
                         fontWeight: _filter == filter
@@ -575,6 +580,7 @@ class _KeychainPageState extends State<KeychainPage> {
                     ),
                   ),
               },
+            ),
             ),
           ),
         ),
@@ -613,7 +619,7 @@ class _KeychainPageState extends State<KeychainPage> {
             title: widget.entries.isEmpty
                 ? (widget.emptyText ?? l10n.r7NavKeychainEmpty)
                 : l10n.r7NavLogNoMatches,
-            message: widget.scopeLabel ?? l10n.r7NavKeychainSubtitle,
+            message: widget.scopeLabel,
             actionLabel: widget.entries.isEmpty && widget.canWrite
                 ? l10n.r7NavAdd
                 : null,
@@ -673,7 +679,19 @@ class _KeychainPageState extends State<KeychainPage> {
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-          child: Row(
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // A narrow phone has no room for the title beside a worded
+              // button.
+              final compact =
+                  box.maxWidth <
+                  MediaQuery.textScalerOf(context).scale(10) * 30;
+              final onAdd = widget.canWrite && !widget.busy
+                  ? widget.onAdd
+                  : null;
+              final addKey =
+                  widget.addButtonKey ?? const ValueKey('keychain_add');
+              return Row(
             children: [
               Expanded(
                 child: Column(
@@ -694,15 +712,23 @@ class _KeychainPageState extends State<KeychainPage> {
                   ],
                 ),
               ),
-              FilledButton.icon(
-                key: widget.addButtonKey ?? const ValueKey('keychain_add'),
-                onPressed: widget.canWrite && !widget.busy
-                    ? widget.onAdd
-                    : null,
-                icon: const Icon(Icons.add, size: 18),
-                label: Text(l10n.r7NavAdd),
-              ),
+              if (compact)
+                IconButton.filled(
+                  key: addKey,
+                  tooltip: l10n.r7NavAdd,
+                  onPressed: onAdd,
+                  icon: const Icon(Icons.add, size: 18),
+                )
+              else
+                FilledButton.icon(
+                  key: addKey,
+                  onPressed: onAdd,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(l10n.r7NavAdd),
+                ),
             ],
+              );
+            },
           ),
         ),
         if (widget.busy) const LinearProgressIndicator(),
@@ -730,11 +756,11 @@ class _KeychainPageState extends State<KeychainPage> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
           child: TextField(
+            textAlignVertical: TextAlignVertical.center,
             key: const ValueKey('keychain_search'),
             controller: _search,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              isDense: true,
               prefixIcon: const Icon(Icons.search, size: 18),
               hintText: l10n.r7NavKeychainSearchHint,
             ),
@@ -831,6 +857,8 @@ class _KeychainRow extends StatelessWidget {
       child: ListTile(
         key: ValueKey('$rowKeyPrefix${entry.id}'),
         contentPadding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+        horizontalTitleGap: 10,
+        minLeadingWidth: 20,
         onTap: enabled ? onEdit : null,
         leading: Icon(
           entry.kind == AuthKind.password
@@ -843,7 +871,7 @@ class _KeychainRow extends StatelessWidget {
         ),
         title: Text(
           entry.name,
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
@@ -854,6 +882,8 @@ class _KeychainRow extends StatelessWidget {
             if (entry.keyFingerprint != null)
               Text(
                 entry.keyFingerprint!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: muted.copyWith(fontFamily: 'monospace', fontSize: 11),
               ),
             if (cert != null)
