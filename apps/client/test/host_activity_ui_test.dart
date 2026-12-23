@@ -12,6 +12,7 @@ import 'package:aterm_client/ui/app_shell.dart';
 import 'package:aterm_client/ui/app_theme.dart';
 import 'package:aterm_client/ui/cloud_ssh_collaboration.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -459,6 +460,26 @@ void main() {
 
     const open = ValueKey('session-participants');
     Finder key(String value) => find.byKey(ValueKey(value));
+
+    testWidgets('the tooltip does not cover the open list', (tester) async {
+      await show(tester, roster(you: 'bob'));
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(find.byKey(open)));
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(find.text('Participants'), findsOneWidget);
+      await tester.tap(find.byKey(open), kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle(const Duration(seconds: 1));
+      expect(find.text('ann · Host of the session'), findsOneWidget);
+      expect(find.text('Participants'), findsNothing);
+      // A screen reader still gets the name of the button.
+      expect(find.bySemanticsLabel(RegExp('^2\\s+Watching')), findsOneWidget);
+      expect(
+        tester.getSemantics(find.byKey(open)).tooltip,
+        'Participants',
+      );
+    });
 
     testWidgets('the starter answers, takes control back and removes', (
       tester,

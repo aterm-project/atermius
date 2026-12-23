@@ -301,32 +301,38 @@ class _CloudSshParticipantsState extends State<CloudSshParticipants> {
                   key: const ValueKey('session-participants'),
                   canRequestFocus: false,
                   onTap: () => setState(() => _open = !_open),
-                  child: Tooltip(
-                    message: l10n.sessionJoinParticipants,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.group_outlined, size: 16),
-                          const SizedBox(width: 4),
-                          Text('${roster.participants.length}'),
-                          if (status != null) ...[
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                status,
-                                key: const ValueKey('session-status'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12),
+                  // The open list hangs below: a tooltip would cover it, but
+                  // a screen reader still needs the name.
+                  child: Semantics(
+                    tooltip: l10n.sessionJoinParticipants,
+                    child: Tooltip(
+                      message: _open ? '' : l10n.sessionJoinParticipants,
+                      excludeFromSemantics: true,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.group_outlined, size: 16),
+                            const SizedBox(width: 4),
+                            Text('${roster.participants.length}'),
+                            if (status != null) ...[
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  status,
+                                  key: const ValueKey('session-status'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
                               ),
-                            ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),

@@ -13584,7 +13584,12 @@ class _TerminalPageState extends State<_TerminalPage> {
         animation: app,
         builder: (context, _) {
           final tab = app.terminalTabFor(id);
-          if (tab == null || tab.cloudSession == null || tab.closed) {
+          // A guest cannot end a colleague's session, and it may be one that
+          // runs on their device and not on the server.
+          if (tab == null ||
+              tab.cloudSession == null ||
+              tab.cloudGuest ||
+              tab.closed) {
             return const SizedBox.shrink();
           }
           Future<void> end() async {

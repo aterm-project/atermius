@@ -163,6 +163,15 @@ void main() {
           await tester.tap(handle);
           await tester.pumpAndSettle();
           expect(details, findsNothing);
+          // A guest cannot end the session: the actions open without the row.
+          tab.cloudGuest = true;
+          await tester.tap(handle);
+          await tester.pumpAndSettle();
+          expect(find.byType(Wrap), findsWidgets);
+          expect(details, findsNothing);
+          await tester.tap(handle);
+          await tester.pumpAndSettle();
+          tab.cloudGuest = false;
           await tester.tap(handle);
           await tester.pumpAndSettle();
           await tester.tap(end);
