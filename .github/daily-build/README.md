@@ -15,6 +15,7 @@ argument (`android`, `desktop`, `ios`, `web`) and per-platform files.
 | `checks-android.yml` | push / PR on shared client paths + Android paths | android `checks.yml` (Flutter tests, APK ABI checker self-test) |
 | `checks-desktop.yml` | push / PR on shared client paths + desktop paths | desktop `checks.yml` (Flutter tests) |
 | `checks-ios.yml` | push / PR on shared client paths + iOS paths | ios `checks.yml` (Flutter tests) |
+| `checks-ios-compile.yml` | push to main / PR on `apps/client/ios/**` + the RDP engine | new: compiles the runner and engine with the daily recipe on a Mac, publishes nothing |
 | `checks-web.yml` | push / PR on shared client paths + Web paths | web `checks.yml` (Flutter tests, pinned-nginx runtime check) |
 | `checks-ci.yml` | push / PR on `.github/**` (+ the Android NDK pin) | toolkit tests that android/desktop `checks.yml` ran, plus `lint_workflows.py` |
 | `daily-android.yml` | cron `0 0 * * *`, dispatch | android `daily-build.yml` (signed APK) |
@@ -34,9 +35,11 @@ argument (`android`, `desktop`, `ios`, `web`) and per-platform files.
 | `protocol/**` | all four client checks and the server checks (server tests read `protocol/test-vectors`, `protocol/sync-fixtures`) |
 | `apps/client/android/**`, `apps/client/native/desktop/android/**`, `integration/native/android_*` | Android |
 | `apps/client/{windows,macos,linux}/**`, `integration/native/**` (other than `android_*`), `scripts/build_macos.sh` | desktop |
-| `apps/client/ios/**`, `scripts/build_ios.sh` | iOS |
-| `apps/client/native/desktop/*` (shared RDP engine sources) | Android, desktop, iOS |
-| `apps/client/native/desktop/apple/**` | desktop, iOS |
+| `apps/client/ios/**` | iOS, iOS compile |
+| `scripts/build_ios.sh` | iOS |
+| `.github/daily-build/recipe/ios_build.sh` | iOS compile (and the CI toolkit checks) |
+| `apps/client/native/desktop/*` (shared RDP engine sources) | Android, desktop, iOS, iOS compile |
+| `apps/client/native/desktop/apple/**` | desktop, iOS, iOS compile |
 | `apps/client/web/**`, `tools/verify_cloud_proxy.py`, `Dockerfile`, `.dockerignore` | Web |
 | `deploy/nginx.conf` | Web and server |
 | `server/**`, `deploy/**` | server |

@@ -100,14 +100,14 @@ CHECKS = {
     "tools/install_flutter_linux.sh": ALL,
     "protocol/test-vectors/share-gateway-v1.json": ALL | {"server"},
     "apps/client/android/app/build.gradle.kts": {"android"},
-    "apps/client/ios/Runner/Info.plist": {"ios"},
+    "apps/client/ios/Runner/Info.plist": {"ios", "ios-compile"},
     "apps/client/windows/runner/main.cpp": {"desktop"},
     "apps/client/macos/Runner/Info.plist": {"desktop"},
     "apps/client/linux/runner/main.cc": {"desktop"},
     "apps/client/web/index.html": {"web"},
-    "apps/client/native/desktop/atermius_rdp.c": NATIVE,
+    "apps/client/native/desktop/atermius_rdp.c": NATIVE | {"ios-compile"},
     "apps/client/native/desktop/android/build_engine.sh": {"android", "ci"},  # NDK pin read by the toolkit test
-    "apps/client/native/desktop/apple/build_engine.sh": {"desktop", "ios"},
+    "apps/client/native/desktop/apple/build_engine.sh": {"desktop", "ios", "ios-compile"},
     "integration/native/android_apk_abi_check.py": {"android"},
     "integration/native/windows_console_probe.dart": {"desktop"},
     "integration/native/build_rdp_windows.ps1": {"desktop"},
@@ -119,6 +119,7 @@ CHECKS = {
     ".github/daily-build/daily_gate.py": {"ci"},
     ".github/workflows/daily-web.yml": {"ci"},
     ".github/workflows/checks-ios.yml": {"ios", "ci"},
+    ".github/workflows/checks-ios-compile.yml": {"ios-compile", "ci"},
     "docs/INSTALLATION.md": NONE,
     "README.md": NONE,
     "integration/web/admin_jobs.cjs": NONE,
@@ -168,7 +169,7 @@ class CheckPathFilterTests(unittest.TestCase):
             self.filters[path.stem.removeprefix("checks-")] = on["push"]["paths"]
 
     def test_check_workflows(self):
-        self.assertEqual(sorted(self.filters), sorted(ALL | {"server", "ci"}))
+        self.assertEqual(sorted(self.filters), sorted(ALL | {"server", "ci", "ios-compile"}))
 
     def test_paths_run_exactly_their_checks(self):
         for path, expected in CHECKS.items():

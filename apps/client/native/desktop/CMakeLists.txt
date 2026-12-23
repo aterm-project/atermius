@@ -248,8 +248,9 @@ if(ATERMIUS_RDP_USB AND WIN32)
   list(APPEND _sources usb_windows.c)
 endif()
 if(ATERMIUS_RDP_AUDIO AND IOS)
-  # The app's audio session while remote desktop sound plays.
-  enable_language(OBJC)
+  # The app's audio session while remote desktop sound plays. Built by the C
+  # compiler like FreeRDP's own .m files: with OBJC enabled only here, CMake
+  # hands those files to a language their directories have no rules for.
   list(APPEND _sources audio_session_ios.m)
 endif()
 add_library(atermius_rdp SHARED ${_sources})

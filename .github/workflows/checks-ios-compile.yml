@@ -1,0 +1,65 @@
+# Compiles the iOS runner (Swift) and its embedded engine on a Mac when they
+# change. checks-ios.yml runs only Flutter tests on Linux; without this, a
+# compile error in the native iOS code shows up a day later in daily-ios.yml.
+# Same recipe as the daily build; nothing is uploaded or published.
+name: iOS compile check
+on:
+  push:
+    branches: [main] # not again for every release tag
+    paths:
+      - apps/client/ios/**
+      - apps/client/native/desktop/*
+      - apps/client/native/desktop/apple/**
+      - .github/daily-build/recipe/ios_build.sh
+      - .github/workflows/checks-ios-compile.yml
+  pull_request:
+    paths:
+      - apps/client/ios/**
+      - apps/client/native/desktop/*
+      - apps/client/native/desktop/apple/**
+      - .github/daily-build/recipe/ios_build.sh
+      - .github/workflows/checks-ios-compile.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CMAKE_BUILD_PARALLEL_LEVEL: "2"
+  CMAKE_BUILD_PARALLEL: "2"
+  MAKEFLAGS: "-j2"
+  FLUTTER_SUPPRESS_ANALYTICS: "true"
+jobs:
+  compile:
+    runs-on: macos-15
+    timeout-minutes: 120
+    env:
+      ATERMIUS_SOURCE_SHA: ${{ github.sha }}
+      ATERMIUS_RELEASE_TAG: ios-compile-check
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Work paths
+        run: |
+          {
+            echo "ATERMIUS_OUT=$RUNNER_TEMP/out"
+            echo "PUB_CACHE=$RUNNER_TEMP/pub-cache"
+          } >> "$GITHUB_ENV"
+      - name: Cache Flutter SDK
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/flutter-sdk
+          key: flutter-3.47.5-6a19cca56475-${{ runner.os }}-${{ runner.arch }}-ios
+      - name: Flutter SDK 3.47.5 (verified archive)
+        run: python3 -I .github/daily-build/recipe/flutter_sdk.py install --dest "$RUNNER_TEMP/flutter-sdk"
+      - name: Cache pub packages
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ${{ runner.temp }}/pub-cache
+          key: pub-${{ runner.os }}-3.47.5-${{ hashFiles('apps/client/pubspec.lock') }}
+          restore-keys: pub-${{ runner.os }}-3.47.5-
+      - name: Build
+        run: bash .github/daily-build/recipe/ios_build.sh
