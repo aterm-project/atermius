@@ -6,7 +6,7 @@
 
 use crate::{
     ApiError, AppState, auth::AuthUser, current_user, jcs, require_active_collaboration_session_tx,
-    require_active_session_device_tx, require_vault_read_tx, sha256_hex,
+    require_active_session_device_tx, require_vault_read_tx, require_vault_write_tx, sha256_hex,
 };
 use axum::{
     Json,
@@ -31,8 +31,15 @@ use tokio::{
 };
 use uuid::Uuid;
 
+#[path = "terminal_offers.rs"]
+pub(crate) mod terminal_offers;
+use terminal_offers as offers;
+
 const PROTOCOL_VERSION_V1: u8 = 1;
 const PROTOCOL_VERSION_V2: u8 = 2;
+/// v2 plus asking to join, further guests, control requests and the roster.
+const PROTOCOL_VERSION_V3: u8 = 3;
+const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
 const MAX_OBSERVERS: usize = 8;
 const MAX_ROOMS: usize = 64;
 const MAX_PENDING_TICKETS: usize = 1024;
@@ -73,6 +80,17 @@ struct Registry {
     tickets_by_user: HashMap<String, (i64, usize)>,
     total_connections: usize,
     connections_by_user: HashMap<String, usize>,
+    /// Direct sessions that can be asked to join, and the requests for them.
+    offers: HashMap<String, offers::Offer>,
+    /// What v3 rooms keep beyond `rooms`, under the same session id.
+    shared: HashMap<String, offers::SharedRoom>,
+    serial: u64,
+    notes: Vec<offers::Note>,
+    wake: offers::Wake,
+}
+
+fn has_controller(protocol_version: u8) -> bool {
+    matches!(protocol_version, PROTOCOL_VERSION_V2 | PROTOCOL_VERSION_V3)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -132,6 +150,7 @@ enum CloseSignal {
     SessionEnded,
     ControlRevoked,
     ControlExpired,
+    GuestRemoved,
 }
 
 impl CloseSignal {
@@ -141,6 +160,7 @@ impl CloseSignal {
             Self::SessionEnded => Some((1000, "SESSION_ENDED")),
             Self::ControlRevoked => Some((4003, "CONTROL_REVOKED")),
             Self::ControlExpired => Some((4003, "CONTROL_EXPIRED")),
+            Self::GuestRemoved => Some((4003, "REMOVED")),
         }
     }
 }
@@ -385,6 +405,8 @@ enum Revalidation {
     ParticipantInvalid,
     VaultMembershipChanged,
     ControllerLeaseInvalid,
+    /// A v3 guest who is no longer approved; the room goes on.
+    GuestRemoved,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -439,53 +461,14 @@ impl CollaborationState {
         generation: &str,
         session_expires_epoch: i64,
     ) -> Result<String, ApiError> {
-        let raw_ticket = random_ticket();
-        let now = Utc::now().timestamp();
-        let ticket_hash = sha256_hex(raw_ticket.as_bytes());
-        let expires_epoch = now
-            .saturating_add(TICKET_TTL_SECONDS)
-            .min(room.expires_epoch)
-            .min(session_expires_epoch);
-        if expires_epoch <= now {
-            return Err(ApiError::bad_request(
-                "INVALID_TERMINAL_SESSION_EXPIRY",
-                "terminal session expiry is too close",
-            ));
-        }
         let mut registry = self.inner.lock().map_err(ApiError::internal)?;
-        registry
-            .tickets
-            .retain(|_, ticket| ticket.expires_epoch > now);
-        prune_expired_rooms_locked(&mut registry, now);
-        if registry.rooms.len() >= MAX_ROOMS || registry.tickets.len() >= MAX_PENDING_TICKETS {
-            return Err(collaboration_busy());
+        install_room_locked(&mut registry, room, host, generation, session_expires_epoch)
+    }
+
+    fn close_expired_room(&self, session_id: &str) {
+        if let Ok(mut registry) = self.inner.lock() {
+            prune_expired_room_locked(&mut registry, session_id, Utc::now().timestamp());
         }
-        if registry.rooms.contains_key(&room.session_id) {
-            return Err(ApiError::conflict(
-                "TERMINAL_SESSION_EXISTS",
-                "terminal session identifier is already in use",
-            ));
-        }
-        check_and_count_ticket(&mut registry, &host.user_id, now)?;
-        registry.tickets.insert(
-            ticket_hash,
-            TicketRecord {
-                session_id: room.session_id.clone(),
-                vault_id: room.vault_id.clone(),
-                role: ConnectionRole::Host,
-                user_id: host.user_id.clone(),
-                device_id: host.device_id.clone(),
-                auth_session_id: host.session_id.clone(),
-                access_hash: host.access_hash.clone(),
-                server_generation: generation.to_owned(),
-                expires_epoch,
-                control_lease_id: None,
-                control_epoch: None,
-            },
-        );
-        let session_id = room.session_id.clone();
-        registry.rooms.insert(session_id, room);
-        Ok(raw_ticket)
     }
 
     fn issue_observer_ticket(
@@ -505,6 +488,7 @@ impl CollaborationState {
         if registry.tickets.len() >= MAX_PENDING_TICKETS {
             return Err(collaboration_busy());
         }
+        offers::prune_guests(&mut registry, room_id);
         let (vault_id, target, keybox) = {
             let room = registry
                 .rooms
@@ -520,7 +504,9 @@ impl CollaborationState {
                     "terminal session has expired",
                 ));
             }
-            if room.keyboxes.get(&target).is_none() {
+            if room.keyboxes.get(&target).is_none()
+                || offers::is_revoked(&registry, room_id, &target)
+            {
                 return Err(ApiError::not_found());
             }
             (
@@ -595,7 +581,7 @@ impl CollaborationState {
             .rooms
             .get_mut(session_id)
             .ok_or_else(ApiError::not_found)?;
-        if room.protocol_version != PROTOCOL_VERSION_V2 || room.expires_epoch <= now {
+        if !has_controller(room.protocol_version) || room.expires_epoch <= now {
             return Err(ApiError::conflict(
                 "TERMINAL_CONTROLLER_LEASE_UNAVAILABLE",
                 "controller leases require an active protocol v2 session",
@@ -651,9 +637,11 @@ impl CollaborationState {
             let slow = observer_send_failed
                 .then(|| room.observer_connections.remove(&controller))
                 .flatten();
-            slow.map(|connection| (controller, connection))
+            (controller, slow)
         };
-        if let Some((controller, slow)) = slow {
+        let (controller, slow) = slow;
+        offers::lease_granted(&mut registry, session_id, &controller);
+        if let Some(slow) = slow {
             let _ = slow.close.send(CloseSignal::SessionEnded);
             revoke_controller_for_observer_disconnect(&mut registry, session_id, &controller);
         }
@@ -704,7 +692,7 @@ impl CollaborationState {
                 .controller_lease
                 .as_ref()
                 .ok_or_else(|| ApiError::not_found())?;
-            if room.protocol_version != PROTOCOL_VERSION_V2
+            if !has_controller(room.protocol_version)
                 || lease.controller != target
                 || lease.expires_epoch <= now
                 || lease.connection.is_some()
@@ -771,7 +759,7 @@ impl CollaborationState {
             .rooms
             .get(session_id)
             .ok_or_else(ApiError::not_found)?;
-        if room.protocol_version != PROTOCOL_VERSION_V2 {
+        if !has_controller(room.protocol_version) {
             return Err(ApiError::not_found());
         }
         let lease_id = room
@@ -871,7 +859,9 @@ impl CollaborationState {
                     user_id: record.user_id.clone(),
                     device_id: record.device_id.clone(),
                 };
-                Some(room.keyboxes.contains_key(&target).then_some(target)?)
+                let approved = room.keyboxes.contains_key(&target)
+                    && !offers::is_revoked(&registry, &record.session_id, &target);
+                Some(approved.then_some(target)?)
             }
             ConnectionRole::Controller => {
                 let target = Target {
@@ -917,6 +907,15 @@ impl CollaborationState {
         {
             return None;
         }
+        if authorized.record.role == ConnectionRole::Observer
+            && offers::is_revoked(
+                &registry,
+                &authorized.record.session_id,
+                authorized.target.as_ref()?,
+            )
+        {
+            return None;
+        }
         let room = registry.rooms.get_mut(&authorized.record.session_id)?;
         if room.expires_epoch <= Utc::now().timestamp() {
             return None;
@@ -928,7 +927,7 @@ impl CollaborationState {
                     .try_send(serialize_frame_message(resize).ok()?)
                     .ok()?;
             }
-            if room.protocol_version == PROTOCOL_VERSION_V2
+            if has_controller(room.protocol_version)
                 && let Some(lease) = room.controller_lease.as_ref().filter(|lease| {
                     lease.controller == *target && lease.expires_epoch > Utc::now().timestamp()
                 })
@@ -963,7 +962,7 @@ impl CollaborationState {
             ConnectionRole::Controller => {
                 let target = authorized.target.as_ref()?;
                 let lease = room.controller_lease.as_mut()?;
-                if room.protocol_version != PROTOCOL_VERSION_V2
+                if !has_controller(room.protocol_version)
                     || lease.expires_epoch <= Utc::now().timestamp()
                     || lease.controller != *target
                     || authorized.record.control_lease_id.as_deref()
@@ -982,6 +981,9 @@ impl CollaborationState {
             .entry(authorized.record.user_id.clone())
             .or_default() += 1;
         let session_id = authorized.record.session_id.clone();
+        if authorized.record.role != ConnectionRole::Controller {
+            offers::connected(&mut registry, &session_id);
+        }
         let guard = ActiveConnectionGuard {
             manager: self.clone(),
             session_id: session_id.clone(),
@@ -1059,6 +1061,8 @@ impl CollaborationState {
         }
         if remove_room {
             close_room_locked(&mut registry, session_id);
+        } else if observer_disconnected {
+            offers::refresh_room(&mut registry, session_id);
         }
         registry.total_connections = registry.total_connections.saturating_sub(1);
         if let Some(count) = registry.connections_by_user.get_mut(user_id) {
@@ -1077,11 +1081,20 @@ impl CollaborationState {
 
     fn route_frame(&self, session_id: &str, frame: &TerminalFrame) -> Result<(), ApiError> {
         let mut registry = self.inner.lock().map_err(ApiError::internal)?;
-        let room = registry
+        let registry_ref = &mut *registry;
+        let room = registry_ref
             .rooms
             .get_mut(session_id)
             .ok_or_else(ApiError::not_found)?;
         validate_frame_context(room, frame)?;
+        // A v3 room's byte limit counts per hour, not for its whole life.
+        if let Some(shared) = registry_ref.shared.get_mut(session_id) {
+            let now = Utc::now().timestamp();
+            if now - shared.bytes_window_started >= offers::BYTES_WINDOW_SECONDS {
+                shared.bytes_window_started = now;
+                room.total_bytes = 0;
+            }
+        }
         let target = Target {
             user_id: frame.recipient_user_id.clone(),
             device_id: frame.recipient_device_id.clone(),
@@ -1159,6 +1172,7 @@ impl CollaborationState {
         }
         if observer_disconnected {
             revoke_controller_for_observer_disconnect(&mut registry, session_id, &target);
+            offers::refresh_room(&mut registry, session_id);
         }
         Ok(())
     }
@@ -1175,7 +1189,7 @@ impl CollaborationState {
         let Some(room) = registry.rooms.get_mut(session_id) else {
             return ControllerFrameAuthorization::LeaseInvalid;
         };
-        if room.protocol_version != PROTOCOL_VERSION_V2 {
+        if !has_controller(room.protocol_version) {
             return ControllerFrameAuthorization::LeaseInvalid;
         }
         let Some(lease) = room.controller_lease.as_mut() else {
@@ -1323,7 +1337,7 @@ fn end_controller_lease_locked(
         let _ = host.outbound.try_send(event);
     }
     if let Some(room) = registry.rooms.get(session_id)
-        && room.protocol_version == PROTOCOL_VERSION_V2
+        && has_controller(room.protocol_version)
         && let Some(observer) = room.observer_connections.get(&lease.controller)
     {
         let event = json!({
@@ -1337,7 +1351,94 @@ fn end_controller_lease_locked(
     if let Some(connection) = lease.connection.as_ref() {
         let _ = connection.close.send(close_signal);
     }
+    offers::lease_ended(registry, session_id, &lease.controller, reason);
     Some(lease)
+}
+
+/// The holder may not write any more. The server did this, so the audit line
+/// names no actor.
+fn end_lease_for_role(registry: &mut Registry, session_id: &str, target: &Target) {
+    let Some(lease_id) = registry
+        .rooms
+        .get(session_id)
+        .and_then(|room| room.controller_lease.as_ref())
+        .filter(|lease| lease.controller == *target)
+        .map(|lease| lease.lease_id.clone())
+    else {
+        return;
+    };
+    let before = registry.notes.len();
+    let _ = end_controller_lease_locked(
+        registry,
+        session_id,
+        Some(&lease_id),
+        "revoked",
+        CloseSignal::ControlRevoked,
+    );
+    for note in registry.notes.iter_mut().skip(before) {
+        note.actor = None;
+    }
+}
+
+fn install_room_locked(
+    registry: &mut Registry,
+    room: Room,
+    host: &AuthUser,
+    generation: &str,
+    session_expires_epoch: i64,
+) -> Result<String, ApiError> {
+    let raw_ticket = random_ticket();
+    let now = Utc::now().timestamp();
+    let ticket_hash = sha256_hex(raw_ticket.as_bytes());
+    let expires_epoch = now
+        .saturating_add(TICKET_TTL_SECONDS)
+        .min(room.expires_epoch)
+        .min(session_expires_epoch);
+    if expires_epoch <= now {
+        return Err(ApiError::bad_request(
+            "INVALID_TERMINAL_SESSION_EXPIRY",
+            "terminal session expiry is too close",
+        ));
+    }
+    registry
+        .tickets
+        .retain(|_, ticket| ticket.expires_epoch > now);
+    prune_expired_rooms_locked(registry, now);
+    if registry.rooms.len() >= MAX_ROOMS || registry.tickets.len() >= MAX_PENDING_TICKETS {
+        return Err(collaboration_busy());
+    }
+    // Members see the ids of offered sessions; only their owner may use them.
+    if registry.rooms.contains_key(&room.session_id)
+        || registry
+            .offers
+            .get(&room.session_id)
+            .is_some_and(|offer| !offer.belongs_to(&room.vault_id, host))
+    {
+        return Err(ApiError::conflict(
+            "TERMINAL_SESSION_EXISTS",
+            "terminal session identifier is already in use",
+        ));
+    }
+    check_and_count_ticket(registry, &host.user_id, now)?;
+    registry.tickets.insert(
+        ticket_hash,
+        TicketRecord {
+            session_id: room.session_id.clone(),
+            vault_id: room.vault_id.clone(),
+            role: ConnectionRole::Host,
+            user_id: host.user_id.clone(),
+            device_id: host.device_id.clone(),
+            auth_session_id: host.session_id.clone(),
+            access_hash: host.access_hash.clone(),
+            server_generation: generation.to_owned(),
+            expires_epoch,
+            control_lease_id: None,
+            control_epoch: None,
+        },
+    );
+    let session_id = room.session_id.clone();
+    registry.rooms.insert(session_id, room);
+    Ok(raw_ticket)
 }
 
 fn revoke_controller_for_observer_disconnect(
@@ -1388,6 +1489,7 @@ fn serialize_input_message(frame: &TerminalInputFrame) -> Result<String, serde_j
 }
 
 fn close_room_locked(registry: &mut Registry, session_id: &str) {
+    registry.shared.remove(session_id);
     if let Some(room) = registry.rooms.remove(session_id) {
         if let Some(host) = room.host_connection {
             let _ = host.close.send(CloseSignal::SessionEnded);
@@ -1413,6 +1515,17 @@ fn prune_expired_rooms_locked(registry: &mut Registry, now: i64) {
         .collect::<Vec<_>>();
     for session_id in expired {
         close_room_locked(registry, &session_id);
+    }
+}
+
+/// A timer must not close a later room that reuses an offered session id.
+fn prune_expired_room_locked(registry: &mut Registry, session_id: &str, now: i64) {
+    if registry
+        .rooms
+        .get(session_id)
+        .is_some_and(|room| room.expires_epoch <= now)
+    {
+        close_room_locked(registry, session_id);
     }
 }
 
@@ -1523,7 +1636,11 @@ fn unsigned_control_keybox(keybox: &ControlKeybox) -> UnsignedControlKeybox<'_> 
     }
 }
 
-fn validate_controller_expiry(expires_at: &str, room_expiry: i64) -> Result<i64, ApiError> {
+fn validate_controller_expiry(
+    expires_at: &str,
+    room_expiry: i64,
+    max_seconds: i64,
+) -> Result<i64, ApiError> {
     let expiry = DateTime::parse_from_rfc3339(expires_at).map_err(|_| {
         ApiError::bad_request(
             "INVALID_TERMINAL_CONTROLLER_LEASE",
@@ -1537,7 +1654,7 @@ fn validate_controller_expiry(expires_at: &str, room_expiry: i64) -> Result<i64,
         || expiry <= now
         || expiry.timestamp() <= now.timestamp()
         || expiry.timestamp() <= now.timestamp()
-        || expiry > now + chrono::Duration::seconds(CONTROLLER_LEASE_TTL_SECONDS)
+        || expiry > now + chrono::Duration::seconds(max_seconds)
         || expiry.timestamp() > room_expiry
     {
         return Err(ApiError::bad_request(
@@ -1583,6 +1700,13 @@ fn validate_control_keybox(
 fn validate_session_expiry(
     expires_at: &str,
 ) -> Result<(DateTime<chrono::FixedOffset>, i64), ApiError> {
+    validate_session_expiry_within(expires_at, SESSION_TTL_SECONDS)
+}
+
+fn validate_session_expiry_within(
+    expires_at: &str,
+    max_seconds: i64,
+) -> Result<(DateTime<chrono::FixedOffset>, i64), ApiError> {
     let expiry = DateTime::parse_from_rfc3339(expires_at).map_err(|_| {
         ApiError::bad_request(
             "INVALID_TERMINAL_SESSION_EXPIRY",
@@ -1593,11 +1717,15 @@ fn validate_session_expiry(
     if !expires_at.ends_with('Z')
         || expiry.offset().local_minus_utc() != 0
         || expiry <= now
-        || expiry > now + chrono::Duration::seconds(SESSION_TTL_SECONDS)
+        || expiry > now + chrono::Duration::seconds(max_seconds)
     {
         return Err(ApiError::bad_request(
             "INVALID_TERMINAL_SESSION_EXPIRY",
-            "terminal session expiry must be within 15 minutes",
+            if max_seconds == SESSION_TTL_SECONDS {
+                "terminal session expiry must be within 15 minutes"
+            } else {
+                "terminal session expiry must be within 12 hours"
+            },
         ));
     }
     Ok((expiry, expiry.timestamp()))
@@ -1636,6 +1764,41 @@ fn validate_keybox_context(
         &keybox.signature,
         &jcs(&unsigned_keybox(keybox))?,
     )
+}
+
+async fn access_expiry(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    user: &AuthUser,
+) -> Result<i64, ApiError> {
+    let expiry: String = sqlx::query_scalar(
+        "SELECT access_expires_at FROM sessions WHERE session_id=? AND user_id=? AND device_id=? AND access_hash=? AND revoked_at IS NULL",
+    )
+    .bind(&user.session_id)
+    .bind(&user.user_id)
+    .bind(&user.device_id)
+    .bind(&user.access_hash)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(ApiError::internal)?
+    .ok_or_else(ApiError::unauthorized)?;
+    Ok(DateTime::parse_from_rfc3339(&expiry)
+        .map_err(ApiError::internal)?
+        .timestamp())
+}
+
+async fn device_signing_key(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    user: &AuthUser,
+) -> Result<String, ApiError> {
+    sqlx::query_scalar(
+        "SELECT signing_public_key FROM devices WHERE device_id=? AND user_id=? AND status='active'",
+    )
+    .bind(&user.device_id)
+    .bind(&user.user_id)
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(ApiError::internal)?
+    .ok_or_else(ApiError::unauthorized)
 }
 
 /// Creates a host-owned room after serializing session/device/Vault membership
@@ -1785,7 +1948,7 @@ pub(crate) async fn create_session(
     tokio::spawn(async move {
         let delay = expires_epoch.saturating_sub(Utc::now().timestamp()).max(0) as u64;
         tokio::time::sleep(Duration::from_secs(delay)).await;
-        manager.close_room(&session_id);
+        manager.close_expired_room(&session_id);
     });
     Ok(Json(json!({
         "session_id": request.session_id,
@@ -1863,6 +2026,7 @@ pub(crate) async fn issue_observer_ticket(
             || room.membership_version != membership_version
             || room.expires_epoch <= Utc::now().timestamp()
             || !room.keyboxes.contains_key(&target)
+            || offers::is_revoked(&registry, &session_id, &target)
         {
             return Err(ApiError::not_found());
         }
@@ -1933,17 +2097,11 @@ pub(crate) async fn grant_controller_lease(
             "controller device is not an active approved Vault member device",
         )
     })?;
-    let host_signing_public_key: Option<String> = sqlx::query_scalar(
-        "SELECT signing_public_key FROM devices WHERE device_id=? AND user_id=? AND status='active'",
-    )
-    .bind(&host.device_id)
-    .bind(&host.user_id)
-    .fetch_optional(&mut *tx)
-    .await
-    .map_err(ApiError::internal)?;
-    let host_signing_public_key = host_signing_public_key.ok_or_else(ApiError::unauthorized)?;
+    // Only somebody who may write may type.
+    require_vault_write_tx(&mut tx, &target.user_id, &vault_id).await?;
+    let host_signing_public_key = device_signing_key(&mut tx, &host).await?;
     let now = Utc::now().timestamp();
-    let (room_expiry, cached_host_key) = {
+    let (room_expiry, cached_host_key, max_lease_seconds) = {
         let registry = state
             .collaboration
             .inner
@@ -1957,16 +2115,28 @@ pub(crate) async fn grant_controller_lease(
             || room.membership_version != membership_version
             || room.host_user_id != host.user_id
             || room.host_device_id != host.device_id
-            || room.protocol_version != PROTOCOL_VERSION_V2
+            || !has_controller(room.protocol_version)
             || !room.keyboxes.contains_key(&target)
+            || offers::is_revoked(&registry, &session_id, &target)
             || room.expires_epoch <= now
             || room.host_signing_public_key != host_signing_public_key
         {
             return Err(ApiError::not_found());
         }
-        (room.expires_epoch, room.host_signing_public_key.clone())
+        // A v3 lease may last as long as its room.
+        let max_seconds = if room.protocol_version == PROTOCOL_VERSION_V3 {
+            offers::SESSION_SECONDS
+        } else {
+            CONTROLLER_LEASE_TTL_SECONDS
+        };
+        (
+            room.expires_epoch,
+            room.host_signing_public_key.clone(),
+            max_seconds,
+        )
     };
-    let expires_epoch = validate_controller_expiry(&request.expires_at, room_expiry)?;
+    let expires_epoch =
+        validate_controller_expiry(&request.expires_at, room_expiry, max_lease_seconds)?;
     {
         let registry = state
             .collaboration
@@ -2015,6 +2185,7 @@ pub(crate) async fn grant_controller_lease(
             manager.expire_controller_lease(&timer_session_id, &timer_lease_id);
         });
     }
+    offers::flush_notes(&state).await;
     Ok(Json(json!({
         "lease_id": request.lease_id,
         "control_epoch": request.control_epoch,
@@ -2057,9 +2228,9 @@ pub(crate) async fn issue_controller_ticket(
     let session_expires_epoch = DateTime::parse_from_rfc3339(&session_expiry)
         .map_err(ApiError::internal)?
         .timestamp();
-    let (_, _, membership_version, vault_state) =
+    let (role, _, membership_version, vault_state) =
         require_vault_read_tx(&mut tx, &user.user_id, &vault_id).await?;
-    if vault_state != "active" {
+    if vault_state != "active" || role == "viewer" {
         return Err(ApiError::not_found());
     }
     {
@@ -2078,7 +2249,7 @@ pub(crate) async fn issue_controller_ticket(
         };
         if room.vault_id != vault_id
             || room.membership_version != membership_version
-            || room.protocol_version != PROTOCOL_VERSION_V2
+            || !has_controller(room.protocol_version)
             || room.expires_epoch <= Utc::now().timestamp()
             || !room.keyboxes.contains_key(&target)
         {
@@ -2143,13 +2314,14 @@ pub(crate) async fn revoke_controller_lease(
         if room.vault_id != vault_id
             || room.host_user_id != host.user_id
             || room.host_device_id != host.device_id
-            || room.protocol_version != PROTOCOL_VERSION_V2
+            || !has_controller(room.protocol_version)
         {
             return Err(ApiError::not_found());
         }
     }
     state.collaboration.revoke_controller_lease(&session_id)?;
     tx.commit().await.map_err(ApiError::internal)?;
+    offers::flush_notes(&state).await;
     Ok(Json(json!({ "status": "revoked" })))
 }
 
@@ -2286,7 +2458,7 @@ async fn collaboration_socket(
     };
     let (outbound_tx, mut outbound_rx) = mpsc::channel(outbound_capacity);
     let (close_tx, mut close_rx) = watch::channel(CloseSignal::None);
-    let Some((_connection_id, _guard)) =
+    let Some((_connection_id, guard)) =
         state
             .collaboration
             .admit_connection(&authorized, outbound_tx, close_tx)
@@ -2323,8 +2495,23 @@ async fn collaboration_socket(
     let mut recheck = interval(RECHECK_INTERVAL);
     recheck.set_missed_tick_behavior(MissedTickBehavior::Skip);
     recheck.tick().await;
+    // A v3 session can sit idle for hours; keep it open through proxies.
+    let shared_room = state
+        .collaboration
+        .inner
+        .lock()
+        .is_ok_and(|registry| registry.shared.contains_key(&authorized.record.session_id));
+    let mut heartbeat = interval(HEARTBEAT_INTERVAL);
+    heartbeat.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    heartbeat.tick().await;
     loop {
         tokio::select! {
+            _ = heartbeat.tick(), if shared_room => {
+                let ping = axum::extract::ws::Message::Ping(Vec::new().into());
+                if !timeout(SEND_TIMEOUT, socket.send(ping)).await.is_ok_and(|sent| sent.is_ok()) {
+                    break;
+                }
+            }
             _ = close_rx.changed() => {
                 let signal = *close_rx.borrow_and_update();
                 send_close_signal(&mut socket, signal).await;
@@ -2467,6 +2654,9 @@ async fn collaboration_socket(
                             state.collaboration.close_room(&authorized.record.session_id);
                             send_close(&mut socket, 1000, "SESSION_ENDED").await;
                         }
+                        Revalidation::GuestRemoved => {
+                            send_close_signal(&mut socket, CloseSignal::GuestRemoved).await;
+                        }
                         Revalidation::ControllerLeaseInvalid => {
                             let signal = *close_rx.borrow();
                             if signal == CloseSignal::None {
@@ -2478,7 +2668,27 @@ async fn collaboration_socket(
                     }
                     break;
                 }
+                if shared_room {
+                    offers::flush_notes(&state).await;
+                }
             }
+        }
+    }
+    drop(guard);
+    if shared_room {
+        // A removed guest was audited as removed.
+        if authorized.record.role == ConnectionRole::Observer
+            && *close_rx.borrow() != CloseSignal::GuestRemoved
+        {
+            offers::guest_left(
+                &state,
+                &authorized.record.vault_id,
+                &authorized.record.session_id,
+                &authorized.record.user_id,
+            )
+            .await;
+        } else {
+            offers::flush_notes(&state).await;
         }
     }
 }
@@ -2549,68 +2759,87 @@ async fn revalidate_vault_and_room(
     authorized: &AuthorizedTicket,
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
 ) -> Revalidation {
-    let Ok((_, _, membership_version, vault_state)) =
-        require_vault_read_tx(tx, &authorized.record.user_id, &authorized.record.vault_id).await
-    else {
+    let session_id = &authorized.record.session_id;
+    let is_host = authorized.record.role == ConnectionRole::Host;
+    let membership =
+        require_vault_read_tx(tx, &authorized.record.user_id, &authorized.record.vault_id).await;
+    let Ok(mut registry) = state.collaboration.inner.lock() else {
         return Revalidation::VaultMembershipChanged;
     };
-    if vault_state != "active" {
+    let shared = registry.shared.contains_key(session_id);
+    let (role, membership_version) = match membership {
+        Ok((role, _, membership_version, vault_state)) if vault_state == "active" => {
+            (role, membership_version)
+        }
+        // In a v3 room a guest who lost access leaves alone; the others stay.
+        Err(error) if shared && !is_host => {
+            if error.status != StatusCode::NOT_FOUND {
+                return Revalidation::ParticipantInvalid;
+            }
+            if let Some(target) = authorized.target.as_ref() {
+                offers::revoke_guest(&mut registry, session_id, target, true);
+            }
+            return Revalidation::GuestRemoved;
+        }
+        _ => return Revalidation::VaultMembershipChanged,
+    };
+    let Some(room) = registry.rooms.get(session_id) else {
+        return Revalidation::VaultMembershipChanged;
+    };
+    if room.membership_version != membership_version
+        || room.vault_id != authorized.record.vault_id
+        || room.expires_epoch <= Utc::now().timestamp()
+    {
         return Revalidation::VaultMembershipChanged;
     }
-    let room_revalidation = state
-        .collaboration
-        .inner
-        .lock()
-        .ok()
-        .and_then(|registry| {
-            registry
-                .rooms
-                .get(&authorized.record.session_id)
-                .map(|room| {
-                    if room.membership_version != membership_version
-                        || room.vault_id != authorized.record.vault_id
-                        || room.expires_epoch <= Utc::now().timestamp()
-                    {
-                        return Revalidation::VaultMembershipChanged;
-                    }
-                    match authorized.record.role {
-                        ConnectionRole::Host
-                            if room.host_user_id == authorized.record.user_id
-                                && room.host_device_id == authorized.record.device_id =>
-                        {
-                            Revalidation::Valid
-                        }
-                        ConnectionRole::Observer
-                            if authorized
-                                .target
-                                .as_ref()
-                                .is_some_and(|target| room.keyboxes.contains_key(target)) =>
-                        {
-                            Revalidation::Valid
-                        }
-                        ConnectionRole::Controller => {
-                            if authorized.target.as_ref().is_some_and(|target| {
-                                room.protocol_version == PROTOCOL_VERSION_V2
-                                    && room.controller_lease.as_ref().is_some_and(|lease| {
-                                        lease.controller == *target
-                                            && lease.expires_epoch > Utc::now().timestamp()
-                                            && authorized.record.control_lease_id.as_deref()
-                                                == Some(lease.lease_id.as_str())
-                                            && authorized.record.control_epoch
-                                                == Some(lease.control_epoch)
-                                    })
-                            }) {
-                                Revalidation::Valid
-                            } else {
-                                Revalidation::ControllerLeaseInvalid
-                            }
-                        }
-                        _ => Revalidation::VaultMembershipChanged,
-                    }
-                })
-        })
-        .unwrap_or(Revalidation::VaultMembershipChanged);
-    room_revalidation
+    let can_write = role != "viewer";
+    match authorized.record.role {
+        ConnectionRole::Host
+            if room.host_user_id == authorized.record.user_id
+                && room.host_device_id == authorized.record.device_id
+                && (can_write || !shared) =>
+        {
+            Revalidation::Valid
+        }
+        ConnectionRole::Observer => {
+            let Some(target) = authorized
+                .target
+                .as_ref()
+                .filter(|target| room.keyboxes.contains_key(target))
+            else {
+                return Revalidation::VaultMembershipChanged;
+            };
+            if offers::is_revoked(&registry, session_id, target) {
+                return Revalidation::GuestRemoved;
+            }
+            if !can_write {
+                end_lease_for_role(&mut registry, session_id, target);
+            }
+            offers::set_guest_write(&mut registry, session_id, target, can_write);
+            Revalidation::Valid
+        }
+        ConnectionRole::Controller => {
+            let leased = authorized.target.as_ref().is_some_and(|target| {
+                has_controller(room.protocol_version)
+                    && room.controller_lease.as_ref().is_some_and(|lease| {
+                        lease.controller == *target
+                            && lease.expires_epoch > Utc::now().timestamp()
+                            && authorized.record.control_lease_id.as_deref()
+                                == Some(lease.lease_id.as_str())
+                            && authorized.record.control_epoch == Some(lease.control_epoch)
+                    })
+            });
+            if !leased {
+                return Revalidation::ControllerLeaseInvalid;
+            }
+            if let Some(target) = authorized.target.as_ref().filter(|_| !can_write) {
+                end_lease_for_role(&mut registry, session_id, target);
+                return Revalidation::ControllerLeaseInvalid;
+            }
+            Revalidation::Valid
+        }
+        _ => Revalidation::VaultMembershipChanged,
+    }
 }
 
 /// Linearizes each host frame with device/session and Vault membership writes.
@@ -2708,11 +2937,31 @@ async fn route_controller_frame(
         &authorized.record.vault_id,
     )
     .await;
-    let Ok((_, _, membership_version, vault_state)) = membership else {
-        return ControllerFrameAuthorization::VaultMembershipChanged;
+    let Ok((role, _, membership_version, vault_state)) = membership else {
+        // A v3 guest's own recheck removes them without ending the room.
+        let shared = state
+            .collaboration
+            .inner
+            .lock()
+            .is_ok_and(|registry| registry.shared.contains_key(&authorized.record.session_id));
+        return if shared {
+            ControllerFrameAuthorization::LeaseInvalid
+        } else {
+            ControllerFrameAuthorization::VaultMembershipChanged
+        };
     };
     if vault_state != "active" {
         return ControllerFrameAuthorization::VaultMembershipChanged;
+    }
+    if role == "viewer" {
+        if let Ok(mut registry) = state.collaboration.inner.lock() {
+            let target = Target {
+                user_id: authorized.record.user_id.clone(),
+                device_id: authorized.record.device_id.clone(),
+            };
+            end_lease_for_role(&mut registry, &authorized.record.session_id, &target);
+        }
+        return ControllerFrameAuthorization::LeaseInvalid;
     }
     let room_matches = state
         .collaboration
@@ -2724,7 +2973,7 @@ async fn route_controller_frame(
                 .rooms
                 .get(&authorized.record.session_id)
                 .map(|room| {
-                    room.protocol_version == PROTOCOL_VERSION_V2
+                    has_controller(room.protocol_version)
                         && room.membership_version == membership_version
                         && room.vault_id == authorized.record.vault_id
                         && room.expires_epoch > Utc::now().timestamp()

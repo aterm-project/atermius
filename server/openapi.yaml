@@ -1879,6 +1879,11 @@ paths:
           in: query
           required: false
           schema: {type: integer, minimum: 0, maximum: 1000000, default: 0}
+        - name: with_issuer
+          in: query
+          required: false
+          description: Adds issued_by to every invitation (not in restricted PostgreSQL mode).
+          schema: {type: boolean, default: false}
       responses:
         '200':
           description: Paginated safe account invitation metadata
@@ -2201,7 +2206,7 @@ paths:
         instance-admin allowlist. Returns only scope_type=instance events;
         account- and Vault-scope feeds are not included. The opaque
         HMAC-authenticated cursor is bound to the requesting admin account,
-        instance generation, fixed high-water mark, and last event ID. Events
+        instance generation, order, fixed high-water mark, and last event ID. Events
         committed after the initial high-water mark are excluded. resource_id
         is an HMAC identifier, never a raw Vault ID. Rows contain no Vault
         names, usernames, source addresses, request bodies, ciphertext,
@@ -2216,13 +2221,18 @@ paths:
           in: query
           required: false
           schema: {type: string, description: Opaque HMAC-authenticated continuation cursor; omit for the first page.}
+        - name: order
+          in: query
+          required: false
+          description: Newest events first (capability audit_newest_first). Absent keeps oldest first. A cursor only continues the order it was issued for.
+          schema: {type: string, enum: [newest]}
       responses:
         '200':
           description: Instance-scope audit event page
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AdminAuditPage'}
-        '400': {description: INVALID_LIMIT or INVALID_AUDIT_CURSOR}
+        '400': {description: INVALID_LIMIT, INVALID_ORDER or INVALID_AUDIT_CURSOR}
         '401': {description: AUTH_REQUIRED}
         '403': {description: INSTANCE_ADMIN_REQUIRED}
         '410': {description: AUDIT_CURSOR_EXPIRED after an instance-generation change}
@@ -2232,6 +2242,7 @@ paths:
       description: >-
         Each device includes the caller's user_id so clients can bind enrollment approvals to the authenticated account.
         `signed_in` indicates that an active device has at least one unrevoked session with time remaining on its refresh token.
+        `last_active_at` (RFC 3339 or null) is when the device last signed in or renewed its access token.
         `activity` is null before the first report. A browser activity object contains `platform`, `user_agent`,
         `last_ip` and `ip_history` (up to ten distinct previous IPs in most-recent-first order).
         A native activity object contains `platform` and `device_name`. `capability_report` is null before the first signed report.
@@ -2648,8 +2659,8 @@ paths:
       summary: Create a signed encrypted terminal collaboration session
       description: >-
         Requires an active bearer session/device and active Vault membership.
-        Enabled only when ATERMIUS_TERMINAL_COLLABORATION_ENABLED=true and
-        ATERMIUS_PUBLIC_ORIGIN is configured. The host supplies a canonical
+        Enabled when ATERMIUS_PUBLIC_ORIGIN is configured, unless
+        ATERMIUS_TERMINAL_COLLABORATION_ENABLED=false. The host supplies a canonical
         session UUID, a UTC RFC3339 expiry no more than 15 minutes ahead, and
         one to eight explicitly approved active member devices with host-signed
         crypto_box_seal keyboxes. The server verifies the registered device
@@ -2659,6 +2670,9 @@ paths:
         leases through the controller-lease routes; output remains on the
         existing observer socket. The response returns a one-use
         host ticket valid for at most 30 seconds and the collaboration path.
+        Protocol v3 (capability terminal_join_v1) takes the id of an offered
+        session, an expiry up to 12 hours ahead and exactly one observer with
+        its join_request_id; see protocol/TERMINAL-COLLABORATION.md.
       parameters:
         - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
@@ -4175,7 +4189,7 @@ paths:
   /audit:
     get:
       summary: List authorized audit metadata
-      description: Account-scope rows are visible only to their account. Vault-scope rows are visible only to current active Owner and Editor members; viewers and nonmembers receive no such rows. Every page rechecks membership. The signed cursor binds requester, server generation, fixed high-water mark and last event ID. Rows contain only opaque IDs and fixed labels, never source IP, User-Agent, host/command data, usernames, login verifiers, request content, tokens, envelopes or ciphertext. Account scopes are stored as a domain-separated HMAC. Actor IDs, account/account-recovery/device/membership/session resource IDs, and session-family resource IDs are cleared when the owning account is permanently purged; actor IDs are also cleared on Vault purge. Vault resource IDs in the purged account's own account-scope rows (such as `account.credential_viewed_by_admin`) are cleared as well. Committed events include password-change outcomes (`auth.password_changed` on success and attributable `auth.password_change_failed` on rejected current verifier) and successful Relay operations (`relay.ticket_issued`, `relay.connected`), along with account and device lifecycle, Recovery configuration/envelope changes (`auth.account_recovery_enabled`, `auth.account_recovery_rotated`, `auth.account_recovery_disabled`, `auth.account_recovery_key_envelopes_updated`) and completion (`auth.account_recovered`), optional TOTP MFA challenge/enrollment/recovery-code rotation/disable (`auth.mfa_login_challenge_created`, `auth.mfa_totp_enabled`, `auth.mfa_recovery_codes_rotated`, `auth.mfa_totp_disabled`) and full-Recovery reset (`auth.mfa_reset_by_recovery`) and restore-state invalidation (`auth.mfa_state_reset_by_restore`), self logout (`auth.logout_succeeded`), Vault invitation/member/key rotation, conflict resolution, and Vault deletion. The first successful conflict resolution writes one `vault.conflict_resolved` Vault-scope success event in the same transaction with the authenticated actor, `resource_type=conflict`, and only the opaque conflict UUID as resource_id; retries, stale/unauthorized attempts, and failed resolutions emit no event, while an audit insert failure rolls back resolution. No record ID, revision ID, envelope, ciphertext, or payload is included. Recovery actions use account scope, success result and account/device actors; configuration/envelope actions use `resource_type=account_recovery`, while completion uses `resource_type=account`. Their resource IDs contain only the account ID and are cleared on permanent account purge. Recovery audit writes share a transaction with the state and receipt changes, and include no recovery code, credential, key envelope, host data or request body. Logout writes its opaque session resource ID in the same transaction that revokes the authenticated session; audit failure rolls back both changes, while unauthenticated or invalid logout attempts are not recorded. Login success/failure use fixed `auth.login_succeeded`/`auth.login_failed` actions and `success`/`failure` results. A replayed consumed refresh token emits at most one `auth.refresh_reuse_detected` failure event when it revokes at least one session-family row whose revoked_at is null; the account-scoped event has null actor IDs and only a random family UUID, never the reused token, account/device identifier, or request metadata. Audit insertion for this event is best effort; if the audit INSERT fails but the transaction commits, family revocation remains and the replay returns 401; if the transaction commit fails, the endpoint returns 500 INTERNAL and the revocation outcome is unknown. Replays after revocation and unknown tokens are not recorded. Unknown and non-active account login attempts are not recorded and retain the same external AUTH_REQUIRED response as a wrong verifier. Signed membership changes use one fixed `vault.member_role_changed` event per changed role or `vault.member_revoked` event per newly revoked member, with the opaque target account ID as the membership resource. A sync push that commits at least one new operation emits at most one `vault.sync_batch_committed` Vault-scope event with the authenticated actor, `resource_type=sync_batch`, and null `resource_id`; it contains no operation or record identifiers, revision, operation type/count, ciphertext, or request payload. Empty, failed, and fully idempotent pushes emit no event. A mixed batch emits one event only when at least one operation is newly committed. The audit insert shares the push transaction, so an insert failure rolls back the push. Retention follows ATERMIUS_AUDIT_RETENTION_DAYS.
+      description: Account-scope rows are visible only to their account. Vault-scope rows are visible only to current active Owner and Editor members; viewers and nonmembers receive no such rows. Every page rechecks membership. The signed cursor binds requester, server generation, order, fixed high-water mark and last event ID. Events are oldest first; with `order=newest` they are newest first (capability `audit_newest_first`). Rows contain only opaque IDs and fixed labels, never source IP, User-Agent, host/command data, usernames, login verifiers, request content, tokens, envelopes or ciphertext. Account scopes are stored as a domain-separated HMAC. Actor IDs, account/account-recovery/device/membership/session resource IDs, and session-family resource IDs are cleared when the owning account is permanently purged; actor IDs are also cleared on Vault purge. Vault resource IDs in the purged account's own account-scope rows (such as `account.credential_viewed_by_admin`) are cleared as well. Committed events include password-change outcomes (`auth.password_changed` on success and attributable `auth.password_change_failed` on rejected current verifier) and successful Relay operations (`relay.ticket_issued`, `relay.connected`), along with account and device lifecycle, Recovery configuration/envelope changes (`auth.account_recovery_enabled`, `auth.account_recovery_rotated`, `auth.account_recovery_disabled`, `auth.account_recovery_key_envelopes_updated`) and completion (`auth.account_recovered`), optional TOTP MFA challenge/enrollment/recovery-code rotation/disable (`auth.mfa_login_challenge_created`, `auth.mfa_totp_enabled`, `auth.mfa_recovery_codes_rotated`, `auth.mfa_totp_disabled`) and full-Recovery reset (`auth.mfa_reset_by_recovery`) and restore-state invalidation (`auth.mfa_state_reset_by_restore`), self logout (`auth.logout_succeeded`), Vault invitation/member/key rotation, conflict resolution, and Vault deletion. The first successful conflict resolution writes one `vault.conflict_resolved` Vault-scope success event in the same transaction with the authenticated actor, `resource_type=conflict`, and only the opaque conflict UUID as resource_id; retries, stale/unauthorized attempts, and failed resolutions emit no event, while an audit insert failure rolls back resolution. No record ID, revision ID, envelope, ciphertext, or payload is included. Recovery actions use account scope, success result and account/device actors; configuration/envelope actions use `resource_type=account_recovery`, while completion uses `resource_type=account`. Their resource IDs contain only the account ID and are cleared on permanent account purge. Recovery audit writes share a transaction with the state and receipt changes, and include no recovery code, credential, key envelope, host data or request body. Logout writes its opaque session resource ID in the same transaction that revokes the authenticated session; audit failure rolls back both changes, while unauthenticated or invalid logout attempts are not recorded. Login success/failure use fixed `auth.login_succeeded`/`auth.login_failed` actions and `success`/`failure` results. A replayed consumed refresh token emits at most one `auth.refresh_reuse_detected` failure event when it revokes at least one session-family row whose revoked_at is null; the account-scoped event has null actor IDs and only a random family UUID, never the reused token, account/device identifier, or request metadata. Audit insertion for this event is best effort; if the audit INSERT fails but the transaction commits, family revocation remains and the replay returns 401; if the transaction commit fails, the endpoint returns 500 INTERNAL and the revocation outcome is unknown. Replays after revocation and unknown tokens are not recorded. Unknown and non-active account login attempts are not recorded and retain the same external AUTH_REQUIRED response as a wrong verifier. Signed membership changes use one fixed `vault.member_role_changed` event per changed role or `vault.member_revoked` event per newly revoked member, with the opaque target account ID as the membership resource. A sync push that commits at least one new operation emits at most one `vault.sync_batch_committed` Vault-scope event with the authenticated actor, `resource_type=sync_batch`, and null `resource_id`; it contains no operation or record identifiers, revision, operation type/count, ciphertext, or request payload. Empty, failed, and fully idempotent pushes emit no event. A mixed batch emits one event only when at least one operation is newly committed. The audit insert shares the push transaction, so an insert failure rolls back the push. Retention follows ATERMIUS_AUDIT_RETENTION_DAYS.
       parameters:
         - name: cursor
           in: query
@@ -4185,13 +4199,18 @@ paths:
           in: query
           required: false
           schema: {type: integer, minimum: 1, maximum: 200, default: 100}
+        - name: order
+          in: query
+          required: false
+          description: Newest events first (capability audit_newest_first). Absent keeps oldest first. A cursor only continues the order it was issued for.
+          schema: {type: string, enum: [newest]}
       responses:
         '200':
           description: Authorized audit event page
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AuditPage'}
-        '400': {description: INVALID_LIMIT or INVALID_AUDIT_CURSOR}
+        '400': {description: INVALID_LIMIT, INVALID_ORDER or INVALID_AUDIT_CURSOR}
         '401': {description: AUTH_REQUIRED}
         '410': {description: AUDIT_CURSOR_EXPIRED after a server generation change}
   /health/live:
@@ -4369,6 +4388,165 @@ paths:
       responses:
         '200': {description: Object with withdrawn true}
         '404': {description: Not your request, or it or the window is gone}
+  /vaults/{vault_id}/terminal-offers:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: List other members' directly connected terminals that can be joined
+      description: >-
+        Capability terminal_join_v1 (protocol v3 in
+        protocol/TERMINAL-COLLABORATION.md). Any active member. No address, name
+        or terminal content is returned.
+      responses:
+        '200': {description: 'Object with sessions array of session_id, host_id, starter_username, created_at, columns, rows and participants (count, starter included)'}
+        '404': {description: Vault not found or not accessible}
+        '503': {description: TERMINAL_COLLABORATION_DISABLED}
+    put:
+      summary: Replace the terminals one window offers in this Vault
+      description: >-
+        client_id names one window of the app. Offers live 90 seconds in memory;
+        an empty list withdraws them. The caller must be allowed to write. A
+        session whose host_id is not a live record of this Vault is left out.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [client_id, sessions]
+              properties:
+                client_id: {type: string, format: uuid}
+                sessions:
+                  type: array
+                  maxItems: 64
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [session_id, host_id, started_at, columns, rows]
+                    properties:
+                      session_id: {type: string, format: uuid}
+                      host_id: {type: string, format: uuid}
+                      started_at: {type: string, format: date-time}
+                      columns: {type: integer, minimum: 1, maximum: 500}
+                      rows: {type: integer, minimum: 1, maximum: 300}
+      responses:
+        '200': {description: 'Object with expires_at and requests array of the pending join requests: request_id, session_id, user_id, username, device_id, device_name, can_write, expires_at'}
+        '403': {description: VAULT_READ_ONLY}
+        '409': {description: TERMINAL_SESSION_EXISTS or TERMINAL_OFFER_LIMIT}
+        '422': {description: INVALID_ENVELOPE}
+        '404': {description: Vault not found or not accessible}
+        '503': {description: TERMINAL_COLLABORATION_DISABLED}
+  /vaults/{vault_id}/terminal-offers/{session_id}/join-requests:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: session_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Ask a colleague to let you into their terminal
+      description: >-
+        Valid for 60 seconds, one per person and session, at most eight pending.
+        After a refusal another request is accepted only once the refused one
+        would have expired.
+      responses:
+        '200': {description: Object with request_id and expires_at}
+        '429': {description: CLOUD_SSH_BUSY when too many requests are pending or the request was just refused}
+        '404': {description: No such offer, own session, or no membership}
+        '503': {description: TERMINAL_COLLABORATION_DISABLED}
+  /vaults/{vault_id}/terminal-offers/{session_id}/join-requests/{request_id}:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: session_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: request_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      summary: Read the answer to your join request
+      responses:
+        '200': {description: 'Object with status pending, approved, denied or expired'}
+        '404': {description: Not your request, or it or the offer is gone}
+        '503': {description: TERMINAL_COLLABORATION_DISABLED}
+    delete:
+      summary: Withdraw your join request
+      description: Also withdraws an approval no socket has used yet.
+      responses:
+        '200': {description: Object with withdrawn true}
+        '404': {description: Not your request, or it or the offer is gone}
+        '503': {description: TERMINAL_COLLABORATION_DISABLED}
+  /vaults/{vault_id}/terminal-offers/{session_id}/join-requests/{request_id}/deny:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: session_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: request_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Refuse a join request, from the offering device
+      responses:
+        '200': {description: 'Object with denied, false when nothing was pending'}
+        '403': {description: VAULT_READ_ONLY}
+        '404': {description: Not an offer of this device}
+        '503': {description: TERMINAL_COLLABORATION_DISABLED}
+  /vaults/{vault_id}/terminal-sessions/{session_id}/observers:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: session_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Let a further approved person into a running v3 session
+      description: >-
+        Host device only. The request must be pending, of exactly this user and
+        device. Repeating the same body after a lost answer succeeds again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [user_id, device_id, keybox, join_request_id]
+              properties:
+                user_id: {type: string, format: uuid}
+                device_id: {type: string, format: uuid}
+                keybox: {$ref: '#/components/schemas/TerminalKeybox'}
+                join_request_id: {type: string, format: uuid}
+      responses:
+        '200': {description: Object with session_id and expires_at}
+        '403': {description: VAULT_READ_ONLY or TERMINAL_OBSERVER_NOT_AUTHORIZED}
+        '409': {description: TERMINAL_JOIN_REQUEST_UNAVAILABLE or TERMINAL_OBSERVER_LIMIT}
+        '422': {description: INVALID_ENVELOPE or invalid signed keybox}
+        '404': {description: No such session of this device}
+        '503': {description: TERMINAL_COLLABORATION_DISABLED}
+  /vaults/{vault_id}/terminal-sessions/{session_id}/control-requests:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: session_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Ask for the keyboard, as a connected observer who may write
+      description: Valid for 60 seconds, one per person. The host answers with a controller lease or a refusal.
+      responses:
+        '200': {description: Object with request_id and expires_at}
+        '403': {description: VAULT_READ_ONLY}
+        '409': {description: TERMINAL_OBSERVER_NOT_CONNECTED or TERMINAL_CONTROLLER_LEASE_ACTIVE}
+        '404': {description: No such v3 session, or not admitted to it}
+        '503': {description: TERMINAL_COLLABORATION_DISABLED}
+  /vaults/{vault_id}/terminal-sessions/{session_id}/control-requests/{request_id}:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: session_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: request_id, in: path, required: true, schema: {type: string, format: uuid}}
+    delete:
+      summary: Withdraw your request for the keyboard
+      responses:
+        '200': {description: Object with withdrawn true}
+        '404': {description: Not your request, or it is gone}
+        '503': {description: TERMINAL_COLLABORATION_DISABLED}
+  /vaults/{vault_id}/terminal-sessions/{session_id}/control-requests/{request_id}/deny:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: session_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: request_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      summary: Refuse a request for the keyboard, from the host device
+      responses:
+        '200': {description: 'Object with denied, false when nothing was pending'}
+        '403': {description: VAULT_READ_ONLY}
+        '404': {description: No such session of this device}
+        '503': {description: TERMINAL_COLLABORATION_DISABLED}
   /vaults/{vault_id}/host-activity:
     parameters:
       - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -5831,7 +6009,7 @@ components:
       additionalProperties: false
       required: [protocol_version, session_id, expires_at, observers]
       properties:
-        protocol_version: {type: integer, enum: [1, 2]}
+        protocol_version: {type: integer, enum: [1, 2, 3]}
         session_id: {type: string, format: uuid}
         expires_at: {type: string, format: date-time}
         observers:
@@ -5846,6 +6024,7 @@ components:
               user_id: {type: string, format: uuid}
               device_id: {type: string, format: uuid}
               keybox: {$ref: '#/components/schemas/TerminalKeybox'}
+              join_request_id: {type: string, format: uuid, description: Required in v3 and only allowed there}
     TerminalKeybox:
       type: object
       additionalProperties: false
@@ -6802,6 +6981,9 @@ components:
         created_at: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}
         status: {type: string, enum: [pending, expired, consumed, revoked]}
+        issued_by:
+          description: Only with with_issuer=true. Username of the issuing administrator; null for the operator CLI, older invitations and purged issuers.
+          type: [string, 'null']
         credential_visibility:
           description: Explicit mode for the invited account; null uses the instance default at registration. SQLite runtime only.
           oneOf:

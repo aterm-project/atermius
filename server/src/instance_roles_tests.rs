@@ -503,6 +503,22 @@ async fn a_stored_admin_cannot_touch_protected_accounts_or_mint_a_root() {
         }
     }
 
+    // The issuer is named only to a client that asks: older ones reject the key.
+    let (_, listed) = world
+        .bearer(&cast.admin, Method::GET, "/api/v1/admin/account-invitations", None)
+        .await;
+    assert!(listed["invitations"][0].get("issued_by").is_none(), "{listed}");
+    let (status, listed) = world
+        .bearer(&cast.admin, Method::GET, "/api/v1/admin/account-invitations?with_issuer=true", None)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{listed}");
+    let issuer: String = sqlx::query_scalar("SELECT username FROM users WHERE user_id=?")
+        .bind(&cast.admin.user_id)
+        .fetch_one(&world.state.db)
+        .await
+        .unwrap();
+    assert_eq!(listed["invitations"][0]["issued_by"], json!(issuer));
+
     // An invitation token sets the password of the account it creates.
     exec(&world, "DELETE FROM users WHERE user_id=?", &[&cast.root.user_id]).await;
     let (status, response) = world

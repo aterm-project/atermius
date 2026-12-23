@@ -22,8 +22,8 @@ use crate::{ApiError, AppState, jcs, now_rfc3339, sha256_hex};
 pub(crate) const MAX_ACTIVE_DEVICES_PER_ACCOUNT: i64 = 20;
 const MAX_DEVICE_VAULT_ENVELOPES: usize = 1000;
 
-const ACCESS_TTL_SECONDS: i64 = 600;
-const REFRESH_TTL_DAYS: i64 = 30;
+pub(crate) const ACCESS_TTL_SECONDS: i64 = 600;
+pub(crate) const REFRESH_TTL_DAYS: i64 = 30;
 type HmacSha256 = Hmac<Sha256>;
 
 #[derive(Clone)]
@@ -2473,7 +2473,9 @@ pub async fn list_devices(
                 a.platform,a.device_name,a.user_agent,a.browser_ips, \
                 d.status='active' AND EXISTS(SELECT 1 FROM sessions s WHERE s.user_id=d.user_id \
                    AND s.device_id=d.device_id AND s.revoked_at IS NULL \
-                   AND julianday(s.refresh_expires_at)>julianday('now')) AS signed_in \
+                   AND julianday(s.refresh_expires_at)>julianday('now')) AS signed_in, \
+                (SELECT MAX(s.access_expires_at) FROM sessions s WHERE s.user_id=d.user_id \
+                   AND s.device_id=d.device_id) AS last_access_expires_at \
          FROM devices d LEFT JOIN device_capability_reports r ON r.device_id=d.device_id AND r.user_id=d.user_id \
          LEFT JOIN device_activity a ON a.device_id=d.device_id WHERE d.user_id=? \
          ORDER BY signed_in DESC,d.created_at,d.device_id",
@@ -2500,6 +2502,10 @@ pub async fn list_devices(
             "created_at": row.get::<String, _>("created_at"),
             "revoked_at": row.get::<Option<String>, _>("revoked_at"),
             "signed_in": row.get::<bool, _>("signed_in"),
+            "last_active_at": row
+                .get::<Option<String>, _>("last_access_expires_at")
+                .and_then(|expires| chrono::DateTime::parse_from_rfc3339(&expires).ok())
+                .map(|expires| (expires - Duration::seconds(ACCESS_TTL_SECONDS)).to_rfc3339()),
             "activity": crate::device_activity::activity_value(
                 row.get("platform"), row.get("device_name"), row.get("user_agent"),
                 ips.as_deref().unwrap_or_default(),
@@ -3000,6 +3006,28 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(target_envelope_count, 2);
+
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::AUTHORIZATION,
+            format!("Bearer {access_token}").parse().unwrap(),
+        );
+        let listed = list_devices(State(state.clone()), headers).await.unwrap().0;
+        let device = |id: &str| {
+            listed["devices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|device| device["device_id"] == id)
+                .unwrap()
+                .clone()
+        };
+        let last_active = device(approver_device_id)["last_active_at"]
+            .as_str()
+            .expect("a device with a session reports when it was last active")
+            .to_owned();
+        chrono::DateTime::parse_from_rfc3339(&last_active).unwrap();
+        assert!(device(target_device_id)["last_active_at"].is_null());
 
         drop(state);
         let _ = tokio::fs::remove_dir_all(data_dir).await;

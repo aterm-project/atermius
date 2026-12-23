@@ -742,7 +742,8 @@ pub(crate) async fn join_status(
     Ok(Json(json!({"status": status})))
 }
 
-/// Withdraws a pending request, or an approval that was never used.
+/// Withdraws a pending request, or an approval that was never used. A refused
+/// one stays, or withdrawing it would allow asking again at once.
 pub(crate) async fn withdraw_join(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -759,7 +760,9 @@ pub(crate) async fn withdraw_join(
         {
             return Err(ApiError::not_found());
         }
-        collab.requests.remove(&request_id);
+        if collab.requests[&request_id].decision != Decision::Denied {
+            collab.requests.remove(&request_id);
+        }
         if collab
             .guests
             .get(&user.user_id)

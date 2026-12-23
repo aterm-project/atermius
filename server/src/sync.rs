@@ -3967,6 +3967,7 @@ mod tests {
             Query(crate::audit::AuditQuery {
                 cursor: None,
                 limit: None,
+                order: None,
             }),
         )
         .await

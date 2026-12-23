@@ -644,6 +644,12 @@ pub(crate) async fn purge_due_account_deletions(
             .execute(&mut *tx)
             .await
             .map_err(ApiError::internal)?;
+        // Invitations they issued stay, without their name.
+        sqlx::query("UPDATE account_invitations SET created_by=NULL WHERE created_by=?")
+            .bind(&user_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(ApiError::internal)?;
         sqlx::query("DELETE FROM account_invitations WHERE consumed_user_id=?")
             .bind(&user_id)
             .execute(&mut *tx)

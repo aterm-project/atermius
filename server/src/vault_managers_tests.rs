@@ -502,6 +502,44 @@ async fn only_the_owner_appoints_and_only_when_every_device_is_ready() {
 }
 
 #[tokio::test]
+async fn a_device_unused_for_thirty_days_does_not_block_appointing() {
+    let team = team().await;
+    for account in [&team.owner, &team.manager, &team.second, &team.viewer] {
+        assert_eq!(report(&team.world, account).await.0, StatusCode::OK);
+    }
+    // The editor's only device never reported.
+    let seen = get(&team, &team.owner, "managers").await.1;
+    assert_eq!(seen["unready_devices"][0]["username"], "editor@example.test");
+    assert!(seen["unready_devices"][0]["last_used_at"].is_string());
+    // Another member's device id is not given out.
+    assert!(seen["unready_devices"][0].get("device_id").is_none());
+    assert_eq!(seen["dormant_devices"], json!([]));
+
+    // Last refresh 31 days ago: its session ran out a day ago.
+    let used = |days: i64| {
+        (chrono::Utc::now() + chrono::Duration::days(30 - days)).to_rfc3339()
+    };
+    let set = "UPDATE sessions SET refresh_expires_at=? WHERE device_id=?";
+    let old = "UPDATE devices SET created_at='2026-01-01T00:00:00Z' WHERE device_id=?";
+    exec(&team.world, old, &[&team.editor.device_id]).await;
+    exec(&team.world, set, &[&used(29), &team.editor.device_id]).await;
+    let appoint = |body: &mut Value| set_manager(body, &team.manager, true);
+    assert_eq!(code(&put_managers(&team, &team.owner, appoint).await.1), "MANAGER_DEVICES_NOT_READY");
+
+    exec(&team.world, set, &[&used(31), &team.editor.device_id]).await;
+    let seen = get(&team, &team.owner, "managers").await.1;
+    assert_eq!(seen["unready_devices"], json!([]));
+    assert_eq!(seen["dormant_devices"][0]["username"], "editor@example.test");
+    let (status, value) = put_managers(&team, &team.owner, appoint).await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+
+    // The caller's own carry an id, so they can be removed from here.
+    exec(&team.world, "DELETE FROM device_membership_roles WHERE device_id=?", &[&team.owner.device_id]).await;
+    let seen = get(&team, &team.owner, "managers").await.1;
+    assert_eq!(seen["unready_devices"][0]["device_id"], json!(team.owner.device_id));
+}
+
+#[tokio::test]
 async fn at_most_ten_managers() {
     let world = World::new().await;
     let owner = world.account("owner@example.test").await;
@@ -1135,10 +1173,11 @@ async fn a_manager_takes_over_only_from_a_disabled_owner_and_only_once() {
     assert_eq!(owner, winner.user_id);
     assert_eq!(managers(&team).await, sorted(&[loser]));
     assert_eq!(number(&team.world, "SELECT COUNT(*) FROM vault_members WHERE vault_id=? AND user_id=? AND role='editor' AND state='revoked'", &[&team.vault, &team.owner.user_id]).await, 1);
+    // Without a key they wait to be let in, like a pending invitation.
     assert_eq!(
         number(
             &team.world,
-            "SELECT COUNT(*) FROM vault_members WHERE vault_id=? AND user_id=? AND state='active'",
+            "SELECT COUNT(*) FROM vault_members WHERE vault_id=? AND user_id=? AND state='invited'",
             &[&team.vault, &team.viewer.user_id]
         )
         .await,
@@ -1199,6 +1238,53 @@ async fn a_manager_takes_over_only_from_a_disabled_owner_and_only_once() {
         .await,
         3
     );
+}
+
+#[tokio::test]
+async fn a_member_skipped_by_a_succession_is_let_in_again_without_another_key() {
+    let team = managed_team().await;
+    // The key the viewer held until now, as accepting the invitation stored it.
+    exec(&team.world, "INSERT INTO vault_key_envelopes(vault_id,epoch,recipient_user_id,recipient_device_id,envelope,envelope_signature,signer_device_id,membership_version) VALUES(?,1,?,?,'{}','sig',?,1)",
+        &[&team.vault, &team.viewer.user_id, &team.viewer.device_id, &team.owner.device_id]).await;
+    exec(&team.world, "UPDATE users SET status='disabled' WHERE user_id IN (?,?)", &[&team.owner.user_id, &team.viewer.user_id]).await;
+    let request = succession(&team, &team.manager).await;
+    assert_eq!(post(&team, &team.manager, "succession", request).await.0, StatusCode::OK);
+    exec(&team.world, "UPDATE users SET status='active' WHERE user_id=?", &[&team.viewer.user_id]).await;
+
+    let list = |account| team.world.bearer(account, Method::GET, "/api/v1/vaults", None);
+    let (status, seen) = list(&team.viewer).await;
+    assert_eq!(status, StatusCode::OK, "{seen}");
+    // Not listed as a Vault to open, only as one to wait for.
+    assert_eq!(seen["vaults"], json!([]));
+    assert_eq!(seen["pending_vaults"][0]["vault_id"], json!(team.vault));
+    assert_eq!(seen["pending_vaults"][0]["owner_username"], "manager@example.test");
+    assert_eq!(list(&team.editor).await.1["pending_vaults"], json!([]));
+    assert_eq!(get(&team, &team.viewer, "members").await.0, StatusCode::NOT_FOUND);
+
+    let waiting = |seen: &Value| {
+        seen["members"].as_array().unwrap().iter()
+            .filter(|m| m["waiting_for_access"] == true)
+            .map(|m| m["user_id"].clone())
+            .collect::<Vec<_>>()
+    };
+    let members = get(&team, &team.manager, "members").await.1;
+    assert_eq!(waiting(&members), vec![json!(team.viewer.user_id)]);
+
+    // The ordinary invitation hands the current key over; the epoch stays.
+    let epoch = head(&team.world, &team.vault).await.epoch;
+    let request = invitation(&team, &team.manager, &team.viewer, "viewer").await;
+    let (status, created) = post(&team, &team.manager, "invitations", request).await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    assert_eq!(waiting(&get(&team, &team.manager, "members").await.1), Vec::<Value>::new());
+    let (status, value) = team
+        .world
+        .bearer(&team.viewer, Method::POST, "/api/v1/invitations/accept", Some(json!({"token":created["token"]})))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{value}");
+    let seen = list(&team.viewer).await.1;
+    assert_eq!(seen["vaults"][0]["vault_id"], json!(team.vault));
+    assert_eq!(seen["pending_vaults"], json!([]));
+    assert_eq!(head(&team.world, &team.vault).await.epoch, epoch);
 }
 
 #[tokio::test]

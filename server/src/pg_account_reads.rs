@@ -83,7 +83,9 @@ impl PgAccountReadsRepository {
                     a.platform,a.device_name,a.user_agent,a.browser_ips, \
                     d.status='active' AND EXISTS(SELECT 1 FROM sessions s WHERE s.user_id=d.user_id \
                       AND s.device_id=d.device_id AND s.revoked_at IS NULL \
-                      AND s.refresh_expires_at>CURRENT_TIMESTAMP) AS signed_in \
+                      AND s.refresh_expires_at>CURRENT_TIMESTAMP) AS signed_in, \
+                    (SELECT MAX(s.access_expires_at) FROM sessions s WHERE s.user_id=d.user_id \
+                      AND s.device_id=d.device_id) AS last_access_expires_at \
              FROM devices d \
              LEFT JOIN device_capability_reports r ON r.device_id=d.device_id AND r.user_id=d.user_id \
              LEFT JOIN device_activity a ON a.device_id=d.device_id \
@@ -115,6 +117,11 @@ impl PgAccountReadsRepository {
                 "created_at": format_timestamp(row.try_get("created_at").map_err(ApiError::internal)?),
                 "revoked_at": row.try_get::<Option<DateTime<Utc>>, _>("revoked_at").map_err(ApiError::internal)?.map(format_timestamp),
                 "signed_in": row.try_get::<bool, _>("signed_in").map_err(ApiError::internal)?,
+                "last_active_at": row.try_get::<Option<DateTime<Utc>>, _>("last_access_expires_at")
+                    .map_err(ApiError::internal)?
+                    .map(|expires| format_timestamp(
+                        expires - chrono::Duration::seconds(crate::auth::ACCESS_TTL_SECONDS),
+                    )),
                 "activity": activity,
                 "capability_report": capability_report,
             }));

@@ -845,7 +845,34 @@ pub async fn list_vaults(
         entry["key_envelopes"] = json!(ers.into_iter().map(|e|json!({"key_epoch":e.get::<i64,_>("epoch"),"recipient_device_id":e.get::<String,_>("recipient_device_id"),"envelope":serde_json::from_str::<Value>(&e.get::<String,_>("envelope")).unwrap_or(Value::Null),"signature":e.get::<String,_>("envelope_signature"),"signer_device_id":e.get::<String,_>("signer_device_id"),"membership_version":e.get::<i64,_>("membership_version")})).collect::<Vec<_>>());
         vaults.push(entry);
     }
-    Ok(Json(json!({"vaults":vaults})))
+    // Vaults this account was in and has no key for yet. A list of its own, so
+    // a client that cannot open them never tries to.
+    let waiting = sqlx::query(
+        "SELECT v.vault_id,u.username AS owner,co.org_id,co.name AS org_name FROM vaults v \
+         JOIN vault_members vm ON vm.vault_id=v.vault_id JOIN users u ON u.user_id=v.owner_user_id \
+         LEFT JOIN cloud_vault_orgs vo ON vo.vault_id=v.vault_id LEFT JOIN cloud_organizations co ON co.org_id=vo.org_id \
+         WHERE vm.user_id=?1 AND vm.state='invited' AND v.state='active' \
+         AND EXISTS(SELECT 1 FROM vault_key_envelopes e WHERE e.vault_id=v.vault_id AND e.recipient_user_id=?1 AND e.epoch<v.active_epoch) \
+         AND NOT EXISTS(SELECT 1 FROM cloud_member_restrictions cr WHERE cr.vault_id=vm.vault_id AND cr.user_id=vm.user_id AND cr.max_role='none') \
+         ORDER BY v.created_at",
+    )
+    .bind(&user.user_id)
+    .fetch_all(&state.db)
+    .await
+    .map_err(ApiError::internal)?
+    .iter()
+    .map(|r| {
+        let organization = r
+            .get::<Option<String>, _>("org_name")
+            .filter(|_| organizations_ready);
+        json!({
+            "vault_id": r.get::<String, _>("vault_id"),
+            "owner_username": r.get::<String, _>("owner"),
+            "organization": organization.map(|name| json!({"org_id": r.get::<Option<String>, _>("org_id"), "name": name})),
+        })
+    })
+    .collect::<Vec<_>>();
+    Ok(Json(json!({"vaults":vaults,"pending_vaults":waiting})))
 }
 
 pub async fn create_vault(
@@ -924,6 +951,8 @@ async fn member_rows_in_read_snapshot(
     sqlx::query(
         "SELECT vm.user_id,u.username,vm.role,vm.state,vm.added_at, \
          v.active_epoch,v.membership_version, \
+         vm.state='invited' AND EXISTS(SELECT 1 FROM vault_key_envelopes e WHERE e.vault_id=vm.vault_id \
+           AND e.recipient_user_id=vm.user_id AND e.epoch<v.active_epoch) AS had_access, \
          invitation.issuance_order AS invitation_issuance_order, \
          invitation.created_at AS invitation_created_at, \
          invitation.expires_at AS invitation_expires_at, \
@@ -1009,6 +1038,9 @@ pub async fn list_members(
                 "role":row.get::<String,_>("role"),
                 "state":state_value,
                 "added_at":row.get::<String,_>("added_at"),
+                // Was in before and holds no key now; not a new invitee.
+                "waiting_for_access":row.get::<i64,_>("had_access") != 0
+                    && invitation["status"] != "pending",
                 "invitation":invitation,
             })
         })
@@ -1952,6 +1984,8 @@ async fn rotate_key_request(
         }
     }
     let mut recipient_users = std::collections::HashMap::<String, String>::new();
+    // Members a succession sends no key to.
+    let mut skipped = std::collections::HashSet::<&str>::new();
     for (member_id, (_, status)) in &desired {
         let account_status: Option<String> =
             sqlx::query_scalar("SELECT status FROM users WHERE user_id=?")
@@ -1962,6 +1996,7 @@ async fn rotate_key_request(
         // Succession changes nobody else: an unavailable account keeps its
         // entry and gets no key.
         if succession && account_status.as_deref() != Some("active") {
+            skipped.insert(member_id);
             continue;
         }
         if account_status.is_none()
@@ -2052,8 +2087,13 @@ async fn rotate_key_request(
             .get(member_id)
             .map(String::as_str)
             .unwrap_or_default();
-        let acl_state = rotated_acl_state(current_state, member_state)
+        let mut acl_state = rotated_acl_state(current_state, member_state)
             .map_err(|_| ApiError::internal("validated rotation state transition changed"))?;
+        // Without a key the member is signed in the list but not yet let in,
+        // like any pending invitation: the normal hand-over lets them back.
+        if acl_state == "active" && skipped.contains(member_id.as_str()) {
+            acl_state = "invited";
+        }
         sqlx::query("UPDATE vault_members SET role=?,state=? WHERE vault_id=? AND user_id=?")
             .bind(member_role)
             .bind(acl_state)

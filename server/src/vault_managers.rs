@@ -19,6 +19,8 @@ use sqlx::{Row, Sqlite, Transaction};
 use crate::{ApiError, AppState, auth, auth::AuthUser, control};
 
 pub(crate) const MAX_MANAGERS: usize = 10;
+/// A device unused this long no longer holds up appointing managers.
+const DORMANT_DAYS: i64 = 30;
 const REPORT_FORMAT: &str = "atermius-membership-roles-v2";
 
 /// A `vault_members m` joined with `users u` whose manager appointment is in
@@ -477,33 +479,55 @@ pub async fn put_device_report(
 // Managers of a Vault
 // ---------------------------------------------------------------------------
 
-/// Active devices of active members that have not reported the capability.
+/// Active devices of active members that have not reported the capability:
+/// those in the way, and those unused for [`DORMANT_DAYS`]. A dormant one that
+/// returns with an old client refuses a manager-signed list, and keeps what it
+/// has, until it is updated. Device ids are given for `caller`'s own only.
+///
+/// A device was last used when it last signed in or refreshed its session,
+/// which is one refresh lifetime before that session's expiry.
 async fn unready_devices_tx(
     tx: &mut Transaction<'_, Sqlite>,
     vault_id: &str,
-) -> Result<Vec<Value>, ApiError> {
+    caller: &str,
+) -> Result<(Vec<Value>, Vec<Value>), ApiError> {
     let rows = sqlx::query(
-        "SELECT u.user_id,u.username,d.name FROM vault_members m JOIN users u ON u.user_id=m.user_id AND u.status='active' \
+        "SELECT user_id,username,device_id,name,strftime('%Y-%m-%dT%H:%M:%SZ',used) AS last_used,used<=julianday('now')-?1 AS dormant FROM \
+         (SELECT u.user_id,u.username,d.device_id,d.name,COALESCE((SELECT MAX(julianday(s.refresh_expires_at))-?2 FROM sessions s \
+          WHERE s.user_id=d.user_id AND s.device_id=d.device_id),julianday(d.created_at)) AS used \
+         FROM vault_members m JOIN users u ON u.user_id=m.user_id AND u.status='active' \
          JOIN devices d ON d.user_id=u.user_id AND d.status='active' \
          LEFT JOIN device_membership_roles p ON p.device_id=d.device_id AND p.user_id=d.user_id \
-         WHERE m.vault_id=? AND m.state='active' AND p.device_id IS NULL \
-         AND NOT EXISTS(SELECT 1 FROM cloud_member_restrictions r WHERE r.vault_id=m.vault_id AND r.user_id=m.user_id AND r.max_role='none') \
-         ORDER BY u.username,d.name,d.device_id",
+         WHERE m.vault_id=?3 AND m.state='active' AND p.device_id IS NULL \
+         AND NOT EXISTS(SELECT 1 FROM cloud_member_restrictions r WHERE r.vault_id=m.vault_id AND r.user_id=m.user_id AND r.max_role='none')) \
+         ORDER BY username,name,device_id",
     )
+    .bind(DORMANT_DAYS)
+    .bind(auth::REFRESH_TTL_DAYS)
     .bind(vault_id)
     .fetch_all(&mut **tx)
     .await
     .map_err(ApiError::internal)?;
-    Ok(rows
-        .iter()
-        .map(|row| {
-            json!({
-                "user_id": row.get::<String, _>("user_id"),
-                "username": row.get::<String, _>("username"),
-                "device_name": row.get::<String, _>("name"),
-            })
-        })
-        .collect())
+    let (mut blocking, mut dormant) = (Vec::new(), Vec::new());
+    for row in rows {
+        let user_id: String = row.get("user_id");
+        let mut device = json!({
+            "username": row.get::<String, _>("username"),
+            "device_name": row.get::<String, _>("name"),
+            "last_used_at": row.get::<Option<String>, _>("last_used"),
+        });
+        if user_id == caller {
+            device["device_id"] = json!(row.get::<String, _>("device_id"));
+        }
+        device["user_id"] = json!(user_id);
+        // An unreadable date blocks.
+        if row.get::<Option<bool>, _>("dormant") == Some(true) {
+            dormant.push(device);
+        } else {
+            blocking.push(device);
+        }
+    }
+    Ok((blocking, dormant))
 }
 
 async fn overview_tx(
@@ -529,10 +553,10 @@ async fn overview_tx(
     let owner_id: String = owner.get("user_id");
     let owner_status: String = owner.get("status");
     let manager = is_manager(&mut **tx, vault_id, &user.user_id, Some(&user.device_id)).await?;
-    let unready = if manager || owner_id == user.user_id {
-        unready_devices_tx(tx, vault_id).await?
+    let (unready, dormant) = if manager || owner_id == user.user_id {
+        unready_devices_tx(tx, vault_id, &user.user_id).await?
     } else {
-        Vec::new()
+        Default::default()
     };
     // Whoever takes over sends these members no key.
     let unavailable: Vec<String> = if manager {
@@ -553,6 +577,7 @@ async fn overview_tx(
             "username": row.get::<String, _>("username"),
         })).collect::<Vec<_>>(),
         "unready_devices": unready,
+        "dormant_devices": dormant,
         "owner": {"user_id": owner_id, "username": owner.get::<String, _>("username"), "status": owner_status},
         "can_succeed": manager && owner_status == "disabled",
         "unavailable_user_ids": unavailable,
@@ -646,7 +671,11 @@ pub async fn put_managers(
                 "a Vault can have at most 10 managers",
             ));
         }
-        if !unready_devices_tx(&mut tx, &vault_id).await?.is_empty() {
+        if !unready_devices_tx(&mut tx, &vault_id, &user.user_id)
+            .await?
+            .0
+            .is_empty()
+        {
             return Err(ApiError::new(
                 StatusCode::CONFLICT,
                 "MANAGER_DEVICES_NOT_READY",

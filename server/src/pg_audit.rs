@@ -90,6 +90,7 @@ pub(crate) async fn list_instance_admin_page(
     cursor_key: &[u8; 32],
     requester_scope: &str,
     generation: &str,
+    newest_first: bool,
 ) -> Result<Value, ApiError> {
     let mut tx = pool.begin().await.map_err(ApiError::internal)?;
     sqlx::query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
@@ -130,13 +131,20 @@ pub(crate) async fn list_instance_admin_page(
     // non-admin cannot use cursor errors to probe another account's feed.
     let first_page = raw_cursor.is_none();
     let mut cursor = match raw_cursor {
-        Some(value) => crate::audit::decode_cursor(cursor_key, value, requester_scope, generation)?,
+        Some(value) => crate::audit::decode_cursor(
+            cursor_key,
+            value,
+            requester_scope,
+            generation,
+            newest_first,
+        )?,
         None => crate::audit::AuditCursor {
             version: 1,
             requester_scope: requester_scope.to_owned(),
             server_generation: generation.to_owned(),
             high_watermark: 0,
             after_event_id: 0,
+            newest_first,
         },
     };
     if first_page {
@@ -154,15 +162,18 @@ pub(crate) async fn list_instance_admin_page(
         .map_err(ApiError::internal)?;
     }
 
-    let rows = sqlx::query(
+    let (lower, upper) =
+        crate::audit::page_bounds(cursor.after_event_id, cursor.high_watermark, newest_first);
+    let direction = if newest_first { "DESC" } else { "ASC" };
+    let rows = sqlx::query(&format!(
         "SELECT event_id,actor_user_id,actor_device_id,action,resource_type,resource_id,\
                 result,occurred_at,source \
          FROM audit_events \
          WHERE scope_type='instance' AND event_id>$1 AND event_id<=$2 \
-         ORDER BY event_id ASC LIMIT $3",
-    )
-    .bind(cursor.after_event_id)
-    .bind(cursor.high_watermark)
+         ORDER BY event_id {direction} LIMIT $3"
+    ))
+    .bind(lower)
+    .bind(upper)
     .bind(limit)
     .fetch_all(&mut *tx)
     .await
@@ -232,6 +243,7 @@ pub(crate) async fn list_page(
     first_page: bool,
     after_event_id: i64,
     cursor_high_watermark: i64,
+    newest_first: bool,
     requester_scope: &str,
     user_id: &str,
     limit: i64,
@@ -267,7 +279,9 @@ pub(crate) async fn list_page(
     // before logout began using the account HMAC. Requiring both the exact
     // action and actor prevents an unrelated raw account-scope row from being
     // surfaced to this caller.
-    let rows = sqlx::query(
+    let (lower, upper) = crate::audit::page_bounds(after_event_id, high_watermark, newest_first);
+    let direction = if newest_first { "DESC" } else { "ASC" };
+    let rows = sqlx::query(&format!(
         "SELECT e.event_id,e.scope_type,e.scope_id,e.actor_user_id,e.actor_device_id,\
                 e.action,e.resource_type,e.resource_id,e.result,e.occurred_at,e.source \
          FROM audit_events e \
@@ -281,10 +295,10 @@ pub(crate) async fn list_page(
                AND vm.state='active' AND vm.role IN ('owner','editor') \
                AND v.state IN ('active','deleting')\
            ))\
-         ) ORDER BY e.event_id ASC LIMIT $7",
-    )
-    .bind(after_event_id)
-    .bind(high_watermark)
+         ) ORDER BY e.event_id {direction} LIMIT $7"
+    ))
+    .bind(lower)
+    .bind(upper)
     .bind(requester_scope)
     .bind(user_id)
     .bind(user_id)

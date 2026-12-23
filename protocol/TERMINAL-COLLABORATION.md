@@ -1,15 +1,18 @@
-# Web Terminal Collaboration Protocol v1
+# Terminal Collaboration Protocol
 
-This document defines the first live, read-only observer slice of §17.2 in
-`PROJECT_PLAN.md`. It is versioned independently from the Vault sync protocol.
+This document defines live collaboration on a terminal whose SSH connection
+stays on one member's device (§17.2 in `PROJECT_PLAN.md`). It is versioned
+independently from the Vault sync protocol. v1 is read-only observing, v2 adds a
+host-approved controller lease, and v3 adds asking to join a running terminal.
 
 ## Security and ownership model
 
 - The host device opens and owns the SSH connection. The server does not open
   SSH connections and does not receive SSH credentials.
 - The host explicitly selects active Vault member devices before creating a
-  session. The observer set is fixed for the lifetime of a v1 session. A later
-  observer requires a new session and new independent observer secrets.
+  session. The observer set is fixed for the lifetime of a v1 or v2 session
+  (v3 can add approved guests, see below). A later observer of a v1 or v2 session
+  requires a new session and new independent observer secrets.
 - Each approved device receives its own host-signed keybox containing an
   independent random 32-byte observer secret sealed to that device's
   registered Curve25519 public key. Secrets are independent across observers,
@@ -26,8 +29,8 @@ This document defines the first live, read-only observer slice of §17.2 in
   not add an independently fetched device-enrollment certificate chain for a
   hostile-directory-server threat model.
 - Observers have no input, paste, mouse, command, or resize-request message.
-  The WebSocket server rejects every observer application frame. The Web UI
-  renders into a separate read-only terminal model.
+  The WebSocket server rejects every observer application frame. Clients
+  render into a separate read-only terminal model.
 - Rooms, tickets, keyboxes, and queued frames are memory-only. Server restart,
   host disconnect, host stop, expiry, or a Vault membership-version change
   ends the session. A disconnected observer cannot resume an old session.
@@ -37,11 +40,11 @@ This document defines the first live, read-only observer slice of §17.2 in
 All endpoints require the normal authenticated access token in the HTTPS
 `Authorization` header and a registered active device. WebSocket tickets are
 single-use, short-lived, hash-only server-side credentials; access and refresh
-tokens are never placed in the WebSocket URL or first frame. The feature is
-disabled by default and requires both
-`ATERMIUS_TERMINAL_COLLABORATION_ENABLED=true` and a configured
-`ATERMIUS_PUBLIC_ORIGIN`; the instance endpoint advertises the capability only
-when both are present.
+tokens are never placed in the WebSocket URL or first frame. The feature is on
+unless `ATERMIUS_TERMINAL_COLLABORATION_ENABLED=false`, and requires a
+configured `ATERMIUS_PUBLIC_ORIGIN` and the SQLite runtime. The instance
+endpoint then advertises the capabilities `terminal_collaboration` (v1, v2) and
+`terminal_join_v1` (v3).
 
 ### Create a host session
 
@@ -109,9 +112,9 @@ host and every observer connection and clears transient room state.
 
 ## WebSocket data plane
 
-The Web client connects to the returned `connect_path` using the configured
-public HTTPS origin. Upgrade requires exactly one `Origin` header equal to
-`ATERMIUS_PUBLIC_ORIGIN`. The first text frame within ten seconds is:
+The client connects to the returned `connect_path` on the configured public
+HTTPS origin. Upgrade requires exactly one `Origin` header equal to
+`ATERMIUS_PUBLIC_ORIGIN`; native clients send it too. The first text frame within ten seconds is:
 
 ```json
 {"type":"authenticate","ticket":"<single-use ticket>"}
@@ -193,11 +196,10 @@ ephemeral keys while leaving the host's independent SSH connection available.
 
 ## Limits of the v1 observer-only slice
 
-This describes the v1 observer-only slice. It is a single-process,
-memory-only Web implementation. It does not provide observer-request approval
-during an active session, history replay, reconnect/resume, selective in-place
-key rotation, tmux reattachment, native Android/iOS/Linux/Windows transports,
-or multi-server room fanout. Host resize is authoritative; observers cannot
+This describes the v1 observer-only slice. The server is single-process and
+memory-only. v1 itself does not provide observer-request approval during an
+active session (v3 does), history replay, reconnect/resume, selective in-place
+key rotation, tmux reattachment, or multi-server room fanout. Host resize is authoritative; observers cannot
 request a remote terminal resize. Revocation closes the room and requires the
 host to create a new key and session. Offline or previously received plaintext
 cannot be revoked from an observer device. Protocol v2 adds the narrowly scoped
@@ -396,8 +398,12 @@ with the fixed reason appropriate to the lifecycle action.
 }
 ```
 
-The allowed reasons are `revoked`, `expired`, and
-`controller_disconnected`. The server sends this event to both the host and
+The reasons are `revoked`, `expired`,
+`controller_disconnected`, and `observer_disconnected` (the controller's
+observer socket closed). A lease also ends, with `revoked`, within two seconds
+of the controller losing the right to write (role lowered to viewer), and a
+lease request for such a member answers `403 VAULT_READ_ONLY`, their
+controller ticket request `404`. The server sends this event to both the host and
 the exact target observer connection, when connected. Other observers receive
 nothing. The controller learns the lease ended from the WebSocket close and
 clears its local lease secret and input key; the target observer clears its
@@ -421,3 +427,198 @@ frames; any observer-originated application frame remains a protocol error.
 Control input accepted before revocation takes effect may already have reached
 the SSH connection and cannot be recalled. Previously received terminal
 plaintext likewise cannot be revoked from an observer device.
+
+## Protocol v3: asking to join a running terminal
+
+v3 is v2 plus everything in this section. It is advertised by the capability
+`terminal_join_v1`. v1 and v2 requests, answers and messages are unchanged.
+
+Formats and key derivation do not change their numbers: v3 uses
+`atermius-terminal-keybox-v1` (`role: "observer"`, `epoch: 1`),
+`atermius-terminal-frame-v1` (frame key info with `1`),
+`atermius-terminal-control-keybox-v2` and `atermius-terminal-input-frame-v2`
+(input key info with `2`) exactly as described above.
+
+Below, `{v}` is `/api/v1/vaults/{vault_id}`. Every route needs a signed-in
+active device and Vault membership. Common errors: `503
+TERMINAL_COLLABORATION_DISABLED`, `401`, `403 DEVICE_REVOKED`, `404` (not a
+member, or the thing does not exist for the caller). Request bodies reject
+unknown fields. Ids are canonical lower-case UUIDs; times are UTC RFC3339.
+Offers, requests, approvals and rooms live in memory only.
+
+### Offers: which terminals can be joined
+
+`PUT {v}/terminal-offers`
+
+```json
+{"client_id": "<UUID of this window>",
+ "sessions": [{"session_id": "<UUID>", "host_id": "<host record id>",
+   "started_at": "2026-01-01T00:00:00Z", "columns": 120, "rows": 40}]}
+```
+
+replaces everything this window of this login offers in this Vault; an empty
+list withdraws it. `session_id` is a fresh UUID the client makes per terminal and
+keeps while the terminal lives; it is also the id of the room. `columns` is 1 to
+500, `rows` 1 to 300, at most 64 sessions. A session whose `host_id` is not a
+live record of this Vault is left out without an error. An offer lives 90
+seconds, so send the PUT every 30 seconds. It also ends when its owner's login,
+device, account, membership or write role ends. The answer:
+
+```json
+{"expires_at": "...",
+ "requests": [{"request_id": "...", "session_id": "...", "user_id": "...",
+   "username": "...", "device_id": "...", "device_name": "...",
+   "can_write": true, "expires_at": "..."}]}
+```
+
+lists the pending join requests for this window's offers, oldest first. Errors:
+`403 VAULT_READ_ONLY` (viewers cannot offer), `422 INVALID_ENVELOPE`, `409
+TERMINAL_SESSION_EXISTS` (the id belongs to someone else), `409
+TERMINAL_OFFER_LIMIT` (more than 16 windows of one person in a Vault).
+
+`GET {v}/terminal-offers` (any member) lists the offers of **other** members:
+
+```json
+{"sessions": [{"session_id": "...", "host_id": "...",
+  "starter_username": "...", "created_at": "...", "columns": 120, "rows": 40,
+  "participants": 1}]}
+```
+
+`participants` counts people present, the starter included.
+
+### Asking to join
+
+- `POST {v}/terminal-offers/{session}/join-requests` (no body) returns
+  `{"request_id", "expires_at"}`. A request waits 60 seconds; asking again while
+  it is pending returns the same one. A device that already holds a live
+  approval for this session gets a request that is `approved` at once. After a
+  refusal, asking again answers `429 CLOUD_SSH_BUSY` until that request would
+  have expired; so does a ninth person while eight requests are pending. (Same
+  code and text as for server-hosted sessions.) One's own sessions answer `404`.
+- `GET …/join-requests/{request}` returns
+  `{"status": "pending"|"approved"|"denied"|"expired"}`, only to the device that
+  asked. The record is kept one minute past its expiry, then `404`.
+- `DELETE …/join-requests/{request}` returns `{"withdrawn": true}`. It also takes
+  back an approval whose device never connected. A refused request stays: the
+  wait after a refusal cannot be skipped this way.
+- `POST …/join-requests/{request}/deny` (no body), by the offering device:
+  `{"denied": true}`, or `{"denied": false}` when nothing was pending any more.
+
+**Waking the offering device.** When a request arrives or is withdrawn, the
+notification socket (`/api/v1/notifications`) of the offering login receives
+`{"type":"terminal_join"}` with no other content. Answer it with the `PUT`
+above. Logins without a living offer never receive it. Without that socket the
+30-second `PUT` finds the request.
+
+### Allowing
+
+The first guest creates the room, `POST {v}/terminal-sessions`:
+
+```json
+{"protocol_version": 3, "session_id": "<the offered id>",
+ "expires_at": "<at most 12 hours ahead>",
+ "observers": [{"user_id": "...", "device_id": "...", "keybox": { },
+                "join_request_id": "..."}]}
+```
+
+Exactly one observer. The answer is the v1 one (`session_id`, `expires_at`,
+`host_ticket`, `connect_path`). The host must connect within 30 seconds or the
+room is closed. If the room already exists the answer is `409
+TERMINAL_SESSION_EXISTS`: use the route below.
+
+Further guests, `POST {v}/terminal-sessions/{session}/observers` (host device
+only):
+
+```json
+{"user_id": "...", "device_id": "...", "keybox": { }, "join_request_id": "..."}
+```
+
+returns `{"session_id", "expires_at"}`. The keybox's `expires_at` is the room's
+`expires_at`, byte for byte, and its `membership_version` the room's. Sending the
+same body again after a lost answer succeeds again.
+
+Both turn the request `approved` in the same step. Errors: `403
+VAULT_READ_ONLY`, `409 TERMINAL_JOIN_REQUEST_UNAVAILABLE` (no pending request of
+exactly this user and device for this offer of the caller), `403
+TERMINAL_OBSERVER_NOT_AUTHORIZED` (the requester signed out or left), `409
+TERMINAL_OBSERVER_LIMIT` (8 guests), `422 INVALID_ENVELOPE`, `400
+INVALID_TERMINAL_SESSION_EXPIRY`, `503 TERMINAL_COLLABORATION_BUSY` (capacity,
+or 16 v3 rooms of one person). The guest then uses the existing observer
+`…/ticket` route.
+
+A guest may reconnect with a new ticket without asking again. An approval lapses
+when unused for 60 seconds, or after 10 minutes without a socket.
+
+### The room
+
+- The host sends frames to a device only **after** the create or `/observers`
+  call for it succeeded; a frame for an unknown recipient is a protocol error
+  and ends the room. Frames for a guest who is away or no longer approved are
+  dropped silently.
+- There is no history. When a guest appears in the roster, the host sends that
+  guest's device a `resize` frame and then the current screen as `output`
+  frames. A new keybox for a device starts new sequence numbers; a reconnect
+  with the same keybox continues them.
+- Rate limits and frame sizes are those of v1. The total-bytes limit (256 MiB,
+  counted over all recipients) applies per hour.
+- The server sends a WebSocket ping every 30 seconds.
+- A room without guests is for the **host client** to close (`DELETE`): at once
+  if it has no pending or approved join request, otherwise after 30 seconds.
+- The room ends when the host's socket closes, the host deletes it, it expires,
+  the host loses the write role, or the Vault's membership version changes
+  (any signed membership change). Guests then close with `1000 SESSION_ENDED`.
+- A guest who loses access without a membership version change leaves alone:
+  their sockets close with `4003 REMOVED`, the others stay.
+
+### Who is there
+
+Host and observer sockets receive, after `authenticated` and at every change:
+
+```json
+{"type": "roster", "participants": [
+  {"user_id": "...", "username": "...", "role": "starter", "can_write": true,
+   "controller": true},
+  {"user_id": "...", "username": "...", "role": "guest", "can_write": false,
+   "controller": false}]}
+```
+
+One entry per person who has a socket (the starter is always listed). Exactly one
+entry has `controller: true` — the starter while no guest holds a lease — except
+for the moment a lease holder has no observer socket.
+
+### Who types
+
+- `POST {v}/terminal-sessions/{session}/control-requests` (no body), by a
+  connected observer whose role may write: `{"request_id", "expires_at"}`. It
+  waits 60 seconds; one per person. Errors: `403 VAULT_READ_ONLY`, `404` (not
+  approved), `409 TERMINAL_OBSERVER_NOT_CONNECTED` (the caller or the host has no
+  socket), `409 TERMINAL_CONTROLLER_LEASE_ACTIVE` (the caller already holds it).
+- The host socket receives `{"type":"control_request","request_id","user_id",
+  "device_id","username","expires_at"}`.
+- `DELETE …/control-requests/{request}` by the requester returns
+  `{"withdrawn": true}` (`404` when gone). `POST …/{request}/deny` by the host
+  device returns `{"denied": true|false}`.
+- The asking observer socket receives
+  `{"type":"control_request_ended","request_id","reason":
+  "denied"|"expired"|"withdrawn"|"granted"}`. The host receives it too for
+  `expired` and `withdrawn` (also sent when the asker disconnects or loses the
+  write role).
+- Allowing is the v2 controller lease for that user and device. In v3 it may
+  last until the room's expiry. One lease at a time: to move it, the host
+  `DELETE`s the running one first, then grants with the next `control_epoch`.
+- The controller gives the keyboard back by closing its controller socket; the
+  host takes it back with the lease `DELETE`.
+- The terminal follows the size of whoever types (a client convention, the
+  server only sees an input frame): the controller sends its grid as one input
+  frame whose whole plaintext is `ESC [ 8 ; rows ; columns t`. The host applies
+  it (1–500 columns, 1–300 rows) instead of writing it to the terminal, and
+  takes its own size back when the lease ends. A guest never sends a terminal's
+  automatic replies, so the sequence cannot come from the program on screen.
+
+### Audit
+
+Vault audit, people and times only, never content: `terminal_session.`
+followed by `join_approved`, `join_denied`, `left` (a guest's socket closed), `removed` (the
+guest lost access), `control_changed` (the target is who has the keyboard now).
+The actor is absent when the server acted; the connection id is the session id
+and the detail is `user_id=<target>`.

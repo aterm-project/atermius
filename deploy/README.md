@@ -1111,14 +1111,16 @@ notification tickets/WebSockets stay disabled. Native clients can use the
 notification channel only when their configured API origin exactly matches
 this value; otherwise they fall back to polling.
 
-The first Web terminal-collaboration slice is disabled by default. Enable it
-with `ATERMIUS_TERMINAL_COLLABORATION_ENABLED=true` together with the exact
-`ATERMIUS_PUBLIC_ORIGIN` above. It routes host-encrypted frames only to
-explicitly approved Vault member devices; the server cannot read terminal
-output, input is not supported, and sessions exist only in process memory.
-Restarting the server ends all active collaboration sessions. This v1 feature
-is single-process and Web-only; native clients and multi-server fanout are not
-implemented.
+Terminal collaboration (watching a colleague's directly connected terminal,
+asking to join it, and passing the keyboard) is on by default and needs the exact
+`ATERMIUS_PUBLIC_ORIGIN` above and the SQLite runtime. Set
+`ATERMIUS_TERMINAL_COLLABORATION_ENABLED=false` to turn it off. It routes
+host-encrypted frames only to devices the person at the terminal approved; the
+server cannot read terminal content, and sessions, offers and requests exist only
+in process memory, so restarting the server ends them. It is single-process;
+multi-server fanout is not implemented. Reverse proxies must forward
+`/collaboration/` with WebSocket upgrade. See
+`protocol/TERMINAL-COLLABORATION.md`.
 
 The Flutter Web document and server responses use a Content Security Policy
 that permits local application scripts and WebAssembly, blocks objects and

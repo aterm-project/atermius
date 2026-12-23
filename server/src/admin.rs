@@ -75,6 +75,8 @@ pub struct AdminAccountListQuery {
 pub struct AdminAccountInvitationListQuery {
     limit: Option<String>,
     offset: Option<String>,
+    /// Asks for `issued_by`; clients that predate it reject unknown keys.
+    with_issuer: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -3112,9 +3114,10 @@ pub async fn list_account_invitations(
         .await
         .map_err(ApiError::internal)?;
     let rows = sqlx::query(
-        "SELECT invitation_id,username,created_at,expires_at,consumed_at,revoked_at,credential_visibility \
-         FROM account_invitations \
-         ORDER BY created_at DESC,invitation_id DESC LIMIT ? OFFSET ?",
+        "SELECT invitation_id,i.username AS username,i.created_at AS created_at,expires_at,consumed_at,\
+         revoked_at,i.credential_visibility AS credential_visibility,u.username AS issued_by \
+         FROM account_invitations i LEFT JOIN users u ON u.user_id=i.created_by \
+         ORDER BY i.created_at DESC,invitation_id DESC LIMIT ? OFFSET ?",
     )
     .bind(i64::from(limit))
     .bind(i64::from(offset))
@@ -3137,14 +3140,18 @@ pub async fn list_account_invitations(
             revoked_at.as_deref(),
             now,
         )?;
-        invitations.push(json!({
+        let mut invitation = json!({
             "invitation_id": invitation_id,
             "username": username,
             "created_at": created_at,
             "expires_at": expires_at,
             "status": status,
             "credential_visibility": credential_visibility,
-        }));
+        });
+        if query.with_issuer == Some(true) {
+            invitation["issued_by"] = json!(row.get::<Option<String>, _>("issued_by"));
+        }
+        invitations.push(invitation);
     }
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(Json(json!({
@@ -3283,7 +3290,7 @@ pub async fn create_account_invitation(
         .map(crate::credential_visibility::CredentialVisibility::as_str);
     sqlx::query(
         "INSERT INTO account_invitations(invitation_id,token_hash,username,created_at,expires_at,\
-         credential_visibility) VALUES(?,?,?,?,?,?)",
+         credential_visibility,created_by) VALUES(?,?,?,?,?,?,?)",
     )
     .bind(&invitation_id)
     .bind(token_hash)
@@ -3291,6 +3298,7 @@ pub async fn create_account_invitation(
     .bind(&created_at)
     .bind(&expires_at)
     .bind(credential_visibility)
+    .bind(&user.user_id)
     .execute(&mut *tx)
     .await
     .map_err(ApiError::internal)?;

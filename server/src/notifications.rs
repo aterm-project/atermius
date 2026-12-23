@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use sqlx::Row;
 use std::{collections::HashMap, sync::Arc, time::Duration};
 use tokio::{
-    sync::OwnedSemaphorePermit,
+    sync::{OwnedSemaphorePermit, broadcast::error::RecvError},
     time::{MissedTickBehavior, interval, timeout},
 };
 
@@ -350,6 +350,9 @@ async fn notification_socket(
         send_error_and_close(&mut socket, "NOTIFICATIONS_BUSY", 1011).await;
         return;
     };
+    // Subscribed before `ready`, so no request between the two is missed.
+    let mut wake = state.collaboration.subscribe_wake();
+    let mut waking = true;
     let mut watched = match query_notification_snapshot(&state, &binding).await {
         Ok(Some(snapshot)) => snapshot,
         Ok(None) => {
@@ -388,6 +391,23 @@ async fn notification_socket(
                         send_close(&mut socket, 1008, "PROTOCOL_ERROR").await;
                         break;
                     }
+                }
+            }
+            // Only a login that offers a terminal is ever told this.
+            woken = wake.recv(), if waking => {
+                let mine = match woken {
+                    Ok(session_id) => session_id == binding.session_id,
+                    Err(RecvError::Lagged(_)) => true,
+                    Err(RecvError::Closed) => {
+                        waking = false;
+                        false
+                    }
+                };
+                if mine
+                    && state.collaboration.has_offer(&binding.session_id)
+                    && !send_json(&mut socket, json!({"type": "terminal_join"})).await
+                {
+                    break 'connection;
                 }
             }
             _ = poll.tick() => {

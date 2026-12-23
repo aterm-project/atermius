@@ -935,6 +935,10 @@ async fn joining_needs_membership_and_the_starters_live_consent() {
     assert_eq!(s.status(&s.guest, &request).await.1, json!({"status": "denied"}));
     assert_eq!(s.ticket(&s.guest).await.0, StatusCode::NOT_FOUND);
     assert_eq!(s.ask(&s.guest).await.0, StatusCode::TOO_MANY_REQUESTS);
+    // Withdrawing the refused request does not clear the way.
+    let refused = format!("{request_path}/{request}");
+    assert_eq!(s.call(&s.guest, Method::DELETE, &refused, None).await.0, StatusCode::OK);
+    assert_eq!(s.ask(&s.guest).await.0, StatusCode::TOO_MANY_REQUESTS);
 
     // Expired: a late "allow" does nothing.
     let (_, value) = s.ask(&s.viewer).await;

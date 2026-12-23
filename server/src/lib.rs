@@ -699,10 +699,9 @@ impl Config {
                 .ok()
                 .filter(|value| !value.trim().is_empty()),
             relay_enabled: std::env::var("ATERMIUS_RELAY_ENABLED").is_ok_and(|s| s == "true"),
-            terminal_collaboration_enabled: std::env::var(
-                "ATERMIUS_TERMINAL_COLLABORATION_ENABLED",
-            )
-            .is_ok_and(|s| s == "true"),
+            terminal_collaboration_enabled: terminal_collaboration_enabled(
+                std::env::var("ATERMIUS_TERMINAL_COLLABORATION_ENABLED").ok(),
+            ),
             relay_max_connections_per_user: relay_max_connections_per_user(
                 std::env::var("ATERMIUS_RELAY_MAX_CONNECTIONS_PER_USER").ok(),
             ),
@@ -1463,7 +1462,41 @@ pub async fn router(state: AppState) -> Router {
         )
         .route(
             "/api/v1/vaults/{vault_id}/terminal-sessions",
-            post(collaboration::create_session),
+            post(collaboration::terminal_offers::create),
+        )
+        .route(
+            "/api/v1/vaults/{vault_id}/terminal-offers",
+            get(collaboration::terminal_offers::list_offers)
+                .put(collaboration::terminal_offers::put_offers),
+        )
+        .route(
+            "/api/v1/vaults/{vault_id}/terminal-offers/{session_id}/join-requests",
+            post(collaboration::terminal_offers::request_join),
+        )
+        .route(
+            "/api/v1/vaults/{vault_id}/terminal-offers/{session_id}/join-requests/{request_id}",
+            get(collaboration::terminal_offers::join_status)
+                .delete(collaboration::terminal_offers::withdraw_join),
+        )
+        .route(
+            "/api/v1/vaults/{vault_id}/terminal-offers/{session_id}/join-requests/{request_id}/deny",
+            post(collaboration::terminal_offers::deny_join),
+        )
+        .route(
+            "/api/v1/vaults/{vault_id}/terminal-sessions/{session_id}/observers",
+            post(collaboration::terminal_offers::add_observer),
+        )
+        .route(
+            "/api/v1/vaults/{vault_id}/terminal-sessions/{session_id}/control-requests",
+            post(collaboration::terminal_offers::request_control),
+        )
+        .route(
+            "/api/v1/vaults/{vault_id}/terminal-sessions/{session_id}/control-requests/{request_id}",
+            delete(collaboration::terminal_offers::withdraw_control),
+        )
+        .route(
+            "/api/v1/vaults/{vault_id}/terminal-sessions/{session_id}/control-requests/{request_id}/deny",
+            post(collaboration::terminal_offers::deny_control),
         )
         .route(
             "/api/v1/vaults/{vault_id}/terminal-sessions/{session_id}/ticket",
@@ -3145,6 +3178,7 @@ async fn instance_info(
                 && state.config.public_origin.is_some()
             {
                 c.push("terminal_collaboration");
+                c.push("terminal_join_v1");
             }
             if credential_visibility_default.is_some() {
                 c.push("credential_visibility");
@@ -3173,6 +3207,8 @@ async fn instance_info(
                 c.push("instance_roles_v1");
                 c.push("membership_roles_v2");
             }
+            // `order=newest` on the account and instance-admin audit.
+            c.push("audit_newest_first");
             if cloud::share_links_ready(&state) {
                 c.push("share_links");
                 c.push("share_gateway_ssh");
@@ -3209,6 +3245,11 @@ async fn openapi() -> Response {
         include_str!("../openapi.yaml"),
     )
         .into_response()
+}
+
+/// On unless the operator writes `false`; it still needs a public origin.
+fn terminal_collaboration_enabled(setting: Option<String>) -> bool {
+    setting.as_deref() != Some("false")
 }
 
 pub(crate) fn now() -> chrono::DateTime<chrono::Utc> {

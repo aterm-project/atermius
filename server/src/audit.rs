@@ -25,6 +25,8 @@ const INSTANCE_RESOURCE_DOMAIN: &[u8] = b"atermius/audit-instance-resource/v1\0"
 pub struct AuditQuery {
     pub cursor: Option<String>,
     pub limit: Option<String>,
+    /// `newest` pages from the newest event back; absent keeps oldest first.
+    pub order: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -33,7 +35,36 @@ pub(crate) struct AuditCursor {
     pub(crate) requester_scope: String,
     pub(crate) server_generation: String,
     pub(crate) high_watermark: i64,
+    /// The last event ID of the previous page, 0 before the first page.
     pub(crate) after_event_id: i64,
+    /// Left out when false, so cursors issued before newest-first paging
+    /// existed keep decoding.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) newest_first: bool,
+}
+
+pub(crate) fn parse_audit_order(raw: Option<&str>) -> Result<bool, ApiError> {
+    match raw {
+        None => Ok(false),
+        Some("newest") => Ok(true),
+        Some(_) => Err(ApiError::bad_request(
+            "INVALID_ORDER",
+            "audit order must be newest",
+        )),
+    }
+}
+
+/// The exclusive lower and inclusive upper event ID that are still to be read.
+pub(crate) fn page_bounds(
+    after_event_id: i64,
+    high_watermark: i64,
+    newest_first: bool,
+) -> (i64, i64) {
+    match (newest_first, after_event_id) {
+        (false, after) => (after, high_watermark),
+        (true, 0) => (0, high_watermark),
+        (true, after) => (0, after - 1),
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -464,6 +495,7 @@ pub(crate) fn decode_cursor(
     value: &str,
     requester_scope: &str,
     generation: &str,
+    newest_first: bool,
 ) -> Result<AuditCursor, ApiError> {
     if value.len() > 2048 {
         return Err(invalid_audit_cursor());
@@ -487,6 +519,7 @@ pub(crate) fn decode_cursor(
         serde_json::from_slice(&payload).map_err(|_| invalid_audit_cursor())?;
     if cursor.version != 1
         || cursor.requester_scope != requester_scope
+        || cursor.newest_first != newest_first
         || cursor.high_watermark < 0
         || cursor.after_event_id < 0
         || cursor.after_event_id > cursor.high_watermark
@@ -527,6 +560,7 @@ pub async fn list_audit(
             "audit limit must be between 1 and 200",
         ));
     }
+    let newest_first = parse_audit_order(query.order.as_deref())?;
     let requester_scope = account_scope_id(&state.cursor_key, &user.user_id)?;
     let first_page = query.cursor.is_none();
     let mut cursor = match query.cursor {
@@ -535,6 +569,7 @@ pub async fn list_audit(
             &value,
             &requester_scope,
             &state.instance.generation,
+            newest_first,
         )?,
         None => AuditCursor {
             version: 1,
@@ -542,6 +577,7 @@ pub async fn list_audit(
             server_generation: state.instance.generation.clone(),
             high_watermark: 0,
             after_event_id: 0,
+            newest_first,
         },
     };
     let page_limit = i64::from(limit) + 1;
@@ -551,6 +587,7 @@ pub async fn list_audit(
             first_page,
             cursor.after_event_id,
             cursor.high_watermark,
+            newest_first,
             &requester_scope,
             &user.user_id,
             page_limit,
@@ -571,9 +608,12 @@ pub async fn list_audit(
                     .await
                     .map_err(ApiError::internal)?;
         }
-        let rows = sqlx::query("SELECT e.event_id,e.scope_type,e.scope_id,e.actor_user_id,e.actor_device_id,e.action,e.resource_type,e.resource_id,e.result,e.occurred_at,e.source FROM audit_events e WHERE e.event_id>? AND e.event_id<=? AND ((e.scope_type='account' AND e.scope_id=?) OR (e.scope_type='vault' AND EXISTS(SELECT 1 FROM vault_members vm JOIN vaults v ON v.vault_id=vm.vault_id WHERE vm.vault_id=e.scope_id AND vm.user_id=? AND vm.state='active' AND vm.role IN ('owner','editor') AND NOT EXISTS(SELECT 1 FROM cloud_member_restrictions cr WHERE cr.vault_id=vm.vault_id AND cr.user_id=vm.user_id) AND v.state IN ('active','deleting')))) ORDER BY e.event_id LIMIT ?")
-            .bind(cursor.after_event_id)
-            .bind(cursor.high_watermark)
+        let (lower, upper) =
+            page_bounds(cursor.after_event_id, cursor.high_watermark, newest_first);
+        let direction = if newest_first { "DESC" } else { "ASC" };
+        let rows = sqlx::query(&format!("SELECT e.event_id,e.scope_type,e.scope_id,e.actor_user_id,e.actor_device_id,e.action,e.resource_type,e.resource_id,e.result,e.occurred_at,e.source FROM audit_events e WHERE e.event_id>? AND e.event_id<=? AND ((e.scope_type='account' AND e.scope_id=?) OR (e.scope_type='vault' AND EXISTS(SELECT 1 FROM vault_members vm JOIN vaults v ON v.vault_id=vm.vault_id WHERE vm.vault_id=e.scope_id AND vm.user_id=? AND vm.state='active' AND vm.role IN ('owner','editor') AND NOT EXISTS(SELECT 1 FROM cloud_member_restrictions cr WHERE cr.vault_id=vm.vault_id AND cr.user_id=vm.user_id) AND v.state IN ('active','deleting')))) ORDER BY e.event_id {direction} LIMIT ?"))
+            .bind(lower)
+            .bind(upper)
             .bind(&requester_scope)
             .bind(&user.user_id)
             .bind(page_limit)
@@ -651,6 +691,7 @@ pub async fn list_instance_admin_audit(
 ) -> Result<Json<Value>, ApiError> {
     let user = auth::authenticate(&state, &headers).await?;
     let limit = parse_audit_limit(query.limit, MAX_PAGE_SIZE)?;
+    let newest_first = parse_audit_order(query.order.as_deref())?;
     let requester_scope = admin_audit_requester_scope_id(&state.cursor_key, &user.user_id)?;
     if let Some(pool) = state.pg_sync_pool.as_ref() {
         return Ok(Json(
@@ -663,6 +704,7 @@ pub async fn list_instance_admin_audit(
                 &state.cursor_key,
                 &requester_scope,
                 &state.instance.generation,
+                newest_first,
             )
             .await?,
         ));
@@ -681,6 +723,7 @@ pub async fn list_instance_admin_audit(
             &value,
             &requester_scope,
             &state.instance.generation,
+            newest_first,
         )?,
         None => AuditCursor {
             version: 1,
@@ -693,16 +736,19 @@ pub async fn list_instance_admin_audit(
             .await
             .map_err(ApiError::internal)?,
             after_event_id: 0,
+            newest_first,
         },
     };
-    let rows = sqlx::query(
+    let (lower, upper) = page_bounds(cursor.after_event_id, cursor.high_watermark, newest_first);
+    let direction = if newest_first { "DESC" } else { "ASC" };
+    let rows = sqlx::query(&format!(
         "SELECT event_id,actor_user_id,actor_device_id,action,resource_type,resource_id,result,occurred_at,source \
          FROM audit_events INDEXED BY idx_audit_events_instance_event_id \
          WHERE scope_type='instance' AND event_id>? AND event_id<=? \
-         ORDER BY event_id LIMIT ?",
-    )
-    .bind(cursor.after_event_id)
-    .bind(cursor.high_watermark)
+         ORDER BY event_id {direction} LIMIT ?"
+    ))
+    .bind(lower)
+    .bind(upper)
     .bind(i64::from(limit) + 1)
     .fetch_all(&mut *tx)
     .await
@@ -902,6 +948,7 @@ mod tests {
             Query(AuditQuery {
                 cursor,
                 limit: limit.map(str::to_owned),
+                order: None,
             }),
         )
         .await
@@ -919,6 +966,7 @@ mod tests {
             Query(AuditQuery {
                 cursor,
                 limit: limit.map(str::to_owned),
+                order: None,
             }),
         )
         .await
@@ -944,33 +992,127 @@ mod tests {
             server_generation: "generation-a".into(),
             high_watermark: 91,
             after_event_id: 40,
+            newest_first: false,
         };
         let token = encode_cursor(&key, &original).unwrap();
         assert_eq!(
-            decode_cursor(&key, &token, "account-a-hmac", "generation-a").unwrap(),
+            decode_cursor(&key, &token, "account-a-hmac", "generation-a", false).unwrap(),
             original
         );
         assert_eq!(
-            decode_cursor(&key, &token, "account-b-hmac", "generation-a")
+            decode_cursor(&key, &token, "account-b-hmac", "generation-a", false)
                 .unwrap_err()
                 .body
                 .code,
             "INVALID_AUDIT_CURSOR"
         );
         assert_eq!(
-            decode_cursor(&key, &token, "account-a-hmac", "generation-b")
+            decode_cursor(&key, &token, "account-a-hmac", "generation-b", false)
                 .unwrap_err()
                 .body
                 .code,
             "AUDIT_CURSOR_EXPIRED"
         );
         assert_eq!(
-            decode_cursor(&key, &format!("{token}x"), "account-a-hmac", "generation-a")
-                .unwrap_err()
-                .body
-                .code,
+            decode_cursor(
+                &key,
+                &format!("{token}x"),
+                "account-a-hmac",
+                "generation-a",
+                false
+            )
+            .unwrap_err()
+            .body
+            .code,
             "INVALID_AUDIT_CURSOR"
         );
+    }
+
+    #[test]
+    fn audit_cursor_binds_the_order_and_older_cursors_keep_decoding() {
+        let key = [0x42; 32];
+        let cursor = |newest_first| AuditCursor {
+            version: 1,
+            requester_scope: "scope".into(),
+            server_generation: "generation".into(),
+            high_watermark: 9,
+            after_event_id: 4,
+            newest_first,
+        };
+        // An oldest-first cursor is byte for byte what earlier servers issued.
+        let oldest = encode_cursor(&key, &cursor(false)).unwrap();
+        let payload = URL_SAFE_NO_PAD
+            .decode(oldest.split_once('.').unwrap().0)
+            .unwrap();
+        assert!(!String::from_utf8(payload).unwrap().contains("newest_first"));
+        let newest = encode_cursor(&key, &cursor(true)).unwrap();
+        for (token, newest_first) in [(&oldest, false), (&newest, true)] {
+            assert_eq!(
+                decode_cursor(&key, token, "scope", "generation", newest_first).unwrap(),
+                cursor(newest_first)
+            );
+            assert_eq!(
+                decode_cursor(&key, token, "scope", "generation", !newest_first)
+                    .unwrap_err()
+                    .body
+                    .code,
+                "INVALID_AUDIT_CURSOR"
+            );
+        }
+        assert_eq!(
+            parse_audit_order(Some("oldest")).unwrap_err().body.code,
+            "INVALID_ORDER"
+        );
+    }
+
+    #[tokio::test]
+    async fn newest_first_pages_walk_back_below_a_fixed_high_watermark() {
+        let state = test_state().await;
+        let (user, access) = seed_account(&state, "newest").await;
+        let scope = account_scope_id(&state.cursor_key, &user).unwrap();
+        let insert = || async {
+            sqlx::query_scalar::<_, i64>("INSERT INTO audit_events(scope_type,scope_id,action,resource_type,result,occurred_at,source) VALUES('account',?,'auth.login_succeeded','account','success',100,'api') RETURNING event_id")
+                .bind(&scope)
+                .fetch_one(&state.db)
+                .await
+                .unwrap()
+        };
+        let mut ids = Vec::new();
+        for _ in 0..5 {
+            ids.push(insert().await.to_string());
+        }
+        ids.reverse();
+        let mut seen = Vec::new();
+        let mut cursor = None;
+        loop {
+            let page = list_audit(
+                State(state.clone()),
+                authorization(&access),
+                Query(AuditQuery {
+                    cursor,
+                    limit: Some("2".into()),
+                    order: Some("newest".into()),
+                }),
+            )
+            .await
+            .unwrap()
+            .0;
+            seen.extend(
+                page["events"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|event| event["event_id"].as_str().unwrap().to_owned()),
+            );
+            // Written after the first page: not part of this listing.
+            insert().await;
+            cursor = page["next_cursor"].as_str().map(str::to_owned);
+            if cursor.is_none() {
+                break;
+            }
+        }
+        assert_eq!(seen, ids);
+        close_state(&state).await;
     }
 
     #[test]
@@ -1288,6 +1430,7 @@ mod tests {
                 Query(AuditQuery {
                     cursor: None,
                     limit: None,
+                    order: None,
                 }),
             )
             .await

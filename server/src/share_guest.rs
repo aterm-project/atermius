@@ -1284,9 +1284,9 @@ async fn pump(
     let warn_at = deadline.checked_sub(Duration::from_secs(300));
     let mut warned = warn_at.is_none();
     loop {
-        // Always yield periodically so the watchdog runs even when both
-        // directions are continuously ready.
-        tokio::task::consume_budget().await;
+        // Yield after every message, so that a guest who keeps sending cannot
+        // hold up the watchdog, whose check needs several turns to finish.
+        tokio::task::yield_now().await;
         tokio::select! {
             _ = async { tokio::time::sleep_until(warn_at.unwrap()).await }, if !warned => {
                 warned = true;
