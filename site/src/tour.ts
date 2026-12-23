@@ -117,7 +117,7 @@ export const tour = {
       en: {
         title: 'Jump hosts',
         summary: 'Reach a machine behind an SSH bastion. Save a route in the host editor, or select a temporary jump host for one session.',
-        alt: 'An SSH terminal with the temporary jump host picker open',
+        alt: 'The temporary jump host picker open over the legacy-db tab',
         details: [
           detail('Saved route', 'Use the host editor’s Jump host field to choose a saved SSH host. Each SSH hop has its own login and trust decision.'),
           detail('Temporary route', 'Choose an SSH host in the terminal’s temporary jump picker when the current connection needs a different route.'),
@@ -127,7 +127,7 @@ export const tour = {
       zh: {
         title: 'SSH 跳板',
         summary: '通过 SSH 跳板访问后端主机。可以在主机编辑器保存连接路径，也可以为单次会话临时选择跳板。',
-        alt: 'SSH 终端中打开了临时跳板主机选择器',
+        alt: 'legacy-db 标签中打开了临时跳板主机选择器',
         details: [
           detail('保存路径', '在主机编辑器的「跳板主机」字段选择一台已保存的 SSH 主机。每一跳都分别验证凭据和主机指纹。'),
           detail('临时路径', '当前连接需要走其他路径时，可从终端的临时跳板选择器选用一台 SSH 主机。'),
@@ -185,7 +185,7 @@ export const tour = {
       en: {
         title: 'Remote desktop setup',
         summary: 'Save the address, login and connection options for each RDP or VNC host.',
-        alt: 'The RDP host editor showing a sample address, certificate fingerprint and jump host options',
+        alt: 'The RDP host editor showing a sample address, the certificate fingerprint field and a jump host',
         details: [
           detail('Protocol and login', 'Choose RDP or VNC in the host editor. Check the port and save the login details required by the target, including the domain where applicable.'),
           detail('Certificate trust', 'When the RDP connection requires a certificate fingerprint, enter the SHA-256 fingerprint supplied by the server operator.'),
@@ -195,7 +195,7 @@ export const tour = {
       zh: {
         title: '远程桌面配置',
         summary: '为每台 RDP 或 VNC 主机保存地址、登录信息和连接选项。',
-        alt: 'RDP 主机编辑器显示演示地址、证书指纹和跳板主机选项',
+        alt: 'RDP 主机编辑器显示演示地址、证书指纹栏和跳板主机',
         details: [
           detail('协议与登录', '在主机编辑器选择 RDP 或 VNC，检查端口，并保存目标要求的登录信息。使用域账号时一并填写域。'),
           detail('证书校验', 'RDP 连接需要证书指纹时，填入由服务器运维方提供的 SHA-256 指纹。'),
@@ -314,7 +314,7 @@ export const tour = {
       en: {
         title: 'Split panes and window sets',
         summary: 'Keep a command prompt, logs and file views side by side. Save the arrangement as a window set to open it again from Home.',
-        alt: 'An Atermius tab showing four terminal panes side by side',
+        alt: 'An Atermius tab split into four terminal panes, two by two',
         details: [
           detail('Split and resize', 'Use the pane handle to split horizontally or vertically. Drag the divider to give the focused session more space.'),
           detail('Preview and switch', 'Hover a row in the stacked-tabs menu to preview it, or touch and hold to see a thumbnail on a touchscreen.'),
@@ -324,7 +324,7 @@ export const tour = {
       zh: {
         title: '分屏与窗口组合',
         summary: '将命令行、日志和文件视图并排放置。把布局保存为窗口组合，下次从主页重新打开。',
-        alt: 'Atermius 标签中并排打开四个终端窗格',
+        alt: 'Atermius 标签中按两行两列打开四个终端窗格',
         details: [
           detail('拆分与缩放', '从窗格控制条选择左右或上下分屏。拖动分隔线，为正在操作的会话腾出更多空间。'),
           detail('预览与切换', '在重叠标签菜单中将鼠标停在某一行即可预览。触屏上长按列表项可查看缩略图。'),
@@ -490,9 +490,9 @@ export const tour = {
       en: {
         title: 'Encrypted sync and devices',
         summary: 'Supported Vault records are encrypted on your device before upload, then unlocked on authorized devices.',
-        alt: 'The Atermius Sync settings with automatic sync, current status and manual sync',
+        alt: 'The Atermius Sync settings showing the sync status, the open Vault, the last successful sync and a Sync now button',
         details: [
-          detail('Sync status', 'See whether records are waiting to upload and when the last sync succeeded. Enable automatic sync or choose Sync now when you need it.'),
+          detail('Sync status', 'See whether records are waiting to upload and when the last sync succeeded. Choose Sync now when you need it.'),
           detail('Vaults and devices', 'Switch between available Vaults from the workspace menu. Account settings are where you review connected devices and revoke lost ones.'),
           detail('Credential visibility', 'Accounts are private by default. On supported deployments, an administrator can enable a visible, audited mode. Your account screen shows which policy applies.'),
         ],
@@ -500,9 +500,9 @@ export const tour = {
       zh: {
         title: '加密同步与设备',
         summary: '支持同步的保险库记录先在设备端加密，再上传并在获授权的设备上解锁。',
-        alt: 'Atermius 同步设置显示自动同步开关、当前状态和手动同步操作',
+        alt: 'Atermius 同步设置显示同步状态、当前保险库、上次成功同步时间和立即同步按钮',
         details: [
-          detail('同步状态', '查看待上传记录与最近成功同步的时间。可以启用自动同步，也可在需要时点「立即同步」。'),
+          detail('同步状态', '查看待上传记录与最近成功同步的时间。需要时可点「立即同步」。'),
           detail('保险库与设备', '从工作区菜单切换可用的保险库。在账号设置查看已连接设备，并撤销丢失设备的访问。'),
           detail('凭据可见性', '账号默认设为私密模式。支持此功能的部署可由管理员启用可查看且有审计记录的模式。账号页面会显示当前采用的策略。'),
         ],
@@ -778,7 +778,7 @@ export const tour = {
       en: {
         title: 'Choose a route to the remote screen',
         summary: 'Save an RDP or VNC host with its actual address and login. Atermius keeps the connection settings with that host.',
-        alt: 'Atermius remote desktop host editor showing the server address, certificate fingerprint and SSH jump host options',
+        alt: 'Atermius remote desktop host editor showing the server address, the certificate fingerprint field and an SSH jump host',
         details: [
           detail('Native connection', 'Use direct RDP on supported builds with the matching engine, or the native VNC implementation on a supported client.'),
           detail('Through an SSH jump host', 'Select a saved SSH jump host in the native host editor. The last hop needs to reach the desktop and allow TCP forwarding.'),
@@ -788,7 +788,7 @@ export const tour = {
       zh: {
         title: '为远端屏幕选一条连接路径',
         summary: '使用实际地址与登录信息保存 RDP 或 VNC 主机，连接设置会随这台主机保留。',
-        alt: 'Atermius 远程桌面主机编辑器显示服务器地址、证书指纹和 SSH 跳板选项',
+        alt: 'Atermius 远程桌面主机编辑器显示服务器地址、证书指纹栏和 SSH 跳板主机',
         details: [
           detail('原生直连', '在带有配套引擎的构建上直连 RDP，或在支持的原生客户端使用内置 VNC。'),
           detail('经过 SSH 跳板', '在原生主机编辑器中选择已经保存的 SSH 跳板。最后一跳需要能访问目标，并允许 TCP 转发。'),

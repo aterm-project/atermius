@@ -35,6 +35,6 @@ The build uses Astro's standalone compiler and render runtime for `.astro` templ
 
 The homepage MCP demo expands from its card to the viewport as visitors scroll and links the request, split-screen workspace, command, and result to scroll position. Visitors can also enter full-screen presentation mode, jump to a step, or inspect the example request and response. The right pane renders the workspace in HTML and CSS using the client's window and terminal styling. JavaScript moves the cursor and updates the character and output lines of the sample transcript. Command colors mirror the 24-entry palette in `apps/client/lib/mcp/mcp_activity.dart`. The completed transcript is available with reduced motion or JavaScript disabled.
 
-Screenshots are captured from the working Atermius browser client. Host, vault, file and administrative captures use sample data in disposable instances. The mobile capture shows the web client at a phone viewport. The remote desktop setup capture shows the RDP host editor with a sample address.
+The screenshots in `src/assets/shots` are drawn from the client's own pages with invented sample data; after an interface change, run `scripts/shots.sh` (needs the Flutter SDK) to replace them all.
 
 The build keeps the source PNGs in the repository, serves responsive WebP files, and links each picture to its highest-resolution variant. Keep any new screenshot's name and its localized captions in sync with `src/tour.ts`.
