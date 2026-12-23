@@ -1,6 +1,7 @@
 // Fake sessions for the terminal review screenshots.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
@@ -224,6 +225,14 @@ class TerminalFixture {
       }
     }
     await tester.pumpWidget(const SizedBox.shrink());
+    // On Windows the shell runs a local server that passes tabs between
+    // windows. Stopping it takes turns of real I/O and of this test's clock.
+    for (var i = 0; Platform.isWindows && i < 5; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
     await tester.runAsync(() => app.disconnectAllTerminalTabs());
     app.dispose();
     await tester.runAsync(() => database.close());
