@@ -23,6 +23,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:aterm_client/api/api_client.dart';
+import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/cloud/cloud_access_crypto.dart';
 import 'package:aterm_client/cloud/host_activity.dart';
 import 'package:aterm_client/domain/models.dart';
@@ -44,8 +45,12 @@ class Created {
   bool keyDelivered = false;
 }
 
-Future<void> until(bool Function() done, String what) async {
-  for (var i = 0; i < 100 && !done(); i++) {
+Future<void> until(
+  bool Function() done,
+  String what, {
+  int seconds = 10,
+}) async {
+  for (var i = 0; i < seconds * 10 && !done(); i++) {
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
   check(done(), what);
@@ -175,6 +180,199 @@ Future<void> shareServerSession(
     await guest?.close();
     await starter?.close();
     await starts.stop(id);
+  }
+}
+
+/// The owner connects to [target] directly; the member asks to join that
+/// terminal, watches, types and leaves, comes back and is there when the
+/// terminal ends, and is refused at the next one. Everything goes through the
+/// two controllers, as in the app.
+Future<void> shareDirectTerminal(
+  Device owner,
+  Device member,
+  String vaultId,
+  HostRecord host,
+  Map<dynamic, dynamic> target,
+) async {
+  final o = owner.app, m = member.app;
+  final direct = HostRecord(
+    id: const Uuid().v4(),
+    name: '${host.name}-direct',
+    address: target['address'] as String,
+    port: target['port'] as int,
+    protocol: HostProtocol.ssh,
+    username: target['username'] as String,
+    login: HostLogin(
+      kind: AuthKind.password,
+      password: target['password'] as String,
+    ),
+  );
+  await openVault(o, vaultId);
+  await whenListed(o, () => o.saveHost(direct));
+  await openVault(o, vaultId);
+  await openVault(m, vaultId);
+  check(m.hosts.any((h) => h.id == direct.id), 'the member lacks the Host');
+  await until(() => o.vaultIsShared(vaultId), 'the Vault does not count as shared');
+
+  o.askTrustHostApproval = (_) async => true;
+  Future<TerminalTabSession> connect() async {
+    await o.openTerminalTab(o.hosts.firstWhere((h) => h.id == direct.id));
+    return o.activeTerminalTab!;
+  }
+
+  final waits = <int>[];
+  var mine = await connect();
+  String text(TerminalTabSession tab) => tab.terminal.buffer.getText();
+  void type(TerminalTabSession tab, String line) =>
+      tab.terminal.onOutput!('$line\r');
+  try {
+    await until(() => mine.state == 'connected', 'the direct SSH session');
+    // The answer differs from what is typed, so an echo proves nothing.
+    type(mine, 'echo before-\$((40+1))');
+    await until(() => text(mine).contains('before-41'), 'a direct command');
+
+    Future<CloudSshJoinable> offered() async {
+      for (var i = 0; i < 50; i++) {
+        final open = [
+          for (final w in await retryLostConnection(
+            () => m.joinableSessions(vaultId),
+          ))
+            if (w.direct && w.hostId == direct.id) w,
+        ];
+        if (open.length == 1) return open.single;
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      throw AcceptanceFailure('the member does not see the direct terminal');
+    }
+
+    Future<CloudSshJoinStatus> ask(
+      CloudSshJoinable window, {
+      required bool allow,
+    }) async {
+      final api = m.sessionJoinApi(vaultId, window);
+      final request = await api.requestJoin(window.sessionId);
+      // At once through the notification socket, within 30 seconds without it.
+      final asked = Stopwatch()..start();
+      await until(
+        () => mine.cloudRoster.value?.requests.length == 1,
+        'the owner is not asked at the terminal (allow: $allow)',
+        seconds: 40,
+      );
+      waits.add(asked.elapsedMilliseconds);
+      o.sharedWindowFor(mine.id)!.decide(
+        mine.cloudRoster.value!.requests.single.id,
+        allow: allow,
+      );
+      var status = CloudSshJoinStatus.pending;
+      for (var i = 0; i < 50 && status == CloudSshJoinStatus.pending; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        status = await api.joinStatus(window.sessionId, request.id);
+      }
+      return status;
+    }
+
+    Future<TerminalTabSession> enter(CloudSshJoinable window) async {
+      await m.openGuestCloudSshTab(window);
+      final tab = m.activeTerminalTab!;
+      await until(() => tab.state == 'connected', 'the guest did not get in');
+      await until(
+        () => tab.cloudRoster.value != null && !tab.cloudRoster.value!.youControl,
+        'a guest starts with the keyboard',
+      );
+      return tab;
+    }
+
+    final first = await offered();
+    check(
+      await ask(first, allow: true) == CloudSshJoinStatus.approved,
+      'the approval did not arrive',
+    );
+    final theirs = await enter(first);
+    await until(
+      () => text(theirs).contains('before-41'),
+      'the guest does not get the screen as it was',
+    );
+    type(mine, 'echo live-\$((40+2))');
+    await until(
+      () => text(theirs).contains('live-42'),
+      'live output',
+      seconds: 40,
+    );
+    type(theirs, 'echo stray-\$((40+3))');
+    await Future<void>.delayed(const Duration(seconds: 2));
+    check(!text(mine).contains('stray'), 'a guest typed without being allowed');
+
+    theirs.cloudSsh!.requestControl();
+    await until(
+      () => mine.cloudRoster.value!.requests.any((r) => r.wantsControl),
+      'the owner is not asked for the keyboard',
+    );
+    o.sharedWindowFor(mine.id)!.decide(
+      mine.cloudRoster.value!.requests.firstWhere((r) => r.wantsControl).id,
+      allow: true,
+    );
+    await until(
+      () => theirs.cloudRoster.value!.youControl,
+      'the guest did not get the keyboard',
+    );
+    theirs.cloudSsh!.resize(101, 31);
+    type(theirs, 'echo guest-\$((40+4)) \$(stty size)');
+    await until(
+      () =>
+          text(mine).contains('guest-44 31 101') &&
+          text(theirs).contains('guest-44 31 101'),
+      'what the guest types does not run at the guest size',
+    );
+    type(mine, 'echo back-\$((40+5))');
+    await until(
+      () =>
+          text(mine).contains('back-45') &&
+          !theirs.cloudRoster.value!.youControl,
+      'typing does not take the keyboard back',
+    );
+
+    await m.closeTerminalTab(theirs.id);
+    await until(
+      () => mine.cloudRoster.value == null,
+      'the owner still sees a guest who left',
+    );
+
+    // Back within 30 seconds, for a dropped link: nobody is asked again.
+    final api = m.sessionJoinApi(vaultId, first);
+    final back = await api.requestJoin(first.sessionId);
+    check(
+      await api.joinStatus(first.sessionId, back.id) ==
+          CloudSshJoinStatus.approved,
+      'a guest cannot come back at once',
+    );
+    final again = await enter(first);
+    await until(() => text(again).contains('back-45'), 'the screen on return');
+    await o.closeTerminalTab(mine.id);
+    await until(
+      () => again.cloudEnded && again.state == 'disconnected',
+      'the guest does not learn that the terminal ended',
+    );
+    await m.closeTerminalTab(again.id);
+    check(
+      (await m.joinableSessions(vaultId)).every((w) => !w.direct),
+      'an ended terminal is still offered',
+    );
+
+    mine = await connect();
+    await until(() => mine.state == 'connected', 'the second SSH session');
+    final refusing = await offered();
+    check(
+      await ask(refusing, allow: false) == CloudSshJoinStatus.denied,
+      'a refusal did not arrive',
+    );
+    await refusedWith(
+      {'CLOUD_SSH_BUSY'},
+      () => m.sessionJoinApi(vaultId, refusing).requestJoin(refusing.sessionId),
+      'a refused member can ask again at once',
+    );
+    stdout.writeln('asked after ${waits.join(' and ')} ms');
+  } finally {
+    await o.closeTerminalTab(mine.id);
   }
 }
 
@@ -528,6 +726,34 @@ void main() {
             first,
             jsonDecode(File(target).readAsStringSync()) as Map,
           );
+          stage = 'join a direct terminal';
+          check(
+            m.app.terminalJoinAvailable,
+            'the instance has no direct terminals to join',
+          );
+          final memberVault = m.app.activeVault!.id;
+          // The way to the test instance silently drops open connections; a
+          // lost host link ends the sharing, so one whole pass is what counts.
+          for (var attempt = 1; ; attempt++) {
+            try {
+              await shareDirectTerminal(
+                o,
+                m,
+                vaultId,
+                first,
+                jsonDecode(File(target).readAsStringSync()) as Map,
+              );
+              stdout.writeln('direct terminal: attempt $attempt passed');
+              break;
+            } on AcceptanceFailure catch (error) {
+              stdout.writeln('direct terminal: attempt $attempt: $error');
+              if (attempt == 4) rethrow;
+            }
+          }
+          await o.app.selectVault(ownerPersonal);
+          await m.app.selectVault(memberVault);
+          await idle(o.app);
+          await idle(m.app);
         }
 
         stage = 'remove the member from the team';

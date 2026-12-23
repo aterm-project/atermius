@@ -561,7 +561,12 @@ when unused for 60 seconds, or after 10 minutes without a socket.
   with the same keybox continues them.
 - Rate limits and frame sizes are those of v1. The total-bytes limit (256 MiB,
   counted over all recipients) applies per hour.
-- The server sends a WebSocket ping every 30 seconds.
+- Every 5 seconds the server sends a WebSocket ping and, because browsers hide
+  pings from the page, `{"type":"alive"}`. It gives a socket up after three pings
+  in a row without any answer. A client that hears nothing for 20 seconds should
+  give its socket up too: a link can die without either side being told.
+- A guest device that connects again replaces its earlier socket, which closes
+  with `1000 SESSION_ENDED`. The host sees it leave and come back.
 - A room without guests is for the **host client** to close (`DELETE`): at once
   if it has no pending or approved join request, otherwise after 30 seconds.
 - The room ends when the host's socket closes, the host deletes it, it expires,

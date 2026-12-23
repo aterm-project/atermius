@@ -39,7 +39,13 @@ const PROTOCOL_VERSION_V1: u8 = 1;
 const PROTOCOL_VERSION_V2: u8 = 2;
 /// v2 plus asking to join, further guests, control requests and the roster.
 const PROTOCOL_VERSION_V3: u8 = 3;
-const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(30);
+/// A v3 socket is asked for a sign of life this often, and given up after
+/// `HEARTBEATS_UNANSWERED` without one: a link can die without either side
+/// being told.
+const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);
+const HEARTBEATS_UNANSWERED: u32 = 3;
+/// Browsers hide pings from the page, so the client gets this as well.
+const ALIVE_FRAME: &str = r#"{"type":"alive"}"#;
 const MAX_OBSERVERS: usize = 8;
 const MAX_ROOMS: usize = 64;
 const MAX_PENDING_TICKETS: usize = 1024;
@@ -87,6 +93,8 @@ struct Registry {
     serial: u64,
     notes: Vec<offers::Note>,
     wake: offers::Wake,
+    /// Set by tests instead of `HEARTBEAT_INTERVAL`.
+    heartbeat: Option<Duration>,
 }
 
 fn has_controller(protocol_version: u8) -> bool {
@@ -916,6 +924,13 @@ impl CollaborationState {
         {
             return None;
         }
+        if authorized.record.role == ConnectionRole::Observer {
+            replace_observer(
+                &mut registry,
+                &authorized.record.session_id,
+                authorized.target.as_ref()?,
+            );
+        }
         let room = registry.rooms.get_mut(&authorized.record.session_id)?;
         if room.expires_epoch <= Utc::now().timestamp() {
             return None;
@@ -1461,6 +1476,25 @@ fn revoke_controller_for_observer_disconnect(
             CloseSignal::ControlRevoked,
         );
     }
+}
+
+/// A v3 guest device that connects again takes the place of its earlier socket,
+/// which may be dead without the server knowing yet. To the others it left and
+/// came back, so the host sends it the whole screen.
+fn replace_observer(registry: &mut Registry, session_id: &str, target: &Target) {
+    if !registry.shared.contains_key(session_id) {
+        return;
+    }
+    let Some(earlier) = registry
+        .rooms
+        .get_mut(session_id)
+        .and_then(|room| room.observer_connections.remove(target))
+    else {
+        return;
+    };
+    let _ = earlier.close.send(CloseSignal::SessionEnded);
+    revoke_controller_for_observer_disconnect(registry, session_id, target);
+    offers::refresh_room(registry, session_id);
 }
 
 fn controller_granted_event(room: &Room, lease: &ControllerLease) -> String {
@@ -2496,21 +2530,33 @@ async fn collaboration_socket(
     recheck.set_missed_tick_behavior(MissedTickBehavior::Skip);
     recheck.tick().await;
     // A v3 session can sit idle for hours; keep it open through proxies.
-    let shared_room = state
-        .collaboration
-        .inner
-        .lock()
-        .is_ok_and(|registry| registry.shared.contains_key(&authorized.record.session_id));
-    let mut heartbeat = interval(HEARTBEAT_INTERVAL);
+    let (shared_room, every) = state.collaboration.inner.lock().map_or(
+        (false, HEARTBEAT_INTERVAL),
+        |registry| {
+            (
+                registry.shared.contains_key(&authorized.record.session_id),
+                registry.heartbeat.unwrap_or(HEARTBEAT_INTERVAL),
+            )
+        },
+    );
+    let mut heartbeat = interval(every);
     heartbeat.set_missed_tick_behavior(MissedTickBehavior::Skip);
     heartbeat.tick().await;
+    let mut unanswered = 0;
     loop {
         tokio::select! {
             _ = heartbeat.tick(), if shared_room => {
-                let ping = axum::extract::ws::Message::Ping(Vec::new().into());
-                if !timeout(SEND_TIMEOUT, socket.send(ping)).await.is_ok_and(|sent| sent.is_ok()) {
-                    break;
+                if unanswered == HEARTBEATS_UNANSWERED { break; }
+                unanswered += 1;
+                let mut sent = true;
+                for beat in [
+                    axum::extract::ws::Message::Ping(Vec::new().into()),
+                    axum::extract::ws::Message::Text(ALIVE_FRAME.into()),
+                ] {
+                    sent = sent
+                        && timeout(SEND_TIMEOUT, socket.send(beat)).await.is_ok_and(|sent| sent.is_ok());
                 }
+                if !sent { break; }
             }
             _ = close_rx.changed() => {
                 let signal = *close_rx.borrow_and_update();
@@ -2518,6 +2564,7 @@ async fn collaboration_socket(
                 break;
             }
             message = socket.recv() => {
+                unanswered = 0;
                 match message {
                     Some(Ok(axum::extract::ws::Message::Close(_frame))) => {
                         // Tungstenite queues an exact echo of the received

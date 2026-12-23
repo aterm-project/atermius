@@ -471,6 +471,7 @@ async fn next(ws: &mut Ws) -> Value {
     timeout(Duration::from_secs(8), async {
         loop {
             match ws.next().await.unwrap().unwrap() {
+                WsMessage::Text(text) if text.as_str() == ALIVE_FRAME => {}
                 WsMessage::Text(text) => return serde_json::from_str(&text).unwrap(),
                 WsMessage::Ping(data) => ws.send(WsMessage::Pong(data)).await.unwrap(),
                 other => panic!("unexpected message: {other:?}"),
@@ -1420,4 +1421,37 @@ async fn joining_is_advertised_with_collaboration_and_closed_without_it() {
             "{suffix}"
         );
     }
+}
+
+#[tokio::test]
+async fn a_dead_link_is_given_up_and_a_guest_who_reconnects_replaces_theirs() {
+    let t = team().await;
+    let beat = Duration::from_millis(200);
+    t.registry(|registry| registry.heartbeat = Some(beat));
+    let (session, _, mut host, mut first) = t.joined().await;
+
+    // The device connects again while the server still holds its first socket.
+    let mut second = t.observe(&t.guest, &session).await;
+    until(&mut host, |f| people(f).len() == 1).await;
+    until(&mut host, |f| people(f).len() == 2).await;
+    until(&mut second, |f| people(f).len() == 2).await;
+    assert_eq!(closed(&mut first).await, (1000, "SESSION_ENDED".to_owned()));
+
+    // Both answer for longer than a silent socket is kept.
+    let answering = tokio::time::Instant::now() + beat * 8;
+    while tokio::time::Instant::now() < answering {
+        for ws in [&mut host, &mut second] {
+            match timeout(beat / 4, ws.next()).await {
+                Err(_) | Ok(Some(Ok(WsMessage::Ping(_)))) => {}
+                Ok(Some(Ok(WsMessage::Text(text)))) => assert_eq!(text.as_str(), ALIVE_FRAME),
+                other => panic!("unexpected message: {other:?}"),
+            }
+        }
+    }
+
+    // Nothing reads the guest's socket any more, so nothing answers for it.
+    until(&mut host, |f| people(f).len() == 1).await;
+    // The approval still stands: the device may come back.
+    let mut third = t.observe(&t.guest, &session).await;
+    until(&mut third, |f| people(f).len() == 2).await;
 }

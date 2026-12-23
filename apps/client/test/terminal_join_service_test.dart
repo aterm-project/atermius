@@ -341,6 +341,41 @@ void main() {
     });
   });
 
+  test('a guest whose link died is told and can come back', () {
+    run((async) {
+      final w = world(async);
+      final guest = w.guest(_guestUser);
+      w.actions.decide(w.ask(guest), allow: true);
+      w.pump();
+      final first = w.attach(guest);
+      w.pump(const Duration(minutes: 2));
+      expect(first.ended, isFalse, reason: 'a quiet terminal is not a loss');
+      w.server.cut('observer');
+      w.type('one');
+      w.pump(const Duration(seconds: 21));
+      expect(first.ended, isTrue);
+      expect(first.attachment.remoteEnded, isFalse);
+      w.terminal.painted = 'SCREEN one';
+      final again = w.attach(guest);
+      expect(again.text, 'SCREEN one');
+      w.host.dispose();
+    });
+  });
+
+  test('a host whose link died offers the terminal anew', () {
+    run((async) {
+      final w = world(async);
+      w.join(_guestUser);
+      final session = w.server.puts.last.single['session_id'];
+      w.server.cut('host');
+      w.pump(const Duration(seconds: 21));
+      expect(w.roster, isNull);
+      expect(w.server.puts.last.single['session_id'], isNot(session));
+      expect(w.server.deleted, [session]);
+      w.host.dispose();
+    });
+  });
+
   test('an empty room closes after a moment', () {
     run((async) {
       final w = world(async);
@@ -819,6 +854,10 @@ class _Server {
           ..role = role
           ..person = person;
         _sockets.add(socket);
+        socket.alive = Timer.periodic(
+          const Duration(seconds: 5),
+          (_) => socket.deliver({'type': 'alive'}),
+        );
         socket.deliver({
           'type': 'authenticated',
           'role': role,
@@ -841,7 +880,16 @@ class _Server {
     }
   }
 
+  /// The link of every [role] socket dies: nothing arrives in either
+  /// direction and nobody is told.
+  void cut(String role) {
+    for (final socket in _sockets.where((s) => s.role == role)) {
+      socket.dead = true;
+    }
+  }
+
   void _left(_Channel socket) {
+    socket.alive?.cancel();
     if (!_sockets.remove(socket)) return;
     // The controller gives the keyboard back by closing its socket.
     if (socket.role == 'controller') {
@@ -859,6 +907,8 @@ class _Channel extends StreamChannelMixin<dynamic> implements WebSocketChannel {
 
   final _Server server;
   final incoming = StreamController<dynamic>();
+  Timer? alive;
+  bool dead = false;
   String role = '';
   _Person? person;
 
@@ -876,13 +926,14 @@ class _Channel extends StreamChannelMixin<dynamic> implements WebSocketChannel {
   String? closeReason;
 
   void deliver(Map<String, Object?> message) {
-    if (!incoming.isClosed) incoming.add(jsonEncode(message));
+    if (!dead && !incoming.isClosed) incoming.add(jsonEncode(message));
   }
 
   /// Closed by the server.
   void end(String reason) {
     if (incoming.isClosed) return;
     closeReason = reason;
+    alive?.cancel();
     server._sockets.remove(this);
     unawaited(incoming.close());
   }
@@ -897,10 +948,14 @@ class _Sink implements WebSocketSink {
   @override
   Future<void> get done => _done.future;
   @override
-  void add(data) => channel.server._received(
-    channel,
-    jsonDecode(data as String) as Map<String, dynamic>,
-  );
+  void add(data) {
+    if (channel.dead) return;
+    channel.server._received(
+      channel,
+      jsonDecode(data as String) as Map<String, dynamic>,
+    );
+  }
+
   @override
   void addError(Object error, [StackTrace? stackTrace]) {}
   @override

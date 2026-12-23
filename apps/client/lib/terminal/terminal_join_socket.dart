@@ -10,6 +10,11 @@ const _maxWebSocketBufferedBytes = 128 * 1024;
 const _webSocketBufferPollInterval = Duration(milliseconds: 20);
 const _handshakeTimeout = Duration(seconds: 10);
 
+/// The server sends something at least every five seconds. Counted in turns of
+/// a timer, so a sleeping device or a frozen page does not count as silence.
+const _silenceCheck = Duration(seconds: 5);
+const _silentChecks = 4;
+
 void _validateTicket(String ticket) {
   if (!RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(ticket)) {
     throw const FormatException('Invalid terminal collaboration ticket.');
@@ -45,6 +50,8 @@ class TerminalJoinSocket {
   bool _isAuthenticated = false;
   bool _closing = false;
   Future<void>? _closeFuture;
+  Timer? _silence;
+  int _quiet = 0;
 
   /// Why the server closed the socket, once [done].
   String? get closeReason => channel.closeReason;
@@ -141,6 +148,7 @@ class TerminalJoinSocket {
             'Invalid terminal collaboration message.',
           );
         }
+        _quiet = 0;
         final decoded = jsonDecode(raw);
         if (decoded is! Map<String, dynamic>) {
           throw const FormatException(
@@ -172,10 +180,17 @@ class TerminalJoinSocket {
             );
           }
           _isAuthenticated = true;
+          _silence = Timer.periodic(_silenceCheck, (_) {
+            if (++_quiet < _silentChecks) return;
+            // The link died without a word. Closing it properly would wait
+            // for an answer as well, so the owner hears of it now.
+            unawaited(close());
+            onDone();
+          });
           if (!_authenticated.isCompleted) _authenticated.complete();
           continue;
         }
-        await onMessage(decoded);
+        if (decoded['type'] != 'alive') await onMessage(decoded);
       }
       if (!_closing) {
         throw const FormatException('Terminal collaboration socket closed.');
@@ -194,6 +209,7 @@ class TerminalJoinSocket {
       }
     } finally {
       _isAuthenticated = false;
+      _silence?.cancel();
       onDone();
       if (!_done.isCompleted) _done.complete();
     }
@@ -208,6 +224,7 @@ class TerminalJoinSocket {
     }
     _closing = true;
     _isAuthenticated = false;
+    _silence?.cancel();
     if (!_authenticated.isCompleted) {
       _authenticated.completeError(
         StateError(
