@@ -2940,6 +2940,162 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_unchanged_vault_keeps_its_snapshot() {
+        let (state, data_dir) = test_state("snapshot-reuse").await;
+        let created = now_rfc3339();
+        let vault = Uuid::new_v4().to_string();
+        let mut callers = Vec::new();
+        for (role, token) in [("owner", "a".repeat(64)), ("viewer", "b".repeat(64))] {
+            let user = Uuid::new_v4().to_string();
+            let device = Uuid::new_v4().to_string();
+            if role == "owner" {
+                insert_user_and_vault(&state, &user, &vault).await;
+            } else {
+                insert_user_and_vault(&state, &user, &Uuid::new_v4().to_string()).await;
+            }
+            sqlx::query("INSERT INTO vault_members(vault_id,user_id,role,state,added_at) VALUES(?,?,?,'active',?)")
+                .bind(&vault)
+                .bind(&user)
+                .bind(role)
+                .bind(&created)
+                .execute(&state.db)
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO devices(device_id,user_id,name,signing_public_key,encryption_public_key,created_at) VALUES(?,?, 'test','signing','encryption',?)")
+                .bind(&device)
+                .bind(&user)
+                .bind(&created)
+                .execute(&state.db)
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO sessions(session_id,user_id,device_id,family_id,access_hash,refresh_hash,access_expires_at,refresh_expires_at,created_at) VALUES(?,?,?,?,?,?,?, ?,?)")
+                .bind(Uuid::new_v4().to_string())
+                .bind(&user)
+                .bind(&device)
+                .bind(Uuid::new_v4().to_string())
+                .bind(crate::sha256_hex(token.as_bytes()))
+                .bind(crate::sha256_hex(Uuid::new_v4().to_string().as_bytes()))
+                .bind((chrono::Utc::now() + chrono::Duration::hours(1)).to_rfc3339())
+                .bind((chrono::Utc::now() + chrono::Duration::days(1)).to_rfc3339())
+                .bind(&created)
+                .execute(&state.db)
+                .await
+                .unwrap();
+            let mut headers = HeaderMap::new();
+            headers.insert(AUTHORIZATION, format!("Bearer {token}").parse().unwrap());
+            callers.push((device, headers));
+        }
+        sqlx::query("INSERT INTO vault_counters(vault_id,last_committed_seq) VALUES(?,0)")
+            .bind(&vault)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        let commit = async |sequence: i64, envelope: &str| {
+            let record = Uuid::new_v4().to_string();
+            let revision = Uuid::new_v4().to_string();
+            sqlx::query("INSERT INTO record_versions(vault_id,record_id,revision_id,envelope,digest,commit_seq,device_id,operation,created_at) VALUES(?,?,?,?,'digest',?,?,'create',?)")
+                .bind(&vault)
+                .bind(&record)
+                .bind(&revision)
+                .bind(envelope)
+                .bind(sequence)
+                .bind(&callers[0].0)
+                .bind(&created)
+                .execute(&state.db)
+                .await
+                .unwrap();
+            sqlx::query("INSERT INTO record_heads(vault_id,record_id,revision_id,deleted,commit_seq) VALUES(?,?,?,0,?)")
+                .bind(&vault)
+                .bind(&record)
+                .bind(&revision)
+                .bind(sequence)
+                .execute(&state.db)
+                .await
+                .unwrap();
+            sqlx::query("UPDATE vault_counters SET last_committed_seq=? WHERE vault_id=?")
+                .bind(sequence)
+                .bind(&vault)
+                .execute(&state.db)
+                .await
+                .unwrap();
+        };
+        let snapshot = async |caller: usize| {
+            create_snapshot(
+                State(state.clone()),
+                callers[caller].1.clone(),
+                Path(vault.clone()),
+            )
+            .await
+            .map(|response| response.0)
+        };
+
+        commit(1, "{\"ciphertext\":true}").await;
+        let first = snapshot(0).await.unwrap();
+        assert_eq!(snapshot(0).await.unwrap(), first);
+        // Deleting an account takes its snapshots along.
+        let theirs = snapshot(1).await.unwrap();
+        assert_ne!(theirs["snapshot_id"], first["snapshot_id"]);
+
+        // A new conflict moves a watermark clients read history by.
+        sqlx::query("UPDATE vault_counters SET last_conflict_seq=1 WHERE vault_id=?")
+            .bind(&vault)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        let conflicted = snapshot(0).await.unwrap();
+        assert_ne!(conflicted["snapshot_id"], first["snapshot_id"]);
+        assert_eq!(conflicted["conflict_high_watermark"], "1");
+
+        commit(2, "{\"ciphertext\":true}").await;
+        let changed = snapshot(0).await.unwrap();
+        assert_ne!(changed["snapshot_id"], conflicted["snapshot_id"]);
+        assert_eq!(changed["item_count"], 2);
+        assert_eq!(changed["high_watermark"], "2");
+
+        // One that expires soon could run out while it is read.
+        sqlx::query("UPDATE snapshots SET expires_at=? WHERE snapshot_id=?")
+            .bind((chrono::Utc::now() + chrono::Duration::hours(11)).to_rfc3339())
+            .bind(changed["snapshot_id"].as_str())
+            .execute(&state.db)
+            .await
+            .unwrap();
+        let renewed = snapshot(0).await.unwrap();
+        assert_ne!(renewed["snapshot_id"], changed["snapshot_id"]);
+        assert_eq!(snapshot(0).await.unwrap(), renewed);
+        sqlx::query("UPDATE snapshots SET redacted_at=? WHERE snapshot_id=?")
+            .bind(&created)
+            .bind(renewed["snapshot_id"].as_str())
+            .execute(&state.db)
+            .await
+            .unwrap();
+        assert_ne!(
+            snapshot(0).await.unwrap()["snapshot_id"],
+            renewed["snapshot_id"]
+        );
+
+        // A client that can't read the Vault is still told so.
+        commit(3, "{\"header\":{\"record_schema\":2}}").await;
+        assert_eq!(
+            snapshot(0).await.unwrap_err().body.code,
+            "VAULT_CLIENT_CAPABILITY_REQUIRED"
+        );
+        let mut newer = callers[0].1.clone();
+        newer.insert("x-atermius-capability-marker", "v2".parse().unwrap());
+        let readable = create_snapshot(State(state.clone()), newer, Path(vault.clone()))
+            .await
+            .unwrap()
+            .0;
+        assert_eq!(readable["item_count"], 3);
+        assert_eq!(
+            snapshot(0).await.unwrap_err().body.code,
+            "VAULT_CLIENT_CAPABILITY_REQUIRED"
+        );
+
+        state.db.close().await;
+        let _ = std::fs::remove_dir_all(data_dir);
+    }
+
+    #[tokio::test]
     async fn revoked_preflight_session_cannot_enter_sync_writer_transaction() {
         let (state, data_dir) = test_state("revoked-preflight-write").await;
         let user_id = Uuid::new_v4().to_string();

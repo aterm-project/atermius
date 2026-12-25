@@ -1951,6 +1951,61 @@ impl SqliteSyncRepository {
         Ok(response)
     }
 
+    /// The caller's own snapshot of the Vault as it is now, if there is one
+    /// with enough time left to read it. Every snapshot is a copy of the
+    /// whole Vault kept for a day, and some clients ask for one per command.
+    async fn unchanged_snapshot_tx(
+        tx: &mut sqlx::Transaction<'_, Sqlite>,
+        user: &AuthUser,
+        vault_id: &str,
+        generation: &str,
+        high: i64,
+        conflict_high: i64,
+    ) -> Result<Option<(String, i64, String)>, ApiError> {
+        let usable_until = (chrono::Utc::now() + chrono::Duration::hours(12)).to_rfc3339();
+        let found: Option<(String, i64, String)> = sqlx::query_as(
+            "SELECT s.snapshot_id,s.snapshot_item_count,s.expires_at FROM snapshots s \
+             WHERE s.vault_id=? AND s.requested_by=? AND s.server_generation=? \
+               AND s.high_watermark=? AND s.conflict_high_watermark=? AND s.expires_at>? \
+               AND s.redacted_at IS NULL AND s.snapshot_manifest_format IN ('inline','paged') \
+               AND NOT EXISTS(SELECT 1 FROM record_redactions r \
+                 WHERE r.vault_id=s.vault_id AND r.redaction_seq>s.high_watermark) \
+               AND s.snapshot_item_count=\
+                 (SELECT COUNT(*) FROM record_heads h WHERE h.vault_id=s.vault_id \
+                    AND NOT EXISTS(SELECT 1 FROM record_redactions r \
+                      WHERE r.vault_id=h.vault_id AND r.record_id=h.record_id))\
+                 +(SELECT COUNT(*) FROM record_redactions r WHERE r.vault_id=s.vault_id) \
+             ORDER BY s.expires_at DESC LIMIT 1",
+        )
+        .bind(vault_id)
+        .bind(&user.user_id)
+        .bind(generation)
+        .bind(high)
+        .bind(conflict_high)
+        .bind(usable_until)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(ApiError::internal)?;
+        let Some(found) = found else {
+            return Ok(None);
+        };
+        if !user.declares_record_schema2 {
+            // Creating one refuses a client that can't read all of it.
+            let newer_schema: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT 1 FROM snapshot_items WHERE snapshot_id=? \
+                 AND json_extract(item_json,'$.envelope.header.record_schema')>=2)",
+            )
+            .bind(&found.0)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(ApiError::internal)?;
+            if newer_schema {
+                return Ok(None);
+            }
+        }
+        Ok(Some(found))
+    }
+
     async fn create_snapshot_sqlite(
         &self,
         command: CreateSnapshotCommand,
@@ -2001,6 +2056,21 @@ impl SqliteSyncRepository {
             return Err(ApiError::internal(
                 "current record head does not match its committed revision sequence",
             ));
+        }
+        if let Some((snapshot_id, item_count, expires_at)) =
+            Self::unchanged_snapshot_tx(&mut tx, &user, &vault_id, &generation, high, conflict_high)
+                .await?
+        {
+            tx.commit().await.map_err(ApiError::internal)?;
+            let next_cursor = encode_cursor_with_key(&cursor_key, &generation, &vault_id, high)?;
+            return Ok(json!({
+                "snapshot_id": snapshot_id,
+                "high_watermark": high.to_string(),
+                "conflict_high_watermark": conflict_high.to_string(),
+                "item_count": item_count,
+                "next_cursor": next_cursor,
+                "expires_at": expires_at,
+            }));
         }
         let snapshot_id = uuid::Uuid::new_v4().to_string();
         let expires_at = (chrono::Utc::now() + chrono::Duration::hours(24)).to_rfc3339();
