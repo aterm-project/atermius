@@ -66,6 +66,7 @@ class _App extends AppController {
   final connected = <(String, String)>[];
   final loaded = <String>[];
   Completer<void>? gate;
+  Completer<void>? personalGate;
   bool failTeam = false;
   bool running = false;
   @override
@@ -82,6 +83,7 @@ class _App extends AppController {
     required bool pull,
   }) async {
     loaded.add(vault.id);
+    if (vault.id == 'imported') await personalGate?.future;
     await gate?.future;
     if (vault == team && failTeam) throw StateError('lost access');
     return (
@@ -290,6 +292,45 @@ void main() {
       expect(errors.where((e) => e.startsWith('EXCEPTION')), isEmpty);
     });
   }
+  test(
+    'a slow import does not delay the organization or change source order',
+    () async {
+      const imported = VaultDescriptor(
+        id: 'imported',
+        role: 'owner',
+        activeKeyEpoch: '1',
+        membershipVersion: '1',
+      );
+      app.vaults.insert(1, imported);
+      app.personalGate = Completer<void>();
+      await app.selectHomeVault(null);
+      final loading = app.refreshHomeVaults();
+      await Future<void>.delayed(Duration.zero);
+      expect(app.loaded, [team.id, imported.id]);
+      expect(app.otherHomeVaults.single.vault.id, team.id);
+      expect(app.homeVaultsLoading, isTrue);
+      app.personalGate!.complete();
+      await loading;
+      expect(app.homeVaults.map((item) => item.vault.id), [
+        personal.id,
+        imported.id,
+        team.id,
+      ]);
+      expect(app.homeVaultsLoading, isFalse);
+    },
+  );
+
+  test('automatic sync does not supersede the same pending catalog', () async {
+    app.gate = Completer<void>();
+    await app.selectHomeVault(null);
+    final loading = app.refreshHomeVaults();
+    final next = app.refreshHomeVaults();
+    app.gate!.complete();
+    await Future.wait([loading, next]);
+    expect(app.loaded, [team.id]);
+    expect(app.otherHomeVaults.single.vault.id, team.id);
+  });
+
   test('a late result cannot restore All after switching back', () async {
     app.gate = Completer<void>();
     await app.selectHomeVault(null);

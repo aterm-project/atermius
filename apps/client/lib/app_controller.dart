@@ -7369,6 +7369,7 @@ class AppController extends ChangeNotifier {
       stage == ClientStage.workspace &&
       canMixHomeVaults;
   int _homeRequest = 0;
+  Object? _homeRefreshScope;
   bool homeVaultsLoading = false;
   final _homeCatalog = <String, HomeVaultHosts>{};
   final homeVaultFailures = <String>{};
@@ -7423,6 +7424,7 @@ class AppController extends ChangeNotifier {
 
   void _clearHomeVaults() {
     _homeSourceChosen = false;
+    _homeRefreshScope = null;
     _homeAccount = null;
     _homeRequest++;
     homeVaultsLoading = false;
@@ -7449,10 +7451,15 @@ class AppController extends ChangeNotifier {
 
   Future<void> refreshHomeVaults({bool manual = false}) async {
     if (!allHomeVaults || _controllerDisposed) return;
-    final request = ++_homeRequest;
     final auth = authScopeToken;
     final selection = vaultSelectionGeneration;
     final list = vaults;
+    // A successful foreground sync can arrive while a large background
+    // Vault is still loading. Let its results reach Home before refreshing.
+    final scope = (auth, selection, list, currentVaultId, automaticSyncActive);
+    if (!manual && homeVaultsLoading && _homeRefreshScope == scope) return;
+    _homeRefreshScope = scope;
+    final request = ++_homeRequest;
     bool current() =>
         !_controllerDisposed &&
         allHomeVaults &&
@@ -7467,10 +7474,21 @@ class AppController extends ChangeNotifier {
     homeVaultFailures.clear();
     homeVaultsLoading = true;
     notifyListeners();
-    try {
-      for (final vault in list) {
-        if (!current()) return;
-        if (vault.id == currentVaultId || vault.status != 'active') continue;
+    // A large personal import can take several minutes to catch up. Start
+    // organization Vaults first, with at most two independent readers. Keep
+    // the display order independent of which reader finishes first.
+    final pending = [
+      for (final team in [true, false])
+        for (final vault in list)
+          if (vault.id != currentVaultId &&
+              vault.status == 'active' &&
+              (vaultOrganization(vault.id) != null) == team)
+            vault,
+    ];
+    var index = 0;
+    Future<void> readNext() async {
+      while (current() && index < pending.length) {
+        final vault = pending[index++];
         try {
           final catalog = await loadHomeVault(
             vault,
@@ -7485,8 +7503,13 @@ class AppController extends ChangeNotifier {
         }
         notifyListeners();
       }
+    }
+
+    try {
+      await Future.wait([readNext(), if (pending.length > 1) readNext()]);
     } finally {
       if (request == _homeRequest && !_controllerDisposed) {
+        _homeRefreshScope = null;
         homeVaultsLoading = false;
         notifyListeners();
       }
