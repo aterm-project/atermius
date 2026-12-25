@@ -15483,7 +15483,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Show Vault members and online status';
 
   @override
-  String get homeSharingIndividual => 'Only you';
+  String get homeSharingIndividual => 'Only you in this vault';
 
   @override
   String get homeSharingOnline => 'Online';
@@ -16048,10 +16048,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudAccessOrgRoleOwner => 'Owner';
 
   @override
-  String get cloudAccessOrgRoleAdmin => 'Admin';
+  String get cloudAccessOrgRoleAdmin => 'Organization admin';
 
   @override
-  String get cloudAccessOrgRoleMember => 'Member';
+  String get cloudAccessOrgRoleMember => 'Viewer';
 
   @override
   String get cloudAccessSave => 'Save';
@@ -21039,6 +21039,19 @@ class AppLocalizationsEn extends AppLocalizations {
       'This gives control of the organization but no access to its Vault contents.';
 
   @override
+  String get orgMemberLevel => 'Organization role';
+
+  @override
+  String get orgMemberEditor => 'Editor';
+
+  @override
+  String get orgRoleHelp =>
+      'This role sets access to current organization vaults. A key holder confirms device access.';
+
+  @override
+  String get orgRoleChangedAudit => 'Changed an organization role';
+
+  @override
   String get adminOrgAddMember => 'Add member';
 
   @override
@@ -21143,13 +21156,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get auditSecurityNetworkUnblocked => 'Network unblocked';
 
   @override
-  String get adminRoleSection => 'Roles';
+  String get adminRoleSection => 'System roles';
 
   @override
   String get adminRoleRoot => 'Root administrator';
 
   @override
-  String get adminRoleAdmin => 'Administrator';
+  String get adminRoleAdmin => 'System administrator';
 
   @override
   String get adminRoleAuditor => 'Auditor';
@@ -21158,7 +21171,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminRoleNone => 'No role';
 
   @override
-  String get adminRoleLabel => 'Instance role';
+  String get adminRoleLabel => 'System role';
 
   @override
   String get adminRoleColumnRole => 'Role';
@@ -21200,7 +21213,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminRoleRemoveMessage => 'Access to the admin console ends.';
 
   @override
-  String get adminRoleGive => 'Give a role';
+  String get adminRoleGive => 'Assign a system role';
 
   @override
   String get adminRoleDetailsTitle => 'Role details';

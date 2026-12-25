@@ -879,3 +879,38 @@ async fn admin_membership_adds_are_atomic_additive_and_audited() {
     assert_eq!(member["role"], "member");
     assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_org_members WHERE user_id=?", &cast.member.user_id).await, 2);
 }
+
+#[tokio::test]
+async fn organization_roles_are_local_and_new_members_default_to_viewer() {
+    let w = world().await;
+    let cast = cast(&w).await;
+    let org = organization(&w, &cast.root, &[]).await;
+    let other = organization(&w, &cast.root, &[]).await;
+    let vault = w.vault(&cast.root, &[]).await;
+    let url = format!("/api/v1/vaults/{vault}");
+    let (status, _) = w.bearer(&cast.root, Method::PUT, &format!("{url}/organization"), Some(json!({"org_id": org}))).await;
+    assert_eq!(status, StatusCode::OK);
+    let path = format!("/api/v1/admin/organizations/{org}/members/{}", cast.member.user_id);
+    let (_, body) = w.bearer(&cast.root, Method::PUT, &path, Some(json!({"team_ids":[]}))).await;
+    assert_eq!(body["role"], "member");
+    let grants = |role: &str| format!("SELECT COUNT(*) FROM cloud_vault_grants WHERE principal_id=? AND role='{role}'");
+    assert_eq!(count(&w, &grants("viewer"), &cast.member.user_id).await, 1);
+    let (_, body) = w.bearer(&cast.root, Method::PUT, &path, Some(json!({"team_ids":[], "role":"editor","expected_role":"member"}))).await;
+    assert_eq!(body["role"], "editor");
+    assert_eq!(count(&w, &grants("editor"), &cast.member.user_id).await, 1);
+    let teams = format!("/api/v1/orgs/{org}/teams");
+    let create = Some(json!({"name":"Ops"}));
+    assert_eq!(w.bearer(&cast.member, Method::POST, &teams, create.clone()).await.0, StatusCode::FORBIDDEN);
+    let role_path = format!("/api/v1/orgs/{org}/members/{}",cast.member.user_id);
+    assert_eq!(w.bearer(&cast.root, Method::PUT, &role_path, Some(json!({"role":"admin"}))).await.0, StatusCode::OK);
+    assert_eq!(w.bearer(&cast.member, Method::POST, &teams, create.clone()).await.0, StatusCode::CREATED);
+    assert_eq!(w.bearer(&cast.member, Method::POST, &format!("/api/v1/orgs/{other}/teams"), create).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(w.bearer(&cast.member, Method::GET, "/api/v1/admin/roles", None).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(w.bearer(&cast.root, Method::PUT, &path, Some(json!({"team_ids":[], "role":"viewer","expected_role":"member"}))).await.0, StatusCode::CONFLICT);
+    let (_, invite) = w.bearer(&cast.member, Method::POST, &format!("/api/v1/orgs/{org}/invitations"), Some(json!({"role":"editor"}))).await;
+    let invited = account(&w,"role-test@example.test").await;
+    let (_, joined) = w.bearer(&invited, Method::POST, "/api/v1/org-invitations/accept", Some(json!({"token":invite["token"]}))).await;
+    assert_eq!(joined["role"], "editor");
+    assert_eq!(count(&w, &grants("editor"), &invited.user_id).await, 1);
+    assert_eq!(count(&w, "SELECT COUNT(*) FROM vault_members WHERE vault_id=?", &vault).await, 1);
+}

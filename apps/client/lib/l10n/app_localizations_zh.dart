@@ -13734,7 +13734,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeSharingDetailsTooltip => '查看保险库成员和在线状态';
 
   @override
-  String get homeSharingIndividual => '仅你自己';
+  String get homeSharingIndividual => '此仓库仅你自己';
 
   @override
   String get homeSharingOnline => '在线';
@@ -14271,10 +14271,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudAccessOrgRoleOwner => '所有者';
 
   @override
-  String get cloudAccessOrgRoleAdmin => '管理员';
+  String get cloudAccessOrgRoleAdmin => '组织管理员';
 
   @override
-  String get cloudAccessOrgRoleMember => '成员';
+  String get cloudAccessOrgRoleMember => '查看';
 
   @override
   String get cloudAccessSave => '保存';
@@ -18926,6 +18926,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get adminOrgOwnerConfirm => '这会授予组织的管理权，但无法访问其中保险库的内容。';
 
   @override
+  String get orgMemberLevel => '组织角色';
+
+  @override
+  String get orgMemberEditor => '编辑';
+
+  @override
+  String get orgRoleHelp => '此角色决定对组织现有保险库的授权。设备访问需由密钥持有者确认。';
+
+  @override
+  String get orgRoleChangedAudit => '修改组织角色';
+
+  @override
   String get adminOrgAddMember => '添加成员';
 
   @override
@@ -19019,13 +19031,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get auditSecurityNetworkUnblocked => '已解除网段封禁';
 
   @override
-  String get adminRoleSection => '角色';
+  String get adminRoleSection => '系统角色';
 
   @override
   String get adminRoleRoot => '根管理员';
 
   @override
-  String get adminRoleAdmin => '管理员';
+  String get adminRoleAdmin => '系统管理员';
 
   @override
   String get adminRoleAuditor => '审计员';
@@ -19034,7 +19046,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get adminRoleNone => '无角色';
 
   @override
-  String get adminRoleLabel => '实例角色';
+  String get adminRoleLabel => '系统角色';
 
   @override
   String get adminRoleColumnRole => '角色';
@@ -19075,7 +19087,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get adminRoleRemoveMessage => '将无法再使用管理端。';
 
   @override
-  String get adminRoleGive => '任命角色';
+  String get adminRoleGive => '分配系统角色';
 
   @override
   String get adminRoleDetailsTitle => '角色详情';

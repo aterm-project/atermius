@@ -140,6 +140,7 @@ void main() {
         final calls = h.api.detailCalls;
         final lists = h.api.offsets.length;
         await _tap(tester, find.byKey(const ValueKey('admin_org_add_confirm')));
+        expect(h.api.assignedRoles.single, ('member', null));
         expect(h.api.memberWrites, [
           ('/api/v1/admin/organizations/$_orgId/members/$_adminId', 't1,t2'),
         ]);
@@ -185,6 +186,25 @@ void main() {
           't2',
         ));
         expect(tester.takeException(), isNull);
+      });
+    },
+  );
+
+  testWidgets(
+    'organization access is separate from system roles and ownership',
+    (tester) async {
+      await _with(tester, (h) async {
+        await _open(tester);
+        await _tap(tester, _row(_orgId));
+        await _tap(
+          tester,
+          find.byKey(const ValueKey('admin_org_role_$_memberId')),
+        );
+        expect(find.text(currentL10n.adminRoleAdmin), findsNothing);
+        expect(find.text(currentL10n.cloudAccessOrgRoleAdmin), findsOneWidget);
+        await _tap(tester, find.text(currentL10n.orgMemberEditor));
+        expect(h.api.assignedRoles.single, ('editor', 'member'));
+        expect(h.api.ownerWrites, isEmpty);
       });
     },
   );
@@ -497,6 +517,7 @@ class _Api extends ApiClient {
       );
 
   final offsets = <int>[];
+  final assignedRoles = <(String?, String?)>[];
   final memberWrites = <(String, String)>[];
   final accountOffsets = <int>[];
   final ownerWrites = <(String, String)>[];
@@ -585,6 +606,7 @@ class _Api extends ApiClient {
       detailCalls++;
       return {
         ..._summary(path.split('/').last),
+        'organization_roles_v1': true,
         'members': [
           _member(_ownerId, 'owner@example.test', 'active'),
           _member(_memberId, 'member@example.test', 'active'),
@@ -627,6 +649,10 @@ class _Api extends ApiClient {
     Map<String, Object?> body,
   ) async {
     if (path.contains('/members/')) {
+      assignedRoles.add((
+        body['role'] as String?,
+        body['expected_role'] as String?,
+      ));
       memberWrites.add((path, (body['team_ids'] as List).join(',')));
       return {'role': 'member'};
     }

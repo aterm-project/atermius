@@ -5468,8 +5468,18 @@ class _HostsPageState extends State<_HostsPage>
                 }
               },
               onSerialConsole: widget.onQuickConnect,
-              sharing: mixed
-                  ? Row(
+              sharing: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.end,
+                children: [
+                  HomeOrganizations(
+                    key: ValueKey((app.authScopeToken, app.currentAccountId)),
+                    app: app,
+                  ),
+                  if (mixed)
+                    Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
@@ -5485,12 +5495,15 @@ class _HostsPageState extends State<_HostsPage>
                         ),
                       ],
                     )
-                  : CloudHomeSharingStatus(
+                  else
+                    CloudHomeSharingStatus(
                       key: ValueKey('cloud-home-sharing-${app.currentVaultId}'),
                       app: app,
                       onOpenDetails: () =>
                           unawaited(_manageVaultMembers(context, app)),
                     ),
+                ],
+              ),
             ),
             const SizedBox(height: 12),
             if (mixed && app.homeVaultsLoading)
@@ -18628,6 +18641,7 @@ String _instanceAdminAuditActionLabel(String action) => switch (action) {
   'instance.organization_owner_set' => currentL10n.auditOrganizationOwnerSet,
   'instance.organization_invitation_created' =>
     currentL10n.auditOrganizationInvitationCreated,
+  'instance.organization_member_role_changed' => currentL10n.orgRoleChangedAudit,
   'instance.organization_membership_added' =>
     currentL10n.auditOrganizationMembershipAdded,
   'instance.organization_member_removed' =>

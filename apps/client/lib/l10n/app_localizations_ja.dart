@@ -14516,7 +14516,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get homeSharingDetailsTooltip => 'Vault メンバーとオンライン状態を表示';
 
   @override
-  String get homeSharingIndividual => '自分のみ';
+  String get homeSharingIndividual => 'この保管庫は自分のみ';
 
   @override
   String get homeSharingOnline => 'オンライン';
@@ -15064,10 +15064,10 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cloudAccessOrgRoleOwner => 'オーナー';
 
   @override
-  String get cloudAccessOrgRoleAdmin => '管理者';
+  String get cloudAccessOrgRoleAdmin => '組織管理者';
 
   @override
-  String get cloudAccessOrgRoleMember => 'メンバー';
+  String get cloudAccessOrgRoleMember => '閲覧';
 
   @override
   String get cloudAccessSave => '保存';
@@ -19825,6 +19825,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get adminOrgOwnerConfirm => '組織の管理権限が与えられますが、Vault の内容にはアクセスできません。';
 
   @override
+  String get orgMemberLevel => '組織のロール';
+
+  @override
+  String get orgMemberEditor => '編集';
+
+  @override
+  String get orgRoleHelp => '組織内の既存の保管庫に適用されます。端末への鍵の配布には確認が必要です。';
+
+  @override
+  String get orgRoleChangedAudit => '組織のロールを変更';
+
+  @override
   String get adminOrgAddMember => 'メンバーを追加';
 
   @override
@@ -19919,13 +19931,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get auditSecurityNetworkUnblocked => 'ネットワークのブロックを解除しました';
 
   @override
-  String get adminRoleSection => 'ロール';
+  String get adminRoleSection => 'システムロール';
 
   @override
   String get adminRoleRoot => 'ルート管理者';
 
   @override
-  String get adminRoleAdmin => '管理者';
+  String get adminRoleAdmin => 'システム管理者';
 
   @override
   String get adminRoleAuditor => '監査担当';
@@ -19934,7 +19946,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get adminRoleNone => 'ロールなし';
 
   @override
-  String get adminRoleLabel => 'インスタンスロール';
+  String get adminRoleLabel => 'システムロール';
 
   @override
   String get adminRoleColumnRole => 'ロール';
@@ -19975,7 +19987,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get adminRoleRemoveMessage => '管理コンソールを使えなくなります。';
 
   @override
-  String get adminRoleGive => 'ロールを付与';
+  String get adminRoleGive => 'システムロールを割り当てる';
 
   @override
   String get adminRoleDetailsTitle => 'ロールの詳細';

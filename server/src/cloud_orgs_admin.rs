@@ -128,7 +128,7 @@ pub async fn get_organization(
         .ok_or_else(ApiError::not_found)?;
     let mut organization = organization_json(&mut tx, &row).await?;
     let members = sqlx::query(
-        "SELECT m.user_id,u.username,m.role,u.status,m.joined_at FROM cloud_org_members m JOIN users u ON u.user_id=m.user_id WHERE m.org_id=? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,u.username",
+        "SELECT m.user_id,u.username,CASE WHEN m.is_editor THEN 'editor' ELSE m.role END AS role,u.status,m.joined_at FROM cloud_org_members m JOIN users u ON u.user_id=m.user_id WHERE m.org_id=? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,u.username",
     )
     .bind(&org_id)
     .fetch_all(&mut *tx)
@@ -160,6 +160,7 @@ pub async fn get_organization(
     .await
     .map_err(ApiError::internal)?;
     tx.commit().await.map_err(ApiError::internal)?;
+    organization["organization_roles_v1"] = json!(true);
     organization["members"] = members
         .iter()
         .map(|row| {
@@ -236,7 +237,7 @@ pub async fn set_organization_owner(
     .map_err(ApiError::internal)?;
     match member.as_deref() {
         Some("active") => {
-            sqlx::query("UPDATE cloud_org_members SET role='owner' WHERE org_id=? AND user_id=?")
+            sqlx::query("UPDATE cloud_org_members SET role='owner',is_editor=0 WHERE org_id=? AND user_id=?")
                 .bind(&org_id)
                 .bind(&req.user_id)
                 .execute(&mut *tx)
@@ -289,6 +290,8 @@ pub async fn set_organization_owner(
 #[serde(deny_unknown_fields)]
 pub struct AddMemberRequest {
     team_ids: Vec<String>,
+    role: Option<String>,
+    expected_role: Option<String>,
     login_verifier: Option<String>,
 }
 
@@ -323,7 +326,7 @@ pub async fn add_organization_member(
         require_instance_capability_write_tx(&mut tx, &state, &user, InstanceCapability::OrganizationsWrite).await?;
     step.confirm_unless_root_tx(&mut tx, &user.user_id, actor).await?;
     let role: Option<String> = sqlx::query_scalar::<_, Option<String>>(
-        "SELECT m.role FROM cloud_organizations o JOIN users u ON u.user_id=? AND u.status='active' \
+        "SELECT CASE WHEN m.is_editor THEN 'editor' ELSE m.role END FROM cloud_organizations o JOIN users u ON u.user_id=? AND u.status='active' \
          LEFT JOIN cloud_org_members m ON m.org_id=o.org_id AND m.user_id=u.user_id WHERE o.org_id=?",
     )
     .bind(&member_id)
@@ -335,6 +338,12 @@ pub async fn add_organization_member(
     instance_roles::require_unprotected_target_tx(&mut tx, &state, actor, &member_id).await?;
     let now = cloud::now_epoch();
     let timestamp = cloud::epoch_rfc3339(now);
+    let requested = req.role.as_deref().unwrap_or("member");
+    cloud_orgs::stored_org_role(requested)?;
+    let change_role = req.expected_role.is_some();
+    if change_role && (req.expected_role != role || req.role.is_none() || role.as_deref() == Some("owner")) {
+        return Err(ApiError::conflict("ORG_MEMBER_REQUIRED", "membership changed; reload the organization"));
+    }
     if role.is_none() {
         let (members, orgs): (i64, i64) = sqlx::query_as(
             "SELECT (SELECT COUNT(*) FROM cloud_org_members WHERE org_id=?), \
@@ -358,6 +367,9 @@ pub async fn add_organization_member(
             .execute(&mut *tx)
             .await
             .map_err(ApiError::internal)?;
+    }
+    if role.is_none() || change_role {
+        cloud_orgs::apply_org_role_tx(&mut tx, &org_id, &member_id, requested, &user.user_id, now).await?;
     }
     let mut added = Vec::new();
     for team_id in &req.team_ids {
@@ -391,14 +403,14 @@ pub async fn add_organization_member(
             added.push(team_id.as_str());
         }
     }
-    if role.is_none() || !added.is_empty() {
+    if role.is_none() || change_role || !added.is_empty() {
         cloud_orgs::bump_org_membership_tx(&mut tx, &org_id).await?;
         cloud_orgs::reconcile_org_tx(&mut tx, &org_id, now).await?;
         cloud::audit_tx(
             &mut tx,
-            cloud::AuditEntry::org(&org_id, "org.membership_added")
+            cloud::AuditEntry::org(&org_id, if change_role { "org.member_role_changed" } else { "org.membership_added" })
                 .actor(&user.user_id)
-                .detail(format!("user_id={member_id} joined={} team_ids={}", role.is_none(), added.join(","))),
+                .detail(format!("user_id={member_id} joined={} team_ids={} role={requested}", role.is_none(), added.join(","))),
             now,
         )
         .await?;
@@ -407,7 +419,7 @@ pub async fn add_organization_member(
             &state,
             &user.user_id,
             &user.device_id,
-            "instance.organization_membership_added",
+            if change_role { "instance.organization_member_role_changed" } else { "instance.organization_membership_added" },
             "organization",
             Some(&org_id),
             now,
@@ -416,7 +428,7 @@ pub async fn add_organization_member(
     }
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(Json(json!({
-        "org_id": org_id, "user_id": member_id, "role": role.as_deref().unwrap_or("member"), "added_team_ids": added,
+        "org_id": org_id, "user_id": member_id, "role": if change_role { requested } else { role.as_deref().unwrap_or(requested) }, "added_team_ids": added,
     })))
 }
 

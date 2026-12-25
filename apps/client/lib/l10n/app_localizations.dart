@@ -24482,7 +24482,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeSharingIndividual.
   ///
   /// In en, this message translates to:
-  /// **'Only you'**
+  /// **'Only you in this vault'**
   String get homeSharingIndividual;
 
   /// No description provided for @homeSharingOnline.
@@ -25424,13 +25424,13 @@ abstract class AppLocalizations {
   /// Cloud access (organizations, Host sharing, temporary links).
   ///
   /// In en, this message translates to:
-  /// **'Admin'**
+  /// **'Organization admin'**
   String get cloudAccessOrgRoleAdmin;
 
   /// Cloud access (organizations, Host sharing, temporary links).
   ///
   /// In en, this message translates to:
-  /// **'Member'**
+  /// **'Viewer'**
   String get cloudAccessOrgRoleMember;
 
   /// Cloud access (organizations, Host sharing, temporary links).
@@ -33335,6 +33335,30 @@ abstract class AppLocalizations {
   /// **'This gives control of the organization but no access to its Vault contents.'**
   String get adminOrgOwnerConfirm;
 
+  /// No description provided for @orgMemberLevel.
+  ///
+  /// In en, this message translates to:
+  /// **'Organization role'**
+  String get orgMemberLevel;
+
+  /// No description provided for @orgMemberEditor.
+  ///
+  /// In en, this message translates to:
+  /// **'Editor'**
+  String get orgMemberEditor;
+
+  /// No description provided for @orgRoleHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'This role sets access to current organization vaults. A key holder confirms device access.'**
+  String get orgRoleHelp;
+
+  /// No description provided for @orgRoleChangedAudit.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed an organization role'**
+  String get orgRoleChangedAudit;
+
   /// No description provided for @adminOrgAddMember.
   ///
   /// In en, this message translates to:
@@ -33512,7 +33536,7 @@ abstract class AppLocalizations {
   /// No description provided for @adminRoleSection.
   ///
   /// In en, this message translates to:
-  /// **'Roles'**
+  /// **'System roles'**
   String get adminRoleSection;
 
   /// No description provided for @adminRoleRoot.
@@ -33524,7 +33548,7 @@ abstract class AppLocalizations {
   /// No description provided for @adminRoleAdmin.
   ///
   /// In en, this message translates to:
-  /// **'Administrator'**
+  /// **'System administrator'**
   String get adminRoleAdmin;
 
   /// No description provided for @adminRoleAuditor.
@@ -33542,7 +33566,7 @@ abstract class AppLocalizations {
   /// No description provided for @adminRoleLabel.
   ///
   /// In en, this message translates to:
-  /// **'Instance role'**
+  /// **'System role'**
   String get adminRoleLabel;
 
   /// No description provided for @adminRoleColumnRole.
@@ -33620,7 +33644,7 @@ abstract class AppLocalizations {
   /// No description provided for @adminRoleGive.
   ///
   /// In en, this message translates to:
-  /// **'Give a role'**
+  /// **'Assign a system role'**
   String get adminRoleGive;
 
   /// No description provided for @adminRoleDetailsTitle.

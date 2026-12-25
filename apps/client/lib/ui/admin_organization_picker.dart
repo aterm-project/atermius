@@ -17,7 +17,12 @@ class _MemberPicker extends StatefulWidget {
   final String? initialTeamId;
   final bool busy;
   final VoidCallback onCancel;
-  final void Function(AdminAccountMetadata account, List<String> teams) onAdd;
+  final void Function(
+    AdminAccountMetadata account,
+    List<String> teams,
+    String? role,
+  )
+  onAdd;
 
   @override
   State<_MemberPicker> createState() => _MemberPickerState();
@@ -30,6 +35,7 @@ class _MemberPickerState extends State<_MemberPicker> {
   };
   final _search = TextEditingController();
   final _selected = <String>{};
+  String _role = 'member';
   AdminAccountMetadata? _account;
   int? _next = 0;
   bool _loading = false;
@@ -196,6 +202,7 @@ class _MemberPickerState extends State<_MemberPicker> {
                           FocusScope.of(context).unfocus();
                           setState(() {
                             _account = candidate;
+                            _role = 'member';
                             _selected.clear();
                             if (initial != null) _selected.add(initial);
                           });
@@ -228,6 +235,33 @@ class _MemberPickerState extends State<_MemberPicker> {
                       ? Text(account.email!)
                       : null,
                 ),
+                if (widget.detail.supportsRoles && existing == null) ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    key: const ValueKey('admin_org_pick_role'),
+                    initialValue: _role,
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: l10n.orgMemberLevel),
+                    items: [
+                      for (final item in _roleChoices(l10n).entries)
+                        DropdownMenuItem(
+                          value: item.key,
+                          child: Text(item.value),
+                        ),
+                    ],
+                    onChanged: widget.busy
+                        ? null
+                        : (r) => setState(() => _role = r ?? 'member'),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    l10n.orgRoleHelp,
+                    style: TextStyle(
+                      color: context.palette.muted,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
                 if (teams.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -276,7 +310,13 @@ class _MemberPickerState extends State<_MemberPicker> {
                 widget.busy ||
                     ((existing != null || initial != null) && _selected.isEmpty)
                 ? null
-                : () => widget.onAdd(account, _selected.toList()),
+                : () => widget.onAdd(
+                    account,
+                    _selected.toList(),
+                    existing == null && widget.detail.supportsRoles
+                        ? _role
+                        : null,
+                  ),
             icon: const Icon(Icons.person_add_alt_rounded, size: 18),
             label: Text(l10n.adminOrgAddMember),
           ),
@@ -285,3 +325,9 @@ class _MemberPickerState extends State<_MemberPicker> {
     );
   }
 }
+
+Map<String, String> _roleChoices(AppLocalizations l10n) => {
+  'member': l10n.cloudAccessOrgRoleMember,
+  'editor': l10n.orgMemberEditor,
+  'admin': l10n.cloudAccessOrgRoleAdmin,
+};

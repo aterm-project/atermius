@@ -833,12 +833,14 @@ class OrganizationTeamVaultsSection extends StatelessWidget {
     required this.service,
     required this.orgId,
     required this.manager,
+    this.attached = const [],
     this.onOpened,
     super.key,
   });
   final CloudAccessService service;
   final String orgId;
   final bool manager;
+  final List<Map> attached;
 
   /// Called after a Vault was opened from this list (e.g. to close the page).
   final VoidCallback? onOpened;
@@ -857,6 +859,11 @@ class OrganizationTeamVaultsSection extends StatelessWidget {
         final pending = [
           for (final vault in app.pendingVaultAccess)
             if (vault.organizationId == orgId) vault,
+        ];
+        final hidden = [
+          if(manager)
+            for (final item in attached)
+              if(!vaults.any((v)=>v.id==item['vault_id']) && !pending.any((v)=>v.vaultId==item['vault_id']))item,
         ];
         return CloudAccessSection(
           title: l10n.teamVaultsHeading,
@@ -880,7 +887,17 @@ class OrganizationTeamVaultsSection extends StatelessWidget {
                 title: Text(vault.ownerUsername),
                 subtitle: Text(l10n.vaultAccessPending),
               ),
-            if (vaults.isEmpty && pending.isEmpty)
+            for (final item in hidden)
+              CloudRow(
+                icon: const Icon(Icons.lock_outline_rounded,size:18),
+                title: Text(l10n.adminOrgVaultId((item['vault_id'] as String).characters.take(8).toString())),
+                subtitle:Text(l10n.adminOrgVaultOwner(item['owner_username'] as String)),
+                actions:[TextButton(
+                  onPressed:()=>showVaultAccessDialog(context,service:service,vaultId:item['vault_id'] as String),
+                  child:Text(l10n.teamVaultAccess),
+                )],
+              ),
+            if (vaults.isEmpty && pending.isEmpty && hidden.isEmpty)
               Text(
                 manager ? l10n.teamVaultsEmptyManager : l10n.teamVaultsEmpty,
                 style: TextStyle(color: context.palette.muted, fontSize: 12.5),
@@ -896,7 +913,7 @@ class OrganizationTeamVaultsSection extends StatelessWidget {
                       : _vaultRole(context, vault.role),
                 ),
                 actions: [
-                  if (vault.role == 'owner' || app.isActingVaultManager(vault))
+                  if (manager || vault.role == 'owner' || app.isActingVaultManager(vault))
                     TextButton(
                       onPressed: () => showVaultAccessDialog(
                         context,

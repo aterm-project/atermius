@@ -157,7 +157,7 @@ async fn org_role_tx(
     if !crate::is_canonical_uuid(org_id) {
         return Err(ApiError::not_found());
     }
-    sqlx::query_scalar("SELECT role FROM cloud_org_members WHERE org_id=? AND user_id=?")
+    sqlx::query_scalar("SELECT CASE WHEN is_editor THEN 'editor' ELSE role END FROM cloud_org_members WHERE org_id=? AND user_id=?")
         .bind(org_id)
         .bind(user_id)
         .fetch_optional(&mut **tx)
@@ -168,6 +168,48 @@ async fn org_role_tx(
 
 fn is_manager(role: &str) -> bool {
     matches!(role, "owner" | "admin")
+}
+
+/// Organization roles are scoped to one organization. The legacy "member"
+/// value is a viewer. These grants request access, never deliver a Vault key.
+pub(crate) fn stored_org_role(role: &str) -> Result<&str, ApiError> {
+    match role {
+        "member" | "viewer" | "editor" => Ok("member"),
+        "admin" => Ok("admin"),
+        _ => Err(invalid("expected a viewer, editor or organization admin")),
+    }
+}
+
+pub(crate) async fn apply_org_role_tx(
+    tx: &mut Transaction<'_, Sqlite>,
+    org_id: &str,
+    member_id: &str,
+    role: &str,
+    actor: &str,
+    now: i64,
+) -> Result<(), ApiError> {
+    let stored = if role == "owner" { "owner" } else { stored_org_role(role)? };
+    sqlx::query("UPDATE cloud_org_members SET role=?,is_editor=? WHERE org_id=? AND user_id=?")
+        .bind(stored).bind(role == "editor").bind(org_id).bind(member_id)
+        .execute(&mut **tx).await.map_err(ApiError::internal)?;
+    // An explicit role change updates direct access on attached Vaults.
+    // Team grants are independent. The strongest grant still wins.
+    let access = if matches!(role, "member" | "viewer") { "viewer" } else { "editor" };
+    let stamp = cloud::epoch_rfc3339(now);
+    let ids: Vec<String> = sqlx::query_scalar(
+        "INSERT INTO cloud_vault_grants(vault_id,org_id,principal_type,principal_id,role,granted_by,created_at,updated_at) \
+         SELECT vo.vault_id,vo.org_id,'user',?1,?2,?3,?4,?4 FROM cloud_vault_orgs vo JOIN vaults v ON v.vault_id=vo.vault_id \
+         WHERE vo.org_id=?5 AND v.state='active' AND v.owner_user_id<>?1 \
+         ON CONFLICT(vault_id,principal_type,principal_id) DO UPDATE SET role=excluded.role,granted_by=excluded.granted_by,updated_at=excluded.updated_at \
+         WHERE cloud_vault_grants.role<>excluded.role RETURNING vault_id",
+    )
+    .bind(member_id).bind(access).bind(actor).bind(&stamp).bind(org_id)
+    .fetch_all(&mut **tx).await.map_err(ApiError::internal)?;
+    for id in ids {
+        cloud::audit_tx(tx, cloud::AuditEntry::vault(&id, "vault.grant_set")
+            .actor(actor).detail(format!("principal=user:{member_id} role={access}")), now).await?;
+    }
+    Ok(())
 }
 
 pub(crate) async fn bump_org_membership_tx(tx: &mut Transaction<'_, Sqlite>, org_id: &str) -> Result<(), ApiError> {
@@ -343,7 +385,7 @@ pub async fn list_orgs(State(state): State<AppState>, headers: HeaderMap) -> Res
     let user = crate::current_user(&state, &headers).await?;
     let mut tx = read_tx(&state, &user).await?;
     let rows = sqlx::query(
-        "SELECT o.org_id,o.name,o.revision,m.role,(SELECT COUNT(*) FROM cloud_org_members x WHERE x.org_id=o.org_id) AS members FROM cloud_organizations o JOIN cloud_org_members m ON m.org_id=o.org_id WHERE m.user_id=? ORDER BY o.name_key",
+        "SELECT o.org_id,o.name,o.revision,CASE WHEN m.is_editor THEN 'editor' ELSE m.role END AS role,(SELECT COUNT(*) FROM cloud_org_members x WHERE x.org_id=o.org_id) AS members FROM cloud_organizations o JOIN cloud_org_members m ON m.org_id=o.org_id WHERE m.user_id=? ORDER BY o.name_key",
     )
     .bind(&user.user_id)
     .fetch_all(&mut *tx)
@@ -437,7 +479,7 @@ pub async fn get_org(
         .await
         .map_err(ApiError::internal)?;
     let members = sqlx::query(
-        "SELECT m.user_id,u.username,m.role,m.joined_at FROM cloud_org_members m JOIN users u ON u.user_id=m.user_id WHERE m.org_id=? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,u.username",
+        "SELECT m.user_id,u.username,CASE WHEN m.is_editor THEN 'editor' ELSE m.role END AS role,m.joined_at FROM cloud_org_members m JOIN users u ON u.user_id=m.user_id WHERE m.org_id=? ORDER BY CASE m.role WHEN 'owner' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END,u.username",
     )
     .bind(&org_id)
     .fetch_all(&mut *tx)
@@ -479,6 +521,7 @@ pub async fn get_org(
         "name": org.get::<String, _>("name"),
         "revision": org.get::<i64, _>("revision"),
         "membership_revision": org.get::<i64, _>("membership_revision"),
+        "organization_roles_v1": true,
         "role": role,
         "members": members.iter().map(|row| json!({
             "user_id": row.get::<String, _>("user_id"),
@@ -574,13 +617,13 @@ pub async fn set_member_role(
 ) -> Result<Json<Value>, ApiError> {
     require_ready(&state)?;
     let user = crate::current_user(&state, &headers).await?;
-    if !matches!(req.role.as_str(), "owner" | "admin" | "member") {
-        return Err(invalid("role must be owner, admin or member"));
+    if req.role != "owner" {
+        stored_org_role(&req.role)?;
     }
     let now = cloud::now_epoch();
     let mut tx = write_tx(&state, &user).await?;
     let my_role = org_role_tx(&mut tx, &org_id, &user.user_id).await?;
-    let target_role: String = sqlx::query_scalar("SELECT role FROM cloud_org_members WHERE org_id=? AND user_id=?")
+    let target_role: String = sqlx::query_scalar("SELECT CASE WHEN is_editor THEN 'editor' ELSE role END FROM cloud_org_members WHERE org_id=? AND user_id=?")
         .bind(&org_id)
         .bind(&member_id)
         .fetch_optional(&mut *tx)
@@ -599,13 +642,8 @@ pub async fn set_member_role(
     if target_role == "owner" && req.role != "owner" {
         require_other_active_owner_tx(&mut tx, &org_id, &member_id).await?;
     }
-    sqlx::query("UPDATE cloud_org_members SET role=? WHERE org_id=? AND user_id=?")
-        .bind(&req.role)
-        .bind(&org_id)
-        .bind(&member_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(ApiError::internal)?;
+    apply_org_role_tx(&mut tx, &org_id, &member_id, &req.role, &user.user_id, now).await?;
+    reconcile_org_tx(&mut tx, &org_id, now).await?;
     bump_org_membership_tx(&mut tx, &org_id).await?;
     cloud::audit_tx(
         &mut tx,
@@ -639,7 +677,7 @@ pub async fn remove_member(
     let now = cloud::now_epoch();
     let mut tx = write_tx(&state, &user).await?;
     let my_role = org_role_tx(&mut tx, &org_id, &user.user_id).await?;
-    let target_role: String = sqlx::query_scalar("SELECT role FROM cloud_org_members WHERE org_id=? AND user_id=?")
+    let target_role: String = sqlx::query_scalar("SELECT CASE WHEN is_editor THEN 'editor' ELSE role END FROM cloud_org_members WHERE org_id=? AND user_id=?")
         .bind(&org_id)
         .bind(&member_id)
         .fetch_optional(&mut *tx)
@@ -881,7 +919,7 @@ pub(crate) async fn offboarding_tx(
     org: Option<&str>,
 ) -> Result<Value, ApiError> {
     let organizations = sqlx::query(
-        "SELECT o.org_id,o.name,m.role,(m.role='owner' AND NOT EXISTS(SELECT 1 FROM cloud_org_members x JOIN users u ON u.user_id=x.user_id \
+        "SELECT o.org_id,o.name,CASE WHEN m.is_editor THEN 'editor' ELSE m.role END AS role,(m.role='owner' AND NOT EXISTS(SELECT 1 FROM cloud_org_members x JOIN users u ON u.user_id=x.user_id \
          WHERE x.org_id=m.org_id AND x.user_id<>m.user_id AND x.role='owner' AND u.status='active')) AS sole \
          FROM cloud_org_members m JOIN cloud_organizations o ON o.org_id=m.org_id \
          WHERE m.user_id=?1 AND (?2 IS NULL OR m.org_id=?2) ORDER BY o.name_key",
@@ -1233,9 +1271,7 @@ pub async fn admin_create_invitation(
 async fn create_invitation_tx(
     tx: &mut Transaction<'_, Sqlite>, org_id: &str, user: &AuthUser, req: CreateInvitationRequest,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    if !matches!(req.role.as_str(), "admin" | "member") {
-        return Err(invalid("invitation role must be admin or member"));
-    }
+    let stored_role = stored_org_role(&req.role)?;
     let lifetime = req.expires_in_seconds.unwrap_or(DEFAULT_INVITATION_SECONDS);
     if !(300..=MAX_INVITATION_SECONDS).contains(&lifetime) {
         return Err(invalid("invitation lifetime must be between 5 minutes and 14 days"));
@@ -1275,12 +1311,13 @@ async fn create_invitation_tx(
     let token = cloud::random_token();
     let invitation_id = uuid::Uuid::new_v4().to_string();
     sqlx::query(
-        "INSERT INTO cloud_org_invitations(invitation_id,org_id,token_hash,role,intended_user_id,team_id,created_by,created_epoch,expires_epoch) VALUES(?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO cloud_org_invitations(invitation_id,org_id,token_hash,role,is_editor,intended_user_id,team_id,created_by,created_epoch,expires_epoch) VALUES(?,?,?,?,?,?,?,?,?,?)",
     )
     .bind(&invitation_id)
     .bind(&org_id)
     .bind(cloud::token_hash(&token))
-    .bind(&req.role)
+    .bind(stored_role)
+    .bind(req.role == "editor")
     .bind(&intended_user_id)
     .bind(&req.team_id)
     .bind(&user.user_id)
@@ -1322,7 +1359,7 @@ pub async fn list_invitations(
         return Err(org_role_required());
     }
     let rows = sqlx::query(
-        "SELECT i.invitation_id,i.role,i.team_id,i.created_epoch,i.expires_epoch,i.consumed_epoch,i.revoked_epoch,iu.username AS intended,cu.username AS consumed FROM cloud_org_invitations i LEFT JOIN users iu ON iu.user_id=i.intended_user_id LEFT JOIN users cu ON cu.user_id=i.consumed_by WHERE i.org_id=? ORDER BY i.created_epoch DESC LIMIT 200",
+        "SELECT i.invitation_id,CASE WHEN i.is_editor THEN 'editor' ELSE i.role END AS role,i.team_id,i.created_epoch,i.expires_epoch,i.consumed_epoch,i.revoked_epoch,iu.username AS intended,cu.username AS consumed FROM cloud_org_invitations i LEFT JOIN users iu ON iu.user_id=i.intended_user_id LEFT JOIN users cu ON cu.user_id=i.consumed_by WHERE i.org_id=? ORDER BY i.created_epoch DESC LIMIT 200",
     )
     .bind(&org_id)
     .fetch_all(&mut *tx)
@@ -1405,7 +1442,7 @@ pub async fn inspect_invitation(
         .map_err(|retry| ApiError::new(StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED", "too many requests").with_retry_after(retry))?;
     let mut tx = read_tx(&state, &user).await?;
     let row = sqlx::query(
-        "SELECT i.org_id,o.name,i.role,i.expires_epoch,i.consumed_epoch,i.revoked_epoch,i.intended_user_id,u.username AS inviter FROM cloud_org_invitations i JOIN cloud_organizations o ON o.org_id=i.org_id JOIN users u ON u.user_id=i.created_by WHERE i.token_hash=?",
+        "SELECT i.org_id,o.name,CASE WHEN i.is_editor THEN 'editor' ELSE i.role END AS role,i.expires_epoch,i.consumed_epoch,i.revoked_epoch,i.intended_user_id,u.username AS inviter FROM cloud_org_invitations i JOIN cloud_organizations o ON o.org_id=i.org_id JOIN users u ON u.user_id=i.created_by WHERE i.token_hash=?",
     )
     .bind(cloud::token_hash(&req.token))
     .fetch_optional(&mut *tx)
@@ -1446,7 +1483,7 @@ pub async fn accept_invitation(
     let mut tx = write_tx(&state, &user).await?;
     // Atomic one-use consumption bound to the intended account (if any).
     let row = sqlx::query(
-        "UPDATE cloud_org_invitations SET consumed_epoch=?,consumed_by=? WHERE token_hash=? AND consumed_epoch IS NULL AND revoked_epoch IS NULL AND expires_epoch>? AND (intended_user_id IS NULL OR intended_user_id=?) RETURNING invitation_id,org_id,role,team_id",
+        "UPDATE cloud_org_invitations SET consumed_epoch=?,consumed_by=? WHERE token_hash=? AND consumed_epoch IS NULL AND revoked_epoch IS NULL AND expires_epoch>? AND (intended_user_id IS NULL OR intended_user_id=?) RETURNING invitation_id,org_id,role,is_editor,team_id,created_by",
     )
     .bind(now)
     .bind(&user.user_id)
@@ -1460,7 +1497,7 @@ pub async fn accept_invitation(
         return Err(invitation_unavailable());
     };
     let org_id: String = row.get("org_id");
-    let role: String = row.get("role");
+    let role: String = if row.get::<bool, _>("is_editor") { "editor".into() } else { row.get("role") };
     let team_id: Option<String> = row.get("team_id");
     let members: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM cloud_org_members WHERE org_id=?")
         .bind(&org_id)
@@ -1470,7 +1507,7 @@ pub async fn accept_invitation(
     if members >= MAX_ORG_MEMBERS {
         return Err(ApiError::conflict("ORG_MEMBER_LIMIT", "organization member limit reached"));
     }
-    let existing: Option<String> = sqlx::query_scalar("SELECT role FROM cloud_org_members WHERE org_id=? AND user_id=?")
+    let existing: Option<String> = sqlx::query_scalar("SELECT CASE WHEN is_editor THEN 'editor' ELSE role END FROM cloud_org_members WHERE org_id=? AND user_id=?")
         .bind(&org_id)
         .bind(&user.user_id)
         .fetch_optional(&mut *tx)
@@ -1480,11 +1517,12 @@ pub async fn accept_invitation(
         sqlx::query("INSERT INTO cloud_org_members(org_id,user_id,role,joined_at) VALUES(?,?,?,?)")
             .bind(&org_id)
             .bind(&user.user_id)
-            .bind(&role)
+            .bind(stored_org_role(&role)?)
             .bind(cloud::epoch_rfc3339(now))
             .execute(&mut *tx)
             .await
             .map_err(ApiError::internal)?;
+        apply_org_role_tx(&mut tx, &org_id, &user.user_id, &role, row.get("created_by"), now).await?;
     }
     if let Some(team_id) = team_id.as_deref() {
         sqlx::query("INSERT OR IGNORE INTO cloud_team_members(org_id,team_id,user_id,added_at) VALUES(?,?,?,?)")
@@ -1798,7 +1836,7 @@ async fn grant_manager_tx(
             ApiError::not_found()
         });
     };
-    let org_role: Option<String> = sqlx::query_scalar("SELECT role FROM cloud_org_members WHERE org_id=? AND user_id=?")
+    let org_role: Option<String> = sqlx::query_scalar("SELECT CASE WHEN is_editor THEN 'editor' ELSE role END FROM cloud_org_members WHERE org_id=? AND user_id=?")
         .bind(&org_id)
         .bind(user_id)
         .fetch_optional(&mut **tx)

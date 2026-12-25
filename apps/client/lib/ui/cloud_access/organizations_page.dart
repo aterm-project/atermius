@@ -346,6 +346,7 @@ class _OrganizationsPageState extends State<OrganizationsPage> {
 String _orgRole(BuildContext context, String role) => switch (role) {
   'owner' => context.l10n.cloudAccessOrgRoleOwner,
   'admin' => context.l10n.cloudAccessOrgRoleAdmin,
+  'editor' => context.l10n.orgMemberEditor,
   _ => context.l10n.cloudAccessOrgRoleMember,
 };
 
@@ -636,6 +637,8 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                     value: 'member',
                     child: Text(l10n.cloudAccessOrgRoleMember),
                   ),
+                  if (org?['organization_roles_v1']==true)
+                    DropdownMenuItem(value:'editor',child:Text(l10n.orgMemberEditor)),
                   DropdownMenuItem(
                     value: 'admin',
                     child: Text(l10n.cloudAccessOrgRoleAdmin),
@@ -893,7 +896,7 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                         trailing: Wrap(
                           spacing: 4,
                           children: [
-                            if (manager && member['user_id'] != myId)
+                            if (manager && member['user_id'] != myId && (member['role']!='owner'||o['role']=='owner'))
                               PopupMenuButton<String>(
                                 tooltip: l10n.cloudAccessRole,
                                 icon: Icon(appMoreIcon(context)),
@@ -909,13 +912,20 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                                 itemBuilder: (context) => [
                                   for (final role in [
                                     'member',
+                                    if (o['organization_roles_v1']==true) 'editor',
                                     'admin',
-                                    if (o['role'] == 'owner') 'owner',
                                   ])
                                     PopupMenuItem(
                                       value: role,
                                       child: Text(_orgRole(context, role)),
                                     ),
+                                  if (o['role'] == 'owner' && member['role'] != 'owner') ...[
+                                    const PopupMenuDivider(),
+                                    PopupMenuItem(
+                                      value: 'owner',
+                                      child: Text(l10n.adminOrgMakeOwner),
+                                    ),
+                                  ],
                                   if (service.app.instanceRolesAvailable &&
                                       (o['role'] == 'owner' ||
                                           member['role'] != 'owner'))
@@ -1038,6 +1048,7 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                   service: service,
                   orgId: widget.orgId,
                   manager: manager,
+                  attached: (o['vaults'] as List? ?? const []).cast<Map>(),
                   onOpened: () =>
                       Navigator.of(context).popUntil((route) => route.isFirst),
                 ),

@@ -4890,7 +4890,7 @@ paths:
               additionalProperties: false
               required: [role]
               properties:
-                role: {type: string, enum: [admin, member]}
+                role: {type: string, enum: [admin, editor, member, viewer]}
                 intended_username: {type: [string, 'null'], description: Restrict acceptance to this existing active account}
                 team_id: {type: [string, 'null'], format: uuid, description: Team joined on acceptance}
                 expires_in_seconds: {type: [integer, 'null'], minimum: 300, maximum: 1209600, default: 604800}
@@ -4945,7 +4945,7 @@ paths:
                 properties:
                   org_id: {type: string, format: uuid}
                   name: {type: string}
-                  role: {type: string, enum: [admin, member]}
+                  role: {type: string, enum: [admin, editor, member, viewer]}
                   invited_by: {type: string, description: Username of the inviter}
                   expires_at: {type: string, format: date-time}
         '401': {description: AUTH_REQUIRED}
@@ -5483,7 +5483,7 @@ paths:
               additionalProperties: false
               required: [role]
               properties:
-                role: {type: string, enum: [admin, member]}
+                role: {type: string, enum: [admin, editor, member, viewer]}
                 intended_username: {type: [string, 'null'], description: Restrict acceptance to this existing active account}
                 team_id: {type: [string, 'null'], format: uuid}
                 expires_in_seconds: {type: [integer, 'null'], minimum: 300, maximum: 1209600, default: 604800}
@@ -5585,7 +5585,7 @@ paths:
       - {$ref: '#/components/parameters/OrgUserId'}
     put:
       summary: Add an active account to an organization and zero or more of its teams
-      description: Advertised by admin_org_members_v1. Requires organizations.write and reauthentication for stored administrators. Preserves existing roles and teams. Does not deliver Vault keys.
+      description: Advertised by admin_org_members_v1. Requires organizations.write and reauthentication for stored administrators. Adds teams without replacing them. Roles default to viewer on first join. Updating an existing role requires role and expected_role. This never changes a system role or delivers Vault keys.
       requestBody:
         required: true
         content:
@@ -5595,6 +5595,8 @@ paths:
               additionalProperties: false
               required: [team_ids]
               properties:
+                role: {type: string, enum: [member, viewer, editor, admin], description: Legacy member means viewer}
+                expected_role: {type: string, enum: [member, editor, admin], description: Current role when changing an existing member}
                 team_ids: {type: array, uniqueItems: true, maxItems: 200, items: {type: string, format: uuid}}
                 login_verifier: {type: string}
       responses:
@@ -5685,7 +5687,7 @@ components:
   schemas:
     OrgRole:
       type: string
-      enum: [owner, admin, member]
+      enum: [owner, admin, editor, member, viewer]
     OrganizationNameRequest:
       type: object
       additionalProperties: false
@@ -5739,6 +5741,7 @@ components:
         revision: {type: integer}
         membership_revision: {type: integer}
         role: {$ref: '#/components/schemas/OrgRole'}
+        organization_roles_v1: {type: boolean}
         members:
           type: array
           items:
@@ -5779,7 +5782,7 @@ components:
       required: [invitation_id, role, team_id, intended_username, accepted_by_username, created_at, expires_at, status]
       properties:
         invitation_id: {type: string, format: uuid}
-        role: {type: string, enum: [admin, member]}
+        role: {type: string, enum: [admin, editor, member, viewer]}
         team_id: {type: [string, 'null'], format: uuid}
         intended_username: {type: [string, 'null']}
         accepted_by_username: {type: [string, 'null']}
@@ -5794,7 +5797,7 @@ components:
         token: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', description: Returned once}
         join_path: {type: string, const: /join}
         expires_at: {type: string, format: date-time}
-        role: {type: string, enum: [admin, member]}
+        role: {type: string, enum: [admin, editor, member, viewer]}
     OrgInvitationToken:
       type: object
       additionalProperties: false
@@ -5965,6 +5968,7 @@ components:
         - type: object
           required: [members, teams, vaults]
           properties:
+            organization_roles_v1: {type: boolean}
             members:
               type: array
               items:
@@ -6647,7 +6651,7 @@ components:
             properties:
               org_id: {type: string, format: uuid}
               name: {type: string}
-              role: {type: string, enum: [owner, admin, member]}
+              role: {type: string, enum: [owner, admin, editor, member, viewer]}
               sole_active_owner: {type: boolean}
         owned_team_vaults:
           type: array

@@ -212,9 +212,13 @@ class CloudAccessApi {
     String orgId,
     String userId, {
     required List<String> teamIds,
+    String? role,
+    String? expectedRole,
     String? loginVerifier,
   }) => _api.put('/api/v1/admin/organizations/$orgId/members/$userId', {
     'team_ids': teamIds,
+    'role': ?role,
+    'expected_role': ?expectedRole,
     'login_verifier': ?loginVerifier,
   });
   Future<Map<String, dynamic>> adminCreateOrganizationInvitation(

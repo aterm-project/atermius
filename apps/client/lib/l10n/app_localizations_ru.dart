@@ -15496,7 +15496,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Показать участников хранилища и статус в сети';
 
   @override
-  String get homeSharingIndividual => 'Только вы';
+  String get homeSharingIndividual => 'В хранилище только вы';
 
   @override
   String get homeSharingOnline => 'В сети';
@@ -16067,10 +16067,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get cloudAccessOrgRoleOwner => 'Владелец';
 
   @override
-  String get cloudAccessOrgRoleAdmin => 'Администратор';
+  String get cloudAccessOrgRoleAdmin => 'Администратор организации';
 
   @override
-  String get cloudAccessOrgRoleMember => 'Участник';
+  String get cloudAccessOrgRoleMember => 'Просмотр';
 
   @override
   String get cloudAccessSave => 'Сохранить';
@@ -21124,6 +21124,19 @@ class AppLocalizationsRu extends AppLocalizations {
       'Это даёт управление организацией, но не доступ к содержимому её хранилищ.';
 
   @override
+  String get orgMemberLevel => 'Роль в организации';
+
+  @override
+  String get orgMemberEditor => 'Редактирование';
+
+  @override
+  String get orgRoleHelp =>
+      'Роль задаёт доступ к текущим хранилищам организации. Владелец ключа подтверждает устройство.';
+
+  @override
+  String get orgRoleChangedAudit => 'Роль в организации изменена';
+
+  @override
   String get adminOrgAddMember => 'Добавить участника';
 
   @override
@@ -21228,13 +21241,13 @@ class AppLocalizationsRu extends AppLocalizations {
   String get auditSecurityNetworkUnblocked => 'Сеть разблокирована';
 
   @override
-  String get adminRoleSection => 'Роли';
+  String get adminRoleSection => 'Системные роли';
 
   @override
   String get adminRoleRoot => 'Корневой администратор';
 
   @override
-  String get adminRoleAdmin => 'Администратор';
+  String get adminRoleAdmin => 'Системный администратор';
 
   @override
   String get adminRoleAuditor => 'Аудитор';
@@ -21243,7 +21256,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get adminRoleNone => 'Без роли';
 
   @override
-  String get adminRoleLabel => 'Роль на сервере';
+  String get adminRoleLabel => 'Системная роль';
 
   @override
   String get adminRoleColumnRole => 'Роль';
@@ -21285,7 +21298,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Доступ к консоли администратора прекратится.';
 
   @override
-  String get adminRoleGive => 'Назначить роль';
+  String get adminRoleGive => 'Назначить системную роль';
 
   @override
   String get adminRoleDetailsTitle => 'Сведения о роли';

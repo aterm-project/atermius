@@ -178,6 +178,11 @@ void main() {
             await tester.pumpAndSettle();
           }
 
+          expect(
+            find.byKey(const ValueKey('home_organizations')),
+            findsOneWidget,
+          );
+          expect(find.text('Ops'), findsOneWidget);
           await tap('home_vault_switch');
           await tap('home_vault_all');
           if (v.name == 'desktop_dark_zh') {

@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'dart:async';
+
 import '../api/api_client.dart';
+import '../cloud/cloud_access_service.dart';
+import 'cloud_access/organizations_page.dart';
 import '../app_controller.dart';
 import '../l10n/l10n.dart';
 import 'app_theme.dart';
@@ -119,8 +123,25 @@ class HomeVaultSwitch extends StatelessWidget {
                   color: style.accentText,
                 ),
               )
-            else
+            else ...[
               icon(current),
+              if (MediaQuery.sizeOf(context).width >= 760) ...[
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 140),
+                  child: Text(
+                    app.vaultOrganization(current)?.name ??
+                        app.currentVaultName,
+                    overflow: TextOverflow.ellipsis,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ],
             Icon(Icons.expand_more_rounded, size: 16, color: style.muted),
           ],
         ),
@@ -182,6 +203,134 @@ class _TeamMark extends StatelessWidget {
         color == null ? Icons.person_rounded : Icons.groups_rounded,
         color: color == null ? p.text : Colors.white,
         size: size - 5,
+      ),
+    );
+  }
+}
+
+/// Membership in an organization is independent of grants to any one Vault.
+class HomeOrganizations extends StatefulWidget {
+  const HomeOrganizations({required this.app, super.key});
+  final AppController app;
+  @override
+  State<HomeOrganizations> createState() => _HomeOrganizationsState();
+}
+
+class _HomeOrganizationsState extends State<HomeOrganizations> {
+  List<({String id, String name, int count})>? _orgs;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    final app = widget.app;
+    final scope = app.authScopeToken;
+    if (!app.authenticated || !CloudAccessService(app).organizationsAvailable) {
+      return;
+    }
+    try {
+      final response = await CloudAccessService(app).api.orgs();
+      final orgs = [
+        for (final row in (response['organizations'] as List).cast<Map>())
+          (
+            id: row['org_id'] as String,
+            name: row['name'] as String,
+            count: row['member_count'] as int,
+          ),
+      ];
+      if (mounted && scope == app.authScopeToken && !app.workspaceLocked) {
+        setState(() => _orgs = orgs);
+      }
+    } on Object {
+      // A locally opened team vault still supplies its organization's name.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app;
+    final names = {
+      if (_orgs != null)
+        for (final org in _orgs!) org.id: org.name
+      else
+        for (final vault in app.vaults)
+          if (app.vaultOrganization(vault.id) case final org?) org.id: org.name,
+    };
+    if (names.isEmpty) return const SizedBox.shrink();
+    final one = names.length == 1;
+    final count = one ? _orgs?.firstOrNull?.count : names.length;
+    final palette = context.palette;
+    final l10n = context.l10n;
+    return Tooltip(
+      message: l10n.cloudAccessOrganizationsSubtitle,
+      child: Material(
+        color: palette.accentContainer,
+        borderRadius: BorderRadius.circular(24),
+        child: InkWell(
+          key: const ValueKey('home_organizations'),
+          borderRadius: BorderRadius.circular(24),
+          onTap: () async {
+            final service = CloudAccessService(app);
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => one
+                    ? OrganizationDetailPage(
+                        service: service,
+                        orgId: names.keys.single,
+                      )
+                    : OrganizationsPage(service: service),
+              ),
+            );
+            if (mounted) unawaited(_load());
+          },
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40, maxWidth: 235),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.groups_rounded,
+                    size: 20,
+                    color: palette.onAccentContainer,
+                  ),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text(
+                      one ? names.values.single : l10n.cloudAccessOrganizations,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: palette.onAccentContainer,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                  if (count != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      count.toString(),
+                      style: TextStyle(
+                        color: palette.onAccentContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: 17,
+                    color: palette.onAccentContainer,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -3485,7 +3485,10 @@ class AppController extends ChangeNotifier {
         next.entries.every((e) => _vaultOrganizations[e.key] == e.value);
     if (same) return;
     _vaultOrganizations = next;
-    if (notify) notifyListeners();
+    if (notify) {
+      _defaultHomeSource();
+      notifyListeners();
+    }
   }
 
   /// Re-reads which Vaults are attached to an organization. Best effort:
@@ -5923,28 +5926,35 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<void> _installPasswordVaultKeys(
+  Future<bool> _installPasswordVaultKeys(
     ApiClient client,
     AuthSession auth,
-    Uint8List accountKey,
-  ) async {
+    Uint8List accountKey, {
+    Set<String>? missingVaults,
+    bool Function()? stillCurrent,
+  }) async {
     final currentIdentity = identity!;
+    bool current() => identical(api, client) &&
+        identical(identity, currentIdentity) &&
+        (stillCurrent?.call() ?? identical(session, auth));
     final snapshot = await client.readPasswordKeyringForLogin();
-    if (!identical(session, auth) || !identical(api, client)) {
+    if (!current()) {
       throw const OperationScopeEndedException(serverCommitted: false);
     }
     // _loadVaults still verifies membership, signatures and the device's
     // actual key envelopes before allowing access. A new device without a
     // usable key cannot unlock through this fallback.
-    if (snapshot == null) return;
+    if (snapshot == null) return false;
     final keys = <Map<String, Object?>>[];
     for (final raw in snapshot['keys'] as List) {
       final entry = Map<String, dynamic>.from(raw as Map);
+      if (missingVaults != null && !missingVaults.contains(entry['vault_id'])) continue;
       if (entry['installed'] == true) continue;
       if (entry['envelope'] == null) {
         // Accounts created before the password keyring have no wrapped
         // vault key on the server until a device that already holds the key
         // signs in with this client and uploads it.
+        if (missingVaults != null) continue;
         throw const PasswordVaultKeyUnavailableException();
       }
       final vaultKey = await crypto.unwrapPasswordVaultKey(
@@ -5970,8 +5980,10 @@ class AppController extends ChangeNotifier {
         vaultKey.fillRange(0, vaultKey.length, 0);
       }
     }
-    if (keys.isNotEmpty)
-      await client.post('/api/v1/auth/password-keyring', {'keys': keys});
+    if (keys.isEmpty) return false;
+    if (!current()) throw const OperationScopeEndedException(serverCommitted: false);
+    await client.post('/api/v1/auth/password-keyring', {'keys': keys});
+    return true;
   }
 
   Future<void> _uploadPasswordVaultKeys(
@@ -6446,12 +6458,40 @@ class AppController extends ChangeNotifier {
     var keysTransferred = false;
     try {
       requireCurrentLoad();
-      final listed = await _withVaultHydrationAuthRetry(
+      Future<List<VaultDescriptor>> listVaults() => _withVaultHydrationAuthRetry(
         () => client.vaults(),
         duringUnlock: _lockedUnlockInProgress,
         requireCurrentLoad: requireCurrentLoad,
       );
+      var listed = await listVaults();
       requireCurrentLoad();
+      // An existing device can predate a team Vault. Restore only this
+      // account's missing envelopes, then verify the normal signed chain.
+      final accountKey = _accountKey;
+      if (accountKey != null && account?.accountId == auth.accountId &&
+          (instance?.capabilities.contains('password_device_enrollment') ?? false)) {
+        final missing = <String>{
+          for (final vault in listed)
+            if (vault.organizationId != null && vault.status == 'active' &&
+                !vault.keyEnvelopes.any((e) =>
+                    e['recipient_device_id'] == currentIdentity.deviceId &&
+                    e['key_epoch'].toString() == vault.activeKeyEpoch))
+              vault.id,
+        };
+        if (missing.isNotEmpty) {
+          final key = Uint8List.fromList(accountKey);
+          try {
+            if (await _installPasswordVaultKeys(client, auth, key,
+                missingVaults: missing, stillCurrent: loadIsCurrent)) {
+              requireCurrentLoad();
+              listed = await listVaults();
+            }
+          } finally {
+            key.fillRange(0, key.length, 0);
+          }
+          requireCurrentLoad();
+        }
+      }
       _rememberVaultOrganizations(listed, notify: false);
       for (final vault in listed) {
         final signerCacheScope = signerCacheInstance == null
@@ -6798,6 +6838,7 @@ class AppController extends ChangeNotifier {
         ..addAll(nextKnownNames);
       _vaultDescriptors = opened;
       activeVault = nextActiveVault;
+      _defaultHomeSource();
       final committedKeyBuffers = <Uint8List>{
         ...loadedVaultKeys.values,
         for (final versions in loadedEpochKeys.values) ...versions.values,
@@ -7312,6 +7353,14 @@ class AppController extends ChangeNotifier {
   /// Home is a view over the unlocked Vaults. The active repository remains
   /// the only source for edits, credentials, jump routes and connections.
   Object? _homeAccount;
+  bool _homeSourceChosen = false;
+
+  void _defaultHomeSource() {
+    if (!_homeSourceChosen && canMixHomeVaults &&
+        vaults.any((v) => v.status == 'active' && vaultOrganization(v.id) != null)) {
+      _homeAccount = (authScopeToken, currentAccountId);
+    }
+  }
   bool get canMixHomeVaults =>
       vaults.where((v) => v.status == 'active').take(2).length == 2;
   bool get allHomeVaults =>
@@ -7373,6 +7422,7 @@ class AppController extends ChangeNotifier {
   }
 
   void _clearHomeVaults() {
+    _homeSourceChosen = false;
     _homeAccount = null;
     _homeRequest++;
     homeVaultsLoading = false;
@@ -7386,6 +7436,7 @@ class AppController extends ChangeNotifier {
       return;
     }
     _clearHomeVaults();
+    _homeSourceChosen = true;
     if (vaultId != null) {
       notifyListeners();
       await selectVault(vaultId);

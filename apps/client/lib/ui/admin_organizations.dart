@@ -88,7 +88,8 @@ typedef _Member = ({
 
 class _Detail {
   _Detail(Map<String, dynamic> json)
-    : organization = _Organization(json),
+    : supportsRoles = json['organization_roles_v1'] == true,
+      organization = _Organization(json),
       members = [
         for (final member in _objects(json['members']))
           (
@@ -117,6 +118,7 @@ class _Detail {
           ),
       ];
 
+  final bool supportsRoles;
   final _Organization organization;
   final List<_Member> members;
   final List<({String id, String name, int memberCount})> teams;
@@ -732,6 +734,11 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
                     value: 'member',
                     child: Text(l10n.cloudAccessOrgRoleMember),
                   ),
+                  if (detail.supportsRoles)
+                    DropdownMenuItem(
+                      value: 'editor',
+                      child: Text(l10n.orgMemberEditor),
+                    ),
                   DropdownMenuItem(
                     value: 'admin',
                     child: Text(l10n.cloudAccessOrgRoleAdmin),
@@ -840,7 +847,19 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
     });
   }
 
-  Future<void> _add(AdminAccountMetadata account, List<String> teamIds) async {
+  Future<void> _add(
+    AdminAccountMetadata account,
+    List<String> teamIds,
+    String? role,
+  ) => _saveMember(account.userId, account.username, teamIds, role: role);
+
+  Future<void> _saveMember(
+    String userId,
+    String username,
+    List<String> teamIds, {
+    String? role,
+    String? expectedRole,
+  }) async {
     if (!_live || !_canAdd || _busy) return;
     setState(() => _busy = true);
     try {
@@ -848,13 +867,15 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
         if (!_live || !_canAdd) return;
         await CloudAccessService(app).api.adminAddOrganizationMember(
           widget.orgId,
-          account.userId,
+          userId,
           teamIds: teamIds,
+          role: role,
+          expectedRole: expectedRole,
           loginVerifier: verifier,
         );
       });
       if (!done || !_live || !_canAdd) return;
-      setState(() => _added = account.username);
+      setState(() => _added = username);
     } catch (error) {
       if (!_live) return;
       setState(() => _actionError = error);
@@ -1186,6 +1207,7 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
       'owner' => l10n.cloudAccessOrgRoleOwner,
       'admin' => l10n.cloudAccessOrgRoleAdmin,
       'member' => l10n.cloudAccessOrgRoleMember,
+      'editor' => l10n.orgMemberEditor,
       _ => member.role,
     };
     final status = switch (member.status) {
@@ -1234,6 +1256,51 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
         ],
       ),
       actions: [
+        if (detail.supportsRoles &&
+            _canAdd &&
+            member.status == 'active' &&
+            member.role != 'owner' &&
+            !app.isCurrentAdminAccount(member.userId))
+          PopupMenuButton<String>(
+            key: ValueKey('admin_org_role_${member.userId}'),
+            tooltip: l10n.orgMemberLevel,
+            enabled: enabled,
+            initialValue: member.role,
+            onSelected: (value) {
+              if (value != member.role) {
+                unawaited(
+                  _saveMember(
+                    member.userId,
+                    member.username,
+                    const [],
+                    role: value,
+                    expectedRole: member.role,
+                  ),
+                );
+              }
+            },
+            itemBuilder: (_) => [
+              for (final choice in _roleChoices(l10n).entries)
+                CheckedPopupMenuItem(
+                  value: choice.key,
+                  checked: choice.key == member.role,
+                  child: Text(choice.value),
+                ),
+            ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    l10n.orgMemberLevel,
+                    style: TextStyle(color: palette.accentText, fontSize: 13),
+                  ),
+                  const Icon(Icons.expand_more_rounded, size: 16),
+                ],
+              ),
+            ),
+          ),
         if (app.canInstance(InstanceCapability.organizationsWrite) &&
             member.status == 'active' &&
             member.role != 'owner' &&

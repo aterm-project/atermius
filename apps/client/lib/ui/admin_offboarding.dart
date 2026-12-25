@@ -427,6 +427,7 @@ class _OffboardingPanelState extends State<OffboardingPanel> {
                 switch ('${org['role']}') {
                   'owner' => l10n.cloudAccessOrgRoleOwner,
                   'admin' => l10n.cloudAccessOrgRoleAdmin,
+                  'editor' => l10n.orgMemberEditor,
                   _ => l10n.cloudAccessOrgRoleMember,
                 },
                 if (org['sole_active_owner'] == true) l10n.offboardSoleOwner,
