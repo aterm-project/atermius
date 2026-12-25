@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/auth/session_credentials.dart';
+import 'package:aterm_client/storage/app_theme_store.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
 import 'package:aterm_client/ui/app_theme.dart';
+import 'package:aterm_client/ui/app_theme_mode.dart';
 import 'package:aterm_client/ui/auth_flow.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +16,74 @@ import 'package:sodium/sodium_sumo.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('login theme toggle keeps the form and persists the choice', (
+    tester,
+  ) async {
+    final store = MemoryAppThemeStore('dark:violet');
+    final themes = AppThemeController();
+    await themes.load(store);
+    AppThemeController.debugInstance = themes;
+    addTearDown(() {
+      AppThemeController.debugInstance = null;
+      themes.dispose();
+    });
+    final database = ClientDatabase.forTesting(NativeDatabase.memory());
+    final app = AppController(
+      sodium: await SodiumSumoInit.init(),
+      database: database,
+      secureStore: ClientSecureStore(),
+    )..stage = ClientStage.login;
+    addTearDown(app.dispose);
+    addTearDown(database.close);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      AppThemeModeBuilder(
+        builder: (context, mode) => MaterialApp(
+          theme: buildAppTheme(
+            brightness: Brightness.light,
+            accent: themes.accent,
+          ),
+          darkTheme: buildAppTheme(accent: themes.accent),
+          themeMode: mode,
+          home: AuthFlow(controller: app),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const ValueKey('auth_theme_toggle'));
+    final language = find.byKey(const ValueKey('app_language_menu'));
+    final state = tester.state(find.byType(AuthFlow));
+    await tester.enterText(find.byType(EditableText).first, 'alex');
+    for (final width in [1280.0, 360.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 900));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(toggle);
+      await tester.pumpAndSettle();
+      final button = tester.getRect(toggle);
+      final menu = tester.getRect(language);
+      expect(button.center.dy, closeTo(menu.center.dy, 1));
+      expect(button.right, closeTo(menu.left, 1));
+      final dark = themes.themeMode == ThemeMode.dark;
+      expect(
+        find.byIcon(
+          dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(
+        Theme.of(tester.element(toggle)).brightness,
+        dark ? Brightness.light : Brightness.dark,
+      );
+      expect(store.value, dark ? 'light:violet' : 'dark:violet');
+      expect(tester.state(find.byType(AuthFlow)), same(state));
+      expect(find.text('alex'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('server onboarding presents the secure endpoint form', (
     tester,

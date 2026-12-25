@@ -11,6 +11,7 @@ import '../credential_visibility/sensitive_clipboard.dart';
 import 'app_motion.dart';
 import 'app_notice.dart';
 import 'app_theme.dart';
+import 'app_theme_mode.dart';
 import '../l10n/l10n.dart';
 import 'app_language_settings.dart';
 import 'app_density.dart';
@@ -414,6 +415,9 @@ class _AuthFlowState extends State<AuthFlow> {
       ClientStage.login => context.l10n.unlockYourWorkspace,
       ClientStage.workspace => context.l10n.workspace3,
     };
+    final nextTheme = context.palette.isDark
+        ? AppThemePreference.light
+        : AppThemePreference.dark;
     final formContent = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -443,9 +447,21 @@ class _AuthFlowState extends State<AuthFlow> {
           _MessageBox(text: app.noticeMessage!, error: false),
         ],
         const SizedBox(height: 18),
-        Align(
-          alignment: Alignment.centerRight,
-          child: const AppLanguageMenuButton(),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            IconButton(
+              key: const ValueKey('auth_theme_toggle'),
+              tooltip: nextTheme.label(context.l10n),
+              onPressed: () => selectAppTheme(nextTheme),
+              icon: Icon(
+                nextTheme == AppThemePreference.light
+                    ? Icons.light_mode_outlined
+                    : Icons.dark_mode_outlined,
+              ),
+            ),
+            const AppLanguageMenuButton(),
+          ],
         ),
       ],
     );
