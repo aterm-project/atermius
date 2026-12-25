@@ -59,9 +59,6 @@ class TerminalKeybarPreferences extends ChangeNotifier {
   /// Loads the stored preference once. Failures keep the unpinned default.
   Future<void> ensureLoaded() => _loading ??= _load(_storeFactory());
 
-  /// Loads from [store]; later [setPinned] calls persist to it.
-  Future<void> load(TerminalKeybarStore store) => _loading = _load(store);
-
   Future<void> _load(TerminalKeybarStore store) async {
     _store = store;
     final revision = _revision;

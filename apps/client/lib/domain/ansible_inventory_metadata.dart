@@ -81,13 +81,6 @@ class AnsibleInventoryImportedValues {
     );
   }
 
-  bool sameAs(AnsibleInventoryImportedValues other) =>
-      name == other.name &&
-      address == other.address &&
-      port == other.port &&
-      username == other.username &&
-      _sameTags(tags, other.tags);
-
   static List<String> _normalizedTags(List<String> values) {
     final unique = <String, String>{};
     for (final tag in values) {
@@ -281,14 +274,6 @@ Map<String, Object?>? writeAnsibleInventoryMetadata(
     next[ansibleInventoryManifestKey] = metadata.toJson();
   }
   return next.isEmpty ? null : next;
-}
-
-bool _sameTags(List<String> left, List<String> right) {
-  if (left.length != right.length) return false;
-  for (var index = 0; index < left.length; index++) {
-    if (left[index] != right[index]) return false;
-  }
-  return true;
 }
 
 Map<String, Object?> _strictObject(Object? value, String label) {

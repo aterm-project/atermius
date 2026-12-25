@@ -14,15 +14,11 @@ class CloudAccessApi {
   // Gateway, capsules, links -------------------------------------------------
   Future<Map<String, dynamic>> gatewayKeys() =>
       _api.get('/api/v1/share-gateway/keys', authenticated: false);
-  Future<Map<String, dynamic>> capsules(String vaultId) =>
-      _api.get('/api/v1/vaults/$vaultId/share-capsules');
   Future<Map<String, dynamic>> putCapsule(
     String vaultId,
     String hostId,
     Map<String, Object?> body,
   ) => _api.put('/api/v1/vaults/$vaultId/hosts/$hostId/gateway-capsule', body);
-  Future<Map<String, dynamic>> deleteCapsule(String vaultId, String hostId) =>
-      _api.delete('/api/v1/vaults/$vaultId/hosts/$hostId/gateway-capsule');
   Future<Map<String, dynamic>> links(String vaultId) =>
       _api.get('/api/v1/vaults/$vaultId/share-links');
   Future<Map<String, dynamic>> createLink(
@@ -54,10 +50,6 @@ class CloudAccessApi {
     '/api/v1/vaults/$vaultId/share-links/$linkId/guest-sessions/$guestSessionId/terminate',
     const {},
   );
-  Future<Map<String, dynamic>> slugAvailability(String slug) =>
-      _api.get('/api/v1/share-slugs/${Uri.encodeComponent(slug)}/availability');
-  Future<Map<String, dynamic>> vaultAudit(String vaultId) =>
-      _api.get('/api/v1/vaults/$vaultId/cloud-audit');
 
   // Organizations -------------------------------------------------------------
   Future<Map<String, dynamic>> orgs() => _api.get('/api/v1/orgs');

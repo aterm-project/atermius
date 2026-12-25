@@ -24,15 +24,6 @@ bool isAppleStyled(TargetPlatform platform) =>
 bool isAppleContext(BuildContext context) =>
     isAppleStyled(Theme.of(context).platform);
 
-/// Returns `true` when Apple translucent frosted glass ("Liquid Glass" /
-/// macOS Vibrancy) should be rendered, gracefully falling back to opaque
-/// surfaces when high-contrast accessibility is enabled.
-bool shouldUseAppleGlass(BuildContext context) {
-  if (!isAppleContext(context)) return false;
-  if (MediaQuery.maybeHighContrastOf(context) ?? false) return false;
-  return true;
-}
-
 /// Builds a continuous-curvature squircle border ([RoundedSuperellipseBorder])
 /// where the look is Apple's ([isAppleStyled]; without a [platform], in every
 /// native build), and a standard [RoundedRectangleBorder] elsewhere: on the
@@ -53,14 +44,6 @@ OutlinedBorder appleSquircleBorder(
 double appleHairlineWidth(BuildContext context) {
   final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
   return 1.0 / dpr.clamp(1.0, 2.0);
-}
-
-/// Subtle specular rim color used along Apple Liquid Glass edges.
-Color appleGlassRimColor(BuildContext context) {
-  final dark = Theme.of(context).brightness == Brightness.dark;
-  return dark
-      ? Colors.white.withValues(alpha: 0.16)
-      : Colors.black.withValues(alpha: 0.09);
 }
 
 /// Tactile feedback helpers aligned with Apple Human Interface Guidelines.

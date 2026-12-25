@@ -4,7 +4,6 @@
 // every OPEN against Remote Access, the grant, the tier, the feature, Session
 // Sync and the caps, and binds each link to its grant.
 import 'dart:async';
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:clock/clock.dart';
@@ -687,8 +686,4 @@ class RemoteInboundDispatcher {
 
   static String _ts(DateTime value) =>
       '${value.toUtc().toIso8601String().split('.').first.replaceAll('Z', '')}Z';
-
-  /// For debugging output only; never includes secrets.
-  String describeForLog() =>
-      jsonEncode({'links': _links.length, 'channels': channelCount});
 }

@@ -348,9 +348,6 @@ class RemoteMirroredDesktop extends DesktopSession {
     await channel.sendControl({'t': 'control', 'action': 'release'});
   }
 
-  /// Asks the target for a full snapshot.
-  void refresh() => _sendControl({'t': 'refresh'});
-
   void _sendControl(Map<String, Object?> message) {
     if (_dead || channel.isClosed) return;
     unawaited(channel.sendControl(message).catchError((Object _) {}));

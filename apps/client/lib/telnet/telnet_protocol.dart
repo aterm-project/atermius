@@ -244,13 +244,6 @@ class TelnetParser {
     _sb.addByte(byte);
     _sbLength++;
   }
-
-  void reset() {
-    _state = _ParseState.data;
-    _sb.clear();
-    _sbLength = 0;
-    _sbOverflow = false;
-  }
 }
 
 /// Receive-side NVT translation (RFC 854): while the peer is not sending in

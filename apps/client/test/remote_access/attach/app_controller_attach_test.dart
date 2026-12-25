@@ -546,6 +546,21 @@ void main() {
     expect(a.app.terminalTabFor(spawnedId)?.state, 'connected');
   });
 
+  test('dragging a spawned tab into its own window on A takes it over, with '
+      'the main window elsewhere', () async {
+    final tabId = (await c.app.openRemoteConsole('dev-a'))!;
+    final spawnedId = c.app.terminalTabFor(tabId)!.remote!.sessionId;
+    // Not picked first: a background tab can be dragged straight out.
+    expect(a.app.remoteSpawnedBy(spawnedId), 'dev-c');
+    a.app.markTerminalDetached(spawnedId, true);
+    expect(a.app.remoteSpawnedBy(spawnedId), isNull);
+    await expectLater(
+      c.app.endRemoteSpawned(tabId),
+      _code(RemoteErrorCode.sessionNotFound),
+    );
+    expect(a.app.terminalTabFor(spawnedId)?.state, 'connected');
+  });
+
   test('serial spawn: exact match of the current list, SERIAL_BUSY while a '
       'tab has the port open', () async {
     a.app.remoteSerialAccessForTesting = _SerialAccess(['COM3', 'COM4']);

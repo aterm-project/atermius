@@ -29,23 +29,6 @@ import 'wallpaper.dart' show wallpaperWindowActive;
 double concentricRadius(double outer, double inset, {double floor = 4}) =>
     math.max(outer - inset, floor);
 
-/// [outer] shrunk per corner by the [inset] at that corner (the smaller of the
-/// two edges meeting there), never below [floor].
-BorderRadius concentricBorderRadius(
-  BorderRadius outer,
-  EdgeInsets inset, {
-  double floor = 4,
-}) {
-  Radius corner(Radius r, double a, double b) =>
-      Radius.circular(concentricRadius(r.x, math.min(a, b), floor: floor));
-  return BorderRadius.only(
-    topLeft: corner(outer.topLeft, inset.left, inset.top),
-    topRight: corner(outer.topRight, inset.right, inset.top),
-    bottomLeft: corner(outer.bottomLeft, inset.left, inset.bottom),
-    bottomRight: corner(outer.bottomRight, inset.right, inset.bottom),
-  );
-}
-
 /// The block a widget sits in: how deep (0 = the window canvas) and the corner
 /// radius of the block's content edge (its radius minus its padding).
 class SurfaceScope extends InheritedWidget {

@@ -76,7 +76,4 @@ abstract final class RemoteScopeFile {
   static const peers = 'peers.json';
   static const instancesDirectory = 'instances';
   static const ownerLock = 'owner.lock';
-
-  static String instance(String instanceId) =>
-      p.join(instancesDirectory, '$instanceId.json');
 }

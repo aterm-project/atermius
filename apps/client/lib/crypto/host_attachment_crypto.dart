@@ -510,23 +510,6 @@ class HostAttachmentCrypto {
     source: MemoryAttachmentUploadSource(bytes),
   );
 
-  /// Encrypts with the v1 format while yielding each opaque object immediately
-  /// to durable local staging. This avoids retaining the entire ciphertext
-  /// bundle in memory during large transfers.
-  Future<Map<String, Object?>> encryptForTransfer({
-    required String fileName,
-    required String mediaType,
-    required List<int> bytes,
-    required Future<void> Function(String blobId) onStart,
-    required Future<void> Function(EncryptedAttachmentObject object) onObject,
-  }) => encryptSourceForTransfer(
-    fileName: fileName,
-    mediaType: mediaType,
-    source: MemoryAttachmentUploadSource(bytes),
-    onStart: onStart,
-    onObject: onObject,
-  );
-
   /// Encrypts a file stream one v1 logical chunk at a time. The stream is
   /// consumed with back-pressure; no full plaintext or ciphertext bundle is
   /// retained. Source events must themselves be bounded to a logical chunk.

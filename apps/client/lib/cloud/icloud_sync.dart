@@ -366,12 +366,6 @@ class SimulatedCloudKitCloud {
   final Map<String, int> deletedByName = {};
 
   final List<StreamController<void>> _listeners = [];
-
-  void notifyAccountChanged() {
-    for (final listener in List.of(_listeners)) {
-      if (!listener.isClosed) listener.add(null);
-    }
-  }
 }
 
 class InMemoryICloudTransport implements ICloudCloudKitTransport {

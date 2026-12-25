@@ -230,16 +230,6 @@ List<SameAddressHostGroup> mergeableHostGroups(Iterable<HostRecord> hosts) => [
     if (_bestTarget(group.hosts) != null) group,
 ];
 
-/// Whether [host] shares its address with another Host it could merge with.
-bool hostHasMergeableSameAddress(HostRecord host, Iterable<HostRecord> hosts) {
-  final group = hostsAtAddress(hosts, host.address);
-  if (group.length < 2) return false;
-  return planHostMerge(
-    host,
-    group.where((h) => h.id != host.id),
-  ).canMerge;
-}
-
 /// The target that absorbs the most Hosts of [group] (first wins a tie), or
 /// null when no merge is possible.
 HostRecord? _bestTarget(List<HostRecord> group) {

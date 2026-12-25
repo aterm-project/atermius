@@ -61,7 +61,6 @@ import 'domain/sftp_entries.dart';
 import 'domain/sftp_transfer.dart';
 import 'domain/snippet_invocation.dart';
 import 'domain/workspace_layout.dart';
-import 'sftp/sftp_file_picker.dart';
 import 'sftp/dart_sftp_text_file_system.dart';
 import 'sftp/sftp_text_editor_service.dart';
 import 'ssh/ssh_keepalive_policy.dart';
@@ -484,7 +483,6 @@ class TerminalTabSession {
     outputCoalescer = null;
     active?.close(flushPending: flushPending);
   }
-  void Function(String text)? outputListener;
   final Map<Object, void Function(String text)> _outputFanout = {};
   SftpClient? sftp;
   Future<SftpClient>? sftpOpening;
@@ -3890,7 +3888,6 @@ class AppController extends ChangeNotifier {
   final List<String> _terminalTabOrder = [];
   String? _activeTerminalTabId;
   List<SftpName> _legacySftpEntries = [];
-  String _legacySftpPath = '/';
   String? serverUrl;
   String? _authenticatedUsername;
   DateTime? _sessionAccessExpiresAt;
@@ -4477,15 +4474,7 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  String get sftpPath => activeTerminalTab?.sftpPath ?? _legacySftpPath;
-  set sftpPath(String value) {
-    final tab = activeTerminalTab;
-    if (tab == null) {
-      _legacySftpPath = value;
-    } else {
-      tab.sftpPath = value;
-    }
-  }
+  String get sftpPath => activeTerminalTab?.sftpPath ?? '/';
 
   Future<bool> Function(String endpoint, String fingerprint)? askTrustHost;
   Future<bool> Function(KnownHostApprovalRequest request)? askTrustHostApproval;
@@ -10196,31 +10185,6 @@ class AppController extends ChangeNotifier {
     return _hostAttachmentService().list(host);
   }
 
-  Future<void> addHostAttachment({
-    required String hostId,
-    required String fileName,
-    required String mediaType,
-    required List<int> plaintext,
-  }) async {
-    _assertEditsAllowed(requireWritableVault: true);
-    final vaultId = activeVault?.id;
-    final host = hosts.where((item) => item.id == hostId).firstOrNull;
-    if (vaultId == null || host == null) {
-      throw StateError(currentL10n.theCurrentHostOrVaultIs);
-    }
-    await _hostAttachmentService().add(
-      vaultId: vaultId,
-      host: host,
-      fileName: fileName,
-      mediaType: mediaType,
-      plaintext: plaintext,
-      commit: saveHost,
-    );
-    // saveHost's first sync attempt may have found this record gated by its
-    // durable transfer job. Recheck after the job is removed on success.
-    _automaticSync.scheduleEdit();
-  }
-
   Future<void> addHostAttachmentFromSource({
     required String hostId,
     required String fileName,
@@ -11631,11 +11595,7 @@ class AppController extends ChangeNotifier {
           return;
         }
         tab.terminal.write(batch);
-        tab.outputListener?.call(batch);
         tab.publishOutputToFanout(batch);
-        if (_activeTerminalTabId == tab.id) {
-          _legacyTerminalOutputListener?.call(batch);
-        }
       },
     );
     tab.outputCoalescer = coalescer;
@@ -22076,25 +22036,6 @@ class AppController extends ChangeNotifier {
   bool _validRfc3339(String? value) =>
       value != null && DateTime.tryParse(value)?.isUtc == true;
 
-  Future<void> connectHost(HostRecord host) async {
-    if (host.protocol != HostProtocol.ssh) {
-      await disconnectAllTerminalTabs();
-      return openTerminalTab(host);
-    }
-    // Keep the historical one-connection behavior for callers that have not
-    // adopted the tab API yet. New workspace UI opens tabs explicitly.
-    final resolution = resolveHostCredential(
-      host: host,
-      groupId: host.groupId,
-      hostCredentialId: host.credentialId,
-    );
-    if (!resolution.isResolved) throw StateError(resolution.connectionError);
-    // Resolve the full bounded route before disconnecting any existing tabs.
-    _resolveJumpHostConnection(host);
-    await disconnectAllTerminalTabs();
-    await openTerminalTab(host);
-  }
-
   /// [temporaryJumpHostId] replaces the target's saved Jump Host for this
   /// resolution only (a tab's temporary jump host); the record is unchanged.
   List<_ResolvedJumpHop> _resolveJumpHostConnection(
@@ -23285,7 +23226,6 @@ class AppController extends ChangeNotifier {
         } finally {
           tab.cloudRenderingOutput = false;
         }
-        tab.outputListener?.call(text);
         tab.publishOutputToFanout(text);
       });
       tab.state = 'connected';
@@ -23691,11 +23631,7 @@ class AppController extends ChangeNotifier {
           if (!current() || !identical(tab.telnet, telnet)) return;
           tab.terminal.write(batch);
           tab.log?.output(batch);
-          tab.outputListener?.call(batch);
           tab.publishOutputToFanout(batch);
-          if (_activeTerminalTabId == tab.id) {
-            _legacyTerminalOutputListener?.call(batch);
-          }
         },
       );
       tab.outputCoalescer = coalescer;
@@ -25084,11 +25020,7 @@ class AppController extends ChangeNotifier {
           }
           tab.terminal.write(batch);
           tab.log?.output(batch);
-          tab.outputListener?.call(batch);
           tab.publishOutputToFanout(batch);
-          if (_activeTerminalTabId == tab.id) {
-            _legacyTerminalOutputListener?.call(batch);
-          }
         },
       );
       tab.outputCoalescer = coalescer;
@@ -25888,6 +25820,9 @@ class AppController extends ChangeNotifier {
     final tab = _terminalTabs[id];
     if (tab == null || tab.closed) return;
     tab.detached = detached;
+    // A tab A's user pulled into its own window is theirs from then on (I17);
+    // it is no longer the active tab here, so focus alone would not notice.
+    if (detached) remoteTerminalAttachments.convertSpawned(id);
     if (detached && _activeTerminalTabId == id) {
       _activeTerminalTabId = visibleTerminalTabs.lastOrNull?.id;
     } else if (!detached) {
@@ -25949,7 +25884,6 @@ class AppController extends ChangeNotifier {
     _activeTerminalTabId = null;
     _workspacePaneTerminalTabIds.clear();
     _legacySftpEntries = [];
-    _legacySftpPath = '/';
     for (final tab in tabs) {
       tab.closed = true;
       tab.state = 'closed';
@@ -26029,18 +25963,6 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  void Function(String text)? _legacyTerminalOutputListener;
-  void attachTerminalOutput(void Function(String text)? listener) {
-    final tab = activeTerminalTab;
-    if (tab == null) {
-      _legacyTerminalOutputListener = listener;
-    } else {
-      tab.outputListener = listener;
-    }
-  }
-
-  void sendTerminalInput(String input) =>
-      sendTerminalInputFor(_activeTerminalTabId, input);
   void sendTerminalInputFor(String? id, String input) {
     if (_controllerDisposed || workspaceLocked) return;
     final tmuxHandle = _tmuxAttachHandles[id];
@@ -26065,8 +25987,6 @@ class AppController extends ChangeNotifier {
     _terminalTabs[id]?.connection?.input(input);
   }
 
-  void resizeTerminal(int columns, int rows) =>
-      resizeTerminalFor(_activeTerminalTabId, columns, rows);
   void resizeTerminalFor(String? id, int columns, int rows) {
     if (_controllerDisposed || workspaceLocked) return;
     final tmuxHandle = _tmuxAttachHandles[id];
@@ -26291,11 +26211,6 @@ class AppController extends ChangeNotifier {
     }
   }
 
-  Future<void> disconnectTerminal() async {
-    final id = _activeTerminalTabId;
-    if (id != null) await disconnectTerminalTab(id);
-  }
-
   TerminalTabSession _sftpTab([String? id]) {
     final tab = id == null ? activeTerminalTab : _terminalTabs[id];
     if (tab == null || tab.closed || tab.connection == null) {
@@ -26343,9 +26258,6 @@ class AppController extends ChangeNotifier {
     return entries;
   }
 
-  Future<List<SftpName>> listSftp(String path, {String? sessionId}) =>
-      _listSftpForTab(_sftpTab(sessionId), path);
-
   Future<void> makeSftpDirectory(String name, {String? sessionId}) async {
     final safeName = name.trim();
     if (!isSafeSftpBasename(safeName)) {
@@ -26355,76 +26267,6 @@ class AppController extends ChangeNotifier {
     final directory = tab.sftpPath;
     await (await _sftpClientFor(tab)).mkdir(sftpChildPath(directory, safeName));
     await _listSftpForTab(tab, directory);
-  }
-
-  Future<void> uploadSftpFile({String? sessionId}) async {
-    final tab = _sftpTab(sessionId);
-    final directory = tab.sftpPath;
-    // Open the browser's native file chooser directly from the Upload tap.
-    // Waiting for the SSH/SFTP futures first can consume transient browser
-    // activation, causing the hidden file input to return without a selection.
-    final file = await pickSftpFile();
-    if (file == null) return;
-    try {
-      if (!_isTerminalTabOpen(tab)) {
-        throw StateError(currentL10n.sshSessionClosed);
-      }
-      if (!isSafeSftpBasename(file.name)) {
-        throw FormatException(currentL10n.theLocalFileNameIsntA);
-      }
-      final sftp = await _sftpClientFor(tab);
-      final handshake = await sftp.handshake;
-      if (!_isTerminalTabOpen(tab)) {
-        throw StateError(currentL10n.sshSessionClosed);
-      }
-      if (!supportsSftpExclusiveCreate(handshake.version)) {
-        throw StateError(currentL10n.theSftpServerVersionDoesntSupport);
-      }
-      final target = sftpChildPath(directory, file.name);
-      await writeSftpFileWithoutOverwrite(
-        remotePath: target,
-        bytes: file.bytes,
-        createExclusive: () async {
-          try {
-            // The pinned dartssh2 rename() uses posix-rename when advertised,
-            // whose POSIX semantics replace an existing destination. Open the
-            // final path with SFTP v3 EXCL instead: the server atomically rejects
-            // a collision and we never truncate prior remote bytes.
-            final remote = await sftp.open(
-              target,
-              mode: sftpExclusiveCreateMode,
-            );
-            return DartSftpUploadHandle(remote);
-          } on SftpStatusError catch (error) {
-            throw StateError(
-              currentL10n.couldntSafelyCreateRemoteFileName(file.name, error),
-            );
-          }
-        },
-        removePartial: () => sftp.remove(target),
-      );
-      _setNotice(currentL10n.uploadedName(file.name));
-      await _listSftpForTab(tab, directory);
-    } finally {
-      file.bytes.fillRange(0, file.bytes.length, 0);
-    }
-  }
-
-  Future<SftpTextDocument> openSftpTextFile(
-    String name, {
-    String? sessionId,
-  }) async {
-    if (!isSafeSftpBasename(name)) {
-      throw FormatException(currentL10n.invalidRemoteFileNameFormat);
-    }
-    final tab = _sftpTab(sessionId);
-    final service = await _sftpTextEditorService(tab);
-    final document = await service.open(sftpChildPath(tab.sftpPath, name));
-    if (!_isTerminalTabOpen(tab)) {
-      document.dispose();
-      throw StateError(currentL10n.sshSessionClosed);
-    }
-    return document;
   }
 
   Future<SftpTextSaveResult> saveSftpTextFile(
@@ -26545,21 +26387,6 @@ class AppController extends ChangeNotifier {
       mediaType: 'application/octet-stream',
       bytes: bytes,
     );
-  }
-
-  Future<void> deleteSftpEntry(SftpName item, {String? sessionId}) async {
-    if (!isSafeSftpBasename(item.filename)) {
-      throw FormatException(currentL10n.invalidRemoteFileNameFormat);
-    }
-    final tab = _sftpTab(sessionId);
-    final path = sftpChildPath(tab.sftpPath, item.filename);
-    final sftp = await _sftpClientFor(tab);
-    if (item.attr.isDirectory == true) {
-      await sftp.rmdir(path);
-    } else {
-      await sftp.remove(path);
-    }
-    await _listSftpForTab(tab, tab.sftpPath);
   }
 
   PreparedSnippetExecution prepareSnippetExecution(
@@ -28071,19 +27898,6 @@ class AppController extends ChangeNotifier {
       _lockedUnlockInProgress = false;
       _setBusy(false);
       if (authenticated) _startSyncHints();
-    }
-  }
-
-  Future<void> setBusy(Future<void> Function() action) async {
-    _setBusy(true);
-    errorMessage = null;
-    try {
-      await action();
-    } catch (error) {
-      _setError(friendlyError(error));
-      rethrow;
-    } finally {
-      _setBusy(false);
     }
   }
 

@@ -1090,14 +1090,6 @@ class ClientSecureStore {
     value: fingerprint,
   );
 
-  Future<void> clearKnownHost(String baseUrl, String endpoint) =>
-      _storage.delete(
-        key: _key(
-          baseUrl,
-          'known-host.${Uri.encodeComponent(endpoint.toLowerCase())}',
-        ),
-      );
-
   Future<ServerIdentityPin?> readServerIdentityPin(String baseUrl) async =>
       ServerIdentityPin.fromStorage(
         await _storage.read(key: _key(baseUrl, 'instance-identity')),

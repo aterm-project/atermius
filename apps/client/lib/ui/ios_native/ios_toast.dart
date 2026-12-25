@@ -52,9 +52,6 @@ abstract final class IosToast {
     _current = handle;
     overlay.insert(handle.entry!);
   }
-
-  /// 立即收起当前 Toast（测试或页面切换时使用）。
-  static void dismiss() => _current?.dismiss(immediate: true);
 }
 
 class _ToastHandle {

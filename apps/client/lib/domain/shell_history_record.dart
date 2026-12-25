@@ -76,10 +76,7 @@ final class ShellHistoryRecord {
       'source_device_id',
     };
     const repositoryFields = {'_record_id', '_revision_id'};
-    if (json.keys.any((key) => key is! String)) {
-      throw const FormatException('Shell history record keys must be strings');
-    }
-    final keys = json.keys.cast<String>().toSet();
+    final keys = json.keys.toSet();
     if (!keys.containsAll(requiredFields) ||
         keys.any(
           (field) =>

@@ -48,13 +48,6 @@ class IosHomeShellState extends State<IosHomeShell> {
   final GlobalKey<IosTabScaffoldState> _scaffoldKey =
       GlobalKey<IosTabScaffoldState>();
 
-  /// 访问指定目的地对应的嵌套 Navigator。
-  NavigatorState? navigatorFor(HomeDestination destination) {
-    final index = widget.destinations.indexOf(destination);
-    if (index < 0) return null;
-    return _scaffoldKey.currentState?.navigatorOf(index);
-  }
-
   int _resolveIndex() {
     final direct = widget.destinations.indexOf(widget.selected);
     if (direct >= 0) return direct;

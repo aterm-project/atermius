@@ -54,9 +54,6 @@ final class TerminalAttachFeed<C, S> {
   bool _cancelled = false;
   bool get cancelled => _cancelled;
 
-  void pause() => _subscription.pause();
-  void resume() => _subscription.resume();
-
   Future<void> cancel() {
     _cancelled = true;
     return _subscription.cancel();

@@ -51,11 +51,6 @@ final class RemoteTranscript {
 
   /// `th(length)`.
   Uint8List hash() => remoteSha256(_bytes.toBytes());
-
-  void clear() {
-    _bytes.clear();
-    _count = 0;
-  }
 }
 
 /// Keys derived from one completed handshake (protocol §10.7).

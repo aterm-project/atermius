@@ -4742,18 +4742,6 @@ class ClientDatabase extends _$ClientDatabase {
     return rows.firstOrNull;
   }
 
-  Future<void> discardConflictedOperations({
-    required String vaultId,
-    required String recordId,
-  }) =>
-      (delete(pendingOperations)..where(
-            (row) =>
-                row.vaultId.equals(vaultId) &
-                row.recordId.equals(recordId) &
-                row.status.equals('conflict'),
-          ))
-          .go();
-
   /// Removes one locally staged create only when it is still queued and its
   /// optimistic cache row is provably uncommitted. This is used when a user
   /// disables an opt-in feature that may have staged Vault records. Sent,
@@ -7550,31 +7538,6 @@ class ClientDatabase extends _$ClientDatabase {
     serverSpaceId: serverSpaceId,
   );
 
-  Future<Set<String>> pendingFeedConflictOperationIds(
-    String vaultId, {
-    String? instanceId,
-    String? serverSpaceId,
-  }) async {
-    _validateOptionalSyncScope(instanceId, serverSpaceId);
-    final rows =
-        await (select(feedConflictResolutions)..where(
-              (row) =>
-                  row.vaultId.equals(vaultId) &
-                  row.state.equals('awaiting_commit') &
-                  row.opId.isNotNull(),
-            ))
-            .get();
-    final scoped = _filterScopedRows(
-      rows: rows,
-      rowType: 'feed conflict resolution',
-      rowInstanceId: (row) => row.instanceId,
-      rowServerSpaceId: (row) => row.serverSpaceId,
-      instanceId: instanceId,
-      serverSpaceId: serverSpaceId,
-    );
-    return scoped.map((row) => row.opId!).toSet();
-  }
-
   Future<FeedConflictResolution?> feedConflictResolution(
     String conflictId, {
     String? instanceId,
@@ -8349,11 +8312,6 @@ class ClientDatabase extends _$ClientDatabase {
       return true;
     });
   }
-
-  Future<void> closeConflict(String conflictId) =>
-      (update(conflictBranches)
-            ..where((row) => row.conflictId.equals(conflictId)))
-          .write(const ConflictBranchesCompanion(state: Value('resolved')));
 
   Future<List<ConflictBranche>> openConflicts(
     String vaultId, {

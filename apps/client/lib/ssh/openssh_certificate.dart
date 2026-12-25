@@ -273,20 +273,6 @@ final class OpenSshCertificate {
     final seconds = value.toInt();
     return DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
   }
-
-  /// Validates that this is a user certificate for [keyPair].
-  void requireUserCertificateFor(SSHKeyPair keyPair) {
-    if (!isUserCertificate) {
-      throw const OpenSshCertificateException(
-        OpenSshCertificateProblem.notUserCertificate,
-      );
-    }
-    if (!_sameBytes(keyPair.toPublicKey().encode(), publicKeyBlob)) {
-      throw const OpenSshCertificateException(
-        OpenSshCertificateProblem.keyMismatch,
-      );
-    }
-  }
 }
 
 /// Validates [certificateText] against the PEM [privateKey] and returns the

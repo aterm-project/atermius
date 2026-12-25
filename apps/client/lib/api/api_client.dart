@@ -5271,11 +5271,6 @@ class ApiClient {
     Map<String, Object?> body,
   ) => postPublic('/api/v1/auth/recovery/complete', body);
 
-  @Deprecated('Use configureAccountRecovery.')
-  Future<Map<String, dynamic>> createPasswordRecovery(
-    Map<String, Object?> body,
-  ) => configureAccountRecovery(body);
-
   Future<Map<String, dynamic>> push(
     String vaultId,
     Map<String, Object?> batch,

@@ -4,22 +4,16 @@ import 'package:aterm_client/app_controller.dart';
 
 void main() {
   group('TerminalTabSession output fanout', () {
-    test('shares output without replacing the existing UI listener', () {
+    test('delivers output to a listener until it is removed', () {
       final tab = TerminalTabSession(id: 'tab-1', host: null);
-      final visibleOutput = <String>[];
       final observerOutput = <String>[];
-      tab.outputListener = visibleOutput.add;
       final token = tab.addOutputFanout(observerOutput.add);
 
-      tab.outputListener?.call('prompt> ');
       tab.publishOutputToFanout('prompt> ');
-
-      expect(visibleOutput, ['prompt> ']);
       expect(observerOutput, ['prompt> ']);
 
       tab.removeOutputFanout(token);
       tab.publishOutputToFanout('next');
-      expect(visibleOutput, ['prompt> ']);
       expect(observerOutput, ['prompt> ']);
     });
 

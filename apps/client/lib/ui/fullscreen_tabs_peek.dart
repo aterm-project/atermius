@@ -67,8 +67,6 @@ class FullscreenTabsPeek extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggle() => _visible ? hide() : show();
-
   /// Restarts the auto-hide countdown after an interaction.
   void keepAlive() {
     if (_visible && !_disposed) _arm();

@@ -326,11 +326,3 @@ func stringField(m map[string]any, key string) string {
 	value, _ := m[key].(string)
 	return value
 }
-
-func jsonBody(value map[string]any) []byte {
-	data, err := json.Marshal(value)
-	if err != nil {
-		panic(err)
-	}
-	return data
-}

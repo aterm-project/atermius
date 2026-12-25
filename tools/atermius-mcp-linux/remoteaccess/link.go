@@ -288,12 +288,6 @@ func (l *linkSocket) secure(cipher *frameCipher) {
 	l.opener = cipher.recv
 }
 
-func (l *linkSocket) sentCount() uint64 {
-	l.writeMu.Lock()
-	defer l.writeMu.Unlock()
-	return l.sendSeq
-}
-
 // next returns the next frame (the frame loop only), decrypted when the
 // link is secure.
 func (l *linkSocket) next(deadline time.Time) (inFrame, error) {

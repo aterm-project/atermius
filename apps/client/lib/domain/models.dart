@@ -1648,13 +1648,3 @@ bool _isCanonicalGroupUuid(String value) => _canonicalGroupUuid.hasMatch(value);
 /// Group names are case-insensitive within one parent and ignore surrounding
 /// whitespace. The stored display name itself is trimmed when it is saved.
 String normalizeGroupName(String name) => name.trim().toLowerCase();
-
-String encodeRecord(Object record) {
-  return jsonEncode(switch (record) {
-    HostRecord value => value.toJson(),
-    CredentialRecord value => value.toJson(),
-    SnippetRecord value => value.toJson(),
-    GroupRecord value => value.toJson(),
-    _ => throw ArgumentError.value(record, 'record', 'Unsupported record type'),
-  });
-}

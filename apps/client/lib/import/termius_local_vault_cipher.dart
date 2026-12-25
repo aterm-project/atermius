@@ -117,19 +117,6 @@ class TermiusVaultDecryptor {
     _key = _sodium.secureCopy(rawKey);
   }
 
-  factory TermiusVaultDecryptor.fromBase64(
-    sodium_api.Sodium sodium,
-    String base64Key, {
-    bool strict = true,
-  }) {
-    final decoded = Uint8List.fromList(base64.decode(base64Key.trim()));
-    try {
-      return TermiusVaultDecryptor(sodium, decoded, strict: strict);
-    } finally {
-      decoded.fillRange(0, decoded.length, 0);
-    }
-  }
-
   final sodium_api.Sodium _sodium;
   late final sodium_api.SecureKey _key;
   final bool strict;

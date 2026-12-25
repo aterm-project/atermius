@@ -272,9 +272,6 @@ class IosTabScaffoldState extends State<IosTabScaffold> {
   final Map<int, HeroController> _heroControllers = {};
   final Set<int> _visited = {};
 
-  /// 指定 Tab 的嵌套 Navigator（用于在该 Tab 内 push 页面）。
-  NavigatorState? navigatorOf(int index) => _navigatorKeys[index]?.currentState;
-
   GlobalKey<NavigatorState> _keyFor(int index) =>
       _navigatorKeys.putIfAbsent(index, GlobalKey<NavigatorState>.new);
 

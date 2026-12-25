@@ -29,7 +29,6 @@ class McpNativeGateway {
     Future<void> Function()? refreshAuthorization,
   }) : _boundScope = boundScope,
        _isReady = isReady,
-       _access = access,
        _protocol = workspace == null || boundScope == null
            ? null
            : McpProtocol(
@@ -52,7 +51,6 @@ class McpNativeGateway {
   final String? _boundScope;
   final bool Function() _isReady;
   final Future<void> Function() _prepare;
-  final McpAccessResolver _access;
   final VoidCallback? _onClose;
   final McpProtocol? _protocol;
   int _nextRpcId = 1;
@@ -159,10 +157,6 @@ class McpNativeGateway {
     });
     return _unwrapRpcResult(reply);
   }
-
-  /// 查询某台主机在本网关下的当前生效权限模式（供原生 UI 预检查）。
-  McpAccessMode effectiveAccessForHost(String? hostId) =>
-      ready ? _access(hostId) : McpAccessMode.denied;
 
   Map<String, Object?> _unwrapRpcResult(McpReply reply) {
     final body = reply.body;
