@@ -5,6 +5,7 @@ import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/domain/connection_source.dart';
 import 'package:aterm_client/domain/host_sort.dart';
 import 'package:aterm_client/domain/models.dart';
+import 'package:aterm_client/platform/window_tab_transfer.dart';
 import 'package:aterm_client/ssh/cloud_ssh.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
@@ -265,6 +266,22 @@ void main() {
           await tap('home_vault_all');
         },
       );
+      // AppShell unregisters the desktop transfer listener on disposal.
+      // Allow its real socket and file I/O to finish before checking timers.
+      var closed = false;
+      final close = WindowTabTransfer.instance.close().then(
+        (_) => closed = true,
+      );
+      for (var i = 0; i < 100 && !closed; i++) {
+        await tester.pump();
+        if (!closed) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+        }
+      }
+      expect(closed, isTrue);
+      await close;
       expect(errors.where((e) => e.startsWith('EXCEPTION')), isEmpty);
     });
   }
