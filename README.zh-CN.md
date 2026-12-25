@@ -138,7 +138,6 @@ flowchart TD
 | --- | --- |
 | 确认手上的设备支持哪些功能 | [各平台功能对照](docs/FEATURES.md) |
 | 经另一台自己的设备连接主机、打开终端或串口 | [设备间远程访问](docs/REMOTE-ACCESS.zh-CN.md) |
-| 看看项目的测试环境怎么用 | [在线测试环境说明](docs/ONLINE-TEST.md) |
 | 自己编译、改代码或跑测试 | [源码构建](docs/INSTALLATION.md) · [开发与测试](docs/DEVELOPMENT.md) · [GitHub Actions](https://github.com/aterm-project/atermius/actions) |
 | 让外部服务器主动连回，或开通独立的 Debian 工具环境 | [工作区 Agent](workspace-agent/README.md) |
 | 查运维手册、旧仓库或其他资料 | [全部文档](docs/README.md) |

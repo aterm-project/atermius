@@ -138,7 +138,6 @@ flowchart TD
 | --- | --- |
 | Check what works on your device | [Features by platform](docs/FEATURES.md) |
 | Reach hosts, terminals, or serial ports through another of your devices | [Remote access](docs/REMOTE-ACCESS.md) |
-| See how the test instance works | [Online test environment](docs/ONLINE-TEST.md) |
 | Build from source, change the code, or run tests | [Build guides](docs/INSTALLATION.en.md) · [Development and testing](docs/DEVELOPMENT.md) · [GitHub Actions](https://github.com/aterm-project/atermius/actions) |
 | Let an external server connect back or set up a separate Debian tools environment | [Workspace agent](workspace-agent/README.md) |
 | Find the operating guides, older repositories, or other reference material | [All documentation](docs/README.md) |
