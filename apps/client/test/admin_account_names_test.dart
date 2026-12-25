@@ -57,18 +57,18 @@ void main() {
     }
 
     test('either name, or both', () {
-      expect(read(' FarmerYang ', ''), (username: 'farmeryang', email: null));
-      expect(read('farmeryang', 'Yang@Example.test'), (
-        username: 'farmeryang',
-        email: 'yang@example.test',
+      expect(read(' AlexRiver ', ''), (username: 'alexriver', email: null));
+      expect(read('alexriver', 'River@Example.test'), (
+        username: 'alexriver',
+        email: 'river@example.test',
       ));
-      expect(read('', 'yang@example.test'), (
-        username: 'yang@example.test',
-        email: 'yang@example.test',
+      expect(read('', 'river@example.test'), (
+        username: 'river@example.test',
+        email: 'river@example.test',
       ));
-      expect(read('yang@example.test', ''), (
-        username: 'yang@example.test',
-        email: 'yang@example.test',
+      expect(read('river@example.test', ''), (
+        username: 'river@example.test',
+        email: 'river@example.test',
       ));
     });
 
@@ -86,22 +86,28 @@ void main() {
             isNull,
           );
       refused('', '', name: l10n.accountNameOrEmailRequired);
-      for (final bad in ['a', '-yang', 'yang.', 'far mer', '杨', 'x' * 65]) {
+      for (final bad in ['a', '-river', 'river.', 'ri ver', '河', 'x' * 65]) {
         refused(bad, '', name: l10n.accountNameInvalid);
       }
-      refused('yang', 'example.test', mail: l10n.accountEmailInvalid);
+      refused('river', 'example.test', mail: l10n.accountEmailInvalid);
       refused('a@b.test', 'c@d.test', name: l10n.accountNameEmailMismatch);
+      refused(
+        'ri ver',
+        'example.test',
+        name: l10n.accountNameInvalid,
+        mail: l10n.accountEmailInvalid,
+      );
     });
 
     test('an older server takes an email address only', () {
-      expect(read('', 'yang@example.test', withEmail: false), (
-        username: 'yang@example.test',
-        email: 'yang@example.test',
+      expect(read('', 'river@example.test', withEmail: false), (
+        username: 'river@example.test',
+        email: 'river@example.test',
       ));
       expect(
         read(
           '',
-          'farmeryang',
+          'alexriver',
           withEmail: false,
           then: (draft) => expect(draft.emailError, l10n.accountEmailInvalid),
         ),
@@ -125,11 +131,11 @@ void main() {
     test('a refusal lands on the field that was filled in', () {
       final draft = AccountNamesDraft(withEmail: true);
       addTearDown(draft.dispose);
-      draft.emailController.text = 'yang@example.test';
+      draft.emailController.text = 'river@example.test';
       expect(draft.refuse(l10n, 'USERNAME_TAKEN'), isTrue);
       expect(draft.emailError, l10n.accountEmailTaken);
       expect(draft.usernameError, isNull);
-      draft.usernameController.text = 'yang';
+      draft.usernameController.text = 'river';
       expect(draft.refuse(l10n, 'USERNAME_TAKEN'), isTrue);
       expect(draft.usernameError, l10n.accountNameTaken);
       expect(draft.refuse(l10n, 'RATE_LIMITED'), isFalse);
@@ -191,14 +197,14 @@ void main() {
     final server = await open(tester);
     await tester.tap(find.byKey(const ValueKey('admin_accounts_invite')));
     await tester.pumpAndSettle();
-    await tester.enterText(_username, 'yang!');
+    await tester.enterText(_username, 'river!');
     await tester.tap(find.text('Create invitation'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Use 2 to 64 letters'), findsOneWidget);
     expect(server.issued, isEmpty);
 
-    await tester.enterText(_username, 'FarmerYang');
-    await tester.enterText(_email, 'farmer@example.test');
+    await tester.enterText(_username, 'AlexRiver');
+    await tester.enterText(_email, 'alex@example.test');
     server.refuse = (409, 'EMAIL_TAKEN');
     await tester.tap(find.text('Create invitation'));
     await tester.pumpAndSettle();
@@ -206,11 +212,11 @@ void main() {
 
     await tester.tap(find.text('Create invitation'));
     await tester.pumpAndSettle();
-    expect(server.issued.last['username'], 'farmeryang');
-    expect(server.issued.last['email'], 'farmer@example.test');
+    expect(server.issued.last['username'], 'alexriver');
+    expect(server.issued.last['email'], 'alex@example.test');
     expect(find.text(_token), findsOneWidget);
-    expect(find.text('farmeryang'), findsOneWidget);
-    expect(find.text('farmer@example.test'), findsOneWidget);
+    expect(find.text('alexriver'), findsOneWidget);
+    expect(find.text('alex@example.test'), findsOneWidget);
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     await close(tester, server);
@@ -221,11 +227,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('admin_accounts_invite')));
     await tester.pumpAndSettle();
     expect(_username, findsNothing);
-    await tester.enterText(_email, 'yang@example.test');
+    await tester.enterText(_email, 'river@example.test');
     await tester.tap(find.text('Create invitation'));
     await tester.pumpAndSettle();
     expect(server.issued.single.keys, isNot(contains('email')));
-    expect(server.issued.single['username'], 'yang@example.test');
+    expect(server.issued.single['username'], 'river@example.test');
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     await close(tester, server);
@@ -241,14 +247,14 @@ void main() {
     expect(tester.widget<TextField>(_username).controller!.text, isEmpty);
     expect(
       tester.widget<TextField>(_email).controller!.text,
-      'yang@example.test',
+      'river@example.test',
     );
-    await tester.enterText(_username, 'farmeryang');
+    await tester.enterText(_username, 'alexriver');
     await tester.tap(find.byKey(const ValueKey('admin_account_names_save')));
     await tester.pumpAndSettle();
     expect(server.renamed.single, {
-      'username': 'farmeryang',
-      'email': 'yang@example.test',
+      'username': 'alexriver',
+      'email': 'river@example.test',
     });
     expect(
       find.byKey(const ValueKey('admin_account_names_dialog')),
@@ -256,7 +262,7 @@ void main() {
     );
     expect(find.text('Username and email saved.'), findsOneWidget);
     // Table and panel both show the new name.
-    expect(find.text('farmeryang'), findsNWidgets(2));
+    expect(find.text('alexriver'), findsNWidgets(2));
     await tester.tap(find.byKey(const ValueKey('admin_account_drawer_close')));
     await tester.pumpAndSettle();
     await close(tester, server);
@@ -288,17 +294,17 @@ void main() {
 
   test('a renamed account still finds its own password parameters', () async {
     final asked = <String>[];
-    final server = _Server(emails: true)..me['username'] = 'farmeryang';
+    final server = _Server(emails: true)..me['username'] = 'alexriver';
     final app =
         AppController(
             sodium: sodium,
             database: ClientDatabase.forTesting(NativeDatabase.memory()),
             secureStore: ClientSecureStore(),
           )
-          ..authenticatedUsernameForTesting = 'yang@old.test'
+          ..authenticatedUsernameForTesting = 'river@old.test'
           ..account = AccountProfile.fromJson({
             ...server.me,
-            'username': 'yang@old.test',
+            'username': 'river@old.test',
           });
     addTearDown(app.dispose);
     final api = ApiClient(
@@ -310,17 +316,17 @@ void main() {
         final name = (jsonDecode(request.body) as Map)['username'] as String;
         asked.add(name);
         return _json({
-          'account_id': name == 'farmeryang' ? _rootId : _userId,
+          'account_id': name == 'alexriver' ? _rootId : _userId,
           'kdf': const <String, Object?>{},
         });
       }),
     );
     final prelogin = await app.preloginCurrentAccount(api);
     expect(prelogin['account_id'], _rootId);
-    expect(asked, ['yang@old.test', 'farmeryang']);
-    expect(app.authenticatedUsername, 'farmeryang');
+    expect(asked, ['river@old.test', 'alexriver']);
+    expect(app.authenticatedUsername, 'alexriver');
     await app.preloginCurrentAccount(api);
-    expect(asked.last, 'farmeryang');
+    expect(asked.last, 'alexriver');
     expect(asked, hasLength(3));
   });
 }
@@ -362,8 +368,8 @@ class _Server {
     'policy': {'instance_admin': true},
   };
   final user = <String, dynamic>{
-    'username': 'yang@example.test',
-    'email': 'yang@example.test',
+    'username': 'river@example.test',
+    'email': 'river@example.test',
   };
 
   Map<String, dynamic> _row(String id, Map<String, dynamic> names) => {

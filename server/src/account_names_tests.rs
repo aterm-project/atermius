@@ -69,7 +69,7 @@ async fn rename(
 #[test]
 fn plain_usernames() {
     for good in [
-        "farmeryang",
+        "alexriver",
         "a1",
         "first.last",
         "ops-team_2",
@@ -131,12 +131,12 @@ async fn an_invited_account_signs_in_with_either_name() {
     let (status, invited) = invite(
         &world,
         &root,
-        json!({"username": "FarmerYang", "email": "Farmer@Example.test"}),
+        json!({"username": "AlexRiver", "email": "River@Example.test"}),
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{invited}");
-    assert_eq!(invited["invitation"]["username"], "farmeryang");
-    assert_eq!(invited["invitation"]["email"], "farmer@example.test");
+    assert_eq!(invited["invitation"]["username"], "alexriver");
+    assert_eq!(invited["invitation"]["email"], "river@example.test");
 
     // The person may type either name when they register; a third one fails.
     let (stranger, _) =
@@ -146,14 +146,14 @@ async fn an_invited_account_signs_in_with_either_name() {
         StatusCode::UNAUTHORIZED
     );
     let (body, _) = registration_body(
-        "farmer@example.test",
+        "river@example.test",
         ("instance_invitation_token", &token(&invited)),
     );
     let (status, session) = public(&world, "/api/v1/auth/register", body.clone()).await;
     assert_eq!(status, StatusCode::OK, "{session}");
 
     let mut salts = Vec::new();
-    for name in ["farmeryang", " Farmer@Example.TEST "] {
+    for name in ["alexriver", " River@Example.TEST "] {
         let (status, prelogin) =
             public(&world, "/api/v1/auth/prelogin", json!({"username": name})).await;
         assert_eq!(status, StatusCode::OK);
@@ -175,7 +175,7 @@ async fn an_invited_account_signs_in_with_either_name() {
     let (_, _, me) = world.call(Method::GET, "/api/v1/me", headers, None).await;
     assert_eq!(
         (&me["username"], &me["email"]),
-        (&json!("farmeryang"), &json!("farmer@example.test"))
+        (&json!("alexriver"), &json!("river@example.test"))
     );
 }
 

@@ -48,7 +48,7 @@ class AccountNamesDraft extends ChangeNotifier {
   String get _typedUsername => usernameController.text.trim().toLowerCase();
   String get _typedEmail => emailController.text.trim().toLowerCase();
 
-  /// The names to send, or null after marking the field that needs work.
+  /// The names to send, or null after marking the fields that need work.
   ({String username, String? email})? read(AppLocalizations l10n) {
     final username = _typedUsername, email = _typedEmail;
     final kept = username.isNotEmpty && username == current?.username;
@@ -59,14 +59,17 @@ class AccountNamesDraft extends ChangeNotifier {
       } else {
         emailError = l10n.accountEmailInvalid;
       }
-    } else if (email.isNotEmpty && !_email.hasMatch(email)) {
-      emailError = l10n.accountEmailInvalid;
-    } else if (kept || username.isEmpty || _plainUsername.hasMatch(username)) {
-      // Fine as it is.
-    } else if (!_email.hasMatch(username)) {
-      usernameError = l10n.accountNameInvalid;
-    } else if (email.isNotEmpty && email != username) {
-      usernameError = l10n.accountNameEmailMismatch;
+    } else {
+      if (email.isNotEmpty && !_email.hasMatch(email)) {
+        emailError = l10n.accountEmailInvalid;
+      }
+      if (!kept && username.isNotEmpty && !_plainUsername.hasMatch(username)) {
+        if (!_email.hasMatch(username)) {
+          usernameError = l10n.accountNameInvalid;
+        } else if (emailError == null && email.isNotEmpty && email != username) {
+          usernameError = l10n.accountNameEmailMismatch;
+        }
+      }
     }
     notifyListeners();
     if (usernameError != null || emailError != null) return null;
