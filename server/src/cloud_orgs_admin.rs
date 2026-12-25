@@ -1,5 +1,4 @@
-//! Instance administration of organizations: metadata only, and restoring an
-//! owner. Nothing here grants a Vault key.
+//! Instance administration of organizations: membership and ownership. Nothing here grants a Vault key.
 use axum::{
     Extension, Json,
     extract::{ConnectInfo, Path, Query, State},
@@ -142,6 +141,17 @@ pub async fn get_organization(
     .fetch_all(&mut *tx)
     .await
     .map_err(ApiError::internal)?;
+    let memberships: Vec<(String, String)> = sqlx::query_as(
+        "SELECT user_id,team_id FROM cloud_team_members WHERE org_id=? ORDER BY user_id,team_id",
+    )
+    .bind(&org_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?;
+    let mut teams_by_user = std::collections::HashMap::<String, Vec<String>>::new();
+    for (user_id, team_id) in memberships {
+        teams_by_user.entry(user_id).or_default().push(team_id);
+    }
     let vaults = sqlx::query(
         "SELECT vo.vault_id,u.username AS owner_username FROM cloud_vault_orgs vo JOIN vaults v ON v.vault_id=vo.vault_id JOIN users u ON u.user_id=v.owner_user_id WHERE vo.org_id=? ORDER BY vo.attached_at",
     )
@@ -159,6 +169,7 @@ pub async fn get_organization(
                 "role": row.get::<String, _>("role"),
                 "status": row.get::<String, _>("status"),
                 "joined_at": row.get::<String, _>("joined_at"),
+                "team_ids": teams_by_user.remove(row.get::<&str, _>("user_id")).unwrap_or_default(),
             })
         })
         .collect();
@@ -272,6 +283,141 @@ pub async fn set_organization_owner(
     .await?;
     tx.commit().await.map_err(ApiError::internal)?;
     Ok(Json(json!({"org_id": org_id, "user_id": req.user_id, "role": "owner"})))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddMemberRequest {
+    team_ids: Vec<String>,
+    login_verifier: Option<String>,
+}
+
+/// Additive even for an existing owner. Never replace a team's roster from
+/// a potentially stale copy of the organization details.
+pub async fn add_organization_member(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
+    Path((org_id, member_id)): Path<(String, String)>,
+    Json(mut req): Json<AddMemberRequest>,
+) -> Result<Json<Value>, ApiError> {
+    cloud_orgs::require_ready(&state)?;
+    let user = auth::authenticate(&state, &headers).await?;
+    instance_roles::precheck_instance_capability(&state, &user.user_id, InstanceCapability::OrganizationsWrite).await?;
+    req.team_ids.sort_unstable();
+    if req.team_ids.len() > cloud_orgs::MAX_TEAMS_PER_ORG as usize
+        || req.team_ids.iter().any(|id| !crate::is_canonical_uuid(id))
+        || req.team_ids.windows(2).any(|pair| pair[0] == pair[1])
+    {
+        return Err(cloud_orgs::invalid("expected distinct team IDs"));
+    }
+    let step = instance_roles::step_up(
+        &state,
+        &user,
+        req.login_verifier.as_deref(),
+        instance_roles::peer_address(peer),
+    )
+    .await?;
+    let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
+    let actor =
+        require_instance_capability_write_tx(&mut tx, &state, &user, InstanceCapability::OrganizationsWrite).await?;
+    step.confirm_unless_root_tx(&mut tx, &user.user_id, actor).await?;
+    let role: Option<String> = sqlx::query_scalar::<_, Option<String>>(
+        "SELECT m.role FROM cloud_organizations o JOIN users u ON u.user_id=? AND u.status='active' \
+         LEFT JOIN cloud_org_members m ON m.org_id=o.org_id AND m.user_id=u.user_id WHERE o.org_id=?",
+    )
+    .bind(&member_id)
+    .bind(&org_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(ApiError::internal)?
+    .ok_or_else(ApiError::not_found)?;
+    instance_roles::require_unprotected_target_tx(&mut tx, &state, actor, &member_id).await?;
+    let now = cloud::now_epoch();
+    let timestamp = cloud::epoch_rfc3339(now);
+    if role.is_none() {
+        let (members, orgs): (i64, i64) = sqlx::query_as(
+            "SELECT (SELECT COUNT(*) FROM cloud_org_members WHERE org_id=?), \
+                    (SELECT COUNT(*) FROM cloud_org_members WHERE user_id=?)",
+        )
+        .bind(&org_id)
+        .bind(&member_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?;
+        if members >= cloud_orgs::MAX_ORG_MEMBERS {
+            return Err(ApiError::conflict("ORG_MEMBER_LIMIT", "organization member limit reached"));
+        }
+        if orgs >= cloud_orgs::MAX_ORGS_PER_USER {
+            return Err(ApiError::conflict("ORG_LIMIT", "too many organizations"));
+        }
+        sqlx::query("INSERT INTO cloud_org_members(org_id,user_id,role,joined_at) VALUES(?,?,'member',?)")
+            .bind(&org_id)
+            .bind(&member_id)
+            .bind(&timestamp)
+            .execute(&mut *tx)
+            .await
+            .map_err(ApiError::internal)?;
+    }
+    let mut added = Vec::new();
+    for team_id in &req.team_ids {
+        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM cloud_teams WHERE org_id=? AND team_id=?)")
+            .bind(&org_id)
+            .bind(team_id)
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(ApiError::internal)?;
+        if !exists {
+            return Err(ApiError::not_found());
+        }
+        let result = sqlx::query(
+            "INSERT INTO cloud_team_members(org_id,team_id,user_id,added_at) VALUES(?,?,?,?) \
+             ON CONFLICT(team_id,user_id) DO NOTHING",
+        )
+        .bind(&org_id)
+        .bind(team_id)
+        .bind(&member_id)
+        .bind(&timestamp)
+        .execute(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?;
+        if result.rows_affected() == 1 {
+            sqlx::query("UPDATE cloud_teams SET revision=revision+1 WHERE org_id=? AND team_id=?")
+                .bind(&org_id)
+                .bind(team_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(ApiError::internal)?;
+            added.push(team_id.as_str());
+        }
+    }
+    if role.is_none() || !added.is_empty() {
+        cloud_orgs::bump_org_membership_tx(&mut tx, &org_id).await?;
+        cloud_orgs::reconcile_org_tx(&mut tx, &org_id, now).await?;
+        cloud::audit_tx(
+            &mut tx,
+            cloud::AuditEntry::org(&org_id, "org.membership_added")
+                .actor(&user.user_id)
+                .detail(format!("user_id={member_id} joined={} team_ids={}", role.is_none(), added.join(","))),
+            now,
+        )
+        .await?;
+        crate::audit::record_instance_admin_event_tx(
+            &mut tx,
+            &state,
+            &user.user_id,
+            &user.device_id,
+            "instance.organization_membership_added",
+            "organization",
+            Some(&org_id),
+            now,
+        )
+        .await?;
+    }
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(Json(json!({
+        "org_id": org_id, "user_id": member_id, "role": role.as_deref().unwrap_or("member"), "added_team_ids": added,
+    })))
 }
 
 /// Removes a member of any organization. The Vaults they own leave the

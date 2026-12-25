@@ -16,6 +16,7 @@ import 'admin_reauth.dart';
 import 'admin_table.dart';
 import 'app_theme.dart';
 import 'cloud_access/cloud_access_common.dart';
+import 'settings_controls.dart';
 import 'settings_scaffold.dart';
 
 @immutable
@@ -114,9 +115,7 @@ class InstanceRoleButtons extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
+    return SettingsActions(
       children: [
         if (current != 'admin')
           OutlinedButton(
@@ -131,7 +130,7 @@ class InstanceRoleButtons extends StatelessWidget {
             child: Text(l10n.adminRoleMakeAuditor),
           ),
         if (current != null)
-          TextButton(
+          OutlinedButton(
             key: const ValueKey('admin_role_remove'),
             onPressed: enabled ? () => onChange(null) : null,
             child: Text(l10n.adminRoleRemove),
@@ -201,9 +200,9 @@ class AdminAccountRoleArea extends StatelessWidget {
         else if (app.canInstance(InstanceCapability.accountsWrite) && !self)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: FilledButton.tonalIcon(
+            child: SettingsLink(
               key: const ValueKey('admin_account_offboard'),
-              onPressed: busy
+              onTap: busy
                   ? null
                   : () async {
                       await showOffboardingPanel(
@@ -214,8 +213,8 @@ class AdminAccountRoleArea extends StatelessWidget {
                       );
                       onClosedOffboarding();
                     },
-              icon: const Icon(Icons.person_remove_outlined),
-              label: Text(l10n.offboardAction),
+              icon: Icons.person_remove_outlined,
+              label: l10n.offboardAction,
             ),
           ),
       ],
@@ -302,15 +301,6 @@ class _AdminRolesSectionState extends State<AdminRolesSection> {
       children: [
         AdminCard(
           title: l10n.adminRoleSection,
-          primary: !app.canInstance(InstanceCapability.rolesWrite)
-              ? null
-              : TextButton.icon(
-                  key: const ValueKey('admin_roles_give'),
-                  // A role is given from the account's details.
-                  onPressed: () => AdminPanel.requestSection('users'),
-                  icon: const Icon(Icons.add, size: 18),
-                  label: Text(l10n.adminRoleGive),
-                ),
           actions: [
             IconButton(
               key: const ValueKey('admin_roles_refresh'),
@@ -320,6 +310,13 @@ class _AdminRolesSectionState extends State<AdminRolesSection> {
             ),
           ],
           children: [
+            if (app.canInstance(InstanceCapability.rolesWrite))
+              SettingsLink(
+                key: const ValueKey('admin_roles_give'),
+                onTap: () => AdminPanel.requestSection('users'),
+                icon: Icons.manage_accounts_outlined,
+                label: l10n.adminRoleGive,
+              ),
             if (_loading) const LinearProgressIndicator(),
             if (_error case final error?)
               Text(

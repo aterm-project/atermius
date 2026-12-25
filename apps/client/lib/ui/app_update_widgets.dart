@@ -12,6 +12,7 @@ import '../l10n/l10n.dart';
 import 'app_density.dart';
 import 'app_motion.dart';
 import 'app_theme.dart';
+import 'settings_controls.dart';
 
 bool get _android => defaultTargetPlatform == TargetPlatform.android;
 
@@ -153,10 +154,12 @@ class AppUpdateBanner extends StatelessWidget {
             : l10n.appUpdateReadyBody(version);
         actions
           ..add(
-            TextButton(
+            TextButton.icon(
               key: const ValueKey('app_update_whats_new'),
               onPressed: () => unawaited(_openReleasePage(context, ready)),
-              child: Text(l10n.appUpdateWhatsNew),
+              iconAlignment: IconAlignment.end,
+              icon: const Icon(Icons.arrow_outward_rounded, size: 16),
+              label: Text(l10n.appUpdateWhatsNew),
             ),
           )
           ..add(
@@ -389,9 +392,17 @@ class AppUpdateSettingsCard extends StatelessWidget {
                   title: Text(l10n.appUpdateAutomatic),
                 ),
                 const SizedBox(height: 4),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
+                if (ready == null &&
+                    found != null &&
+                    controller.waitReason == AppUpdateWaitReason.manualInstall)
+                  SettingsLink(
+                    key: const ValueKey('app_update_settings_page'),
+                    onTap: () => unawaited(_openReleasePage(context, found)),
+                    external: true,
+                    icon: Icons.download_outlined,
+                    label: l10n.appUpdateOpenDownloadPage,
+                  ),
+                SettingsActions(
                   children: [
                     OutlinedButton.icon(
                       key: const ValueKey('app_update_check'),
@@ -419,17 +430,6 @@ class AppUpdateSettingsCard extends StatelessWidget {
                             : () => unawaited(controller.downloadNow()),
                         icon: const Icon(Icons.download_rounded, size: 17),
                         label: Text(l10n.appUpdateDownload),
-                      ),
-                    if (ready == null &&
-                        found != null &&
-                        controller.waitReason ==
-                            AppUpdateWaitReason.manualInstall)
-                      FilledButton.icon(
-                        key: const ValueKey('app_update_settings_page'),
-                        onPressed: () =>
-                            unawaited(_openReleasePage(context, found)),
-                        icon: const Icon(Icons.open_in_new_rounded, size: 17),
-                        label: Text(l10n.appUpdateOpenDownloadPage),
                       ),
                     if (ready != null)
                       FilledButton.icon(

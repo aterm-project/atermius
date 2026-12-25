@@ -21039,6 +21039,48 @@ class AppLocalizationsEn extends AppLocalizations {
       'This gives control of the organization but no access to its Vault contents.';
 
   @override
+  String get adminOrgAddMember => 'Add member';
+
+  @override
+  String get adminOrgFindUser => 'Search by username or email';
+
+  @override
+  String get adminOrgChooseTeams => 'Select teams';
+
+  @override
+  String get adminOrgAddHint =>
+      'Select any number of teams, or leave them blank to join only the organization.';
+
+  @override
+  String get adminOrgKeepTeams =>
+      'Select more teams. Existing memberships and roles will stay the same.';
+
+  @override
+  String get adminOrgAlreadyJoined => 'Already joined';
+
+  @override
+  String adminOrgAdded(String user) {
+    return 'Membership updated for $user';
+  }
+
+  @override
+  String get adminOrgAddMissing =>
+      'This account or team is no longer available. Choose again.';
+
+  @override
+  String get adminOrgAddLimit =>
+      'The organization or account has reached its membership limit.';
+
+  @override
+  String adminOrgMembershipEvent(String actor, String subject) {
+    return '$actor added $subject to the organization or teams';
+  }
+
+  @override
+  String get auditOrganizationMembershipAdded =>
+      'Added a member to an organization or team';
+
+  @override
   String get adminOrgMemberRequired =>
       'This account is no longer an active member.';
 

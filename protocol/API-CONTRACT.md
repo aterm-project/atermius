@@ -703,7 +703,7 @@ Storage: the credential-visibility state lives in ordinary tables of the main SQ
 
 ## Organizations
 
-SQLite runtime only. `organizations` in `capabilities` advertises the routes below (all under `/api/v1`); `organizations_v2` is advertised exactly when `organizations` is and marks the activity log, the key status and the administrator's organization routes. `admin_org_invitations_v1` advertises the administrator invitation route. With the feature off they answer `503 ORGANIZATIONS_DISABLED`; restricted PostgreSQL does not serve them. Exact bodies are in the [OpenAPI contract](../server/openapi.yaml). Request bodies reject unknown fields.
+SQLite runtime only. `organizations` in `capabilities` advertises the routes below (all under `/api/v1`); `organizations_v2` is advertised exactly when `organizations` is and marks the activity log, the key status and the administrator's organization routes. `admin_org_invitations_v1` advertises the administrator invitation route. `admin_org_members_v1` adds `team_ids` to each member of the administrator detail response and enables direct addition. With the feature off they answer `503 ORGANIZATIONS_DISABLED`; restricted PostgreSQL does not serve them. Exact bodies are in the [OpenAPI contract](../server/openapi.yaml). Request bodies reject unknown fields.
 
 Organization names, members, roles, teams and grants are server-readable control metadata. A grant states desired access only. The Vault key reaches a grantee solely through the Vault owner's signed invitation, whose token the owner's client seals to the recipient device after confirming its fingerprint. Neither an organization role nor an instance administrator can obtain a Vault key.
 
@@ -722,6 +722,7 @@ Organization names, members, roles, teams and grants are server-readable control
 | `PUT /cloud/device-card`, `GET /cloud/key-deliveries`, `POST .../{delivery_id}/opened` | the calling device | public signed card; sealed tokens addressed to this device |
 | `GET /cloud/key-status` | the calling device | `{in_organization,pending_deliveries,owner_actions:[{vault_id,waiting_for_owner,pending_removals}]}`, counts only |
 | `GET /admin/organizations?limit=&offset=`, `GET .../{org_id}` | instance administrator | metadata only |
+| `PUT /admin/organizations/{org_id}/members/{user_id}` | organizations.write | `{team_ids, login_verifier?}` adds an active account as member if absent and adds the selected teams atomically. Existing roles and teams remain. Stored admins reauthenticate and cannot target protected accounts. Changes are audited in both logs. No Vault key is delivered. |
 | `POST /admin/organizations/{org_id}/invitations` | instance administrator with organizations.write | creates an ordinary one-use organization invitation without adding the administrator; stored admins reauthenticate; organization and instance audit events are recorded |
 | `PUT /admin/organizations/{org_id}/owner` | instance administrator | `{user_id}`: an active member or the caller (`ORG_MEMBER_REQUIRED`); audited in the organization and instance logs; gives no Vault key |
 
@@ -741,7 +742,7 @@ SQLite runtime only, advertised by `instance_roles_v1`. No role gives a Vault ke
 | `accounts.read` | x | x | x | accounts, sessions, account invitations, `GET /admin/accounts/{user_id}/offboarding` |
 | `accounts.write` | x | x | | account names, account status, session revocation, invitation create and revoke |
 | `organizations.read` | x | x | x | `GET /admin/organizations`, `.../{org_id}` |
-| `organizations.write` | x | x | | `PUT .../owner`, `DELETE .../members/{user_id}`, `POST .../invitations` |
+| `organizations.write` | x | x | | `PUT .../owner`, `PUT/DELETE .../members/{user_id}`, `POST .../invitations` |
 | `vaults.read` | x | x | x | `GET /admin/vaults` |
 | `vaults.quota` | x | x | | `PUT /admin/vaults/{vault_id}/quota` |
 | `audit.read` | x | x | x | `GET /admin/audit` |

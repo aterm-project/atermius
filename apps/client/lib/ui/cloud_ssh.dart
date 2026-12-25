@@ -9,6 +9,7 @@ import '../domain/models.dart';
 import '../l10n/l10n.dart';
 import '../mcp/mcp_ui.dart';
 import '../ssh/cloud_ssh.dart';
+import 'app_theme.dart';
 import 'cloud_ssh_collaboration.dart';
 import 'app_motion.dart';
 import 'app_notice.dart';
@@ -128,7 +129,8 @@ class _CloudSshConnectionSettingState extends State<CloudSshConnectionSetting> {
   @override
   Widget build(BuildContext context) => FutureBuilder<bool>(
     future: _initialValue,
-    builder: (context, snapshot) => SwitchListTile(
+    builder: (context, snapshot) => appSwitchListTile(
+      context,
       key: const ValueKey('cloud-ssh-default-switch'),
       contentPadding: EdgeInsets.zero,
       title: Text(context.l10n.cloudSshDefaultTitle),

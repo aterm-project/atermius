@@ -821,3 +821,61 @@ async fn admin_can_invite_without_joining_the_organization() {
     let missing = format!("/api/v1/admin/organizations/{}/invitations", Uuid::new_v4());
     assert_eq!(world.bearer(&cast.root, Method::POST, &missing, Some(request)).await.0, StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn admin_membership_adds_are_atomic_additive_and_audited() {
+    let world = world().await;
+    let cast = cast(&world).await;
+    let org = organization(&world, &cast.root, &[]).await;
+    let other = organization(&world, &cast.member, &[]).await;
+    let team = |i: u8| Uuid::from_bytes([i; 16]).to_string();
+    for i in 1..=4 {
+        exec(
+            &world,
+            "INSERT INTO cloud_teams(org_id,team_id,name,name_key,created_at) VALUES(?,?,?,?,'2026-01-01T00:00:00Z')",
+            &[if i == 4 { &other } else { &org }, &team(i), &team(i), &team(i)],
+        )
+        .await;
+    }
+    let base = format!("/api/v1/admin/organizations/{org}");
+    let path = |who: &Account| format!("{base}/members/{}", who.user_id);
+    let request = json!({"team_ids": [team(1), team(2)]});
+    for actor in [&cast.auditor, &cast.member] {
+        let (status, _) = world.bearer(actor, Method::PUT, &path(&cast.member), Some(request.clone())).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    let (status, response) = world.bearer(&cast.admin, Method::PUT, &path(&cast.member), Some(request.clone())).await;
+    assert_eq!((status, error_code(&response)), (StatusCode::UNAUTHORIZED, "REAUTH_REQUIRED"));
+    for (target, ids, expected) in [
+        (&cast.disabled, vec![], StatusCode::NOT_FOUND),
+        (&cast.member, vec![team(1), team(4)], StatusCode::NOT_FOUND),
+        (&cast.member, vec![team(1), team(1)], StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
+        let (status, _) = world.bearer(&cast.root, Method::PUT, &path(target), Some(json!({"team_ids": ids}))).await;
+        assert_eq!(status, expected);
+    }
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_org_members WHERE org_id=?", &org).await, 1);
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_team_members WHERE org_id=?", &org).await, 0);
+    let mut verified = request.clone();
+    verified["login_verifier"] = json!(password());
+    let (status, added) = world.bearer(&cast.admin, Method::PUT, &path(&cast.member), Some(verified)).await;
+    assert_eq!(status, StatusCode::OK, "{added}");
+    assert_eq!(added["role"], "member");
+    assert_eq!(added["added_team_ids"], request["team_ids"]);
+    let (_, again) = world.bearer(&cast.root, Method::PUT, &path(&cast.member), Some(request)).await;
+    assert_eq!(again["added_team_ids"], json!([]));
+    let extra = json!({"team_ids": [team(2), team(3)]});
+    let (_, more) = world.bearer(&cast.root, Method::PUT, &path(&cast.member), Some(extra)).await;
+    assert_eq!(more["added_team_ids"], json!([team(3)]));
+    assert_eq!(count(&world, "SELECT revision FROM cloud_teams WHERE team_id=?", &team(2)).await, 2);
+    let (_, detail) = world.bearer(&cast.root, Method::GET, &base, None).await;
+    assert_eq!(detail["member_count"], 2);
+    assert_eq!(detail["members"][1]["team_ids"], json!([team(1), team(2), team(3)]));
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM audit_events WHERE action=?", "instance.organization_membership_added").await, 2);
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_audit_events WHERE scope_id=? AND action='org.membership_added'", &org).await, 2);
+    let (_, owner) = world.bearer(&cast.root, Method::PUT, &path(&cast.root), Some(json!({"team_ids": [team(1)]}))).await;
+    assert_eq!(owner["role"], "owner");
+    let (_, member) = world.bearer(&cast.root, Method::PUT, &path(&cast.auditor), Some(json!({"team_ids": []}))).await;
+    assert_eq!(member["role"], "member");
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_org_members WHERE user_id=?", &cast.member.user_id).await, 2);
+}

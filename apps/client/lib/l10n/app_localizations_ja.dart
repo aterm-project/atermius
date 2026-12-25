@@ -19825,6 +19825,43 @@ class AppLocalizationsJa extends AppLocalizations {
   String get adminOrgOwnerConfirm => '組織の管理権限が与えられますが、Vault の内容にはアクセスできません。';
 
   @override
+  String get adminOrgAddMember => 'メンバーを追加';
+
+  @override
+  String get adminOrgFindUser => 'ユーザー名またはメールで検索';
+
+  @override
+  String get adminOrgChooseTeams => 'チームを選択';
+
+  @override
+  String get adminOrgAddHint => '複数選択できます。未選択の場合は組織のみに追加します。';
+
+  @override
+  String get adminOrgKeepTeams => '現在のチームと役割を維持したまま、他のチームに追加できます。';
+
+  @override
+  String get adminOrgAlreadyJoined => '参加済み';
+
+  @override
+  String adminOrgAdded(String user) {
+    return '$user の所属を更新しました';
+  }
+
+  @override
+  String get adminOrgAddMissing => 'アカウントまたはチームが利用できません。選び直してください。';
+
+  @override
+  String get adminOrgAddLimit => '組織のメンバー数またはアカウントの所属組織数が上限に達しました。';
+
+  @override
+  String adminOrgMembershipEvent(String actor, String subject) {
+    return '$actor が $subject を組織またはチームに追加しました';
+  }
+
+  @override
+  String get auditOrganizationMembershipAdded => '組織またはチームにメンバーを追加';
+
+  @override
   String get adminOrgMemberRequired => 'このアカウントは有効なメンバーではなくなっています。';
 
   @override

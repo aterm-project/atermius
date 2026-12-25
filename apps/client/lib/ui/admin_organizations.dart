@@ -18,8 +18,11 @@ import 'app_motion.dart';
 import 'app_theme.dart';
 import 'cloud_access/cloud_access_common.dart';
 import 'ios_native/ios_native.dart';
+import 'settings_controls.dart';
 import 'settings_scaffold.dart';
 import 'surfaces.dart';
+
+part 'admin_organization_picker.dart';
 
 /// The `/admin/organizations` section: every organization of the instance as
 /// a table; a row opens its details and owner actions in a side sheet.
@@ -80,6 +83,7 @@ typedef _Member = ({
   String username,
   String role,
   String status,
+  Set<String> teamIds,
 });
 
 class _Detail {
@@ -92,6 +96,9 @@ class _Detail {
             username: member['username'] as String,
             role: member['role'] as String,
             status: member['status'] as String,
+            teamIds: (member['team_ids'] as List? ?? const [])
+                .cast<String>()
+                .toSet(),
           ),
       ],
       teams = [
@@ -571,6 +578,10 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
   Object? _loadError;
   Object? _actionError;
   String? _joinLink;
+  String? _added;
+  String? _initialTeamId;
+  bool _adding = false;
+  int _tab = 0;
   bool _loading = false;
   bool _busy = false;
   int _request = 0;
@@ -608,7 +619,11 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
   }
 
   void _onAppChanged() {
-    if (!mounted || _live) return;
+    if (!mounted) return;
+    if (_live) {
+      if (_adding && !_canAdd) setState(() => _adding = false);
+      return;
+    }
     final route = _route;
     final navigator = route?.navigator;
     if (route == null || navigator == null || !route.isActive) return;
@@ -657,6 +672,7 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
     setState(() {
       _busy = true;
       _actionError = null;
+      _added = null;
     });
     Object? error;
     var cancelled = false;
@@ -767,6 +783,7 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
     setState(() {
       _busy = true;
       _actionError = null;
+      _added = null;
     });
     try {
       Map<String, dynamic>? created;
@@ -803,81 +820,200 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
   String _errorText(Object error) => switch (error) {
     ApiException(code: 'ORG_MEMBER_REQUIRED') =>
       context.l10n.adminOrgMemberRequired,
+    ApiException(code: 'ORG_LIMIT' || 'ORG_MEMBER_LIMIT') =>
+      context.l10n.adminOrgAddLimit,
+    ApiException(statusCode: 404) => context.l10n.adminOrgAddMissing,
     _ => adminErrorText(context, error),
   };
+
+  bool get _canAdd =>
+      app.canInstance(InstanceCapability.organizationsWrite) &&
+      app.canInstance(InstanceCapability.accountsRead) &&
+      (app.instance?.capabilities.contains('admin_org_members_v1') ?? false);
+
+  void _pick([String? teamId]) {
+    setState(() {
+      _adding = true;
+      _initialTeamId = teamId;
+      _actionError = null;
+      _added = null;
+    });
+  }
+
+  Future<void> _add(AdminAccountMetadata account, List<String> teamIds) async {
+    if (!_live || !_canAdd || _busy) return;
+    setState(() => _busy = true);
+    try {
+      final done = await _reauth.run(context, (verifier) async {
+        if (!_live || !_canAdd) return;
+        await CloudAccessService(app).api.adminAddOrganizationMember(
+          widget.orgId,
+          account.userId,
+          teamIds: teamIds,
+          loginVerifier: verifier,
+        );
+      });
+      if (!done || !_live || !_canAdd) return;
+      setState(() => _added = account.username);
+    } catch (error) {
+      if (!_live) return;
+      setState(() => _actionError = error);
+    } finally {
+      if (_live) setState(() => _busy = false);
+    }
+    setState(() => _adding = false);
+    widget.onChanged();
+    await _load();
+  }
 
   @override
   Widget build(BuildContext context) {
     final density = AppDensity.of(context);
+    final palette = context.palette;
+    final l10n = context.l10n;
+    final detail = _detail;
+    final org = detail?.organization;
+    final muted = TextStyle(color: palette.muted, fontSize: 12);
     final content = Column(
       key: ValueKey('admin_org_drawer_${widget.orgId}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: palette.accentContainer,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                Icons.apartment_rounded,
+                color: palette.onAccentContainer,
+              ),
+            ),
+            const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                context.l10n.adminOrgDetailsTitle,
-                style: Theme.of(context).textTheme.titleLarge,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Tooltip(
+                    message: org?.name ?? l10n.adminOrgDetailsTitle,
+                    child: Text(
+                      org?.name ?? l10n.adminOrgDetailsTitle,
+                      key: const ValueKey('admin_org_drawer_name'),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 18,
+                      ),
+                    ),
+                  ),
+                  if (org != null)
+                    Text(
+                      '${l10n.adminUsersColumnCreated} ${adminDate(context, org.createdAt, time: true)}',
+                      style: muted,
+                    ),
+                ],
               ),
             ),
             IconButton(
               key: const ValueKey('admin_org_drawer_close'),
-              tooltip: context.l10n.close,
+              tooltip: l10n.close,
               onPressed: () => Navigator.pop(context),
-              icon: const Icon(Icons.close),
+              icon: const Icon(Icons.close_rounded),
             ),
           ],
         ),
-        SizedBox(height: density.space4),
-        Expanded(child: SingleChildScrollView(child: _body(context))),
+        const SizedBox(height: 16),
+        if (_loading || _busy)
+          const LinearProgressIndicator(minHeight: 2)
+        else
+          const Divider(height: 2),
+        if (_adding && detail != null && _canAdd)
+          Expanded(
+            child: _MemberPicker(
+              scope: _scope,
+              detail: detail,
+              initialTeamId: _initialTeamId,
+              busy: _busy,
+              onCancel: () => setState(() => _adding = false),
+              onAdd: _add,
+            ),
+          )
+        else ...[
+          if (_actionError != null || _loadError != null)
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _errorText(_actionError ?? _loadError!),
+                    style: TextStyle(color: palette.red),
+                  ),
+                ),
+                if (_loadError != null)
+                  TextButton(
+                    key: const ValueKey('admin_org_drawer_retry'),
+                    onPressed: _loading ? null : _load,
+                    child: Text(l10n.retry),
+                  ),
+              ],
+            ),
+          if (_added case final username?)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 18,
+                    color: palette.accentText,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      l10n.adminOrgAdded(username),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (detail != null) ..._details(context, detail, muted),
+        ],
       ],
     );
-    // iPhone: the route is a system sheet that brings its own surface.
-    if (isIosPhone(context)) {
-      return SafeArea(
-        child: Padding(padding: density.dialogPadding, child: content),
-      );
-    }
+    // Keep the actions reachable in a short window or above a soft keyboard.
+    final padded = LayoutBuilder(
+      builder: (context, constraints) {
+        final child = Padding(padding: density.dialogPadding, child: content);
+        final minHeight = _adding ? 360.0 : 520.0;
+        if (constraints.maxHeight >= minHeight) return child;
+        return SingleChildScrollView(
+          child: SizedBox(height: minHeight, child: child),
+        );
+      },
+    );
+    if (isIosPhone(context)) return SafeArea(child: padded);
     return Dialog(
       insetPadding: EdgeInsets.zero,
       alignment: Alignment.centerRight,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.horizontal(
+          left: Radius.circular(
+            MediaQuery.sizeOf(context).width > density.dialogLg
+                ? density.radiusLg
+                : 0,
+          ),
+        ),
+      ),
       child: SizedBox(
         width: density.dialogLg,
         height: double.infinity,
-        child: Padding(padding: density.dialogPadding, child: content),
+        child: padded,
       ),
-    );
-  }
-
-  Widget _body(BuildContext context) {
-    final l10n = context.l10n;
-    final palette = context.palette;
-    final detail = _detail;
-    final muted = TextStyle(fontSize: 12, color: palette.muted);
-    Widget error(Object value) => Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Text(_errorText(value), style: TextStyle(color: palette.red)),
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_actionError case final value?) error(value),
-        if (_loadError case final value?) ...[
-          error(value),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: const ValueKey('admin_org_drawer_retry'),
-              onPressed: _loading ? null : () => unawaited(_load()),
-              icon: const Icon(Icons.restart_alt_rounded),
-              label: Text(l10n.retry),
-            ),
-          ),
-        ],
-        if (_loading) const LinearProgressIndicator(),
-        if (detail != null) ..._details(context, detail, muted),
-      ],
     );
   }
 
@@ -890,172 +1026,230 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
     );
     final enabled = !_busy && !_loading;
     final canWrite = app.canInstance(InstanceCapability.organizationsWrite);
-    Widget none() => Text(l10n.adminOrgNone, style: muted);
-    Widget entry(String title, String subtitle, {Widget? trailing}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      // The action drops below the text when both do not fit.
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(title, style: const TextStyle(fontSize: 13)),
-              Text(subtitle, style: muted),
-            ],
-          ),
-          ?trailing,
-        ],
-      ),
-    );
+    final canInvite =
+        canWrite &&
+        (app.instance?.capabilities.contains('admin_org_invitations_v1') ??
+            false);
+    final tabs = [
+      (l10n.cloudAccessMembers, detail.members.length),
+      (l10n.cloudAccessTeams, detail.teams.length),
+      (l10n.adminOrgVaults, detail.vaults.length),
+    ];
     return [
-      Text(
-        org.name,
-        key: const ValueKey('admin_org_drawer_name'),
-        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-      ),
-      const SizedBox(height: 4),
-      Text(
-        '${l10n.adminUsersColumnCreated} '
-        '${adminDate(context, org.createdAt, time: true)}',
-        style: muted,
-      ),
       if (org.activeOwnerCount == 0) ...[
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         const _NoActiveOwner(),
       ],
-      if (canWrite && !selfIsOwner) ...[
-        const SizedBox(height: 10),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton.tonal(
-            key: const ValueKey('admin_org_take_over'),
-            onPressed: !enabled || app.currentAccountId == null
-                ? null
-                : () => unawaited(
-                    _makeOwner(
-                      userId: app.currentAccountId!,
-                      title: l10n.adminOrgTakeOverTitle(org.name),
-                      action: l10n.adminOrgTakeOver,
-                    ),
-                  ),
-            child: Text(l10n.adminOrgTakeOver),
-          ),
+      if (_canAdd || canInvite) ...[
+        const SizedBox(height: 14),
+        SettingsActions(
+          children: [
+            if (_canAdd)
+              FilledButton.icon(
+                key: const ValueKey('admin_org_add'),
+                onPressed: enabled ? () => _pick() : null,
+                icon: const Icon(Icons.person_add_alt_rounded, size: 18),
+                label: Text(l10n.adminOrgAddMember),
+              ),
+            if (canInvite)
+              OutlinedButton.icon(
+                key: const ValueKey('admin_org_invite'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.palette.text,
+                ),
+                onPressed: enabled ? () => _invite(detail) : null,
+                icon: const Icon(Icons.link_rounded, size: 18),
+                label: Text(l10n.cloudAccessInviteMember),
+              ),
+          ],
         ),
       ],
       if (_joinLink != null) ...[
-        const SizedBox(height: 12),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  l10n.cloudAccessInvitationReady,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 6),
-                FilledButton.icon(
-                  key: const ValueKey('admin_org_invite_copy'),
-                  onPressed: () {
-                    SensitiveClipboard.markSecret(_joinLink!);
-                    unawaited(
-                      Clipboard.setData(ClipboardData(text: _joinLink!)),
-                    );
-                  },
-                  icon: const Icon(Icons.copy),
-                  label: Text(l10n.cloudAccessCopyInvitation),
-                ),
-                Text(l10n.cloudAccessShownOnce, style: muted),
-              ],
+        const SizedBox(height: 10),
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            FilledButton.tonalIcon(
+              key: const ValueKey('admin_org_invite_copy'),
+              onPressed: () {
+                SensitiveClipboard.markSecret(_joinLink!);
+                unawaited(Clipboard.setData(ClipboardData(text: _joinLink!)));
+              },
+              icon: const Icon(Icons.copy_rounded, size: 16),
+              label: Text(l10n.cloudAccessCopyInvitation),
             ),
+            Text(l10n.cloudAccessShownOnce, style: muted),
+          ],
+        ),
+      ],
+      const SizedBox(height: 14),
+      SettingsSegments<int>(
+        value: _tab,
+        onChanged: (index) => setState(() => _tab = index),
+        options: [
+          for (final (index, tab) in tabs.indexed)
+            (
+              value: index,
+              key: ValueKey('admin_org_tab_$index'),
+              label: '${tab.$1}  ${_count(tab.$2)}',
+              icon: null,
+            ),
+        ],
+      ),
+      const SizedBox(height: 6),
+      Expanded(
+        child: tabs[_tab].$2 == 0
+            ? Center(child: Text(l10n.adminOrgNone, style: muted))
+            : ListView.separated(
+                key: ValueKey('admin_org_list_$_tab'),
+                itemCount: tabs[_tab].$2,
+                separatorBuilder: (_, _) => const Divider(height: 1),
+                itemBuilder: (context, index) {
+                  if (_tab == 0) {
+                    return _memberRow(
+                      context,
+                      detail,
+                      detail.members[index],
+                      enabled,
+                    );
+                  }
+                  if (_tab == 1) {
+                    final team = detail.teams[index];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.groups_outlined),
+                      title: Text(team.name),
+                      subtitle: Text(
+                        l10n.offboardMemberCount(team.memberCount),
+                        style: muted,
+                      ),
+                      trailing: _canAdd
+                          ? IconButton(
+                              key: ValueKey('admin_org_team_add_${team.id}'),
+                              tooltip: l10n.adminOrgAddMember,
+                              onPressed: enabled ? () => _pick(team.id) : null,
+                              icon: const Icon(Icons.person_add_alt_rounded),
+                            )
+                          : null,
+                    );
+                  }
+                  final vault = detail.vaults[index];
+                  return ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.lock_outline_rounded),
+                    title: Text(
+                      l10n.adminOrgVaultId(
+                        vault.id.length > 8
+                            ? vault.id.substring(0, 8)
+                            : vault.id,
+                      ),
+                    ),
+                    subtitle: Text(
+                      l10n.adminOrgVaultOwner(vault.ownerName),
+                      style: muted,
+                    ),
+                  );
+                },
+              ),
+      ),
+      if (canWrite && !selfIsOwner) ...[
+        const Divider(height: 12),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: TextButton.icon(
+            key: const ValueKey('admin_org_take_over'),
+            onPressed: !enabled || app.currentAccountId == null
+                ? null
+                : () => _makeOwner(
+                    userId: app.currentAccountId!,
+                    title: l10n.adminOrgTakeOverTitle(org.name),
+                    action: l10n.adminOrgTakeOver,
+                  ),
+            icon: const Icon(Icons.admin_panel_settings_outlined, size: 17),
+            label: Text(l10n.adminOrgTakeOver),
           ),
         ),
       ],
-      CloudAccessSection(
-        title: l10n.cloudAccessMembers,
-        trailing:
-            canWrite &&
-                (app.instance?.capabilities.contains(
-                      'admin_org_invitations_v1',
-                    ) ??
-                    false)
-            ? FilledButton.icon(
-                key: const ValueKey('admin_org_invite'),
-                onPressed: enabled ? () => unawaited(_invite(detail)) : null,
-                icon: const Icon(Icons.person_add_alt, size: 18),
-                label: Text(l10n.cloudAccessInviteMember),
-              )
-            : null,
-        children: [
-          if (detail.members.isEmpty) none(),
-          for (final member in detail.members)
-            KeyedSubtree(
-              key: ValueKey('admin_org_member_${member.userId}'),
-              child: entry(
-                member.username,
-                '${switch (member.role) {
-                  'owner' => l10n.cloudAccessOrgRoleOwner,
-                  'admin' => l10n.cloudAccessOrgRoleAdmin,
-                  'member' => l10n.cloudAccessOrgRoleMember,
-                  _ => member.role,
-                }} · ${switch (member.status) {
-                  'active' => l10n.adminPanelAccountStatusActive,
-                  'disabled' => l10n.adminPanelAccountStatusDisabled,
-                  'deleting' => l10n.adminPanelAccountStatusDeleting,
-                  _ => member.status,
-                }}',
-                trailing:
-                    canWrite &&
-                        member.status == 'active' &&
-                        member.role != 'owner' &&
-                        !app.isCurrentAdminAccount(member.userId)
-                    ? TextButton(
-                        key: ValueKey('admin_org_make_owner_${member.userId}'),
-                        onPressed: !enabled
-                            ? null
-                            : () => unawaited(
-                                _makeOwner(
-                                  userId: member.userId,
-                                  title: l10n.adminOrgMakeOwnerTitle(
-                                    member.username,
-                                  ),
-                                  action: l10n.adminOrgMakeOwner,
-                                ),
-                              ),
-                        child: Text(l10n.adminOrgMakeOwner),
-                      )
-                    : null,
-              ),
-            ),
-        ],
-      ),
-      CloudAccessSection(
-        title: l10n.cloudAccessTeams,
-        children: [
-          if (detail.teams.isEmpty) none(),
-          for (final team in detail.teams)
-            entry(team.name, l10n.offboardMemberCount(team.memberCount)),
-        ],
-      ),
-      CloudAccessSection(
-        title: l10n.adminOrgVaults,
-        children: [
-          if (detail.vaults.isEmpty) none(),
-          for (final vault in detail.vaults)
-            entry(
-              l10n.adminOrgVaultId(
-                vault.id.length > 8 ? vault.id.substring(0, 8) : vault.id,
-              ),
-              l10n.adminOrgVaultOwner(vault.ownerName),
-            ),
-        ],
-      ),
     ];
+  }
+
+  Widget _memberRow(
+    BuildContext context,
+    _Detail detail,
+    _Member member,
+    bool enabled,
+  ) {
+    final l10n = context.l10n;
+    final palette = context.palette;
+    final role = switch (member.role) {
+      'owner' => l10n.cloudAccessOrgRoleOwner,
+      'admin' => l10n.cloudAccessOrgRoleAdmin,
+      'member' => l10n.cloudAccessOrgRoleMember,
+      _ => member.role,
+    };
+    final status = switch (member.status) {
+      'active' => l10n.adminPanelAccountStatusActive,
+      'disabled' => l10n.adminPanelAccountStatusDisabled,
+      'deleting' => l10n.adminPanelAccountStatusDeleting,
+      _ => member.status,
+    };
+    final teams = detail.teams
+        .where((t) => member.teamIds.contains(t.id))
+        .map((t) => t.name)
+        .join(' · ');
+    return CloudRow(
+      key: ValueKey('admin_org_member_${member.userId}'),
+      icon: CircleAvatar(
+        radius: 18,
+        backgroundColor: member.role == 'owner'
+            ? palette.accentContainer
+            : palette.fill,
+        foregroundColor: member.role == 'owner'
+            ? palette.onAccentContainer
+            : palette.text,
+        child: Text(
+          member.username.characters.take(1).toString().toUpperCase(),
+        ),
+      ),
+      title: Text(
+        member.username,
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$role · $status',
+            style: TextStyle(
+              fontSize: 12,
+              color: member.status == 'active' ? palette.muted : palette.orange,
+            ),
+          ),
+          if (teams.isNotEmpty)
+            Text(
+              teams,
+              style: TextStyle(fontSize: 12, color: palette.accentText),
+            ),
+        ],
+      ),
+      actions: [
+        if (app.canInstance(InstanceCapability.organizationsWrite) &&
+            member.status == 'active' &&
+            member.role != 'owner' &&
+            !app.isCurrentAdminAccount(member.userId))
+          TextButton(
+            key: ValueKey('admin_org_make_owner_${member.userId}'),
+            onPressed: !enabled
+                ? null
+                : () => _makeOwner(
+                    userId: member.userId,
+                    title: l10n.adminOrgMakeOwnerTitle(member.username),
+                    action: l10n.adminOrgMakeOwner,
+                  ),
+            child: Text(l10n.adminOrgMakeOwner),
+          ),
+      ],
+    );
   }
 }

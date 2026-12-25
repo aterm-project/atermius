@@ -13,6 +13,7 @@ import 'app_density.dart';
 import 'app_theme.dart';
 import 'apple_hig.dart';
 import 'ios_native/ios_native.dart';
+import 'settings_controls.dart';
 import 'settings_scaffold.dart';
 import 'wallpaper.dart';
 
@@ -437,9 +438,7 @@ class _WallpaperSettingsState extends State<WallpaperSettings> {
               ),
             ),
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            SettingsActions(
               children: [
                 FilledButton.tonalIcon(
                   key: const ValueKey('wallpaper_choose'),

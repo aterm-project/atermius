@@ -13,6 +13,7 @@ import 'app_density.dart';
 import 'app_motion.dart';
 import 'insecure_server_widgets.dart';
 import 'ios_native/ios_native.dart';
+import 'settings_controls.dart';
 import 'settings_scaffold.dart';
 import 'sync_settings.dart';
 import 'workspace_mode_settings.dart';
@@ -269,20 +270,6 @@ class _AccountSettingsViewState extends State<AccountSettingsView> {
                               label: l10n.accountSettingsInstanceAdmin,
                             ),
                           ],
-                          if (widget.onOpenAdminConsole case final open?) ...[
-                            const SizedBox(height: 6),
-                            TextButton.icon(
-                              key: const ValueKey(
-                                'account_settings_open_admin_console',
-                              ),
-                              onPressed: open,
-                              icon: const Icon(
-                                Icons.arrow_outward_rounded,
-                                size: 16,
-                              ),
-                              label: Text(l10n.adminSiteOpen),
-                            ),
-                          ],
                         ],
                       ),
                     ),
@@ -308,6 +295,19 @@ class _AccountSettingsViewState extends State<AccountSettingsView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (widget.onOpenAdminConsole case final open?) ...[
+                IosListRow(
+                  key: const ValueKey('account_settings_open_admin_console'),
+                  leading: IosIconTile(
+                    icon: Icons.admin_panel_settings_rounded,
+                    color: colors.blue,
+                  ),
+                  title: Text(l10n.adminSiteOpen),
+                  accessory: IosRowAccessory.chevron,
+                  onTap: open,
+                ),
+                separator(IosListSection.indentForIcon()),
+              ],
               IosListRow(
                 key: const ValueKey('account_settings_open_security'),
                 leading: IosIconTile(
@@ -436,20 +436,6 @@ class _AccountSettingsViewState extends State<AccountSettingsView> {
                             label: l10n.accountSettingsInstanceAdmin,
                           ),
                         ],
-                        if (widget.onOpenAdminConsole case final open?) ...[
-                          const SizedBox(height: 6),
-                          TextButton.icon(
-                            key: const ValueKey(
-                              'account_settings_open_admin_console',
-                            ),
-                            onPressed: open,
-                            icon: const Icon(
-                              Icons.arrow_outward_rounded,
-                              size: 16,
-                            ),
-                            label: Text(l10n.adminSiteOpen),
-                          ),
-                        ],
                       ],
                     ),
                   ),
@@ -502,24 +488,30 @@ class _AccountSettingsViewState extends State<AccountSettingsView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (widget.onOpenAdminConsole case final open?)
+                SettingsLink(
+                  key: const ValueKey('account_settings_open_admin_console'),
+                  label: l10n.adminSiteOpen,
+                  icon: Icons.admin_panel_settings_outlined,
+                  onTap: open,
+                ),
+              SettingsLink(
+                key: const ValueKey('account_settings_open_security'),
+                label: l10n.accountSettingsSecurityAction,
+                icon: Icons.shield_outlined,
+                onTap: () => SettingsScaffold.selectSection(
+                  context,
+                  accountSecuritySectionId,
+                ),
+              ),
+              const Divider(height: 20),
               Text(
                 l10n.accountSettingsSessionActions,
                 style: theme.textTheme.titleSmall,
               ),
               const SizedBox(height: 12),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
+              SettingsActions(
                 children: [
-                  FilledButton.tonalIcon(
-                    key: const ValueKey('account_settings_open_security'),
-                    onPressed: () => SettingsScaffold.selectSection(
-                      context,
-                      accountSecuritySectionId,
-                    ),
-                    icon: const Icon(Icons.shield_outlined),
-                    label: Text(l10n.accountSettingsSecurityAction),
-                  ),
                   OutlinedButton.icon(
                     key: const ValueKey('account_settings_lock'),
                     onPressed: disabled ? null : () => _run(widget.onLock),

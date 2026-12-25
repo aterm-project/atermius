@@ -21124,6 +21124,48 @@ class AppLocalizationsRu extends AppLocalizations {
       'Это даёт управление организацией, но не доступ к содержимому её хранилищ.';
 
   @override
+  String get adminOrgAddMember => 'Добавить участника';
+
+  @override
+  String get adminOrgFindUser => 'Поиск по имени или почте';
+
+  @override
+  String get adminOrgChooseTeams => 'Выберите команды';
+
+  @override
+  String get adminOrgAddHint =>
+      'Можно выбрать несколько команд или добавить только в организацию.';
+
+  @override
+  String get adminOrgKeepTeams =>
+      'Можно выбрать ещё команды. Текущие команды и роль сохранятся.';
+
+  @override
+  String get adminOrgAlreadyJoined => 'Уже состоит';
+
+  @override
+  String adminOrgAdded(String user) {
+    return 'Обновлено участие для $user';
+  }
+
+  @override
+  String get adminOrgAddMissing =>
+      'Аккаунт или команда недоступны. Выберите заново.';
+
+  @override
+  String get adminOrgAddLimit =>
+      'Достигнут лимит участников организации или организаций аккаунта.';
+
+  @override
+  String adminOrgMembershipEvent(String actor, String subject) {
+    return '$actor добавил(а) $subject в организацию или команды';
+  }
+
+  @override
+  String get auditOrganizationMembershipAdded =>
+      'Участник добавлен в организацию или команду';
+
+  @override
   String get adminOrgMemberRequired =>
       'Эта учётная запись больше не является активным участником.';
 

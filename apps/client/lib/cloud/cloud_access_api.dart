@@ -208,6 +208,15 @@ class CloudAccessApi {
   );
   Future<Map<String, dynamic>> adminOrganization(String orgId) =>
       _api.get('/api/v1/admin/organizations/$orgId');
+  Future<Map<String, dynamic>> adminAddOrganizationMember(
+    String orgId,
+    String userId, {
+    required List<String> teamIds,
+    String? loginVerifier,
+  }) => _api.put('/api/v1/admin/organizations/$orgId/members/$userId', {
+    'team_ids': teamIds,
+    'login_verifier': ?loginVerifier,
+  });
   Future<Map<String, dynamic>> adminCreateOrganizationInvitation(
     String orgId, {
     required String role,

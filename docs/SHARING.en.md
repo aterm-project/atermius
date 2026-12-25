@@ -31,6 +31,7 @@ A team Vault is an encrypted Vault that belongs to an organization. Use it to ha
 - **Remove a Vault from the organization**: only the Vault owner can. The server blocks access that came through the organization at once; direct Vault members keep theirs. The owner still needs to rotate the Vault key.
 - **Activity**: owners and administrators can see changes to members, teams, invitations, Vaults and grants. Vault names are encrypted, so the server's log holds only the Vault ID.
 - **Instance administrators**: **Organizations** in the administration pages lists every organization, lets administrators create member invitations, and can make an active member, or the administrator themselves, an owner (to take over an organization with no usable owner). This gives control of the organization and no Vault key.
+- In **Administration → Organizations**, open an organization and choose **Add member**. Find an active account by username or email and select any number of teams. Opening the picker from a team preselects it. Existing roles and memberships stay in place. No invitation is required. Vault owners still deliver keys separately.
 - **Deleting an account**: it is refused while you are the only active owner of an organization that has other members; make another member an owner first. Otherwise the organization stays for the remaining members. When the account is purged, an organization with no member left is removed.
 
 ## Temporary browser links

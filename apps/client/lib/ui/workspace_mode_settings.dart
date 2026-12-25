@@ -8,6 +8,7 @@ import '../platform/server_hosted.dart';
 import '../storage/workspace_mode.dart';
 import 'app_notice.dart';
 import 'ios_native/ios_native.dart';
+import 'settings_controls.dart';
 import 'settings_scaffold.dart';
 
 class WorkspaceModeScope extends InheritedWidget {
@@ -253,9 +254,7 @@ class WorkspaceModeSettings extends StatelessWidget {
                   : l10n.theAppOpensInTheCurrent,
             ),
             const SizedBox(height: 12),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
+            SettingsActions(
               children: [
                 if (showICloudOption && mode != WorkspaceMode.icloud)
                   OutlinedButton.icon(

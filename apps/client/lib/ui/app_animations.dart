@@ -178,7 +178,8 @@ class AppAnimationsSetting extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            SwitchListTile(
+            appSwitchListTile(
+              context,
               key: const ValueKey('app_animations_switch'),
               contentPadding: EdgeInsets.zero,
               title: Text(l10n.appAnimationsTitle),

@@ -3205,6 +3205,7 @@ async fn instance_info(
                 c.push("organizations");
                 c.push("organizations_v2");
                 c.push("admin_org_invitations_v1");
+                c.push("admin_org_members_v1");
             }
             if !state.pg_sync_only {
                 c.push("instance_roles_v1");

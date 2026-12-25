@@ -55,6 +55,7 @@ import 'remote_access_pin_dialogs.dart';
 import 'remote_access_settings.dart';
 import 'mcp_ui_scope.dart';
 import 'mcp_ui_semantics.dart';
+import 'settings_controls.dart';
 import 'settings_scaffold.dart';
 import 'page_kit.dart';
 import '../console/local_console.dart';
@@ -17603,49 +17604,28 @@ class _AuditPage extends StatelessWidget {
 
   final AppController app;
 
-  /// Account / current Vault switch. Chips rather than a segmented button:
-  /// they wrap onto a second line instead of clipping long labels (Russian)
-  /// on a phone.
-  Widget _scopeSwitcher(BuildContext context) {
-    Widget chip(AuditScope scope, IconData icon, String label) {
-      final selected = app.auditScope == scope;
-      return ChoiceChip(
-        showCheckmark: false,
-        avatar: Icon(
-          icon,
-          size: 16,
-          color: selected
-              ? context.palette.onAccentContainer
-              : context.palette.muted,
+  Widget _scopeSwitcher(BuildContext context) => SizedBox(
+    width: 292,
+    child: SettingsSegments<AuditScope>(
+      value: app.auditScope,
+      enabled: !app.auditLoading,
+      onChanged: app.selectAuditScope,
+      options: [
+        (
+          value: AuditScope.account,
+          key: const ValueKey('audit_scope_account'),
+          label: context.l10n.account2,
+          icon: Icons.person_outline,
         ),
-        label: Text(label),
-        // The theme's chip label style carries no font family; start from
-        // the text theme so the label uses the app font.
-        labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-          color: selected
-              ? context.palette.onAccentContainer
-              : context.palette.text,
-        ),
-        selected: selected,
-        onSelected: app.auditLoading
-            ? null
-            : (_) => app.selectAuditScope(scope),
-      );
-    }
-
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        chip(AuditScope.account, Icons.person_outline, context.l10n.account2),
-        chip(
-          AuditScope.activeVault,
-          Icons.lock_outline,
-          context.l10n.currentVault3,
+        (
+          value: AuditScope.activeVault,
+          key: const ValueKey('audit_scope_vault'),
+          label: context.l10n.currentVault3,
+          icon: Icons.lock_outline,
         ),
       ],
-    );
-  }
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -18368,6 +18348,8 @@ String _instanceAdminAuditActionLabel(String action) => switch (action) {
   'instance.organization_owner_set' => currentL10n.auditOrganizationOwnerSet,
   'instance.organization_invitation_created' =>
     currentL10n.auditOrganizationInvitationCreated,
+  'instance.organization_membership_added' =>
+    currentL10n.auditOrganizationMembershipAdded,
   'instance.organization_member_removed' =>
     currentL10n.auditOrganizationMemberRemoved,
   'instance.credential_escrow_key_created' => currentL10n.auditEscrowKeyCreated,
@@ -20110,55 +20092,50 @@ class _SettingsPage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                  SettingsActions(
                     children: [
-                    OutlinedButton.icon(
-                      onPressed: app.vaultLifecycleBusy
-                          ? null
-                          : () => _refreshVaultStates(context, app),
-                      icon: const Icon(Icons.refresh_rounded),
-                      label: Text(context.l10n.refreshVaultStates),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => _createVault(context, app),
-                      icon: const Icon(Icons.create_new_folder_outlined),
-                      label: Text(
-                        app.activeVault == null
-                            ? context.l10n.createEncryptedVault
-                            : context.l10n.createAnotherVault,
-                      ),
-                    ),
-                    if (app.activeVault?.role == 'owner' ||
-                        app.isActingVaultManager(app.activeVault))
                       OutlinedButton.icon(
-                        onPressed: app.activeVault?.canWrite == true
-                            ? () => _inviteVaultMember(context, app)
-                            : null,
-                        icon: const Icon(Icons.group_add_outlined),
-                        label: Text(context.l10n.inviteMember),
-                      ),
-                    if (app.activeVault != null) ...[
-                        OutlinedButton.icon(
-                        onPressed: app.vaultMembershipBusy
+                        onPressed: app.vaultLifecycleBusy
                             ? null
-                            : () => _manageVaultMembers(context, app),
-                        icon: const Icon(Icons.manage_accounts_outlined),
+                            : () => _refreshVaultStates(context, app),
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: Text(context.l10n.refreshVaultStates),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => _createVault(context, app),
+                        icon: const Icon(Icons.create_new_folder_outlined),
                         label: Text(
-                          app.canManageVaultMembers(app.activeVault)
-                              ? context.l10n.manageVaultMembers
-                              : context.l10n.viewVaultMembers,
+                          app.activeVault == null
+                              ? context.l10n.createEncryptedVault
+                              : context.l10n.createAnotherVault,
                         ),
                       ),
-                    ],
-                    OutlinedButton.icon(
-                      onPressed: () => _acceptVaultInvitation(context, app),
-                      icon: const Icon(Icons.mark_email_read_outlined),
-                      label: Text(context.l10n.acceptInvitation),
-                    ),
+                      if (app.activeVault?.role == 'owner' ||
+                          app.isActingVaultManager(app.activeVault))
+                        OutlinedButton.icon(
+                          onPressed: app.activeVault?.canWrite == true
+                              ? () => _inviteVaultMember(context, app)
+                              : null,
+                          icon: const Icon(Icons.group_add_outlined),
+                          label: Text(context.l10n.inviteMember),
+                        ),
+                      OutlinedButton.icon(
+                        onPressed: () => _acceptVaultInvitation(context, app),
+                        icon: const Icon(Icons.mark_email_read_outlined),
+                        label: Text(context.l10n.acceptInvitation),
+                      ),
                     ],
                   ),
+                  if (app.activeVault != null)
+                    SettingsLink(
+                      onTap: app.vaultMembershipBusy
+                          ? null
+                          : () => _manageVaultMembers(context, app),
+                      icon: Icons.manage_accounts_outlined,
+                      label: app.canManageVaultMembers(app.activeVault)
+                          ? context.l10n.manageVaultMembers
+                          : context.l10n.viewVaultMembers,
+                    ),
                 ],
               ),
             ),
@@ -20990,9 +20967,7 @@ class _InstanceAdminMetricsCredentialCard extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            SettingsActions(
               children: [
                 FilledButton.icon(
                   key: const ValueKey('admin-metrics-credential-rotate'),
@@ -21227,34 +21202,37 @@ class _InstanceAdminBackupReplicationCard extends StatelessWidget {
               ],
             ],
             const SizedBox(height: 10),
-            OutlinedButton.icon(
-              key: const ValueKey('admin-backup-replication-refresh'),
-              onPressed: controlsBusy
-                  ? null
-                  : () => unawaited(
-                      app.loadInstanceAdminBackupReplicationStatus(),
-                    ),
-              icon: const Icon(Icons.refresh_rounded),
-              label: Text(
-                status == null
-                    ? context.l10n.loadReplicationStatus
-                    : context.l10n.refreshReplicationStatus,
-              ),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              key: const ValueKey('admin-backup-replication-preflight'),
-              onPressed: controlsBusy
-                  ? null
-                  : () => unawaited(app.checkInstanceAdminBackupBucketAccess()),
-              icon: bucketCheckLoading
-                  ? const SizedBox(
-                      width: 17,
-                      height: 17,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.fact_check_outlined),
-              label: Text(context.l10n.checkBucketAccess),
+            SettingsActions(
+              children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('admin-backup-replication-refresh'),
+                  onPressed: controlsBusy
+                      ? null
+                      : () => unawaited(
+                          app.loadInstanceAdminBackupReplicationStatus(),
+                        ),
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: Text(
+                    status == null
+                        ? context.l10n.loadReplicationStatus
+                        : context.l10n.refreshReplicationStatus,
+                  ),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('admin-backup-replication-preflight'),
+                  onPressed: controlsBusy
+                      ? null
+                      : () => unawaited(app.checkInstanceAdminBackupBucketAccess()),
+                  icon: bucketCheckLoading
+                      ? const SizedBox(
+                          width: 17,
+                          height: 17,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.fact_check_outlined),
+                  label: Text(context.l10n.checkBucketAccess),
+                ),
+              ],
             ),
           ],
         ),
@@ -23129,19 +23107,27 @@ class _AdminUsersSectionState extends State<_AdminUsersSection> {
     children: [
       Align(
         alignment: AlignmentDirectional.centerStart,
-        child: SegmentedButton<bool>(
-          key: const ValueKey('admin_users_tabs'),
-          showSelectedIcon: false,
-          segments: [
-            ButtonSegment(value: false, label: Text(context.l10n.accounts)),
-            ButtonSegment(
-              value: true,
-              label: Text(context.l10n.cloudAccessInvitations),
-            ),
-          ],
-          selected: {_invitations},
-          onSelectionChanged: (value) =>
-              setState(() => _invitations = value.single),
+        child: SizedBox(
+          width: 320,
+          child: SettingsSegments<bool>(
+            key: const ValueKey('admin_users_tabs'),
+            value: _invitations,
+            options: [
+              (
+                value: false,
+                key: const ValueKey('admin_users_accounts'),
+                label: context.l10n.accounts,
+                icon: Icons.people_outline_rounded,
+              ),
+              (
+                value: true,
+                key: const ValueKey('admin_users_invitations'),
+                label: context.l10n.cloudAccessInvitations,
+                icon: Icons.mail_outline_rounded,
+              ),
+            ],
+            onChanged: (value) => setState(() => _invitations = value),
+          ),
         ),
       ),
       if (_invitations)
@@ -24500,76 +24486,65 @@ class _AdminAccountDetails extends StatelessWidget {
           )
         else ...[
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              if (actionsAllowed &&
-                  app.canInstance(InstanceCapability.accountsWrite)) ...[
-              OutlinedButton.icon(
-                onPressed: !actionsEnabled
-                    ? null
-                    : () => unawaited(
-                        _confirmAdminAccountStatus(
-                          context,
-                          app,
-                          account,
+          if (actionsAllowed && app.canInstance(InstanceCapability.accountsWrite))
+            SettingsActions(
+              children: [
+                OutlinedButton.icon(
+                  onPressed: !actionsEnabled
+                      ? null
+                      : () => unawaited(
+                          _confirmAdminAccountStatus(
+                            context,
+                            app,
+                            account,
+                            account.status == 'active'
+                                ? 'disabled'
+                                : 'active',
+                            reauth,
+                          ),
+                        ),
+                  icon: isBusy
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
                           account.status == 'active'
-                              ? 'disabled'
-                              : 'active',
-                          reauth,
+                              ? Icons.block_outlined
+                              : Icons.check_circle_outline,
                         ),
-                      ),
-                icon: isBusy
-                    ? const SizedBox(
-                        width: 15,
-                        height: 15,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Icon(
-                        account.status == 'active'
-                            ? Icons.block_outlined
-                            : Icons.check_circle_outline,
-                      ),
-                label: Text(
-                  account.status == 'active'
-                      ? context.l10n.disableAccount
-                      : context.l10n.adminPanelReEnableAccount,
+                  label: Text(
+                    account.status == 'active'
+                        ? context.l10n.disableAccount
+                        : context.l10n.adminPanelReEnableAccount,
+                  ),
                 ),
-              ),
-              TextButton.icon(
-                onPressed: !actionsEnabled
-                    ? null
-                    : () => unawaited(
-                        _confirmAdminAccountSessionRevocation(
-                          context,
-                          app,
-                          account,
-                          reauth,
+                OutlinedButton.icon(
+                  onPressed: !actionsEnabled
+                      ? null
+                      : () => unawaited(
+                          _confirmAdminAccountSessionRevocation(
+                            context,
+                            app,
+                            account,
+                            reauth,
+                          ),
                         ),
-                      ),
-                icon: const Icon(Icons.logout_rounded),
-                label: Text(context.l10n.revokeAllSessions),
-              ),
+                  icon: const Icon(Icons.logout_rounded),
+                  label: Text(context.l10n.revokeAllSessions),
+                ),
               ],
-              OutlinedButton.icon(
-                onPressed:
-                    app.adminAccountActionBusyId != null ||
-                        app.adminAccountsLoading
-                    ? null
-                    : () => unawaited(
-                        app.toggleAdminAccountSessions(
-                          userId: account.userId),
-                      ),
-                icon: Icon(
-                  expanded
-                      ? Icons.expand_less_rounded
-                      : Icons.devices_other_rounded,
-                ),
-                label: Text(expanded ? context.l10n.hideSessions : context.l10n.viewSessions,
-                ),
-              ),
-            ],
+            ),
+          SettingsLink(
+            onTap: app.adminAccountActionBusyId != null || app.adminAccountsLoading
+                ? null
+                : () => unawaited(
+                    app.toggleAdminAccountSessions(userId: account.userId),
+                  ),
+            icon: Icons.devices_other_rounded,
+            expanded: expanded,
+            label: expanded ? context.l10n.hideSessions : context.l10n.viewSessions,
           ),
         ],
         if (expanded && !isCurrentAccount && !isDeleting)
@@ -27206,9 +27181,7 @@ class _AccountRecoveryPanelState extends State<_AccountRecoveryPanel> {
               Text(_notice!, style: TextStyle(color: context.palette.lime)),
             ],
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            SettingsActions(
               children: [
                 FilledButton.tonalIcon(
                   key: const ValueKey('account_recovery_configure'),

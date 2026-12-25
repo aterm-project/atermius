@@ -119,7 +119,8 @@ class TabDuplicateSetting extends StatelessWidget {
               l10n.tabSettingsTitle,
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            SwitchListTile(
+            appSwitchListTile(
+              context,
               key: const ValueKey('tab_duplicate_switch_to_copy'),
               contentPadding: EdgeInsets.zero,
               title: Text(l10n.tabDuplicateSwitchToCopy),

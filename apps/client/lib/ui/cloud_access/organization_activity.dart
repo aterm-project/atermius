@@ -163,6 +163,7 @@ String organizationEventText(
     'org.created' => l10n.orgManageEventCreated(actor),
     'org.renamed' => l10n.orgManageEventRenamed(actor),
     'org.member_role_changed' => l10n.orgManageEventRoleChanged(actor, subject),
+    'org.membership_added' => l10n.adminOrgMembershipEvent(actor, subject),
     'org.member_removed' => l10n.orgManageEventMemberRemoved(actor, subject),
     'org.member_left' => l10n.orgManageEventMemberLeft(actor),
     'org.owner_set_by_admin' => l10n.orgManageEventOwnerSet(actor, subject),

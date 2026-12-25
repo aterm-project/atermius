@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import 'app_density.dart';
 import 'app_theme.dart';
 import 'ios_native/ios_native.dart';
+import 'settings_controls.dart';
 import 'settings_scaffold.dart';
 import 'surfaces.dart';
 
@@ -482,10 +483,14 @@ class _RoleBlocked extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 14),
-            FilledButton(
-              key: const ValueKey('admin_role_blocked_set_up'),
-              onPressed: onSetUp,
-              child: Text(context.l10n.adminRoleBlockedButton),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: SettingsLink(
+                key: const ValueKey('admin_role_blocked_set_up'),
+                onTap: onSetUp,
+                icon: Icons.shield_outlined,
+                label: context.l10n.adminRoleBlockedButton,
+              ),
             ),
             const SizedBox(height: 8),
             TextButton(

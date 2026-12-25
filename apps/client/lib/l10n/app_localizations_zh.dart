@@ -18926,6 +18926,43 @@ class AppLocalizationsZh extends AppLocalizations {
   String get adminOrgOwnerConfirm => '这会授予组织的管理权，但无法访问其中保险库的内容。';
 
   @override
+  String get adminOrgAddMember => '添加成员';
+
+  @override
+  String get adminOrgFindUser => '搜索用户名或邮箱';
+
+  @override
+  String get adminOrgChooseTeams => '选择团队';
+
+  @override
+  String get adminOrgAddHint => '可多选团队。不选则仅加入组织。';
+
+  @override
+  String get adminOrgKeepTeams => '可继续加入其他团队，已加入的团队和原角色会保留。';
+
+  @override
+  String get adminOrgAlreadyJoined => '已加入';
+
+  @override
+  String adminOrgAdded(String user) {
+    return '已更新 $user 的成员资格';
+  }
+
+  @override
+  String get adminOrgAddMissing => '账户或团队已不可用，请重新选择。';
+
+  @override
+  String get adminOrgAddLimit => '组织成员数或该账户加入的组织数已达上限。';
+
+  @override
+  String adminOrgMembershipEvent(String actor, String subject) {
+    return '$actor 将 $subject 加入了组织或团队';
+  }
+
+  @override
+  String get auditOrganizationMembershipAdded => '添加组织或团队成员';
+
+  @override
   String get adminOrgMemberRequired => '该账户已不是可用成员。';
 
   @override

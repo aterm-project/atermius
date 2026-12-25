@@ -21,9 +21,9 @@ import 'apple_hig.dart';
 import 'ios_native/ios_native.dart';
 import 'mcp_activity_panel.dart';
 import 'responsive_layout.dart';
+import 'settings_controls.dart';
 import 'settings_scaffold.dart';
 import 'surfaces.dart';
-import 'whole_words.dart';
 
 /// Localized name of an MCP access level, shared by every MCP surface.
 String mcpAccessModeLabel(AppLocalizations l10n, McpAccessMode mode) =>
@@ -1618,7 +1618,7 @@ class _McpSettingsPanelState extends State<McpSettingsPanel> {
                 l10n.mcpListenScope,
                 KeyedSubtree(
                   key: const ValueKey('mcp_bind'),
-                  child: _Segments<McpBindMode>(
+                  child: SettingsSegments<McpBindMode>(
                     value: _bindMode,
                     enabled: !listenLocked,
                     onChanged: _selectBindMode,
@@ -1892,7 +1892,7 @@ class _McpSettingsPanelState extends State<McpSettingsPanel> {
             builder: (context, constraints) => _LabeledRow(
               label: l10n.mcpDefaultAccessTitle,
               controlWidth: _controlWidth(constraints.maxWidth),
-              control: _Segments<McpAccessMode>(
+              control: SettingsSegments<McpAccessMode>(
                 // Nothing is chosen until the policy is known.
                 value: ready ? defaultMode : null,
                 enabled: ready && !_defaultPending,
@@ -2385,166 +2385,6 @@ class _StatusRow extends StatelessWidget {
                 Text(value, style: TextStyle(color: palette.muted)),
                 const SizedBox(width: 4),
                 Icon(Icons.chevron_right, size: 20, color: palette.muted),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// A sliding segmented control on the app's surfaces: one filled track, the
-/// chosen segment an accent block that slides to the next choice. No lines
-/// between segments, corners concentric with the track, and labels may wrap
-/// to a second line where a phone leaves a segment little room.
-class _Segments<T extends Object> extends StatelessWidget {
-  const _Segments({
-    required this.value,
-    required this.options,
-    required this.onChanged,
-    this.enabled = true,
-  });
-
-  /// The chosen option; null shows none.
-  final T? value;
-  final List<({T value, Key key, String label, IconData? icon})> options;
-  final ValueChanged<T> onChanged;
-  final bool enabled;
-
-  /// Space between the track's edge and the block inside it.
-  static const _inset = 3.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final density = AppDensity.of(context);
-    final style = Theme.of(context).textTheme.labelLarge;
-    final radius = density.radiusMd;
-    final blockRadius = BorderRadius.circular(concentricRadius(radius, _inset));
-    final chosen = options.indexWhere((option) => option.value == value);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // An icon only where the label still fits beside it.
-        final icons = constraints.maxWidth / options.length >= 112;
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: palette.fill,
-            borderRadius: BorderRadius.circular(radius),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(_inset),
-            child: Stack(
-              children: [
-                if (chosen >= 0)
-                  Positioned.fill(
-                    child: AnimatedAlign(
-                      duration: AppMotion.duration(
-                        context,
-                        MotionDurations.standard,
-                      ),
-                      curve: MotionCurves.move,
-                      alignment: AlignmentDirectional(
-                        options.length < 2
-                            ? 0
-                            : 2 * chosen / (options.length - 1) - 1,
-                        0,
-                      ),
-                      child: FractionallySizedBox(
-                        widthFactor: 1 / options.length,
-                        heightFactor: 1,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: enabled
-                                ? palette.accentContainer
-                                : palette.fill,
-                            borderRadius: blockRadius,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final option in options)
-                        Expanded(
-                          child: _segment(
-                            option,
-                            style,
-                            radius: blockRadius,
-                            minHeight: density.isCompact
-                                ? density.controlHeight - 2 * _inset
-                                : 48,
-                            icons: icons,
-                            color: !enabled
-                                ? palette.muted.withValues(alpha: .5)
-                                : option.value == value
-                                ? palette.onAccentContainer
-                                : palette.text,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _segment(
-    ({T value, Key key, String label, IconData? icon}) option,
-    TextStyle? style, {
-    required BorderRadius radius,
-    required double minHeight,
-    required bool icons,
-    required Color color,
-  }) {
-    final selected = option.value == value;
-    return Semantics(
-      key: option.key,
-      button: true,
-      enabled: enabled,
-      selected: selected,
-      inMutuallyExclusiveGroup: true,
-      child: InkWell(
-        borderRadius: radius,
-        onTap: enabled
-            ? () {
-                if (!selected) onChanged(option.value);
-              }
-            : null,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: minHeight),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (icons)
-                  if (option.icon case final icon?) ...[
-                    Icon(icon, size: 16, color: color),
-                    const SizedBox(width: 6),
-                  ],
-                Flexible(
-                  child: WholeWords(
-                    child: Text(
-                      option.label,
-                      textAlign: TextAlign.center,
-                      style: style?.copyWith(
-                        color: color,
-                        height: 1.2,
-                        fontWeight: selected
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ),
               ],
             ),
           ),

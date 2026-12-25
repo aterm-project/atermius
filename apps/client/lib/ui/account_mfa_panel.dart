@@ -4,10 +4,11 @@ import 'package:flutter/services.dart';
 import '../app_controller.dart';
 import '../api/api_client.dart';
 import 'app_motion.dart';
-import 'app_theme.dart';
 import '../l10n/l10n.dart';
 import 'app_density.dart';
+import 'app_theme.dart';
 import 'password_field.dart';
+import 'settings_controls.dart';
 
 const _totpCodePattern = r'^[0-9]{6}$';
 
@@ -591,9 +592,7 @@ class _AccountMfaPanelState extends State<AccountMfaPanel> {
                 Text(_notice!, style: TextStyle(color: context.palette.teal)),
               ],
               const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              SettingsActions(
                 children: [
                   if (enabled != true)
                     FilledButton.tonalIcon(

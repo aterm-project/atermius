@@ -89,8 +89,6 @@ void main() {
         'member@example.test',
         'disabled@example.test',
         'Operations',
-        currentL10n.adminOrgVaultId('99999999'),
-        currentL10n.adminOrgVaultOwner('owner@example.test'),
       ]) {
         expect(
           find.descendant(of: drawer, matching: find.text(text)),
@@ -103,8 +101,93 @@ void main() {
       expect(_makeOwner(_ownerId), findsNothing);
       expect(_makeOwner(_disabledId), findsNothing);
       expect(_takeOver, findsOneWidget);
+      await _tap(tester, find.byKey(const ValueKey('admin_org_tab_2')));
+      expect(
+        find.text(currentL10n.adminOrgVaultId('99999999')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(currentL10n.adminOrgVaultOwner('owner@example.test')),
+        findsOneWidget,
+      );
     });
   });
+
+  testWidgets(
+    'find an active account by email across pages and add to two teams',
+    (tester) async {
+      await _with(tester, (h) async {
+        await _open(tester);
+        await _tap(tester, _row(_orgId));
+        await _tap(tester, find.byKey(const ValueKey('admin_org_add')));
+        expect(
+          find.byKey(const ValueKey('admin_org_account_$_disabledId')),
+          findsNothing,
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('admin_org_account_search')),
+          'NEW@',
+        );
+        await tester.pumpAndSettle();
+        expect(h.api.accountOffsets, [0, 2]);
+        await _tap(
+          tester,
+          find.byKey(const ValueKey('admin_org_account_$_adminId')),
+        );
+        for (final id in ['t1', 't2']) {
+          await _tap(tester, find.byKey(ValueKey('admin_org_team_choice_$id')));
+        }
+        final calls = h.api.detailCalls;
+        final lists = h.api.offsets.length;
+        await _tap(tester, find.byKey(const ValueKey('admin_org_add_confirm')));
+        expect(h.api.memberWrites, [
+          ('/api/v1/admin/organizations/$_orgId/members/$_adminId', 't1,t2'),
+        ]);
+        expect(h.api.invitationWrites, isEmpty);
+        expect(h.api.ownerWrites, isEmpty);
+        expect(h.api.detailCalls, calls + 1);
+        expect(h.api.offsets.length, lists + 1);
+        expect(find.text('Operations · Engineering'), findsOneWidget);
+      });
+    },
+  );
+
+  testWidgets(
+    'team shortcut preselects the team, keeps existing memberships at 360px',
+    (tester) async {
+      await _with(tester, (h) async {
+        tester.view.physicalSize = const Size(360, 720);
+        await tester.pumpAndSettle();
+        await _open(tester);
+        await _tap(tester, _row(_orgId));
+        await _tap(tester, find.byKey(const ValueKey('admin_org_tab_1')));
+        await _tap(tester, find.byKey(const ValueKey('admin_org_team_add_t2')));
+        await _tap(
+          tester,
+          find.byKey(const ValueKey('admin_org_account_$_memberId')),
+        );
+        final oldTeam = tester.widget<CheckboxListTile>(
+          find.byKey(const ValueKey('admin_org_team_choice_t1')),
+        );
+        expect(oldTeam.value, isTrue);
+        expect(oldTeam.onChanged, isNull);
+        expect(
+          tester
+              .widget<CheckboxListTile>(
+                find.byKey(const ValueKey('admin_org_team_choice_t2')),
+              )
+              .value,
+          isTrue,
+        );
+        await _tap(tester, find.byKey(const ValueKey('admin_org_add_confirm')));
+        expect(h.api.memberWrites.single, (
+          '/api/v1/admin/organizations/$_orgId/members/$_memberId',
+          't2',
+        ));
+        expect(tester.takeException(), isNull);
+      });
+    },
+  );
 
   testWidgets('administrator invites from organization details', (
     tester,
@@ -136,6 +219,7 @@ void main() {
         await _open(tester);
         await _tap(tester, _row(_orgId));
         expect(find.byKey(const ValueKey('admin_org_invite')), findsNothing);
+        expect(find.byKey(const ValueKey('admin_org_add')), findsNothing);
       },
     );
   });
@@ -360,6 +444,7 @@ Future<void> _with(
     'organizations',
     'organizations_v2',
     'admin_org_invitations_v1',
+    'admin_org_members_v1',
   ],
 }) async {
   final sodium = await SodiumSumoInit.init();
@@ -412,6 +497,8 @@ class _Api extends ApiClient {
       );
 
   final offsets = <int>[];
+  final memberWrites = <(String, String)>[];
+  final accountOffsets = <int>[];
   final ownerWrites = <(String, String)>[];
   final invitationWrites = <(String, String?, String)>[];
   final owners = <String>{_ownerId};
@@ -427,7 +514,7 @@ class _Api extends ApiClient {
     'name': id == _orgId ? 'Example Works' : 'Orphaned organization',
     'created_at': '2026-09-29T12:30:00Z',
     'member_count': 3,
-    'team_count': 1,
+    'team_count': 2,
     'vault_count': 1,
     'active_owner_count': id == _orgId ? 1 : 0,
     'owner_usernames': id == _orgId ? ['owner@example.test'] : <String>[],
@@ -438,8 +525,39 @@ class _Api extends ApiClient {
     'username': name,
     'role': owners.contains(id) ? 'owner' : 'member',
     'status': status,
+    'team_ids': id == _memberId
+        ? ['t1']
+        : id == _adminId
+        ? ['t1', 't2']
+        : [],
     'joined_at': '2026-09-29T12:30:00Z',
   };
+
+  @override
+  Future<AdminAccountPage> adminAccounts({
+    int limit = 50,
+    int offset = 0,
+  }) async {
+    accountOffsets.add(offset);
+    final accounts = [
+      for (final id in [_memberId, _disabledId, _adminId])
+        AdminAccountMetadata(
+          userId: id,
+          username: id == _adminId ? 'alex' : 'other',
+          email: id == _adminId ? 'new@example.test' : null,
+          status: id == _disabledId ? 'disabled' : 'active',
+          createdAt: DateTime.utc(2026),
+          activeDeviceCount: 0,
+          activeSessionCount: 0,
+        ),
+    ];
+    return AdminAccountPage(
+      accounts: accounts.skip(offset).take(2).toList(),
+      total: 3,
+      limit: 2,
+      offset: offset,
+    );
+  }
 
   @override
   Future<Map<String, dynamic>> get(
@@ -471,11 +589,12 @@ class _Api extends ApiClient {
           _member(_ownerId, 'owner@example.test', 'active'),
           _member(_memberId, 'member@example.test', 'active'),
           _member(_disabledId, 'disabled@example.test', 'disabled'),
-          if (owners.contains(_adminId))
+          if (owners.contains(_adminId) || memberWrites.isNotEmpty)
             _member(_adminId, 'admin@example.test', 'active'),
         ],
         'teams': [
-          {'team_id': 't1', 'name': 'Operations', 'member_count': 2},
+          {'team_id': 't1', 'name': 'Operations', 'member_count': 1},
+          {'team_id': 't2', 'name': 'Engineering', 'member_count': 0},
         ],
         'vaults': [
           {'vault_id': _vaultId, 'owner_username': 'owner@example.test'},
@@ -507,6 +626,10 @@ class _Api extends ApiClient {
     String path,
     Map<String, Object?> body,
   ) async {
+    if (path.contains('/members/')) {
+      memberWrites.add((path, (body['team_ids'] as List).join(',')));
+      return {'role': 'member'};
+    }
     final orgId = path.split('/')[5];
     ownerWrites.add((orgId, body['user_id'] as String));
     if (ownerGate case final gate?) await gate.future;

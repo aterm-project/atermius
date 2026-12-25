@@ -21,6 +21,7 @@ import 'app_notice.dart';
 import 'app_theme.dart';
 import 'remote_access_pin_dialogs.dart';
 import 'remote_access_sessions_view.dart';
+import 'settings_controls.dart';
 import 'settings_scaffold.dart';
 
 /// Section id of Settings › Remote Access & Security. The MCP page's
@@ -512,9 +513,7 @@ class _RemoteAccessSettingsViewState extends State<RemoteAccessSettingsView> {
               icon: Icons.warning_amber_rounded,
             ),
           SizedBox(height: density.space4),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          SettingsActions(
             children: [
               OutlinedButton(
                 key: const ValueKey('remote_pin_change'),

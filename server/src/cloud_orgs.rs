@@ -19,9 +19,9 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::{ApiError, AppState, auth::AuthUser, cloud};
 
-const MAX_ORGS_PER_USER: i64 = 50;
-const MAX_ORG_MEMBERS: i64 = 1000;
-const MAX_TEAMS_PER_ORG: i64 = 200;
+pub(crate) const MAX_ORGS_PER_USER: i64 = 50;
+pub(crate) const MAX_ORG_MEMBERS: i64 = 1000;
+pub(crate) const MAX_TEAMS_PER_ORG: i64 = 200;
 const DEFAULT_INVITATION_SECONDS: i64 = 7 * 24 * 60 * 60;
 const MAX_INVITATION_SECONDS: i64 = 14 * 24 * 60 * 60;
 const MAX_SEALED_TOKEN_CHARS: usize = 256;
@@ -93,7 +93,8 @@ pub(crate) fn routes() -> Router<AppState> {
         )
         .route(
             "/api/v1/admin/organizations/{org_id}/members/{user_id}",
-            axum::routing::delete(crate::cloud_orgs_admin::remove_organization_member),
+            put(crate::cloud_orgs_admin::add_organization_member)
+                .delete(crate::cloud_orgs_admin::remove_organization_member),
         )
         .route(
             "/api/v1/admin/organizations/{org_id}/invitations",
@@ -121,7 +122,7 @@ fn org_role_required() -> ApiError {
     ApiError::forbidden("ORG_ROLE_REQUIRED", "organization owner or admin role is required")
 }
 
-fn invalid(message: &str) -> ApiError {
+pub(crate) fn invalid(message: &str) -> ApiError {
     ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "ORG_REQUEST_INVALID", message)
 }
 

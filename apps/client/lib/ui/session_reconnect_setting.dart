@@ -51,7 +51,8 @@ class SessionReconnectSetting extends StatelessWidget {
               l10n.sessionReconnectTitle,
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            SwitchListTile(
+            appSwitchListTile(
+              context,
               key: const ValueKey('session_reconnect_switch'),
               contentPadding: EdgeInsets.zero,
               title: WholeWords(child: Text(l10n.sessionReconnectSwitch)),

@@ -5583,6 +5583,40 @@ paths:
     parameters:
       - {$ref: '#/components/parameters/OrgId'}
       - {$ref: '#/components/parameters/OrgUserId'}
+    put:
+      summary: Add an active account to an organization and zero or more of its teams
+      description: Advertised by admin_org_members_v1. Requires organizations.write and reauthentication for stored administrators. Preserves existing roles and teams. Does not deliver Vault keys.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [team_ids]
+              properties:
+                team_ids: {type: array, uniqueItems: true, maxItems: 200, items: {type: string, format: uuid}}
+                login_verifier: {type: string}
+      responses:
+        '200':
+          description: Membership ensured
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [org_id, user_id, role, added_team_ids]
+                properties:
+                  org_id: {type: string, format: uuid}
+                  user_id: {type: string, format: uuid}
+                  role: {$ref: '#/components/schemas/OrgRole'}
+                  added_team_ids: {type: array, items: {type: string, format: uuid}}
+        '401': {description: AUTH_REQUIRED or REAUTH_REQUIRED}
+        '403': {description: INSTANCE_ADMIN_REQUIRED, INSTANCE_ADMIN_MFA_REQUIRED or INSTANCE_ROLE_PROTECTED}
+        '404': {description: Organization, active account or team not found}
+        '409': {description: ORG_LIMIT or ORG_MEMBER_LIMIT}
+        '422': {description: ORG_REQUEST_INVALID}
+        '429': {description: RATE_LIMITED}
+        '503': {description: ORGANIZATIONS_DISABLED}
     delete:
       summary: Remove a member of an organization (instance administrators)
       description: SQLite only; advertised by instance_roles_v1. Needs organizations.write. login_verifier is required for a stored admin and optional for root. Unless detach_vaults is true the removal is refused while the member owns attached Vaults.
@@ -5941,6 +5975,7 @@ components:
                   username: {type: string}
                   role: {$ref: '#/components/schemas/OrgRole'}
                   status: {type: string, enum: [active, disabled, deleting]}
+                  team_ids: {type: array, items: {type: string, format: uuid}, description: Present with admin_org_members_v1}
                   joined_at: {type: string, format: date-time}
             teams:
               type: array

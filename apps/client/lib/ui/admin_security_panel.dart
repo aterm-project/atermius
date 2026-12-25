@@ -286,7 +286,8 @@ class _InstanceAdminSecurityPanelState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      SwitchListTile(
+                      appSwitchListTile(
+                        context,
                         contentPadding: EdgeInsets.zero,
                         title: Text(l10n.deviceCodeSignInTitle),
                         value: _deviceLoginEnabled,
@@ -303,7 +304,8 @@ class _InstanceAdminSecurityPanelState
                         enabled: !busy,
                       ),
                       const SizedBox(height: 12),
-                      SwitchListTile(
+                      appSwitchListTile(
+                        context,
                         contentPadding: EdgeInsets.zero,
                         title: Text(l10n.instanceSecurityNetworkProtection),
                         value: _networkProtectionEnabled,

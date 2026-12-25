@@ -33335,6 +33335,72 @@ abstract class AppLocalizations {
   /// **'This gives control of the organization but no access to its Vault contents.'**
   String get adminOrgOwnerConfirm;
 
+  /// No description provided for @adminOrgAddMember.
+  ///
+  /// In en, this message translates to:
+  /// **'Add member'**
+  String get adminOrgAddMember;
+
+  /// No description provided for @adminOrgFindUser.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by username or email'**
+  String get adminOrgFindUser;
+
+  /// No description provided for @adminOrgChooseTeams.
+  ///
+  /// In en, this message translates to:
+  /// **'Select teams'**
+  String get adminOrgChooseTeams;
+
+  /// No description provided for @adminOrgAddHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Select any number of teams, or leave them blank to join only the organization.'**
+  String get adminOrgAddHint;
+
+  /// No description provided for @adminOrgKeepTeams.
+  ///
+  /// In en, this message translates to:
+  /// **'Select more teams. Existing memberships and roles will stay the same.'**
+  String get adminOrgKeepTeams;
+
+  /// No description provided for @adminOrgAlreadyJoined.
+  ///
+  /// In en, this message translates to:
+  /// **'Already joined'**
+  String get adminOrgAlreadyJoined;
+
+  /// No description provided for @adminOrgAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Membership updated for {user}'**
+  String adminOrgAdded(String user);
+
+  /// No description provided for @adminOrgAddMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'This account or team is no longer available. Choose again.'**
+  String get adminOrgAddMissing;
+
+  /// No description provided for @adminOrgAddLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'The organization or account has reached its membership limit.'**
+  String get adminOrgAddLimit;
+
+  /// No description provided for @adminOrgMembershipEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'{actor} added {subject} to the organization or teams'**
+  String adminOrgMembershipEvent(String actor, String subject);
+
+  /// No description provided for @auditOrganizationMembershipAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Added a member to an organization or team'**
+  String get auditOrganizationMembershipAdded;
+
   /// No description provided for @adminOrgMemberRequired.
   ///
   /// In en, this message translates to:

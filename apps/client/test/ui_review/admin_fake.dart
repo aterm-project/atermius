@@ -314,10 +314,12 @@ class AdminFake {
               'role': i == 0 ? 'owner' : 'member',
               'status': i == 2 ? 'disabled' : 'active',
               'joined_at': '2026-09-29T12:30:00Z',
+              'team_ids': [if (i < 2) 't1', if (i == 0) 't2'],
             },
         ],
         'teams': [
           {'team_id': 't1', 'name': 'Database operations', 'member_count': 2},
+          {'team_id': 't2', 'name': 'Support', 'member_count': 1},
         ],
         'vaults': [
           {'vault_id': uid(700), 'owner_username': _longName},
@@ -604,6 +606,8 @@ Future<(AppController, ClientDatabase)> adminController({
           capabilities: [
             'organizations',
             'organizations_v2',
+            'admin_org_members_v1',
+            'admin_org_invitations_v1',
             'instance_roles_v1',
             'account_email_v1',
             'workspace_agent_admin_v1',

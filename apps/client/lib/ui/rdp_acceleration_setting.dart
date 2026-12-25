@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../desktop/rdp_acceleration.dart';
 import '../l10n/l10n.dart';
+import 'app_theme.dart';
 
 class RdpAccelerationSetting extends StatelessWidget {
   const RdpAccelerationSetting({super.key, this.controller});
@@ -15,7 +16,8 @@ class RdpAccelerationSetting extends StatelessWidget {
       listenable: setting,
       builder: (context, _) {
         final l10n = context.l10n;
-        return SwitchListTile(
+        return appSwitchListTile(
+          context,
           key: const ValueKey('rdp_hardware_acceleration'),
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.rdpHardwareAcceleration),

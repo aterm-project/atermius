@@ -189,7 +189,8 @@ class SshKeepaliveSetting extends StatelessWidget {
               },
             ),
             const SizedBox(height: 4),
-            SwitchListTile(
+            appSwitchListTile(
+              context,
               key: const ValueKey('ssh_keepalive_probe_on_resume_switch'),
               contentPadding: EdgeInsets.zero,
               title: Text(
@@ -204,7 +205,8 @@ class SshKeepaliveSetting extends StatelessWidget {
               value: policy.probeOnResume,
               onChanged: (value) => unawaited(keepalive.setProbeOnResume(value)),
             ),
-            SwitchListTile(
+            appSwitchListTile(
+              context,
               key: const ValueKey('paste_safety_guard_switch'),
               contentPadding: EdgeInsets.zero,
               title: Text(

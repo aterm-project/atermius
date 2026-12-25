@@ -285,6 +285,17 @@ void main() {
     then: (tester, app) =>
         _tap(tester, _key('admin_org_10000000-0000-4000-8000-000000000001')),
   );
+  _scene(
+    'd_org_add',
+    'organizations',
+    variants: dialogs,
+    then: (tester, app) async {
+      await _tap(tester, _key('admin_org_10000000-0000-4000-8000-000000000001'));
+      await _tap(tester, _key('admin_org_add'));
+      await _tap(tester, _key('admin_org_account_${uid(4)}'));
+      await _tap(tester, _key('admin_org_team_choice_t1'));
+    },
+  );
   Future<void> first(WidgetTester tester, String prefix) => _tap(
     tester,
     find.byWidgetPredicate(
