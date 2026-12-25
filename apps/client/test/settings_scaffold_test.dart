@@ -71,4 +71,41 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+  testWidgets(
+    'a form section is centred beside the navigation, a table section fills it',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1900, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      SettingsSection section(String id, {bool wide = false}) =>
+          SettingsSection(
+            id: id,
+            title: id,
+            icon: Icons.tune,
+            description: '',
+            wide: wide,
+            builder: (_) => SizedBox(key: ValueKey('${id}_body'), height: 40),
+          );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SettingsScaffold(
+              sections: [section('form'), section('table', wide: true)],
+            ),
+          ),
+        ),
+      );
+      Rect area(String id) =>
+          tester.getRect(find.byKey(PageStorageKey('settings_scroll_$id')));
+      Rect body(String id) =>
+          tester.getRect(find.byKey(ValueKey('${id}_body')));
+
+      expect(body('form').width, lessThan(area('form').width - 400));
+      expect(body('form').center.dx, moreOrLessEquals(area('form').center.dx));
+
+      await tester.tap(find.byKey(const ValueKey('settings_category_table')));
+      await tester.pumpAndSettle();
+      expect(body('table').width, greaterThan(area('table').width - 80));
+    },
+  );
 }

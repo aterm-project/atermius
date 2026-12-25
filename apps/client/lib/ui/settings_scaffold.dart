@@ -285,8 +285,10 @@ class _SettingsScaffoldState extends State<SettingsScaffold> {
                       // under that same key and read the others' values.
                       child: PageStorage(
                         bucket: _sectionContentStorage,
+                        // A form keeps a reading width and sits in the middle
+                        // of the space beside the navigation.
                         child: Align(
-                        alignment: Alignment.topLeft,
+                        alignment: Alignment.topCenter,
                         child: ConstrainedBox(
                           constraints: BoxConstraints(
                             maxWidth: section.wide
