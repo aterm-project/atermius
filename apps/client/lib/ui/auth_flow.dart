@@ -18,6 +18,7 @@ import 'insecure_server_widgets.dart';
 import 'password_field.dart';
 import 'credential_visibility/credential_visibility_widgets.dart';
 import 'wallpaper.dart' show wallpaperWindowActive;
+import 'window_caption.dart';
 
 class _RecoveryInput {
   const _RecoveryInput({
@@ -43,6 +44,25 @@ class AuthFlow extends StatefulWidget {
   });
 
   final AppController controller;
+
+  /// The main window paints the same glow behind the caption and mode menu.
+  static BoxDecoration? background(BuildContext context) {
+    if (wallpaperWindowActive(context)) return null;
+    final palette = context.palette;
+    final glow = palette.isDark
+        ? const Color(0xFF193061).withValues(alpha: .34)
+        : palette.accentContainer.withValues(alpha: .6);
+    return BoxDecoration(
+      gradient: RadialGradient(
+        center: const Alignment(-0.72, -0.7),
+        radius: 1.1,
+        colors: [
+          Color.alphaBlend(glow, palette.background),
+          palette.background,
+        ],
+      ),
+    );
+  }
 
   /// Overrides browser detection for the insecure-connection option, whose
   /// wording and abilities differ in a browser.
@@ -199,38 +219,18 @@ class _AuthFlowState extends State<AuthFlow> {
     // marketing copy and secondary action buttons are skipped there, while
     // native platforms keep the original layout.
     final minimal = kIsWeb && stage == ClientStage.login;
+    final framed = WindowChromeScope.hasBackgroundOf(context);
+    final background = framed ? null : AuthFlow.background(context);
     return Scaffold(
+      backgroundColor: framed ? Colors.transparent : null,
       body: LayoutBuilder(
         builder: (context, bounds) {
           final compact = bounds.maxWidth < 850;
           final narrow = bounds.maxWidth < 420;
           return Stack(
             children: [
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    // The glow ends in the opaque canvas color, which would
-                    // hide a whole-window wallpaper everywhere but in the
-                    // row above this page. Like the canvas glow, it is left
-                    // out there: the page shows the wallpaper under the
-                    // window's one overlay.
-                    gradient: wallpaperWindowActive(context)
-                        ? null
-                        : RadialGradient(
-                      center: const Alignment(-0.72, -0.7),
-                      radius: 1.1,
-                      colors: [
-                        context.palette.isDark
-                            ? const Color(0xFF193061).withValues(alpha: .34)
-                            : context.palette.accentContainer.withValues(
-                                alpha: .6,
-                              ),
-                        context.palette.background,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+              if (background != null)
+                Positioned.fill(child: DecoratedBox(decoration: background)),
               SafeArea(
                 child: Center(
                   child: ConstrainedBox(

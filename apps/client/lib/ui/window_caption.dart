@@ -16,9 +16,18 @@ class WindowChromeScope extends InheritedWidget {
     required this.controller,
     required super.child,
     this.menuContext,
+    this.hasBackground = false,
   });
   final WindowChromeController controller;
   final BuildContext? Function()? menuContext;
+  final bool hasBackground;
+
+  static bool hasBackgroundOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<WindowChromeScope>()
+          ?.hasBackground ??
+      false;
+
   static WindowChromeController of(BuildContext context) =>
       context
           .dependOnInheritedWidgetOfExactType<WindowChromeScope>()
@@ -26,7 +35,8 @@ class WindowChromeScope extends InheritedWidget {
       WindowChromeController.instance;
   @override
   bool updateShouldNotify(WindowChromeScope oldWidget) =>
-      controller != oldWidget.controller;
+      controller != oldWidget.controller ||
+      hasBackground != oldWidget.hasBackground;
 }
 
 /// Wrap in MaterialApp.builder so startup, authentication and both workspaces
@@ -40,6 +50,7 @@ class WindowsWindowChrome extends StatefulWidget {
     this.actions = const [],
     this.controller,
     this.navigationState,
+    this.windowBackground,
     this.navigationEmbedded,
   });
 
@@ -49,6 +60,9 @@ class WindowsWindowChrome extends StatefulWidget {
   final List<Widget> actions;
   final WindowChromeController? controller;
   final Listenable? navigationState;
+
+  /// A page backdrop that continues through the native caption.
+  final Decoration? Function(BuildContext)? windowBackground;
   final bool Function()? navigationEmbedded;
 
   @override
@@ -111,6 +125,7 @@ class _WindowsWindowChromeState extends State<WindowsWindowChrome> {
     listenable: Listenable.merge([controller, widget.navigationState]),
     builder: (context, _) {
       final state = controller.state;
+      final background = widget.windowBackground?.call(context);
       final focused = controller.supported
           ? state.enabled && state.focused && !state.minimized
           : _linuxFocusListener != null &&
@@ -119,6 +134,7 @@ class _WindowsWindowChromeState extends State<WindowsWindowChrome> {
       return WindowChromeScope(
         controller: controller,
         menuContext: _findMenuContext,
+        hasBackground: background != null,
         // App-root presentation scope: every MaterialApp root wraps its
         // content in this chrome, so terminal views rebuild in place when the
         // device-local palette overlay changes.
@@ -127,17 +143,18 @@ class _WindowsWindowChromeState extends State<WindowsWindowChrome> {
           child: Stack(
             fit: StackFit.passthrough,
             children: [
+              if (background != null)
+                Positioned.fill(child: DecoratedBox(decoration: background)),
               Overlay.wrap(
                 child: Column(
                   children: [
                     if (controller.supported &&
                         (state.customFrame || state.leadingInset > 0) &&
                         !(widget.navigationEmbedded?.call() ?? false))
-                      // This caption is above the page's Scaffold, so it
-                      // paints the scaffold color itself: the canvas, or the
-                      // wallpaper's color overlay when one is shown behind.
                       ColoredBox(
-                        color: Theme.of(context).scaffoldBackgroundColor,
+                        color: background == null
+                            ? Theme.of(context).scaffoldBackgroundColor
+                            : Colors.transparent,
                         child: WindowCaption(
                           controller: controller,
                           title: widget.title,

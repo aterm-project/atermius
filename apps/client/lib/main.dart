@@ -1280,6 +1280,18 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
     builder: (context, child) => WallpaperWindowHost(
       child: WindowsWindowChrome(
         navigationState: _controller,
+        windowBackground: (context) {
+          final controller = _controller;
+          if (!_usingServer ||
+              _restoringMode ||
+              _modeReadFailed ||
+              controller == null ||
+              controller.restoringStoredSession ||
+              controller.stage == ClientStage.workspace) {
+            return null;
+          }
+          return AuthFlow.background(context);
+        },
         navigationEmbedded: () =>
             !_restoringMode &&
             !_modeReadFailed &&
@@ -1389,9 +1401,12 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
           ),
   );
 
-  Widget _withModeSettings(Widget child) {
+  Widget _withModeSettings(BuildContext context, Widget child) {
     if (widget.modeStore == null) return child;
     return Scaffold(
+      backgroundColor: WindowChromeScope.hasBackgroundOf(context)
+          ? Colors.transparent
+          : null,
       body: SafeArea(
         child: Column(
           children: [
@@ -1515,6 +1530,7 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
           }
           if (controller.workspaceLocked) {
             return _withModeSettings(
+              context,
               LockedWorkspaceScreen(controller: controller),
             );
           }
@@ -1538,7 +1554,7 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
             ),
           );
         }
-        return _withModeSettings(AuthFlow(controller: controller));
+        return _withModeSettings(context, AuthFlow(controller: controller));
       },
     );
   }

@@ -148,8 +148,19 @@ void main() {
             final palette = AppPalette.of(tester.element(page));
             expect(palette.brightness, brightness);
 
-            // Without a wallpaper the window is the opaque canvas.
-            expect((await _raster(tester))(row), palette.background);
+            final plain = await _raster(tester);
+            if (locked) {
+              expect(plain(row), palette.background);
+            } else {
+              // The menu and sign-in form share a single radial glow.
+              // Sample away from the controls and on both sides of the seam.
+              expect(plain(row), isNot(_near(palette.background)));
+              expect(
+                plain(Offset(12, top - 2)),
+                _near(plain(Offset(12, top + 2))),
+              );
+              expect(plain(const Offset(1260, 900)), _near(palette.background));
+            }
 
             await tester.runAsync(() async {
               expect(
