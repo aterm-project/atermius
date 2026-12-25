@@ -19871,6 +19871,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get auditOrganizationOwnerSet => '組織の所有者を設定しました';
 
   @override
+  String get auditOrganizationInvitationCreated => '組織への招待を作成しました';
+
+  @override
   String get auditOrganizationMemberRemoved => '組織のメンバーを削除しました';
 
   @override

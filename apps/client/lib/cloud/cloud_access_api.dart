@@ -90,6 +90,7 @@ class CloudAccessApi {
     String userId,
     String role,
   ) => _api.put('/api/v1/orgs/$orgId/members/$userId', {'role': role});
+
   /// With [keepVaults] the server refuses (409 MEMBER_OWNS_VAULTS) instead of
   /// taking the member's Vaults out of the organization.
   Future<Map<String, dynamic>> removeMember(
@@ -215,6 +216,18 @@ class CloudAccessApi {
   );
   Future<Map<String, dynamic>> adminOrganization(String orgId) =>
       _api.get('/api/v1/admin/organizations/$orgId');
+  Future<Map<String, dynamic>> adminCreateOrganizationInvitation(
+    String orgId, {
+    required String role,
+    String? username,
+    String? teamId,
+    String? loginVerifier,
+  }) => _api.post('/api/v1/admin/organizations/$orgId/invitations', {
+    'role': role,
+    'intended_username': ?username,
+    'team_id': ?teamId,
+    'login_verifier': ?loginVerifier,
+  });
   Future<Map<String, dynamic>> adminSetOrganizationOwner(
     String orgId,
     String userId, {
@@ -230,10 +243,7 @@ class CloudAccessApi {
     String? loginVerifier,
   }) => _api.delete(
     '/api/v1/admin/organizations/$orgId/members/$userId',
-    body: {
-      'detach_vaults': detachVaults,
-      'login_verifier': ?loginVerifier,
-    },
+    body: {'detach_vaults': detachVaults, 'login_verifier': ?loginVerifier},
   );
 
   // Instance roles and offboarding (instance_roles_v1) -------------------------

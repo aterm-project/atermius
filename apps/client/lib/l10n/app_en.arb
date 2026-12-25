@@ -16942,6 +16942,7 @@
   "auditInstanceRoleSet": "Instance role set",
   "auditInstanceRoleRemoved": "Instance role removed",
   "auditOrganizationOwnerSet": "Organization owner set",
+  "auditOrganizationInvitationCreated": "Organization invitation created",
   "auditOrganizationMemberRemoved": "Organization member removed",
   "auditEscrowKeyCreated": "Escrow key created",
   "auditEscrowKeyReset": "Escrow key reset",

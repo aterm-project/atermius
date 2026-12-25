@@ -21086,6 +21086,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get auditOrganizationOwnerSet => 'Organization owner set';
 
   @override
+  String get auditOrganizationInvitationCreated =>
+      'Organization invitation created';
+
+  @override
   String get auditOrganizationMemberRemoved => 'Organization member removed';
 
   @override

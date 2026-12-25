@@ -5464,6 +5464,42 @@ paths:
         '403': {description: INSTANCE_ADMIN_REQUIRED}
         '404': {description: NOT_FOUND}
         '503': {description: ORGANIZATIONS_DISABLED}
+  /admin/organizations/{org_id}/invitations:
+    parameters:
+      - {$ref: '#/components/parameters/OrgId'}
+    post:
+      summary: Invite an account to an organization as an instance administrator
+      description: >-
+        SQLite only; advertised by admin_org_invitations_v1. Requires organizations.write. The administrator need not
+        be an organization member. A stored admin must supply login_verifier;
+        it is optional for root. Records organization and instance audit events.
+        The one-use link does not deliver Vault keys.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [role]
+              properties:
+                role: {type: string, enum: [admin, member]}
+                intended_username: {type: [string, 'null'], description: Restrict acceptance to this existing active account}
+                team_id: {type: [string, 'null'], format: uuid}
+                expires_in_seconds: {type: [integer, 'null'], minimum: 300, maximum: 1209600, default: 604800}
+                login_verifier: {type: [string, 'null']}
+      responses:
+        '201':
+          description: One-use invitation; the token is returned only here
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OrgInvitationCreated'}
+        '401': {description: AUTH_REQUIRED or REAUTH_REQUIRED}
+        '403': {description: INSTANCE_ADMIN_REQUIRED or INSTANCE_ADMIN_MFA_REQUIRED}
+        '404': {description: NOT_FOUND or ACCOUNT_NOT_FOUND}
+        '422': {description: ORG_REQUEST_INVALID}
+        '429': {description: RATE_LIMITED}
+        '503': {description: ORGANIZATIONS_DISABLED}
   /admin/roles:
     get:
       summary: Root administrators, admins and auditors

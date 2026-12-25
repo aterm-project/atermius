@@ -21171,6 +21171,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get auditOrganizationOwnerSet => 'Назначен владелец организации';
 
   @override
+  String get auditOrganizationInvitationCreated =>
+      'Создано приглашение в организацию';
+
+  @override
   String get auditOrganizationMemberRemoved => 'Участник организации удалён';
 
   @override

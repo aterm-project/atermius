@@ -2269,10 +2269,12 @@ async fn instance_admins_see_organizations_and_restore_an_owner() {
 
     let (_, _, info) = world.call(Method::GET, "/api/v1/instance", HeaderMap::new(), None).await;
     assert!(info["capabilities"].as_array().unwrap().contains(&json!("organizations_v2")));
+    assert!(info["capabilities"].as_array().unwrap().contains(&json!("admin_org_invitations_v1")));
     let closed = World::with(|config| config.organizations_enabled = false).await;
     let admin = closed.account("admin@example.test").await;
     let (_, _, info) = closed.call(Method::GET, "/api/v1/instance", HeaderMap::new(), None).await;
     assert!(!info["capabilities"].as_array().unwrap().contains(&json!("organizations_v2")));
+    assert!(!info["capabilities"].as_array().unwrap().contains(&json!("admin_org_invitations_v1")));
     for path in ["/api/v1/admin/organizations", "/api/v1/cloud/key-status"] {
         let (status, value) = closed.bearer(&admin, Method::GET, path, None).await;
         assert_eq!((status, value["error"]["code"].as_str()), (StatusCode::SERVICE_UNAVAILABLE, Some("ORGANIZATIONS_DISABLED")));

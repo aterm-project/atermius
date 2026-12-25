@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../api/api_client.dart';
 import '../app_controller.dart';
 import '../cloud/cloud_access_service.dart';
+import '../cloud/cloud_access_crypto.dart';
+import '../credential_visibility/sensitive_clipboard.dart';
 import '../domain/instance_access.dart';
 import '../l10n/l10n.dart';
 import 'admin_reauth.dart';
@@ -94,6 +97,7 @@ class _Detail {
       teams = [
         for (final team in _objects(json['teams']))
           (
+            id: team['team_id'] as String,
             name: team['name'] as String,
             memberCount: team['member_count'] as int,
           ),
@@ -108,7 +112,7 @@ class _Detail {
 
   final _Organization organization;
   final List<_Member> members;
-  final List<({String name, int memberCount})> teams;
+  final List<({String id, String name, int memberCount})> teams;
   final List<({String id, String ownerName})> vaults;
 }
 
@@ -154,9 +158,8 @@ class _AdminOrganizationsSectionState extends State<AdminOrganizationsSection> {
     _Page? page;
     Object? error;
     try {
-      final json = await CloudAccessService(
-        app,
-      ).api.adminOrganizations(limit: _pageSize, offset: offset);
+      final json = await CloudAccessService(app).api
+          .adminOrganizations(limit: _pageSize, offset: offset);
       page = (
         organizations: [
           for (final item in _objects(json['organizations']))
@@ -270,8 +273,7 @@ class _AdminOrganizationsSectionState extends State<AdminOrganizationsSection> {
                     _OrganizationsTable(
                       organizations: page.organizations,
                       openId: _openId,
-                      onOpen: (organization) =>
-                          unawaited(_open(organization)),
+                      onOpen: (organization) => unawaited(_open(organization)),
                     ),
                   ],
                   if (hasPrevious || hasNext) ...[
@@ -295,9 +297,8 @@ class _AdminOrganizationsSectionState extends State<AdminOrganizationsSection> {
                           key: const ValueKey('admin_orgs_next'),
                           onPressed: !hasNext || _loading
                               ? null
-                              : () => unawaited(
-                                  _load(page.offset + page.limit),
-                                ),
+                              : () =>
+                                    unawaited(_load(page.offset + page.limit)),
                           icon: const Icon(Icons.chevron_right_rounded),
                           label: Text(l10n.next),
                         ),
@@ -463,11 +464,7 @@ class _OrganizationsTable extends StatelessWidget {
         : null;
     final chevron = SizedBox(
       width: _chevronWidth,
-      child: Icon(
-        Icons.chevron_right_rounded,
-        size: 18,
-        color: palette.muted,
-      ),
+      child: Icon(Icons.chevron_right_rounded, size: 18, color: palette.muted),
     );
     return MergeSemantics(
       key: ValueKey('admin_org_${org.id}'),
@@ -573,6 +570,7 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
   _Detail? _detail;
   Object? _loadError;
   Object? _actionError;
+  String? _joinLink;
   bool _loading = false;
   bool _busy = false;
   int _request = 0;
@@ -683,6 +681,123 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
     widget.onChanged();
     await _load();
     if (_live) setState(() => _busy = false);
+  }
+
+  Future<void> _invite(_Detail detail) async {
+    if (_busy) return;
+    final l10n = context.l10n;
+    final username = TextEditingController();
+    var role = 'member';
+    String? teamId;
+    final accepted = await showAppDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          scrollable: true,
+          title: Text(l10n.cloudAccessInviteMember),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const ValueKey('admin_org_invite_username'),
+                controller: username,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: l10n.cloudAccessInviteUsername,
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: role,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: l10n.cloudAccessRole),
+                items: [
+                  DropdownMenuItem(
+                    value: 'member',
+                    child: Text(l10n.cloudAccessOrgRoleMember),
+                  ),
+                  DropdownMenuItem(
+                    value: 'admin',
+                    child: Text(l10n.cloudAccessOrgRoleAdmin),
+                  ),
+                ],
+                onChanged: (value) => update(() => role = value ?? 'member'),
+              ),
+              if (detail.teams.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String?>(
+                  initialValue: teamId,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: l10n.cloudAccessInitialTeam,
+                  ),
+                  items: [
+                    DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text(l10n.cloudAccessNoTeam),
+                    ),
+                    for (final team in detail.teams)
+                      DropdownMenuItem<String?>(
+                        value: team.id,
+                        child: Text(team.name, overflow: TextOverflow.ellipsis),
+                      ),
+                  ],
+                  onChanged: (value) => update(() => teamId = value),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(l10n.cloudAccessCancel),
+            ),
+            FilledButton(
+              key: const ValueKey('admin_org_invite_create'),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(l10n.cloudAccessCreateInvitation),
+            ),
+          ],
+        ),
+      ),
+    );
+    final name = username.text.trim();
+    // The dialog route may still be finishing its closing animation.
+    if (accepted != true || !mounted || !_live || _busy) return;
+    setState(() {
+      _busy = true;
+      _actionError = null;
+    });
+    try {
+      Map<String, dynamic>? created;
+      final done = await _reauth.run(context, (verifier) async {
+        created = await CloudAccessService(app).api
+            .adminCreateOrganizationInvitation(
+              widget.orgId,
+              role: role,
+              username: name.isEmpty ? null : name,
+              teamId: teamId,
+              loginVerifier: verifier,
+            );
+      });
+      if (!_live) return;
+      if (done && created != null) {
+        final origin = Uri.parse(app.api!.baseUrl);
+        final base = Uri(
+          scheme: origin.scheme,
+          host: origin.host,
+          port: origin.hasPort ? origin.port : null,
+        );
+        setState(
+          () => _joinLink =
+              '$base/join#$orgJoinFragmentPrefix${created!['token']}',
+        );
+      }
+    } catch (error) {
+      if (_live) setState(() => _actionError = error);
+    } finally {
+      if (_live) setState(() => _busy = false);
+    }
   }
 
   String _errorText(Object error) => switch (error) {
@@ -832,8 +947,51 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
           ),
         ),
       ],
+      if (_joinLink != null) ...[
+        const SizedBox(height: 12),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.cloudAccessInvitationReady,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                FilledButton.icon(
+                  key: const ValueKey('admin_org_invite_copy'),
+                  onPressed: () {
+                    SensitiveClipboard.markSecret(_joinLink!);
+                    unawaited(
+                      Clipboard.setData(ClipboardData(text: _joinLink!)),
+                    );
+                  },
+                  icon: const Icon(Icons.copy),
+                  label: Text(l10n.cloudAccessCopyInvitation),
+                ),
+                Text(l10n.cloudAccessShownOnce, style: muted),
+              ],
+            ),
+          ),
+        ),
+      ],
       CloudAccessSection(
         title: l10n.cloudAccessMembers,
+        trailing:
+            canWrite &&
+                (app.instance?.capabilities.contains(
+                      'admin_org_invitations_v1',
+                    ) ??
+                    false)
+            ? FilledButton.icon(
+                key: const ValueKey('admin_org_invite'),
+                onPressed: enabled ? () => unawaited(_invite(detail)) : null,
+                icon: const Icon(Icons.person_add_alt, size: 18),
+                label: Text(l10n.cloudAccessInviteMember),
+              )
+            : null,
         children: [
           if (detail.members.isEmpty) none(),
           for (final member in detail.members)
@@ -882,10 +1040,7 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
         children: [
           if (detail.teams.isEmpty) none(),
           for (final team in detail.teams)
-            entry(
-              team.name,
-              l10n.offboardMemberCount(team.memberCount),
-            ),
+            entry(team.name, l10n.offboardMemberCount(team.memberCount)),
         ],
       ),
       CloudAccessSection(

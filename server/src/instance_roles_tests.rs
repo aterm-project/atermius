@@ -790,3 +790,34 @@ async fn entering_the_password_again_never_uses_up_sign_in_attempts() {
     assert_eq!(sign_in, 0);
     assert_eq!(count(&world, "SELECT COUNT(*) FROM users WHERE status='active' AND user_id=?", &target.user_id).await, 1);
 }
+
+#[tokio::test]
+async fn admin_can_invite_without_joining_the_organization() {
+    let world = world().await;
+    let cast = cast(&world).await;
+    let invited = account(&world, "invited@example.test").await;
+    let org = organization(&world, &cast.root, &[]).await;
+    let path = format!("/api/v1/admin/organizations/{org}/invitations");
+    let request = json!({"role": "member", "intended_username": "invited@example.test"});
+    for actor in [&cast.auditor, &cast.member] {
+        let (status, _) = world.bearer(actor, Method::POST, &path, Some(request.clone())).await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+    let (status, response) = world.bearer(&cast.admin, Method::POST, &path, Some(request.clone())).await;
+    assert_eq!((status, error_code(&response)), (StatusCode::UNAUTHORIZED, "REAUTH_REQUIRED"));
+    let mut verified = request.clone();
+    verified["login_verifier"] = json!(password());
+    let (status, created) = world.bearer(&cast.admin, Method::POST, &path, Some(verified)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_org_members WHERE org_id=?", &org).await, 1);
+    let token = created["token"].as_str().unwrap();
+    let (status, _) = world.bearer(&cast.member, Method::POST, "/api/v1/org-invitations/accept", Some(json!({"token": token}))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, accepted) = world.bearer(&invited, Method::POST, "/api/v1/org-invitations/accept", Some(json!({"token": token}))).await;
+    assert_eq!(status, StatusCode::OK, "{accepted}");
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_org_members WHERE org_id=?", &org).await, 2);
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM audit_events WHERE action=?", "instance.organization_invitation_created").await, 1);
+    assert_eq!(count(&world, "SELECT COUNT(*) FROM cloud_audit_events WHERE scope_id=? AND action='org.invitation_created'", &org).await, 1);
+    let missing = format!("/api/v1/admin/organizations/{}/invitations", Uuid::new_v4());
+    assert_eq!(world.bearer(&cast.root, Method::POST, &missing, Some(request)).await.0, StatusCode::NOT_FOUND);
+}

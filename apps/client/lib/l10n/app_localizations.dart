@@ -33419,6 +33419,12 @@ abstract class AppLocalizations {
   /// **'Organization owner set'**
   String get auditOrganizationOwnerSet;
 
+  /// No description provided for @auditOrganizationInvitationCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Organization invitation created'**
+  String get auditOrganizationInvitationCreated;
+
   /// No description provided for @auditOrganizationMemberRemoved.
   ///
   /// In en, this message translates to:

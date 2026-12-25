@@ -18366,6 +18366,8 @@ String _instanceAdminAuditActionLabel(String action) => switch (action) {
   'instance.role_set' => currentL10n.auditInstanceRoleSet,
   'instance.role_removed' => currentL10n.auditInstanceRoleRemoved,
   'instance.organization_owner_set' => currentL10n.auditOrganizationOwnerSet,
+  'instance.organization_invitation_created' =>
+    currentL10n.auditOrganizationInvitationCreated,
   'instance.organization_member_removed' =>
     currentL10n.auditOrganizationMemberRemoved,
   'instance.credential_escrow_key_created' => currentL10n.auditEscrowKeyCreated,

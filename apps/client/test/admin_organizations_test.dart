@@ -106,6 +106,40 @@ void main() {
     });
   });
 
+  testWidgets('administrator invites from organization details', (
+    tester,
+  ) async {
+    await _with(tester, (h) async {
+      await _open(tester);
+      await _tap(tester, _row(_orgId));
+      await _tap(tester, find.byKey(const ValueKey('admin_org_invite')));
+      await tester.enterText(
+        find.byKey(const ValueKey('admin_org_invite_username')),
+        'new@example.test',
+      );
+      await _tap(tester, find.byKey(const ValueKey('admin_org_invite_create')));
+      expect(h.api.invitationWrites, [(_orgId, 'new@example.test', 'member')]);
+      expect(
+        find.byKey(const ValueKey('admin_org_invite_copy')),
+        findsOneWidget,
+      );
+      expect(find.text(currentL10n.cloudAccessShownOnce), findsOneWidget);
+      expect(h.api.ownerWrites, isEmpty);
+    });
+  });
+
+  testWidgets('older servers do not show the invite action', (tester) async {
+    await _with(
+      tester,
+      capabilities: const ['organizations', 'organizations_v2'],
+      (h) async {
+        await _open(tester);
+        await _tap(tester, _row(_orgId));
+        expect(find.byKey(const ValueKey('admin_org_invite')), findsNothing);
+      },
+    );
+  });
+
   testWidgets('make owner confirms first, then reloads sheet and table', (
     tester,
   ) async {
@@ -322,7 +356,11 @@ Future<void> _with(
   WidgetTester tester,
   Future<void> Function(_Harness harness) body, {
   bool isAdmin = true,
-  List<String> capabilities = const ['organizations', 'organizations_v2'],
+  List<String> capabilities = const [
+    'organizations',
+    'organizations_v2',
+    'admin_org_invitations_v1',
+  ],
 }) async {
   final sodium = await SodiumSumoInit.init();
   final database = ClientDatabase.forTesting(NativeDatabase.memory());
@@ -375,6 +413,7 @@ class _Api extends ApiClient {
 
   final offsets = <int>[];
   final ownerWrites = <(String, String)>[];
+  final invitationWrites = <(String, String?, String)>[];
   final owners = <String>{_ownerId};
   int detailCalls = 0;
   int total = 2;
@@ -444,6 +483,22 @@ class _Api extends ApiClient {
       };
     }
     // Everything else the workspace shell may ask for is not under test.
+    throw const ApiException(statusCode: 404, code: 'NOT_FOUND', message: '');
+  }
+
+  @override
+  Future<Map<String, dynamic>> post(
+    String path, [
+    Map<String, Object?> body = const {},
+  ]) async {
+    if (path.endsWith('/invitations')) {
+      invitationWrites.add((
+        path.split('/')[5],
+        body['intended_username'] as String?,
+        body['role'] as String,
+      ));
+      return {'token': 'test-token'};
+    }
     throw const ApiException(statusCode: 404, code: 'NOT_FOUND', message: '');
   }
 

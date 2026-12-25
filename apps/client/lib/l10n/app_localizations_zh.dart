@@ -18971,6 +18971,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get auditOrganizationOwnerSet => '已指定组织所有者';
 
   @override
+  String get auditOrganizationInvitationCreated => '已创建组织成员邀请';
+
+  @override
   String get auditOrganizationMemberRemoved => '已移除组织成员';
 
   @override

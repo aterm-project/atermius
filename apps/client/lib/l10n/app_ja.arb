@@ -5626,6 +5626,7 @@
   "auditInstanceRoleSet": "インスタンスのロールを設定しました",
   "auditInstanceRoleRemoved": "インスタンスのロールを削除しました",
   "auditOrganizationOwnerSet": "組織の所有者を設定しました",
+  "auditOrganizationInvitationCreated": "組織への招待を作成しました",
   "auditOrganizationMemberRemoved": "組織のメンバーを削除しました",
   "auditEscrowKeyCreated": "エスクロー鍵を作成しました",
   "auditEscrowKeyReset": "エスクロー鍵をリセットしました",

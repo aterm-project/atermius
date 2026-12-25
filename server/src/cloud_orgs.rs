@@ -7,8 +7,8 @@
 //! Vault owner's client creates after confirming the recipient device
 //! fingerprint; the invitation token is then sealed to that device.
 use axum::{
-    Json, Router,
-    extract::{Path, Query, State},
+    Extension, Json, Router,
+    extract::{ConnectInfo, Path, Query, State},
     http::{HeaderMap, StatusCode},
     routing::{get, post, put},
 };
@@ -94,6 +94,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route(
             "/api/v1/admin/organizations/{org_id}/members/{user_id}",
             axum::routing::delete(crate::cloud_orgs_admin::remove_organization_member),
+        )
+        .route(
+            "/api/v1/admin/organizations/{org_id}/invitations",
+            post(admin_create_invitation),
         )
         .route(
             "/api/v1/admin/organizations/{org_id}/owner",
@@ -1176,6 +1180,58 @@ pub async fn create_invitation(
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     require_ready(&state)?;
     let user = crate::current_user(&state, &headers).await?;
+    let mut tx = write_tx(&state, &user).await?;
+    if !is_manager(&org_role_tx(&mut tx, &org_id, &user.user_id).await?) {
+        return Err(org_role_required());
+    }
+    let result = create_invitation_tx(&mut tx, &org_id, &user, req).await?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(result)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdminCreateInvitationRequest {
+    role: String,
+    intended_username: Option<String>,
+    team_id: Option<String>,
+    expires_in_seconds: Option<i64>,
+    login_verifier: Option<String>,
+}
+
+pub async fn admin_create_invitation(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    peer: Option<Extension<ConnectInfo<std::net::SocketAddr>>>,
+    Path(org_id): Path<String>,
+    Json(req): Json<AdminCreateInvitationRequest>,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
+    use crate::instance_roles::{self, InstanceCapability};
+    require_ready(&state)?;
+    let user = crate::auth::authenticate(&state, &headers).await?;
+    instance_roles::precheck_instance_capability(&state, &user.user_id, InstanceCapability::OrganizationsWrite).await?;
+    let step = instance_roles::step_up(&state, &user, req.login_verifier.as_deref(), instance_roles::peer_address(peer)).await?;
+    let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
+    let actor = instance_roles::require_instance_capability_write_tx(&mut tx, &state, &user, InstanceCapability::OrganizationsWrite).await?;
+    step.confirm_unless_root_tx(&mut tx, &user.user_id, actor).await?;
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM cloud_organizations WHERE org_id=?)")
+        .bind(&org_id).fetch_one(&mut *tx).await.map_err(ApiError::internal)?;
+    if !exists { return Err(ApiError::not_found()); }
+    let result = create_invitation_tx(&mut tx, &org_id, &user, CreateInvitationRequest {
+        role: req.role, intended_username: req.intended_username, team_id: req.team_id,
+        expires_in_seconds: req.expires_in_seconds,
+    }).await?;
+    crate::audit::record_instance_admin_event_tx(
+        &mut tx, &state, &user.user_id, &user.device_id,
+        "instance.organization_invitation_created", "organization", Some(&org_id), cloud::now_epoch(),
+    ).await?;
+    tx.commit().await.map_err(ApiError::internal)?;
+    Ok(result)
+}
+
+async fn create_invitation_tx(
+    tx: &mut Transaction<'_, Sqlite>, org_id: &str, user: &AuthUser, req: CreateInvitationRequest,
+) -> Result<(StatusCode, Json<Value>), ApiError> {
     if !matches!(req.role.as_str(), "admin" | "member") {
         return Err(invalid("invitation role must be admin or member"));
     }
@@ -1184,17 +1240,13 @@ pub async fn create_invitation(
         return Err(invalid("invitation lifetime must be between 5 minutes and 14 days"));
     }
     let now = cloud::now_epoch();
-    let mut tx = write_tx(&state, &user).await?;
-    if !is_manager(&org_role_tx(&mut tx, &org_id, &user.user_id).await?) {
-        return Err(org_role_required());
-    }
     let intended_user_id = match req.intended_username.as_deref() {
         Some(name) => {
             let normalized = crate::auth::normalized_username(name).map_err(|_| invalid("username is invalid"))?;
             Some(
                 sqlx::query_scalar::<_, String>("SELECT user_id FROM users WHERE (username=?1 OR email=?1) AND status='active'")
                     .bind(normalized)
-                    .fetch_optional(&mut *tx)
+                    .fetch_optional(&mut **tx)
                     .await
                     .map_err(ApiError::internal)?
                     .ok_or_else(|| {
@@ -1212,7 +1264,7 @@ pub async fn create_invitation(
         let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM cloud_teams WHERE org_id=? AND team_id=?)")
             .bind(&org_id)
             .bind(team_id)
-            .fetch_one(&mut *tx)
+            .fetch_one(&mut **tx)
             .await
             .map_err(ApiError::internal)?;
         if !exists {
@@ -1233,18 +1285,17 @@ pub async fn create_invitation(
     .bind(&user.user_id)
     .bind(now)
     .bind(now + lifetime)
-    .execute(&mut *tx)
+    .execute(&mut **tx)
     .await
     .map_err(ApiError::internal)?;
     cloud::audit_tx(
-        &mut tx,
-        cloud::AuditEntry::org(&org_id, "org.invitation_created")
+        tx,
+        cloud::AuditEntry::org(org_id, "org.invitation_created")
             .actor(&user.user_id)
             .detail(format!("invitation_id={invitation_id} role={}", req.role)),
         now,
     )
     .await?;
-    tx.commit().await.map_err(ApiError::internal)?;
     Ok((
         StatusCode::CREATED,
         Json(json!({
