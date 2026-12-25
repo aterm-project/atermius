@@ -114,7 +114,7 @@ class _AuthFlowState extends State<AuthFlow> {
     return _hosted &&
         bar != null &&
         bar.linkPending &&
-        pageForPath(bar.path) == WorkspacePage.admin;
+        pageForPath(bar.linkPath) == WorkspacePage.admin;
   }
 
   @override

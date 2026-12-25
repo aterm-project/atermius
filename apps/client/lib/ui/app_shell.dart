@@ -547,7 +547,7 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
     );
     _syncSessionWorkspace();
     if (browserPageAddressBar() case final bar?) {
-      if (bar.linkPending) _linkedPage = pageForPath(bar.path);
+      if (bar.linkPending) _linkedPage = pageForPath(bar.linkPath);
       final binding = _pageAddress = PageAddressBinding(
         app,
         bar,

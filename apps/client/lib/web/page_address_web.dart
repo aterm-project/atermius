@@ -15,7 +15,7 @@ class _BrowserAddressBar extends PageAddressBar {
   _BrowserAddressBar() {
     web.window.addEventListener(
       'popstate',
-      ((web.Event _) => onNavigate?.call()).toJS,
+      ((web.Event _) => historyChanged()).toJS,
     );
   }
 

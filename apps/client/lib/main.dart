@@ -1486,6 +1486,10 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
         }
         final bar = kIsWeb ? browserPageAddressBar() : null;
         final deviceLogin = bar != null && isDeviceLoginPath(bar.path);
+        if (controller.stage != ClientStage.workspace ||
+            controller.workspaceLocked) {
+          bar?.showAuthPage();
+        }
         if (kIsWeb) {
           // One-shot bridge for the entry-layer splash: the first resolved
           // page (login vs workspace vs locked) decides how it releases.

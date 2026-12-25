@@ -28,7 +28,7 @@ class _FakeBar extends PageAddressBar {
 
   void back() {
     index--;
-    onNavigate?.call();
+    historyChanged();
   }
 }
 
@@ -87,26 +87,42 @@ void main() {
     return app;
   }
 
-  test('a device login link opens its section after workspace unlock', () async {
-    final app = await workspace();
-    app.workspaceLocked = true;
-    final bar = _FakeBar('/settings/device-login');
-    final sections = <String>[];
-    final binding = PageAddressBinding(
-      app,
-      bar,
-      openSettingsSection: sections.add,
-    )..attach();
-    addTearDown(binding.detach);
+  test(
+    'return from device approval does not replay the original link',
+    () async {
+      final bar = _FakeBar('/settings/device-login')..showAuthPage();
+      bar.replace('/hosts');
+      final app = await workspace();
+      final binding = PageAddressBinding(app, bar)..attach();
+      addTearDown(binding.detach);
+      expect(app.page, WorkspacePage.hosts);
+      expect(bar.entries, ['/hosts']);
+    },
+  );
 
-    expect(sections, isEmpty);
-    expect(bar.path, '/settings/device-login');
-    app.workspaceLocked = false;
-    app.showWorkspacePage(WorkspacePage.hosts);
-    expect(sections, [deviceLoginSettingsSectionId]);
-    expect(app.page, WorkspacePage.settings);
-    expect(bar.path, '/settings');
-  });
+  test(
+    'a device login link opens its section after workspace unlock',
+    () async {
+      final app = await workspace();
+      app.workspaceLocked = true;
+      final bar = _FakeBar('/settings/device-login');
+      final sections = <String>[];
+      final binding = PageAddressBinding(
+        app,
+        bar,
+        openSettingsSection: sections.add,
+      )..attach();
+      addTearDown(binding.detach);
+
+      expect(sections, isEmpty);
+      expect(bar.path, '/settings/device-login');
+      app.workspaceLocked = false;
+      app.showWorkspacePage(WorkspacePage.hosts);
+      expect(sections, [deviceLoginSettingsSectionId]);
+      expect(app.page, WorkspacePage.settings);
+      expect(bar.path, '/settings');
+    },
+  );
 
   test('a link opens its page once; later pages add history', () async {
     final app = await workspace();
@@ -219,6 +235,59 @@ void main() {
       return (app, shown, asked, binding);
     }
 
+    test(
+      'sign-in shows root, then resumes the requested section once',
+      () async {
+        final bar = _FakeBar('/admin/users');
+        bar.showAuthPage();
+        bar.showAuthPage();
+        expect(bar.entries, ['/']);
+        expect(bar.linkPath, '/admin/users');
+        final (app, shown, asked, binding) = await console(bar);
+        expect(app.page, WorkspacePage.admin);
+        expect(asked, ['users']);
+        shown.value = 'users';
+        expect(bar.entries, ['/admin/users']);
+        app.setStage(ClientStage.login);
+        expect(bar.entries, ['/']);
+        expect(bar.linkPending, isFalse);
+        binding.detach();
+        app.page = WorkspacePage.hosts;
+        app.setStage(ClientStage.workspace);
+        binding.attach();
+        expect(bar.entries, ['/hosts']);
+        expect(asked, ['users']);
+      },
+    );
+
+    test(
+      'a bad section visited through history leaves the shown section in place',
+      () async {
+        final bar = _FakeBar('/admin/users');
+        final (_, shown, _, _) = await console(bar);
+        shown.value = 'users';
+        bar.replace('/admin/unknown');
+        bar.historyChanged();
+        expect(bar.entries, ['/admin/users']);
+      },
+    );
+
+    test(
+      'Back after logout cannot leave the sign-in page at an admin URL',
+      () async {
+        final bar = _FakeBar('/admin/users');
+        final (app, shown, _, binding) = await console(bar);
+        shown.value = 'users';
+        shown.value = 'audit';
+        app.setStage(ClientStage.login);
+        binding.detach();
+        expect(bar.path, '/');
+        bar.back();
+        expect(bar.path, '/');
+        expect(bar.linkPending, isFalse);
+      },
+    );
+
     test('a link to a section opens the console on it', () async {
       final bar = _FakeBar('/admin/users');
       final (app, shown, asked, _) = await console(bar);
@@ -315,12 +384,78 @@ void main() {
     expect(asked, isEmpty);
   });
 
-  test('nothing moves before the workspace is open', () async {
-    final app = await workspace()..stage = ClientStage.login;
+  test('show root until the workspace opens, then follow the link', () async {
+    final app = await workspace()
+      ..stage = ClientStage.login;
     final bar = _FakeBar('/audit');
-    PageAddressBinding(app, bar).attach();
-    expect(bar.entries, ['/audit']);
+    final binding = PageAddressBinding(app, bar)..attach();
+    addTearDown(binding.detach);
+    expect(bar.entries, ['/']);
     expect(bar.linkPending, isTrue);
     expect(app.page, WorkspacePage.hosts);
+    app.setStage(ClientStage.workspace);
+    expect(app.page, WorkspacePage.audit);
+    expect(bar.entries, ['/audit']);
+  });
+
+  test('a deferred admin link cannot bypass access checks', () async {
+    final app = await workspace();
+    final bar = _FakeBar('/admin/organizations')..showAuthPage();
+    expect(bar.path, '/');
+    final binding = PageAddressBinding(app, bar)..attach();
+    addTearDown(binding.detach);
+    expect(app.page, WorkspacePage.hosts);
+    expect(bar.entries, ['/hosts']);
+  });
+
+  test('lock clears the URL and unlocking restores the current page', () async {
+    final app = await workspace();
+    final bar = _FakeBar('/snippets');
+    final binding = PageAddressBinding(app, bar)..attach();
+    addTearDown(binding.detach);
+    app.workspaceLocked = true;
+    app.notifyListeners();
+    expect(bar.entries, ['/']);
+    app.workspaceLocked = false;
+    app.notifyListeners();
+    expect(bar.entries, ['/snippets']);
+  });
+
+  test('invalid paths are corrected without adding history entries', () async {
+    final app = await workspace();
+    final bar = _FakeBar('/no/such/page')..showAuthPage();
+    expect(bar.entries, ['/']);
+    final binding = PageAddressBinding(app, bar)..attach();
+    addTearDown(binding.detach);
+    expect(bar.entries, ['/hosts']);
+    app.showWorkspacePage(WorkspacePage.groups);
+    for (final invalid in [
+      '/',
+      '/no/such/page',
+      '/settings/extra',
+      '/groups/',
+    ]) {
+      bar.replace(invalid);
+      bar.historyChanged();
+      expect(bar.entries, ['/hosts', '/groups']);
+    }
+    bar.back();
+    expect(app.page, WorkspacePage.hosts);
+    bar.index++;
+    bar.historyChanged();
+    expect(app.page, WorkspacePage.groups);
+    expect(bar.entries, ['/hosts', '/groups']);
+  });
+
+  test('sign-in preserves invite and device approval entry points', () {
+    for (final path in [
+      '/join',
+      '/join/',
+      '/settings/device-login',
+      '/settings/device-login.html',
+    ]) {
+      final bar = _FakeBar(path)..showAuthPage();
+      expect(bar.path, path);
+    }
   });
 }

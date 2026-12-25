@@ -97,7 +97,48 @@ abstract class PageAddressBar {
 
   /// True until the link the page was opened with has been followed once.
   /// Signing out and in again later must not jump back to an old link.
-  bool linkPending = true;
+  bool _linkPending = true;
+  bool get linkPending => _linkPending;
+  String? _deferredPath;
+  bool _showingAuth = false;
+
+  /// Keep the opening destination only in this tab, until the first unlock.
+  /// The visible URL belongs to the sign-in form while it is on screen.
+  String get linkPath => _deferredPath ?? path;
+
+  void showAuthPage() {
+    final remember = !_showingAuth && linkPending;
+    _showingAuth = true;
+    // Device approvals and invitation redemption have their own entry flows.
+    if (path == '/' ||
+        isDeviceLoginPath(path) ||
+        path == '/join' ||
+        path == '/join/') {
+      return;
+    }
+    if (remember && locationForPath(path) != null) _deferredPath = path;
+    replace('/');
+  }
+
+  /// A history change before sign-in must not resurrect a previous session's
+  /// workspace page. The sign-in view outlives the workspace binding.
+  void historyChanged() {
+    if (_showingAuth) {
+      _deferredPath = null;
+      showAuthPage();
+      return;
+    }
+    onNavigate?.call();
+  }
+
+  String? _enterWorkspace() {
+    _showingAuth = false;
+    if (!linkPending) return null;
+    final opening = linkPath;
+    _linkPending = false;
+    _deferredPath = null;
+    return opening;
+  }
 
   /// Rewrites the current history entry.
   void replace(String path);
@@ -145,6 +186,7 @@ class PageAddressBinding {
   /// controller's to know.
   final bool Function()? hasFileTabs;
   bool _attached = false;
+  bool _following = false;
 
   /// The section an address asked for, until the console shows it. Until
   /// then the console still reports the one it is leaving, which must not be
@@ -194,24 +236,21 @@ class PageAddressBinding {
   /// a session cannot be sent back to the hosts.
   PageLocation? _landing(String path) {
     final location = locationForPath(path);
-    if (location?.page == WorkspacePage.settings && location?.section != null) {
-      bar.replace(pagePath(WorkspacePage.settings));
-    }
     if (location?.page != WorkspacePage.terminal ||
         app.visibleTerminalTabs.any((tab) => !tab.closed) ||
         app.activeSavedWorkspaceId != null ||
         (hasFileTabs?.call() ?? false)) {
       return location;
     }
-    bar.replace(pagePath(WorkspacePage.hosts));
     return const PageLocation(WorkspacePage.hosts);
   }
 
-  /// Opens what [location] names. False when the account may not see it.
-  bool _open(PageLocation location) {
-    if (!app.canShowWorkspacePage(location.page)) return false;
+  /// Open only destinations available to the signed-in account.
+  void _open(PageLocation location) {
+    if (!app.canShowWorkspacePage(location.page)) return;
     if (location.page == WorkspacePage.admin) {
       final section = location.section ?? adminHome;
+      _wantedSection = null;
       if (section != null && section != adminSection?.value) {
         _wantedSection = (openAdminSection?.call(section) ?? false)
             ? section
@@ -222,27 +261,19 @@ class PageAddressBinding {
       openSettingsSection?.call(location.section!);
     }
     if (location.page != app.page) app.showWorkspacePage(location.page);
-    return app.page == location.page;
   }
 
   void _sync() {
-    if (!_workspaceOpen) return;
-    if (bar.linkPending) {
-      bar.linkPending = false;
-      final linked = _landing(bar.path);
-      if (linked != null) {
-        final wasOpen = linked.page == app.page;
-        if (!_open(linked)) {
-          // Refused (the admin console, for an account that is not an
-          // instance administrator): the address must not keep naming a page
-          // that is not the one on screen, nor stay behind as a Back target.
-          bar.replace(pagePath(app.page));
-          return;
-        }
-        // Opened just now: that notified and re-entered here with the
-        // address right.
-        if (!wasOpen) return;
-      }
+    if (_following) return;
+    if (!_workspaceOpen) {
+      _wantedSection = null;
+      bar.showAuthPage();
+      return;
+    }
+    final opening = bar._enterWorkspace();
+    if (opening != null) {
+      _applyAddress(opening);
+      return;
     }
     final path = _path;
     if (bar.path == path) return;
@@ -261,9 +292,28 @@ class PageAddressBinding {
   }
 
   void _followAddress() {
-    if (!_workspaceOpen) return;
-    final location = _landing(bar.path);
-    if (location == null) return;
-    if (!_open(location)) bar.replace(pagePath(app.page));
+    if (!_workspaceOpen) {
+      bar.showAuthPage();
+      return;
+    }
+    _applyAddress(bar.path);
+  }
+
+  /// Opening a link or traversing history never adds another entry. This
+  /// includes malformed paths, unavailable sections and denied pages.
+  void _applyAddress(String address) {
+    _following = true;
+    try {
+      final location = _landing(address);
+      if (location != null) _open(location);
+    } finally {
+      _following = false;
+    }
+    if (!_workspaceOpen) {
+      bar.showAuthPage();
+      return;
+    }
+    final actual = _path;
+    if (bar.path != actual) bar.replace(actual);
   }
 }
