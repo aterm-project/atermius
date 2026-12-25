@@ -20,6 +20,7 @@ import 'password_field.dart';
 import 'credential_visibility/credential_visibility_widgets.dart';
 import 'wallpaper.dart' show wallpaperWindowActive;
 import 'window_caption.dart';
+import 'workspace_controls.dart';
 
 class _RecoveryInput {
   const _RecoveryInput({
@@ -216,17 +217,12 @@ class _AuthFlowState extends State<AuthFlow> {
   @override
   Widget build(BuildContext context) {
     final stage = app.stage;
-    // The web login page renders as one clean sign-in form: the hero column,
-    // marketing copy and secondary action buttons are skipped there, while
-    // native platforms keep the original layout.
-    final minimal = kIsWeb && stage == ClientStage.login;
     final framed = WindowChromeScope.hasBackgroundOf(context);
     final background = framed ? null : AuthFlow.background(context);
     return Scaffold(
       backgroundColor: framed ? Colors.transparent : null,
       body: LayoutBuilder(
         builder: (context, bounds) {
-          final compact = bounds.maxWidth < 850;
           final narrow = bounds.maxWidth < 420;
           return Stack(
             children: [
@@ -234,44 +230,35 @@ class _AuthFlowState extends State<AuthFlow> {
                 Positioned.fill(child: DecoratedBox(decoration: background)),
               SafeArea(
                 child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1160),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: narrow
-                            ? 12
-                            : compact
-                            ? 20
-                            : 48,
-                        vertical: narrow ? 16 : 28,
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: narrow ? 12 : 20,
+                      vertical: narrow ? 16 : 28,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: appDialogWidth(context, 440),
                       ),
-                      child: compact
-                          ? _compactContent(stage, minimal: minimal)
-                          : Row(
-                              children: [
-                                if (!minimal) ...[
-                                  // Scrolls in a window too short for it.
-                                  Expanded(
-                                    flex: 6,
-                                    child: Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: SingleChildScrollView(
-                                        child: _brandPanel(),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 56),
-                                ],
-                                Expanded(
-                                  flex: 5,
-                                  child: _formPanel(
-                                    stage,
-                                    compact: false,
-                                    minimal: minimal,
-                                  ),
-                                ),
-                              ],
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _brandPanel(),
+                          if (stage == ClientStage.login &&
+                              _opensAdminConsole) ...[
+                            const SizedBox(height: 12),
+                            _adminBadge(),
+                          ],
+                          const SizedBox(height: 24),
+                          Card(
+                            key: const ValueKey('auth_form_card'),
+                            semanticContainer: false,
+                            child: Padding(
+                              padding: EdgeInsets.all(narrow ? 20 : 28),
+                              child: _formPanel(stage),
                             ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -294,121 +281,77 @@ class _AuthFlowState extends State<AuthFlow> {
     );
   }
 
-  Widget _compactContent(ClientStage stage, {bool minimal = false}) =>
-      SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _brandPanel(compact: true, showHero: !minimal),
-            const SizedBox(height: 28),
-            _formPanel(stage, compact: true, minimal: minimal),
-          ],
-        ),
-      );
-
-  Widget _brandPanel({bool compact = false, bool showHero = true}) => Column(
-    crossAxisAlignment: compact
-        ? CrossAxisAlignment.center
-        : CrossAxisAlignment.start,
+  Widget _brandPanel() => Row(
     mainAxisAlignment: MainAxisAlignment.center,
     children: [
-      Row(
-        mainAxisAlignment: compact
-            ? MainAxisAlignment.center
-            : MainAxisAlignment.start,
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: context.palette.accent,
-              borderRadius: BorderRadius.circular(
-                AppDensity.of(context).radiusLg,
+      Container(
+        width: 46,
+        height: 46,
+        decoration: BoxDecoration(
+          color: context.palette.accent,
+          borderRadius: BorderRadius.circular(AppDensity.of(context).radiusLg),
+        ),
+        child: Icon(
+          Icons.terminal_rounded,
+          color: context.palette.onAccent,
+          size: 26,
+        ),
+      ),
+      const SizedBox(width: 13),
+      // The badge moves under the name rather than cutting it off.
+      Flexible(
+        child: Wrap(
+          spacing: 9,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const Text(
+              'Atermius',
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.fade,
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -.4,
               ),
             ),
-            child: Icon(
-              Icons.terminal_rounded,
-              color: context.palette.onAccent,
-              size: 26,
-            ),
-          ),
-          const SizedBox(width: 13),
-          // The badge moves under the name rather than cutting it off.
-          Flexible(
-            child: Wrap(
-              spacing: 9,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const Text(
-                  'Atermius',
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.fade,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -.4,
-                  ),
-                ),
-                _Pill(label: context.l10n.selfHosted),
-              ],
-            ),
-          ),
-        ],
+            _Pill(label: context.l10n.selfHosted),
+          ],
+        ),
       ),
-      if (showHero) ...[
-        SizedBox(height: compact ? 22 : 56),
-        Text(
-          context.l10n.yourServersYourKeysYourWorkspace,
-          textAlign: compact ? TextAlign.center : TextAlign.left,
-          style: TextStyle(
-            fontSize: compact ? 27 : 42,
-            height: 1.17,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -1.3,
-          ),
-        ),
-        const SizedBox(height: 20),
-        Text(
-          context.l10n.aPrivateSshWorkspaceThatSyncs,
-          textAlign: compact ? TextAlign.center : TextAlign.left,
-          style: TextStyle(
-            color: context.palette.muted,
-            fontSize: 15,
-            height: 1.65,
-          ),
-        ),
-      ],
-      if (!compact && showHero) ...[
-        const SizedBox(height: 32),
-        _FeatureRow(
-          icon: Icons.vpn_key_rounded,
-          title: context.l10n.endToEndEncryptedVault,
-          subtitle: context.l10n.onlyYourUnlockedDevicesCanRead,
-        ),
-        const SizedBox(height: 18),
-        _FeatureRow(
-          icon: Icons.sync_rounded,
-          title: context.l10n.offlineFirstSync,
-          subtitle: context.l10n.encryptedOutboxKeepsEditsSafeBetween,
-        ),
-        const SizedBox(height: 18),
-        _FeatureRow(
-          icon: Icons.devices_rounded,
-          title: context.l10n.approveEveryDevice,
-          subtitle: context.l10n.aTrustedDeviceSignsEnvelopesFor,
-        ),
-      ],
-      if (compact) const SizedBox(height: 4),
     ],
   );
 
-  Widget _formPanel(
-    ClientStage stage, {
-    required bool compact,
-    bool minimal = false,
-  }) {
+  Widget _adminBadge() => Container(
+    key: const ValueKey('sign_in_admin_console'),
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+    decoration: BoxDecoration(
+      color: context.palette.lime.withValues(alpha: .14),
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.admin_panel_settings_outlined,
+          size: 15,
+          color: context.palette.lime,
+        ),
+        const SizedBox(width: 6),
+        Text(
+          context.l10n.adminSiteTitle,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: context.palette.lime,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _formPanel(ClientStage stage) {
     final heading = switch (stage) {
       ClientStage.server => context.l10n.connectToYourServer,
       ClientStage.register => context.l10n.setUpYourPrivateVault,
@@ -418,7 +361,7 @@ class _AuthFlowState extends State<AuthFlow> {
     final nextTheme = context.palette.isDark
         ? AppThemePreference.light
         : AppThemePreference.dark;
-    final formContent = Column(
+    return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -450,6 +393,10 @@ class _AuthFlowState extends State<AuthFlow> {
         Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
+            if (stage == ClientStage.login &&
+                !_hosted &&
+                _loginChallenge == null)
+              _loginOptions(),
             IconButton(
               key: const ValueKey('auth_theme_toggle'),
               tooltip: nextTheme.label(context.l10n),
@@ -464,81 +411,6 @@ class _AuthFlowState extends State<AuthFlow> {
           ],
         ),
       ],
-    );
-    final needsDesktopScroll = !compact;
-    if (minimal && !compact) {
-      // A normal, centered sign-in card under the small brand badge.
-      return Center(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: appDialogWidth(context, 440)),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _brandPanel(compact: true, showHero: false),
-                // Opened at /admin: say which site this sign-in leads to.
-                if (_opensAdminConsole) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    key: const ValueKey('sign_in_admin_console'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 11,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: context.palette.lime.withValues(alpha: .14),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.admin_panel_settings_outlined,
-                          size: 15,
-                          color: context.palette.lime,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          context.l10n.adminSiteTitle,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: context.palette.lime,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 24),
-                Card(
-                  // As a semantics node the card swallowed the heading and
-                  // the first field: that field then covered the whole form.
-                  semanticContainer: false,
-                  child: Padding(
-                    padding: const EdgeInsets.all(28),
-                    child: formContent,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: appDialogWidth(context, 460)),
-      child: Card(
-        semanticContainer: false,
-        child: Padding(
-          padding: EdgeInsets.all(
-            MediaQuery.sizeOf(context).width < 420 ? 20 : 28,
-          ),
-          child: needsDesktopScroll
-              ? SingleChildScrollView(child: formContent)
-              : formContent,
-        ),
-      ),
     );
   }
 
@@ -613,8 +485,53 @@ class _AuthFlowState extends State<AuthFlow> {
   Widget _loginForm() =>
       _loginChallenge == null ? _standardLoginForm() : _mfaLoginForm();
 
+  Widget _loginOptions() {
+    final legacyEnrollment =
+        app.instance != null &&
+        !app.instance!.capabilities.contains('password_device_enrollment');
+    final enabled = !app.busy && !app.hasPreparedFullAccountRecovery;
+    return WorkspaceOverflowMenu(
+      key: const ValueKey('auth_login_options'),
+      icon: const Icon(Icons.tune_rounded),
+      actions: [
+        WorkspaceAction(
+          'auth_change_server',
+          context.l10n.changeServer,
+          Icons.dns_outlined,
+          () {
+            _password.clear();
+            app.setStage(ClientStage.server);
+          },
+          enabled: enabled,
+        ),
+        if (legacyEnrollment) ...[
+          WorkspaceAction(
+            'auth_request_device',
+            context.l10n.addThisDevice,
+            Icons.add_to_home_screen_rounded,
+            _requestDevice,
+            enabled: enabled,
+          ),
+          WorkspaceAction(
+            'auth_import_approval',
+            context.l10n.importApproval,
+            Icons.qr_code_2_rounded,
+            _importDeviceApproval,
+            enabled: enabled,
+          ),
+        ],
+        WorkspaceAction(
+          'auth_cancel_deletion',
+          context.l10n.cancelScheduledAccountDeletion,
+          Icons.restore_rounded,
+          _cancelAccountDeletion,
+          enabled: enabled && !app.accountLifecycleBusy,
+        ),
+      ],
+    );
+  }
+
   Widget _standardLoginForm() {
-    final minimal = kIsWeb && app.stage == ClientStage.login;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -663,43 +580,6 @@ class _AuthFlowState extends State<AuthFlow> {
               label: Text(context.l10n.retryRecoveryCompletion),
             ),
           ),
-        const SizedBox(height: 16),
-        if (!minimal) ...[
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              TextButton.icon(
-                onPressed: app.busy ? null : _requestDevice,
-                icon: const Icon(Icons.add_to_home_screen_rounded, size: 17),
-                label: Text(context.l10n.addThisDevice),
-              ),
-              TextButton.icon(
-                onPressed: app.busy ? null : _importDeviceApproval,
-                icon: const Icon(Icons.qr_code_2_rounded, size: 17),
-                label: Text(context.l10n.importApproval),
-              ),
-              if (!_hosted)
-                TextButton(
-                  onPressed: () {
-                    app.setStage(ClientStage.server);
-                  },
-                  child: Text(context.l10n.changeServer),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: app.busy || app.accountLifecycleBusy
-                  ? null
-                  : _cancelAccountDeletion,
-              icon: const Icon(Icons.restore_rounded, size: 17),
-              label: Text(context.l10n.cancelScheduledAccountDeletion),
-            ),
-          ),
-        ],
         if (app.instance?.setupRequired != true)
           Align(
             alignment: Alignment.centerLeft,
@@ -1137,70 +1017,72 @@ class _AuthFlowState extends State<AuthFlow> {
             ),
           );
           return AlertDialog(
-          scrollable: true,
-          title: Text(context.l10n.recoverAccount),
-          content: SizedBox(
-            width: appDialogWidth(context, 470),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  key: const ValueKey('account_recovery_username'),
-                  controller: _recoveryUsername,
-                  autofocus: true,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: context.l10n.emailOrUsername,
+            scrollable: true,
+            title: Text(context.l10n.recoverAccount),
+            content: SizedBox(
+              width: appDialogWidth(context, 470),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    key: const ValueKey('account_recovery_username'),
+                    controller: _recoveryUsername,
+                    autofocus: true,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      labelText: context.l10n.emailOrUsername,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                PasswordField(
-                  fieldKey: const ValueKey('account_recovery_code'),
-                  controller: _recoveryCode,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: context.l10n.recoveryCode,
+                  const SizedBox(height: 10),
+                  PasswordField(
+                    fieldKey: const ValueKey('account_recovery_code'),
+                    controller: _recoveryCode,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      labelText: context.l10n.recoveryCode,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                PasswordField(
-                  fieldKey: const ValueKey('account_recovery_new_password'),
-                  controller: _recoveryNewPassword,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: context.l10n.newMasterPassword12Characters,
+                  const SizedBox(height: 10),
+                  PasswordField(
+                    fieldKey: const ValueKey('account_recovery_new_password'),
+                    controller: _recoveryNewPassword,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      labelText: context.l10n.newMasterPassword12Characters,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                PasswordField(
-                  fieldKey: const ValueKey('account_recovery_confirm_password'),
-                  controller: _recoveryConfirmation,
-                  textInputAction: TextInputAction.next,
-                  decoration: InputDecoration(
-                    labelText: context.l10n.confirmNewMasterPassword,
+                  const SizedBox(height: 10),
+                  PasswordField(
+                    fieldKey: const ValueKey(
+                      'account_recovery_confirm_password',
+                    ),
+                    controller: _recoveryConfirmation,
+                    textInputAction: TextInputAction.next,
+                    decoration: InputDecoration(
+                      labelText: context.l10n.confirmNewMasterPassword,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _recoveryDeviceName,
-                  onSubmitted: (_) => submit(),
-                  decoration: InputDecoration(
-                    labelText: context.l10n.newDeviceName,
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _recoveryDeviceName,
+                    onSubmitted: (_) => submit(),
+                    decoration: InputDecoration(
+                      labelText: context.l10n.newDeviceName,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(context.l10n.cancel2),
-            ),
-            FilledButton(
-              onPressed: submit,
-              child: Text(context.l10n.verifyRecoveryCode),
-            ),
-          ],
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(context.l10n.cancel2),
+              ),
+              FilledButton(
+                onPressed: submit,
+                child: Text(context.l10n.verifyRecoveryCode),
+              ),
+            ],
           );
         },
       );
@@ -1243,9 +1125,8 @@ class _AuthFlowState extends State<AuthFlow> {
       _username.text = input.username.trim();
       _password.clear();
       if (mounted) {
-        AppNotices.of(
-          context,
-        ).show(context.l10n.accountRecoveredSignInWithYour);
+        AppNotices.of(context)
+            .show(context.l10n.accountRecoveredSignInWithYour);
       }
     } catch (error) {
       await app.cancelPreparedAccountRecovery();
@@ -1260,9 +1141,7 @@ class _AuthFlowState extends State<AuthFlow> {
     try {
       await app.completePreparedAccountRecovery();
       if (mounted) {
-        AppNotices.of(
-          context,
-        ).show(context.l10n.accountRecoveredSignInWithThe);
+        AppNotices.of(context).show(context.l10n.accountRecoveredSignInWithThe);
       }
     } catch (error) {
       if (mounted) _showError(app.errorMessage ?? app.friendlyError(error));
@@ -1548,47 +1427,6 @@ class _AuthFlowState extends State<AuthFlow> {
   void _showError(String text) {
     AppNotices.of(context).show(text);
   }
-}
-
-class _FeatureRow extends StatelessWidget {
-  const _FeatureRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          color: context.palette.lime.withValues(alpha: .12),
-          borderRadius: BorderRadius.circular(AppDensity.of(context).radiusMd),
-        ),
-        child: Icon(icon, size: 20, color: context.palette.lime),
-      ),
-      const SizedBox(width: 12),
-      Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 3),
-            Text(
-              subtitle,
-              style: TextStyle(fontSize: 12, color: context.palette.muted),
-            ),
-          ],
-        ),
-      ),
-    ],
-  );
 }
 
 class _Pill extends StatelessWidget {

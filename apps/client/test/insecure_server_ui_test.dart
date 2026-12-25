@@ -411,6 +411,11 @@ void main() {
     expect(app.stage, ClientStage.login);
     expect(find.byKey(_indicator), findsOneWidget);
 
+    final options = find.byKey(const ValueKey('auth_login_options'));
+    await tester.ensureVisible(options);
+    await tester.pumpAndSettle();
+    await tester.tap(options);
+    await tester.pumpAndSettle();
     final changeServer = find.text('Change server');
     await tester.ensureVisible(changeServer);
     await tester.pumpAndSettle();

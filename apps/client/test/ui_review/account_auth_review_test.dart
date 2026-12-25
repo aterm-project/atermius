@@ -248,7 +248,16 @@ void main() {
         v,
         stage: ClientStage.login,
         keyboard: 300,
+        setup: (app) => app.instance = const InstanceInfo(
+          instanceId: 'legacy',
+          serverSpaceId: 'space',
+          generation: '1',
+          protocolVersion: 1,
+          setupRequired: false,
+          capabilities: [],
+        ),
         act: (app) async {
+          await _tap(tester, find.byKey(const ValueKey('auth_login_options')));
           await _tap(tester, find.byIcon(Icons.add_to_home_screen_rounded));
         },
       );
@@ -260,7 +269,16 @@ void main() {
         v,
         stage: ClientStage.login,
         keyboard: 300,
+        setup: (app) => app.instance = const InstanceInfo(
+          instanceId: 'legacy',
+          serverSpaceId: 'space',
+          generation: '1',
+          protocolVersion: 1,
+          setupRequired: false,
+          capabilities: [],
+        ),
         act: (app) async {
+          await _tap(tester, find.byKey(const ValueKey('auth_login_options')));
           await _tap(tester, find.byIcon(Icons.qr_code_2_rounded));
         },
       );

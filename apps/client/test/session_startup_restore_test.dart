@@ -298,7 +298,7 @@ void main() {
       expect(controller.session, isNull);
       expect(controller.workspaceLocked, isFalse);
       expect(api.accessToken, isNull);
-      expect(controller.noticeMessage, isNot(contains('private token')));
+      expect(controller.noticeMessage, isNull);
       expect(store.snapshot.status, SessionSnapshotStatus.rotationPending);
     },
   );

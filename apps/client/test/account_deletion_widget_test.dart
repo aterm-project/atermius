@@ -44,12 +44,17 @@ void main() {
     try {
       await tester.pumpWidget(AtermiusApp(controller: controller));
       await _restored(tester);
-      expect(find.text('Cancel scheduled account deletion'), findsOneWidget);
+      expect(find.text('Cancel scheduled account deletion'), findsNothing);
       await tester.enterText(find.byType(TextField).at(0), 'user@example.test');
       await tester.enterText(
         find.byType(TextField).at(1),
         'correct horse battery staple',
       );
+      final menu = find.byKey(const ValueKey('auth_login_options'));
+      await tester.ensureVisible(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
       final cancelButton = find.text('Cancel scheduled account deletion');
       await tester.ensureVisible(cancelButton);
       await tester.pumpAndSettle();

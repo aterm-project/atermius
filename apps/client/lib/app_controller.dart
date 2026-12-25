@@ -4831,7 +4831,9 @@ class AppController extends ChangeNotifier {
     } catch (_) {
       if (isCurrent()) {
         client.accessToken = null;
-        noticeMessage = currentL10n.couldntSafelyRestoreTheSignIn;
+        // The sign-in form is already the fallback for an unusable session.
+        // Keep explicit login errors and security prompts separate.
+        noticeMessage = null;
         notifyListeners();
       } else {
         _restoreCurrentApiAccessToken(client);

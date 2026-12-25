@@ -85,6 +85,58 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('native login has one centered card and no legacy enrollment actions', (
+    tester,
+  ) async {
+    final database = ClientDatabase.forTesting(NativeDatabase.memory());
+    final app = AppController(
+      sodium: await SodiumSumoInit.init(),
+      database: database,
+      secureStore: ClientSecureStore(),
+    )
+      ..stage = ClientStage.login
+      ..instance = const InstanceInfo(
+        instanceId: 'server',
+        serverSpaceId: 'space',
+        generation: '1',
+        protocolVersion: 1,
+        setupRequired: false,
+        capabilities: ['password_device_enrollment'],
+      );
+    addTearDown(database.close);
+    addTearDown(app.dispose);
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    for (final size in const [Size(1472, 800), Size(390, 844)]) {
+      await tester.binding.setSurfaceSize(size);
+      await tester.pumpWidget(MaterialApp(
+        theme: buildAppTheme(),
+        home: AuthFlow(controller: app),
+      ));
+      await tester.pumpAndSettle();
+      final card = find.byKey(const ValueKey('auth_form_card'));
+      expect(find.byType(Card), findsOneWidget);
+      expect(tester.getCenter(card).dx, closeTo(size.width / 2, 1));
+      expect(find.textContaining('Your servers.'), findsNothing);
+      expect(find.text('Add this device'), findsNothing);
+      expect(find.text('Import approval'), findsNothing);
+      expect(find.text('Change server'), findsNothing);
+      expect(find.text('Cancel scheduled account deletion'), findsNothing);
+      expect(find.byKey(const ValueKey('account_recovery_open')), findsOneWidget);
+      final menu = find.byKey(const ValueKey('auth_login_options'));
+      await tester.ensureVisible(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      expect(find.text('Change server'), findsOneWidget);
+      expect(find.text('Cancel scheduled account deletion'), findsOneWidget);
+      expect(find.text('Add this device'), findsNothing);
+      expect(find.text('Import approval'), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('server onboarding presents the secure endpoint form', (
     tester,
   ) async {
