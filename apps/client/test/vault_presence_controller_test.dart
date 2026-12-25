@@ -14,6 +14,14 @@ import 'package:sodium/sodium_sumo.dart';
 const _firstVaultId = '55555555-5555-4555-8555-555555555555';
 const _secondVaultId = '66666666-6666-4666-8666-666666666666';
 
+Future<void> _until(bool Function() check) async {
+  final end = DateTime.now().add(const Duration(seconds: 10));
+  while (!check()) {
+    if (DateTime.now().isAfter(end)) fail('Timed out waiting for a heartbeat.');
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -73,8 +81,7 @@ void main() {
           membershipVersion: '1',
         );
         controller.startVaultPresenceHeartbeatsForTesting();
-        await Future<void>.delayed(const Duration(milliseconds: 28));
-        expect(paths, isNotEmpty);
+        await _until(() => paths.length > 1);
         expect(
           paths.every(
             (path) => path == '/api/v1/vaults/$_firstVaultId/presence',
@@ -82,7 +89,6 @@ void main() {
           isTrue,
         );
 
-        final afterSelection = paths.length;
         controller.activeVault = const VaultDescriptor(
           id: _secondVaultId,
           role: 'viewer',
@@ -91,9 +97,12 @@ void main() {
           canWrite: false,
         );
         controller.startVaultPresenceHeartbeatsForTesting();
+        // A heartbeat already on its way for the first Vault still arrives.
+        await _until(() => paths.last.contains(_secondVaultId));
         await Future<void>.delayed(const Duration(milliseconds: 28));
+        final afterSelection = paths.length;
+        await _until(() => paths.length > afterSelection + 1);
         final switchedPaths = paths.sublist(afterSelection);
-        expect(switchedPaths, isNotEmpty);
         expect(
           switchedPaths.every(
             (path) => path == '/api/v1/vaults/$_secondVaultId/presence',
@@ -103,8 +112,9 @@ void main() {
 
         controller.activeVault = null;
         controller.startVaultPresenceHeartbeatsForTesting();
-        final withoutVault = paths.length;
         await Future<void>.delayed(const Duration(milliseconds: 28));
+        final withoutVault = paths.length;
+        await Future<void>.delayed(const Duration(milliseconds: 56));
         expect(
           paths.length,
           withoutVault,
@@ -118,10 +128,11 @@ void main() {
           membershipVersion: '1',
         );
         controller.startVaultPresenceHeartbeatsForTesting();
-        await Future<void>.delayed(const Duration(milliseconds: 15));
+        await _until(() => paths.length > withoutVault);
         await controller.logout();
-        final afterLogout = paths.length;
         await Future<void>.delayed(const Duration(milliseconds: 28));
+        final afterLogout = paths.length;
+        await Future<void>.delayed(const Duration(milliseconds: 56));
         expect(
           paths.length,
           afterLogout,
