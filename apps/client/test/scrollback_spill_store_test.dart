@@ -1005,7 +1005,7 @@ void main() {
       final dart = [
         if (Platform.environment['FLUTTER_ROOT'] case final flutter?)
           p.join(flutter, 'bin', 'cache', 'dart-sdk', 'bin', 'dart'),
-        '/root/.cache/atermius/flutter/bin/cache/dart-sdk/bin/dart',
+        '${Platform.environment['HOME']}/.cache/atermius/flutter/bin/cache/dart-sdk/bin/dart',
       ].where((path) => File(path).existsSync()).firstOrNull;
       if (dart == null) {
         markTestSkipped('No Dart VM found in the Flutter SDK.');

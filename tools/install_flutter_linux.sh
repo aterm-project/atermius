@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-task_sdk="${RUNNER_TEMP:-/tmp}/aterminal-flutter-3.47.5"
+task_sdk="${RUNNER_TEMP:-/tmp}/atermius-flutter-3.47.5"
 if [ ! -x "$task_sdk/flutter/bin/flutter" ]; then
   mkdir -p "$task_sdk"
   curl --fail --location --retry 2 --connect-timeout 15 --max-time 300 \

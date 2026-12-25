@@ -21,7 +21,6 @@ import 'package:aterm_client/console/local_console.dart';
 import 'package:aterm_client/ui/workspace_controls.dart';
 import 'package:aterm_client/ui/workspace_status_bar.dart';
 import 'package:aterm_client/ui/workspace_tab_bar.dart';
-import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -32,7 +31,7 @@ import 'support.dart';
 
 /// support.dart loads the Simplified Chinese face only under its own names.
 Future<void> _loadMoreCjk() async {
-  final file = File('/root/.local/share/fonts/NotoSansSC-Regular.otf');
+  final file = File('${Platform.environment['HOME']}/.local/share/fonts/NotoSansSC-Regular.otf');
   if (!file.existsSync()) return;
   for (final family in [
     'PingFang SC',

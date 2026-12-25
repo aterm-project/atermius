@@ -30,7 +30,7 @@ RUNNER = ROOT / "integration" / "web" / "pg_native_web_sync.cjs"
 NATIVE_BUNDLE = ROOT / "apps" / "client" / "build" / "linux" / "x64" / "release" / "bundle"
 NATIVE_APP = NATIVE_BUNDLE / "aterm_client"
 WEB_ROOT = ROOT / "apps" / "client" / "build" / "web"
-FLUTTER = Path(os.environ.get("ATERMIUS_FLUTTER", "/root/.cache/atermius/flutter/bin/flutter"))
+FLUTTER = Path(os.environ.get("ATERMIUS_FLUTTER") or shutil.which("flutter") or "flutter")
 
 
 def _private_dir(path: Path) -> None:

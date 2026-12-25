@@ -2,7 +2,6 @@
 // Every section as it opens ("<id>") and drawn tall enough to show all of it
 // ("<id>_full").
 import 'package:aterm_client/app_update/app_update_controller.dart';
-import 'package:aterm_client/app_update/app_update_backend.dart';
 import 'package:aterm_client/app_update/app_update_channel.dart';
 import 'package:aterm_client/ui/app_shell.dart';
 import 'package:aterm_client/ui/mcp_settings_panel.dart';

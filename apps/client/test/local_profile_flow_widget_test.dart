@@ -1905,7 +1905,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('local_preference_save')));
       await pumpUntilIdle(tester);
-      expect(find.text(currentL10n.commandSnippets), findsOneWidget);
+      expect(find.text(currentL10n.snippets), findsOneWidget);
       expect(find.byKey(const ValueKey('local_snippet_add')), findsOneWidget);
 
       var preference = await activeRepository!.getPreference(
@@ -1964,7 +1964,7 @@ void main() {
         find.byKey(const ValueKey('local_profile_unlock_button')),
       );
       await pumpUntilIdle(tester);
-      expect(find.text(currentL10n.commandSnippets), findsOneWidget);
+      expect(find.text(currentL10n.snippets), findsOneWidget);
       expect(find.byKey(const ValueKey('local_snippet_add')), findsOneWidget);
       expect(find.byKey(const ValueKey('local_host_add')), findsNothing);
 
@@ -2108,7 +2108,7 @@ void main() {
       );
       await tester.tap(find.byKey(const ValueKey('local_preference_save')));
       await pumpUntilIdle(tester);
-      expect(find.text(currentL10n.commandSnippets), findsOneWidget);
+      expect(find.text(currentL10n.snippets), findsOneWidget);
       preference = await activeRepository!.getPreference(
         scope: 'workspace',
         key: 'defaultSection',

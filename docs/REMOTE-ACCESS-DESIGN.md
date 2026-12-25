@@ -2708,8 +2708,6 @@ The machine-readable plan is in the workflow output. In summary:
 
 **Shared generated files.** Slices append their ARB keys at the end of all four catalogs. On merge, keep both blocks and run `flutter gen-l10n`.
 
-**Files with uncommitted edits in the shared checkout.** `live_terminal_window_native.dart`, `desktop_window_native.dart`, `app_controller.dart`, `app_shell.dart`, `session_workspace.dart` and others are currently modified, uncommitted, in `/root/workspace/atermius` by other sessions. Slices work in worktrees from `origin/main` and must expect to rebase over those changes when they land.
-
 ---
 
 ## 23. Test plan

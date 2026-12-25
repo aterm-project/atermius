@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/crypto/vault_crypto.dart';
-import 'package:aterm_client/domain/known_host.dart';
 import 'package:aterm_client/domain/models.dart';
 import 'package:aterm_client/ssh/ssh_service.dart';
 import 'package:aterm_client/storage/client_database.dart';

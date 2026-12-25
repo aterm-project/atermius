@@ -25,7 +25,7 @@ Future<void> loadHostsFonts() async {
   await loadUiFonts();
   final cjk = File(
     Platform.environment['ATERMIUS_UI_FONTS_CJK'] ??
-        '/root/.local/share/fonts/NotoSansSC-Regular.otf',
+        '${Platform.environment['HOME']}/.local/share/fonts/NotoSansSC-Regular.otf',
   );
   if (!cjk.existsSync()) return;
   for (final family in [

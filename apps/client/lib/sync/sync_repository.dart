@@ -1269,12 +1269,6 @@ class SyncRepository {
         ),
       );
 
-  Future<List<Map<String, dynamic>>> _loadRecords({
-    bool includeDeleted = false,
-  }) async => (await _loadRecordsWithHeadRevisionSnapshot(
-    includeDeleted: includeDeleted,
-  )).records;
-
   /// Loads one authenticated local cache head without decrypting the rest of
   /// the Vault. Missing or deleted records return null; unreadable encrypted
   /// rows are recorded in [unavailableRecordIds] and also return null.

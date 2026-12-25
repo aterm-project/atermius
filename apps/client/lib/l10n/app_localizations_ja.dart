@@ -6003,9 +6003,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get commandHistory => 'コマンド履歴';
 
   @override
-  String get commandSnippets => 'コマンドスニペット';
-
-  @override
   String get commandSuggestions => 'コマンドの候補';
 
   @override
@@ -7372,9 +7369,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get openSettingsDataAndMigrationTo =>
       '「設定」→「データと移行」を開いて暗号化アーカイブをエクスポート';
-
-  @override
-  String get openTerminal => 'ターミナルを開く';
 
   @override
   String get openVault => '保管庫を開く';
@@ -11873,13 +11867,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get portMustBe102465535 => 'ポートの範囲は 1024〜65535 です。';
 
   @override
-  String get rdpRemoteDesktop => 'RDP リモートデスクトップ';
-
-  @override
   String get sshHost => 'SSH ホスト';
-
-  @override
-  String get vncRemoteDesktop => 'VNC リモートデスクトップ';
 
   @override
   String get newSession => '新しいセッション';
@@ -13934,9 +13922,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String shellLocalNewShell(String shell) {
     return '新しい $shell';
   }
-
-  @override
-  String get telnetHost => 'Telnet ホスト';
 
   @override
   String get telnetProtocolUnencrypted => 'Telnet（暗号化なし）';
@@ -16419,10 +16404,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get keywordHighlightTitle => 'キーワードのハイライト';
 
   @override
-  String get keywordHighlightDescription =>
-      'ターミナル出力の error、warning、done などの語、IP アドレス、リンクに色を付けて目立たせます。色が付くのは通常のテキストだけで、プログラムが付けた色、全画面プログラム、コピーしたテキストは変わりません。このデバイスにのみ保存されます。';
-
-  @override
   String get keywordHighlightEnable => 'ターミナルでキーワードをハイライト';
 
   @override
@@ -16648,9 +16629,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get adminUserNoLongerListed => 'このアカウントは一覧にありません。';
-
-  @override
-  String get adminPanelNav => '管理';
 
   @override
   String get adminPanelSections => '管理カテゴリ';

@@ -6474,9 +6474,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get commandHistory => 'История команд';
 
   @override
-  String get commandSnippets => 'Сниппеты команд';
-
-  @override
   String get commandSuggestions => 'Подсказки команд';
 
   @override
@@ -7905,9 +7902,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get openSettingsDataAndMigrationTo =>
       'Откройте «Настройки» → «Данные и миграция», чтобы экспортировать зашифрованный архив';
-
-  @override
-  String get openTerminal => 'Открыть терминал';
 
   @override
   String get openVault => 'Открыть сейф';
@@ -12677,13 +12671,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get portMustBe102465535 => 'Порт должен быть в диапазоне 1024–65535.';
 
   @override
-  String get rdpRemoteDesktop => 'Удалённый рабочий стол RDP';
-
-  @override
   String get sshHost => 'SSH-хост';
-
-  @override
-  String get vncRemoteDesktop => 'Удалённый рабочий стол VNC';
 
   @override
   String get newSession => 'Новый сеанс';
@@ -14881,9 +14869,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String shellLocalNewShell(String shell) {
     return 'Новая $shell';
   }
-
-  @override
-  String get telnetHost => 'Хост Telnet';
 
   @override
   String get telnetProtocolUnencrypted => 'Telnet (без шифрования)';
@@ -17491,10 +17476,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get keywordHighlightTitle => 'Подсветка ключевых слов';
 
   @override
-  String get keywordHighlightDescription =>
-      'Выделяет цветом в выводе терминала такие слова, как error, warning или done, а также IP-адреса и ссылки. Перекрашивается только обычный текст: цвета, заданные программой, полноэкранные программы и скопированный текст не меняются. Сохраняется только на этом устройстве.';
-
-  @override
   String get keywordHighlightEnable =>
       'Подсвечивать ключевые слова в терминалах';
 
@@ -17747,9 +17728,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get adminUserNoLongerListed =>
       'Этой учётной записи больше нет в списке.';
-
-  @override
-  String get adminPanelNav => 'Управление';
 
   @override
   String get adminPanelSections => 'Разделы администрирования';

@@ -924,7 +924,7 @@ mounts owned by container UID 10001, and enough space in Docker's data root for
 the Flutter and Rust build stages.
 
 The 2026-10-02 rollback drill passed 1/1 in 81.55 seconds with the override
-path. At the start, `/disk2` had 1.1 GB free, so this run did not validate a
+path. At the start, the data disk had 1.1 GB free, so this run did not validate a
 fresh multi-stage Dockerfile build. Its temporary image used the existing
 `aterm-final-deploy-20260928-server:latest` runtime base and replaced the
 server binary with `server/target/debug/atermius-server` (SHA-256

@@ -90,11 +90,11 @@ Future<void> loadUiFonts() async {
   if (_fontsLoaded) return;
   _fontsLoaded = true;
   final material =
-      '${Platform.environment['FLUTTER_ROOT'] ?? '/root/.cache/atermius/flutter'}'
+      '${Platform.environment['FLUTTER_ROOT'] ?? '${Platform.environment['HOME']}/.cache/atermius/flutter'}'
       '/bin/cache/artifacts/material_fonts';
   final cjk =
       Platform.environment['ATERMIUS_UI_FONTS_CJK'] ??
-      '/root/.local/share/fonts/NotoSansSC-Regular.otf';
+      '${Platform.environment['HOME']}/.local/share/fonts/NotoSansSC-Regular.otf';
   Future<void> load(String family, List<String> paths) async {
     final loader = FontLoader(family);
     for (final path in paths) {

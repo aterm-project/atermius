@@ -17,7 +17,7 @@ if args.output:
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
 else:
-    output = Path(tempfile.mkdtemp(prefix='aterminal-integration-'))
+    output = Path(tempfile.mkdtemp(prefix='atermius-integration-'))
 # Tests calculate their root relative to __file__/__dirname, so copy the small
 # test harness and deployment files rather than symlinking those directories.
 for folder in ('integration', 'deploy', 'protocol'):

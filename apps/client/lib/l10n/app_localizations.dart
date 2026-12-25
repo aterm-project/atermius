@@ -9776,12 +9776,6 @@ abstract class AppLocalizations {
   /// **'Command history'**
   String get commandHistory;
 
-  /// No description provided for @commandSnippets.
-  ///
-  /// In en, this message translates to:
-  /// **'Command snippets'**
-  String get commandSnippets;
-
   /// No description provided for @commandSuggestions.
   ///
   /// In en, this message translates to:
@@ -12256,12 +12250,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open Settings → Data and migration to export an encrypted archive'**
   String get openSettingsDataAndMigrationTo;
-
-  /// No description provided for @openTerminal.
-  ///
-  /// In en, this message translates to:
-  /// **'Open Terminal'**
-  String get openTerminal;
 
   /// No description provided for @openVault.
   ///
@@ -19964,23 +19952,11 @@ abstract class AppLocalizations {
   /// **'Port must be 1024–65535.'**
   String get portMustBe102465535;
 
-  /// No description provided for @rdpRemoteDesktop.
-  ///
-  /// In en, this message translates to:
-  /// **'RDP remote desktop'**
-  String get rdpRemoteDesktop;
-
   /// No description provided for @sshHost.
   ///
   /// In en, this message translates to:
   /// **'SSH host'**
   String get sshHost;
-
-  /// No description provided for @vncRemoteDesktop.
-  ///
-  /// In en, this message translates to:
-  /// **'VNC remote desktop'**
-  String get vncRemoteDesktop;
 
   /// No description provided for @newSession.
   ///
@@ -23500,12 +23476,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New {shell}'**
   String shellLocalNewShell(String shell);
-
-  /// No description provided for @telnetHost.
-  ///
-  /// In en, this message translates to:
-  /// **'Telnet host'**
-  String get telnetHost;
 
   /// No description provided for @telnetProtocolUnencrypted.
   ///
@@ -27797,12 +27767,6 @@ abstract class AppLocalizations {
   /// **'Keyword highlighting'**
   String get keywordHighlightTitle;
 
-  /// Terminal settings: explains keyword highlighting. error, warning and done are literal example words and stay untranslated.
-  ///
-  /// In en, this message translates to:
-  /// **'Colors words such as error, warning or done, and IP addresses and links, in terminal output so they stand out. Only plain text is recolored: colors set by the program, full-screen programs and copied text stay as they are. Saved on this device only.'**
-  String get keywordHighlightDescription;
-
   /// Accessibility label of the master switch for terminal keyword highlighting.
   ///
   /// In en, this message translates to:
@@ -28186,12 +28150,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This account is no longer in the list.'**
   String get adminUserNoLongerListed;
-
-  /// Sidebar entry that opens the instance administration panel; shown to instance administrators only.
-  ///
-  /// In en, this message translates to:
-  /// **'Admin'**
-  String get adminPanelNav;
 
   /// Label of the section picker of the administration panel on narrow layouts.
   ///

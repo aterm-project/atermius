@@ -17,7 +17,7 @@ import 'ios_native/ios_native.dart';
 
 /// Shared motion language for Atermius.
 ///
-/// Rules (see `.codex-build/motion-claude-20261107/STATUS.md`):
+/// Rules:
 /// * Short and calm: 120–220 ms, decelerate in / accelerate out, never
 ///   overshoot or bounce.
 /// * Paint-only: opacity, translation and scale. Motion never changes the

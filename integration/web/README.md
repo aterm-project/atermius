@@ -1161,7 +1161,7 @@ are absent from sync storage/server logs, and that the isolated browser, account
 server, SSHD and temporary data are removed. On the current Web Release bundle
 (`main.dart.js` SHA-256
 `71b1ced0d7954073c2f1cca0354c65b614c59d344bfe684f7b0ccf02c74b4c1e`),
-`TMPDIR=/tmp/aterminal-tests npm_config_cache=/tmp/aterminal-npm-cache CARGO_BUILD_JOBS=2 npm run test:relay:shell-completion --prefix integration/web`
+`TMPDIR=/tmp/atermius-tests npm_config_cache=/tmp/atermius-npm-cache CARGO_BUILD_JOBS=2 npm run test:relay:shell-completion --prefix integration/web`
 exited 0 with `WEB-SHELL-COMPLETION-01 passed` and cleanup passed. This checks
 one Web/Chromium shell-history completion path; it does not establish native
 parity or broader shell-completion behavior.

@@ -137,7 +137,7 @@ jobs:
       - name: Cache Flutter SDK
         uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
         with:
-          path: ${{ runner.temp }}/aterminal-flutter-3.47.5
+          path: ${{ runner.temp }}/atermius-flutter-3.47.5
           key: flutter-3.47.5-2132e990f236f8d2-${{ runner.os }}-${{ runner.arch }}-android
       - name: Flutter SDK 3.47.5 (pinned archive digest)
         run: bash tools/install_flutter_linux.sh

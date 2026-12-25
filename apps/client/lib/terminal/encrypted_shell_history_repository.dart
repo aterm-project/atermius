@@ -12,7 +12,6 @@ import 'shell_integration_protocol.dart';
 const int encryptedShellHistoryMaxEntries = 500;
 const int _maxHistoryCommandBytes = 4096;
 const int _historyNonceBytes = 24;
-const int _historyKeyBytes = 32;
 const String _historyFormat = 'atermius-device-shell-history-v1';
 
 /// One decrypted device-local history row. Host identifiers and command text

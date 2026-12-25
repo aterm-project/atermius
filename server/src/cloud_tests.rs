@@ -1144,7 +1144,6 @@ async fn accepted_grant_members_are_restricted_immediately_with_union_semantics(
     // Leaving T2 too ⇒ no grant left ⇒ all Vault access blocked immediately.
     let (status, _) = world.bearer(&alice, Method::PUT, &team_path(&t2), Some(json!({"user_ids": [], "expected_revision": t2_rev}))).await;
     assert_eq!(status, StatusCode::OK);
-    t2_rev += 1;
     assert_eq!(vault_access(&world, &bob, &vault, false).await, Err("NOT_FOUND".into()));
     let (status, _) = world.bearer(&bob, Method::GET, &format!("/api/v1/vaults/{vault}/membership"), None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);

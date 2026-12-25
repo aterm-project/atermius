@@ -15,9 +15,7 @@ import 'package:aterm_client/l10n/app_localizations.dart';
 import 'package:aterm_client/telnet/telnet_ui.dart';
 import 'package:aterm_client/ui/app_theme.dart';
 import 'package:aterm_client/ui/atermius_icons.dart';
-import 'package:aterm_client/ui/host_search_field.dart';
 import 'package:aterm_client/ui/host_search_palette.dart';
-import 'package:aterm_client/ui/new_session_menu.dart';
 import 'package:aterm_client/ui/workspace_tab_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -400,10 +398,9 @@ void main() {
     expect(hostSessionIcon(HostProtocol.telnet), Icons.terminal);
   });
 
-  testWidgets('new-session menu and session tabs show the RDP mark', (
+  testWidgets('session tabs show the RDP mark', (
     tester,
   ) async {
-    HostProtocol? chosen;
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -424,7 +421,6 @@ void main() {
                 onSelect: (_) {},
                 onClose: (_) {},
               ),
-              NewSessionMenu(onHost: (protocol) => chosen = protocol),
             ],
           ),
         ),
@@ -451,25 +447,6 @@ void main() {
       findsOneWidget,
       reason: 'VNC',
     );
-
-    await tester.tap(find.byType(NewSessionMenu));
-    await tester.pumpAndSettle();
-    final rdp = find.ancestor(
-      of: find.byIcon(AtermiusIcons.remoteDesktop),
-      matching: find.byType(PopupMenuItem<String>),
-    );
-    expect(rdp, findsOneWidget);
-    expect(
-      find.descendant(
-        of: find.byType(PopupMenuItem<String>),
-        matching: find.byIcon(Icons.desktop_mac_outlined),
-      ),
-      findsOneWidget,
-      reason: 'VNC keeps its own icon',
-    );
-    await tester.tap(rdp);
-    await tester.pumpAndSettle();
-    expect(chosen, HostProtocol.rdp);
   });
 
   group('previews', skip: _previewDir == null, () {
@@ -592,10 +569,6 @@ void main() {
                       onSelect: (_) {},
                       onClose: (_) {},
                     ),
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: NewSessionMenu(onHost: (_) {}),
-                    ),
                     const Expanded(child: SizedBox.expand()),
                   ],
                 ),
@@ -616,13 +589,6 @@ void main() {
         await _writePng(tester, search, 'ui_search_$name.png');
         search.dispose();
 
-        Navigator.of(tester.element(find.byType(HostSearchField))).pop();
-        await tester.pumpAndSettle();
-        await tester.tap(find.byType(NewSessionMenu));
-        await tester.pumpAndSettle();
-        final menu = await _capture(tester, find.byKey(_boundaryKey));
-        await _writePng(tester, menu, 'ui_menu_$name.png');
-        menu.dispose();
       });
     }
   });

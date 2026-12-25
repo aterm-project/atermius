@@ -3,7 +3,6 @@ import 'dart:async';
 
 import 'package:aterm_client/app_update/app_update_backend.dart';
 import 'package:aterm_client/app_update/app_update_channel.dart';
-import 'package:aterm_client/app_update/app_update_controller.dart';
 
 const reviewCurrentTag = 'local-20261124.2-178e1a78f57b';
 const reviewNextTag = 'local-20261124.3-0123456789ab';

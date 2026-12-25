@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:aterm_client/domain/models.dart';
 import 'package:aterm_client/l10n/l10n.dart';
 import 'package:aterm_client/ui/host_editor_panel.dart';
-import 'package:aterm_client/ui/new_session_menu.dart';
 import 'package:aterm_client/ui/ios_native/ios_mode.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -17,36 +16,26 @@ void main() {
     HostProtocol.telnet,
   ]) {
     testWidgets(
-      'new session menu opens ${protocol.name} with correct default port',
+      'a new ${protocol.name} host starts with the correct default port',
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
               body: Builder(
-                builder: (context) => NewSessionMenu(
-                  onHost: (selected) => showHostEditorPanel(
+                builder: (context) => TextButton(
+                  onPressed: () => showHostEditorPanel(
                     context,
                     groups: [],
                     hosts: [],
-                    initialProtocol: selected,
+                    initialProtocol: protocol,
                   ),
-                  onConsole: () {},
+                  child: const Text('New host'),
                 ),
               ),
             ),
           ),
         );
-        await tester.tap(find.byTooltip('New session'));
-        await tester.pumpAndSettle();
-        expect(find.text('Local Console'), findsOneWidget);
-        await tester.tap(
-          find.text(switch (protocol) {
-            HostProtocol.ssh => 'SSH host',
-            HostProtocol.rdp => 'RDP remote desktop',
-            HostProtocol.vnc => 'VNC remote desktop',
-            HostProtocol.telnet => 'Telnet host',
-          }),
-        );
+        await tester.tap(find.text('New host'));
         await tester.pumpAndSettle();
         expect(
           tester

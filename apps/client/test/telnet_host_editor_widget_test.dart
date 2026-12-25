@@ -1,6 +1,5 @@
 import 'package:aterm_client/domain/models.dart';
 import 'package:aterm_client/ui/host_editor_panel.dart';
-import 'package:aterm_client/ui/new_session_menu.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -114,22 +113,5 @@ void main() {
     expect(saved.login, isNull, reason: 'a saved password is never kept');
     expect(saved.username, isEmpty);
     expect(saved.toJson().toString(), isNot(contains('saved-secret')));
-  });
-
-  testWidgets('unified plus menu offers a Telnet host', (tester) async {
-    HostProtocol? chosen;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: NewSessionMenu(onHost: (protocol) => chosen = protocol),
-        ),
-      ),
-    );
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pumpAndSettle();
-    expect(find.text('Telnet host'), findsOneWidget);
-    await tester.tap(find.text('Telnet host'));
-    await tester.pumpAndSettle();
-    expect(chosen, HostProtocol.telnet);
   });
 }

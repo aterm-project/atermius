@@ -268,9 +268,9 @@ String buildBashExecRequest(
   );
   final quotedPayload = _quotePosixShellWord(payload);
   final credentialReads = <String>[];
-  var credentialIndex = 0;
-  for (final parameter in _usedCredentialParameters(snippet)) {
-    final environmentName = _credentialEnvironmentName(credentialIndex++);
+  final credentialCount = _usedCredentialParameters(snippet).length;
+  for (var index = 0; index < credentialCount; index++) {
+    final environmentName = _credentialEnvironmentName(index);
     credentialReads.add(
       'IFS= read -r $environmentName || exit 125; export $environmentName; ',
     );

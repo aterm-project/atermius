@@ -5485,9 +5485,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commandHistory => '命令历史';
 
   @override
-  String get commandSnippets => '命令片段';
-
-  @override
   String get commandSuggestions => '命令建议';
 
   @override
@@ -6831,9 +6828,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get openSettingsDataAndMigrationTo =>
       'Open Settings → 数据与迁移 to export encrypted archive';
-
-  @override
-  String get openTerminal => '打开终端';
 
   @override
   String get openVault => '打开保险库';
@@ -11154,13 +11148,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get portMustBe102465535 => '端口范围为 1024–65535。';
 
   @override
-  String get rdpRemoteDesktop => 'RDP 远程桌面';
-
-  @override
   String get sshHost => 'SSH 主机';
-
-  @override
-  String get vncRemoteDesktop => 'VNC 远程桌面';
 
   @override
   String get newSession => '新建会话';
@@ -13166,9 +13154,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String shellLocalNewShell(String shell) {
     return '新建 $shell';
   }
-
-  @override
-  String get telnetHost => 'Telnet 主机';
 
   @override
   String get telnetProtocolUnencrypted => 'Telnet（未加密）';
@@ -15589,10 +15574,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get keywordHighlightTitle => '关键词高亮';
 
   @override
-  String get keywordHighlightDescription =>
-      '在终端输出中为 error、warning、done 等词语以及 IP 地址和链接着色，使其更醒目。只为普通文本着色：程序自己设置的颜色、全屏程序和复制出的文本都保持不变。仅保存在本设备。';
-
-  @override
   String get keywordHighlightEnable => '在终端中高亮关键词';
 
   @override
@@ -15815,9 +15796,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get adminUserNoLongerListed => '此账户已不在列表中。';
-
-  @override
-  String get adminPanelNav => '管理';
 
   @override
   String get adminPanelSections => '管理分类';

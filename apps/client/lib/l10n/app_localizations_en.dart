@@ -6484,9 +6484,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commandHistory => 'Command history';
 
   @override
-  String get commandSnippets => 'Command snippets';
-
-  @override
   String get commandSuggestions => 'Command suggestions';
 
   @override
@@ -7915,9 +7912,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get openSettingsDataAndMigrationTo =>
       'Open Settings → Data and migration to export an encrypted archive';
-
-  @override
-  String get openTerminal => 'Open Terminal';
 
   @override
   String get openVault => 'Open Vault';
@@ -12669,13 +12663,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get portMustBe102465535 => 'Port must be 1024–65535.';
 
   @override
-  String get rdpRemoteDesktop => 'RDP remote desktop';
-
-  @override
   String get sshHost => 'SSH host';
-
-  @override
-  String get vncRemoteDesktop => 'VNC remote desktop';
 
   @override
   String get newSession => 'New session';
@@ -14870,9 +14858,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String shellLocalNewShell(String shell) {
     return 'New $shell';
   }
-
-  @override
-  String get telnetHost => 'Telnet host';
 
   @override
   String get telnetProtocolUnencrypted => 'Telnet (unencrypted)';
@@ -17459,10 +17444,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get keywordHighlightTitle => 'Keyword highlighting';
 
   @override
-  String get keywordHighlightDescription =>
-      'Colors words such as error, warning or done, and IP addresses and links, in terminal output so they stand out. Only plain text is recolored: colors set by the program, full-screen programs and copied text stay as they are. Saved on this device only.';
-
-  @override
   String get keywordHighlightEnable => 'Highlight keywords in terminals';
 
   @override
@@ -17708,9 +17689,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get adminUserNoLongerListed =>
       'This account is no longer in the list.';
-
-  @override
-  String get adminPanelNav => 'Admin';
 
   @override
   String get adminPanelSections => 'Admin sections';

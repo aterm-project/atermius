@@ -4514,8 +4514,6 @@
   "@color2": {},
   "commandHistory": "Command history",
   "@commandHistory": {},
-  "commandSnippets": "Command snippets",
-  "@commandSnippets": {},
   "commandSuggestions": "Command suggestions",
   "@commandSuggestions": {},
   "commandsAppearHereAfterTheHook": "Commands appear here after the hook is pasted and a command finishes.",
@@ -5551,8 +5549,6 @@
   "@onlyAlreadyConnectedSshSessionsAre": {},
   "openSettingsDataAndMigrationTo": "Open Settings → Data and migration to export an encrypted archive",
   "@openSettingsDataAndMigrationTo": {},
-  "openTerminal": "Open Terminal",
-  "@openTerminal": {},
   "openVault": "Open Vault",
   "@openVault": {},
   "openAVaultToReadOr": "Open a Vault to read or save synced preferences.",
@@ -9235,12 +9231,8 @@
   "@theBrowserAndMobileAppsDont": {},
   "portMustBe102465535": "Port must be 1024–65535.",
   "@portMustBe102465535": {},
-  "rdpRemoteDesktop": "RDP remote desktop",
-  "@rdpRemoteDesktop": {},
   "sshHost": "SSH host",
   "@sshHost": {},
-  "vncRemoteDesktop": "VNC remote desktop",
-  "@vncRemoteDesktop": {},
   "newSession": "New session",
   "@newSession": {},
   "unableToOpenANewWindow": "Unable to open a new window.",
@@ -11545,8 +11537,6 @@
       }
     }
   },
-  "telnetHost": "Telnet host",
-  "@telnetHost": {},
   "telnetProtocolUnencrypted": "Telnet (unencrypted)",
   "@telnetProtocolUnencrypted": {},
   "telnetInteractiveLogin": "Interactive in terminal (nothing saved is sent)",
@@ -14610,8 +14600,6 @@
   },
   "keywordHighlightTitle": "Keyword highlighting",
   "@keywordHighlightTitle": {"description": "Terminal settings: title of the keyword highlighting card."},
-  "keywordHighlightDescription": "Colors words such as error, warning or done, and IP addresses and links, in terminal output so they stand out. Only plain text is recolored: colors set by the program, full-screen programs and copied text stay as they are. Saved on this device only.",
-  "@keywordHighlightDescription": {"description": "Terminal settings: explains keyword highlighting. error, warning and done are literal example words and stay untranslated."},
   "keywordHighlightEnable": "Highlight keywords in terminals",
   "@keywordHighlightEnable": {"description": "Accessibility label of the master switch for terminal keyword highlighting."},
   "keywordHighlightGroupError": "Errors",
@@ -14807,10 +14795,6 @@
   "adminUsersColumnCreated": "Created",
   "adminUserDetailsTitle": "User details",
   "adminUserNoLongerListed": "This account is no longer in the list.",
-  "adminPanelNav": "Admin",
-  "@adminPanelNav": {
-    "description": "Sidebar entry that opens the instance administration panel; shown to instance administrators only."
-  },
   "adminPanelSections": "Admin sections",
   "@adminPanelSections": {
     "description": "Label of the section picker of the administration panel on narrow layouts."

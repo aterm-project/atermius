@@ -25,7 +25,7 @@ const _host = HostRecord(
 );
 
 final _fontRoot =
-    '${Platform.environment['FLUTTER_ROOT'] ?? '/root/.cache/atermius/flutter'}'
+    '${Platform.environment['FLUTTER_ROOT'] ?? '${Platform.environment['HOME']}/.cache/atermius/flutter'}'
     '/bin/cache/artifacts/material_fonts';
 
 Future<void> _loadFonts() async {

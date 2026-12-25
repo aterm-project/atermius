@@ -419,17 +419,6 @@ impl PgAuthLifecycleRepository {
     /// provisioned account/device. Credential verification happens before
     /// taking row locks; the account and credential are then rechecked under
     /// lock before either issuing an MFA challenge or inserting a session.
-    #[cfg(test)]
-    pub(crate) async fn login_password(
-        &self,
-        username: &str,
-        login_verifier: &str,
-        device_id: &str,
-        dummy_login_verifier_hash: &str,
-    ) -> Result<PgPasswordLoginOutcome, ApiError> {
-        self.login_password_with_device(username, login_verifier, device_id, dummy_login_verifier_hash, None).await
-    }
-
     pub(crate) async fn login_password_with_device(
         &self,
         username: &str,

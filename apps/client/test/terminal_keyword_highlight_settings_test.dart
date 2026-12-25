@@ -345,7 +345,6 @@ void main() {
         await tester.pumpAndSettle();
         final l10n = appLocalizationsFor(Locale(locale));
         expect(find.text(l10n.keywordHighlightTitle), findsOneWidget);
-        expect(find.text(l10n.keywordHighlightDescription), findsNothing);
         expect(find.text(l10n.keywordHighlightSaveFailed), findsOneWidget);
         for (final group in highlighter.settings.groups) {
           final label = keywordHighlightGroupLabel(l10n, group);

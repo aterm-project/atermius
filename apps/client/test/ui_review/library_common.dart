@@ -75,7 +75,7 @@ Future<bool> tapIfShown(WidgetTester tester, Finder finder) async {
 /// menu text ask for these too.
 Future<void> loadLibraryFonts() async {
   await loadUiFonts();
-  final font = File('/root/.local/share/fonts/NotoSansSC-Regular.otf');
+  final font = File('${Platform.environment['HOME']}/.local/share/fonts/NotoSansSC-Regular.otf');
   if (!font.existsSync()) return;
   final bytes = ByteData.sublistView(font.readAsBytesSync());
   for (final family in ['Noto Sans JP', 'Noto Sans CJK JP', 'Noto Sans CJK SC']) {

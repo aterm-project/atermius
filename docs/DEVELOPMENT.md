@@ -52,7 +52,7 @@ The checked-in helper is also used by CI. From the repository root:
 
 ```sh
 bash tools/install_flutter_linux.sh
-export PATH="${RUNNER_TEMP:-/tmp}/aterminal-flutter-3.47.5/flutter/bin:$PATH"
+export PATH="${RUNNER_TEMP:-/tmp}/atermius-flutter-3.47.5/flutter/bin:$PATH"
 flutter --version
 ```
 

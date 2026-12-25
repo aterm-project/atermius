@@ -5,7 +5,6 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:aterm_client/desktop/desktop_resolution_dialog.dart';
 import 'package:aterm_client/desktop/desktop_session.dart';
 import 'package:aterm_client/desktop/desktop_view.dart';
 import 'package:aterm_client/desktop/direct/connection.dart';

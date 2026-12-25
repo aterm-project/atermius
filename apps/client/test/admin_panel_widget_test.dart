@@ -666,7 +666,6 @@ void main() {
     try {
       await _pump(tester, harness.app);
       expect(find.byKey(_navEntry), findsNothing);
-      expect(find.text(currentL10n.adminPanelNav), findsNothing);
       // Settings and Devices stay available, so the list itself rendered.
       expect(find.byKey(const ValueKey('home_nav_settings')), findsOneWidget);
 

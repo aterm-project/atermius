@@ -72,12 +72,9 @@ const iPadVariants = [
 
 Future<void> loadIosFonts() async {
   await loadUiFonts();
-  final material =
-      '${Platform.environment['FLUTTER_ROOT'] ?? '/root/.cache/atermius/flutter'}'
-      '/bin/cache/artifacts/material_fonts';
   final cjk =
       Platform.environment['ATERMIUS_UI_FONTS_CJK'] ??
-      '/root/.local/share/fonts/NotoSansSC-Regular.otf';
+      '${Platform.environment['HOME']}/.local/share/fonts/NotoSansSC-Regular.otf';
   // iOS has its own CJK fallback; one face with Latin, Cyrillic and CJK
   // stands in for San Francisco in the navigation bars.
   for (final family in [
