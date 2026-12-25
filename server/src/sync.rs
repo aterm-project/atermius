@@ -2601,6 +2601,14 @@ mod tests {
                 .unwrap()
                 .0;
         let snapshot_id = created_snapshot["snapshot_id"].as_str().unwrap();
+        let stored: (String, String, i64) = sqlx::query_as(
+            "SELECT manifest_json,snapshot_manifest_format,snapshot_item_count FROM snapshots WHERE snapshot_id=?",
+        )
+        .bind(snapshot_id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+        assert_eq!(stored, ("[]".into(), "paged".into(), 1));
         let snapshot = get_snapshot(
             State(state.clone()),
             headers.clone(),

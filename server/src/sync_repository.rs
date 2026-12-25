@@ -2086,9 +2086,6 @@ impl SqliteSyncRepository {
             .execute(&mut *tx)
             .await
             .map_err(ApiError::internal)?;
-        let mut manifest = Vec::new();
-        let mut manifest_item_bytes = 0usize;
-        let mut legacy_fits = true;
         let mut item_count = 0i64;
         let mut last_record_id: Option<String> = None;
         loop {
@@ -2171,37 +2168,17 @@ impl SqliteSyncRepository {
             .await
             .map_err(ApiError::internal)?;
             item_count = item_count.saturating_add(1);
-            let separator_bytes = usize::from(!manifest.is_empty());
-            manifest_item_bytes = manifest_item_bytes
-                .saturating_add(separator_bytes)
-                .saturating_add(item_bytes);
-            let manifest_budget = MAX_SYNC_SNAPSHOT_RESPONSE_BYTES
-                .saturating_sub(SYNC_SNAPSHOT_METADATA_RESERVE_BYTES + 2);
-            if legacy_fits && manifest_item_bytes <= manifest_budget {
-                manifest.push(item);
-            } else if legacy_fits {
-                legacy_fits = false;
-                manifest.clear();
-            }
             last_record_id = Some(record_id);
         }
-        if legacy_fits {
-            let manifest_json = serde_json::to_string(&manifest).map_err(ApiError::internal)?;
-            sqlx::query("UPDATE snapshots SET manifest_json=?,snapshot_item_count=?,snapshot_manifest_format='inline' WHERE snapshot_id=?")
-                .bind(manifest_json)
-                .bind(item_count)
-                .bind(&snapshot_id)
-                .execute(&mut *tx)
-                .await
-                .map_err(ApiError::internal)?;
-        } else {
-            sqlx::query("UPDATE snapshots SET snapshot_item_count=?,snapshot_manifest_format='paged' WHERE snapshot_id=?")
-                .bind(item_count)
-                .bind(&snapshot_id)
-                .execute(&mut *tx)
-                .await
-                .map_err(ApiError::internal)?;
-        }
+        // Snapshot items are already the authoritative immutable manifest.
+        // Both paged and legacy full reads reconstruct from those rows, so
+        // storing the same payload again in manifest_json only wastes space.
+        sqlx::query("UPDATE snapshots SET snapshot_item_count=?,snapshot_manifest_format='paged' WHERE snapshot_id=?")
+            .bind(item_count)
+            .bind(&snapshot_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(ApiError::internal)?;
         tx.commit().await.map_err(ApiError::internal)?;
         // Preserve the route's original commit-before-cursor order. If cursor
         // encoding ever fails, the snapshot remains committed and the client
