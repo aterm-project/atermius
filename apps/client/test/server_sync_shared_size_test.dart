@@ -226,6 +226,8 @@ void main() {
     desktop.terminalViewGridChanged(a.id, 120, 40);
     await _until(() => server.columns == 120, 'the owner size');
     expect(server.resizes, [(120, 40)]);
+    // The window takes the size when the server's answer arrives.
+    await _until(() => a.terminal.viewWidth == 120, 'the answer');
     expect((a.terminal.viewWidth, a.terminal.viewHeight), (120, 40));
 
     final phone = await client();
