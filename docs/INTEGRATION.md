@@ -2,6 +2,8 @@
 
 [Deployment](install/server.en.md) · [中文部署](install/server.md) · [Browser fixture reference](../integration/web/README.md)
 
+> **Not part of the project's workflow any more (2026-12-25).** Changes are made on `main`, deployed, and checked on the live instance; no test environment is set up for them. See [How changes are made](DEVELOPMENT.md#how-changes-are-made--工作方式). This page stays as a reference for people who work on a copy of the project without an instance of their own. / **不再属于本项目的日常流程（2026-12-25）。** 改动直接在 `main` 上做，部署后在线上实例验证，不为此搭测试环境，见[工作方式](DEVELOPMENT.md#how-changes-are-made--工作方式)。本页只留给没有线上实例的外部开发者参考。
+
 The API (`server/`) and the browser frontend (`apps/client/`) now live in one repository, and both are required for browser acceptance. Tests that need both the API and a compiled Web bundle still run in a new disposable workspace assembled by `tools/integration_workspace.py`. It copies the test/deploy/protocol harness and links only the `server/`, `apps/` and `packages/` source directories; it does not copy `.env`, user state or credential files. Run the copied browser scripts from the assembled workspace, not from the repository.
 
 For production use the [installation guide](install/server.en.md) / [中文指南](install/server.md), not the disposable test directory.

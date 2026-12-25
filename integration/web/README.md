@@ -2,6 +2,8 @@
 
 [Setup the combined API/Web workspace](../../docs/INTEGRATION.md)
 
+> The project itself no longer sets up this environment: changes go to `main` and are checked on the live instance ([how changes are made](../../docs/DEVELOPMENT.md#how-changes-are-made--工作方式)). These scripts start and change servers of their own; never point them at a live instance.
+
 Commands and paths below run from a full monorepo checkout, which includes both the API source and the client that builds the compiled frontend. Historical acceptance counts belong to their named version/run; they are not a current full-suite pass. Missing environment/fixture skips require explicit reporting. Use only disposable test accounts and targets.
 
 ## Entry flow and script status (2026-11-19)

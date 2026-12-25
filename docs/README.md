@@ -54,9 +54,9 @@ SQLite cloud functionality and restricted PostgreSQL sync-core have different su
 
 ## Development and review / 开发与审阅
 
-- [Developer checks / 开发检查](DEVELOPMENT.md)
+- [How changes are made, developer checks / 工作方式与开发检查](DEVELOPMENT.md)
 - [Encrypted data and recovery notes / 加密资料与恢复](DATA-AND-RECOVERY.md)
-- [Integration tests (API + Web) / 集成测试](INTEGRATION.md)
+- [Integration tests (API + Web), for reference / 集成测试（仅供参考）](INTEGRATION.md)
 - [Browser fixture reference](../integration/web/README.md)
 - [Current cloud implementation decisions](cloud-collaboration-design/IMPLEMENTATION-ADR.md)
 - [Team administrators and shared-machine sync (design, Chinese)](TEAM-ADMIN-DESIGN.zh-CN.md)

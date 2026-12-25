@@ -2,6 +2,14 @@
 
 Use Flutter 3.47.5 / Dart 3.13, the committed lockfile and local dependency forks in `packages/`. / 使用固定工具链、锁文件和 `packages/` 中的本地依赖分支。
 
+## How changes are made / 工作方式
+
+- **Everything happens on `main`.** No feature or fix branches, no extra worktrees, no pull requests for the project's own changes. Start from the latest `main` (`git fetch origin && git merge --ff-only origin/main`), commit there and push to `origin main`. If the push is rejected, `git pull --rebase origin main` and push again; never force-push. / **所有改动直接在 `main` 上做。** 不开功能或修复分支，不建工作树，项目自己的改动不走 PR。先更新到最新的 `main`，在上面提交并推送到 `origin main`；推送被拒就 `git pull --rebase origin main` 后重推，禁止强制推送。
+- **Add only the files you changed.** The checkout may hold someone else's uncommitted work: no `git add -A`, no stash, no restoring files that are not yours. / **只提交自己改的文件。** 工作目录里可能有别人未提交的改动，不用 `git add -A`，不 stash，不还原别人的文件。
+- **There is no lab environment.** No private databases, sandbox containers, mock services, preview copies or staging sites. Run the checks below that need no environment, push, deploy, and check the result on the live instance. / **没有实验环境。** 不搭私有数据库、沙盒容器、模拟服务、预览副本或预发站点。跑完下面不需要环境的检查就推送、部署，然后在线上实例验证。
+- **On the live instance use your own test accounts and test data.** Walk through the change the way a user would and remove what you created. Leave the accounts, Vaults and settings of real people alone, and never point a test suite that writes or clears data at it. Copy the database before an update that migrates it. / **线上验证只用自己的测试账号和测试数据。** 按用户的操作走一遍，用完清掉。不动真实用户的账号、Vault 和设置，也不让会写入或清空数据的测试套件连接线上。更新带数据库迁移时，先备份数据库。
+- Say what was not checked. A skipped test is not a pass. / 没验证的要写明，跳过的测试不算通过。
+
 ## Flutter client / Flutter 客户端
 
 From `apps/client` / 在 `apps/client` 执行:
@@ -11,7 +19,7 @@ flutter pub get --enforce-lockfile
 flutter test --concurrency=2 test/session_workspace_actions_test.dart test/workspace_tab_drag_test.dart test/terminal_tools_sidebar_test.dart test/cloud_access_client_test.dart test/cloud_access_interop_test.dart test/credential_escrow_crypto_test.dart test/credential_escrow_interop_test.dart test/credential_escrow_admin_test.dart test/credential_visibility_api_test.dart test/credential_visibility_service_test.dart test/credential_visibility_clipboard_test.dart test/credential_visibility_widget_test.dart
 ```
 
-These are the repository's focused source-CI checks, not the entire suite. Full Flutter baseline failures remain disclosed. Real-server owner/widget tests require the explicit isolated `ATERMIUS_TEST_SERVER_BINARY` fixture; a skipped env-gated case is not a live pass. / 上述为针对性源码 CI，不能代表全套通过；真实服务端用例必须明确提供隔离 fixture，环境跳过不算真实通过。
+These are the repository's focused source-CI checks, not the entire suite. Full Flutter baseline failures remain disclosed. Tests that ask for `ATERMIUS_TEST_SERVER_BINARY` start a server of their own; they are skipped without it, and what they cover is checked on the live instance instead. / 上述为针对性源码 CI，不能代表全套通过；需要 `ATERMIUS_TEST_SERVER_BINARY` 的用例会自己启动服务端，不提供时跳过，对应功能改在线上实例验证。
 
 `apps/client/` is shared by every platform runner (`android/`, `ios/`, `macos/`, `windows/`, `linux/`, `web/`), so one change can affect all of them. Before the merge, the same code was kept in step across four client repositories by hand. / `apps/client/` 由所有平台启动工程共用，一处修改可能影响全部平台；合并前四个客户端仓库需要手动保持一致。
 
@@ -32,11 +40,11 @@ Then, from the repository root / 然后在仓库根目录:
 python3 tools/verify_cloud_proxy.py --web-root apps/client/build/web
 ```
 
-This uses Docker and the pinned real nginx runtime to check landing headers, API proxying and WebSocket upgrade/echo. / 此项使用真实固定 nginx 镜像验证响应头、API 与 WebSocket 转发。
+This uses Docker and the pinned real nginx runtime to check landing headers, API proxying and WebSocket upgrade/echo. The Web checks on GitHub run it for every relevant push, so there is no need to run it locally. / 此项使用真实固定 nginx 镜像验证响应头、API 与 WebSocket 转发。相关推送会由 GitHub 上的 Web 检查运行，本地不必再跑。
 
-## Server and integration / 服务端与集成测试
+## Server and live checks / 服务端与线上验证
 
-Rust build and test commands for `server/` are at the end of the [server installation guide](install/server.en.md) / [服务端部署](install/server.md). Browser/backend integration tests are assembled by the [integration guide](INTEGRATION.md). Do not run mutation fixtures against production. / 前后端集成测试按[集成说明](INTEGRATION.md)组装，不在生产服务上执行写入 fixture。
+Rust build and test commands for `server/` are at the end of the [server installation guide](install/server.en.md) / [服务端部署](install/server.md). `cargo test` needs no database of its own; the PostgreSQL cases are skipped. Changes that involve both the server and a client are checked on the live instance after deployment. The assembled test workspace of the [integration guide](INTEGRATION.md) is no longer part of this workflow; its fixtures write and delete data, so never run them against a live instance. / `cargo test` 不需要另备数据库，PostgreSQL 用例会跳过。同时涉及服务端和客户端的改动，部署后在线上实例验证。[集成说明](INTEGRATION.md)里拼装的测试目录不再属于日常流程；其中的 fixture 会写入和删除数据，不能连接线上实例运行。
 
 ## Linux SDK helper / Linux SDK 脚本
 
