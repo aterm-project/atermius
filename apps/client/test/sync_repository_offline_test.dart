@@ -20,6 +20,38 @@ const _testVaultId = '22222222-2222-4222-8222-222222222222';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('Home reads under a draining lease without pushing pending edits', () async {
+    final sodium = await SodiumSumoInit.init();
+    final identity = DeviceIdentity.create(sodium);
+    final db = ClientDatabase.forTesting(NativeDatabase.memory());
+    final api = _FlakyApiClient(identity: identity, database: db);
+    final repository = _makeSyncRepository(
+      sodium: sodium,
+      api: api,
+      database: db,
+      identity: identity,
+      vaultKey: sodium.randombytes.buf(32),
+    );
+    try {
+      const id = '33333333-3333-4333-8333-333333333333';
+      await repository.saveRecord(
+        recordId: id,
+        plaintext: const {'id': id, 'type': 'host', 'name': 'Home'},
+      );
+      final reading = repository.loadHomeRecords(pull: true);
+      final drained = repository.retireAndWaitForKeyOperations();
+      expect((await reading).single['name'], 'Home');
+      await drained;
+      expect(api.pushCalls, 0);
+      expect(await db.countPending(repository.vaultId), 1);
+      await expectLater(repository.loadHomeRecords(pull: false), throwsStateError);
+    } finally {
+      api.close();
+      await db.close();
+      identity.dispose();
+    }
+  });
+
   test(
     'two repositories sharing a file outbox both accept the same committed push receipt',
     () async {

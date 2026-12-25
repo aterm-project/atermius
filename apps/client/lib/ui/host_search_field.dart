@@ -13,8 +13,13 @@ import 'ios_native/ios_native.dart';
 
 Future<HostRecord?> chooseQuickConnectHost(
   BuildContext context,
-  List<HostRecord> matches,
-) async {
+  List<HostRecord> matches, {
+  String Function(HostRecord)? sourceLabel,
+}) async {
+  String endpoint(HostRecord host) => [
+    '${host.username}@${host.endpoint}',
+    if (sourceLabel != null) sourceLabel(host),
+  ].join(' · ');
   if (matches.length == 1) return matches.single;
   if (isIosPhone(context)) {
     return showIosFormSheet<HostRecord>(
@@ -32,9 +37,7 @@ Future<HostRecord?> chooseQuickConnectHost(
                     color: IosColors.of(sheetContext).tint,
                   ),
                   title: Text(host.name),
-                  subtitle: Text(
-                    '${host.username}@${host.endpoint}',
-                  ),
+                  subtitle: Text(endpoint(host)),
                   monoSubtitle: true,
                   accessory: IosRowAccessory.chevron,
                   onTap: () {
@@ -60,7 +63,7 @@ Future<HostRecord?> chooseQuickConnectHost(
               Navigator.pop(dialogContext, host);
             },
             child: Text(
-              '${host.name}\n${host.username}@${host.endpoint}',
+              '${host.name}\n${endpoint(host)}',
             ),
           ),
       ],

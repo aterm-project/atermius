@@ -1080,6 +1080,14 @@ class PasswordVaultKeyUnavailableException implements Exception {
   String toString() => currentL10n.passwordVaultKeyNotSyncedYet;
 }
 
+typedef HomeVaultHosts = ({
+  VaultDescriptor vault,
+  List<HostRecord> hosts,
+  List<GroupRecord> groups,
+  List<CloudSshSession> sessions,
+  List<CloudSshJoinable> joinable,
+});
+
 class AppController extends ChangeNotifier {
   /// Cloud session logs: sanitized lifecycle rows (and opt-in output
   /// transcripts) kept in memory only, bound to server/account/device/Vault.
@@ -3941,9 +3949,10 @@ class AppController extends ChangeNotifier {
   bool get canRetryAdminBackupSubmission => _adminBackupRetryRequestId != null;
   String? get currentAccountId => account?.accountId ?? session?.accountId;
 
-  String? get hostSortScope {
+  String? get hostSortScope => hostSortScopeFor(activeVault?.id);
+
+  String? hostSortScopeFor(String? vaultId) {
     final accountId = currentAccountId;
-    final vaultId = activeVault?.id;
     final server = api?.baseUrl ?? serverUrl;
     if (accountId == null || vaultId == null || server == null) return null;
     return cloudHostSortScope(server, accountId, vaultId);
@@ -7249,41 +7258,269 @@ class AppController extends ChangeNotifier {
     final info = instance ?? await buildApi.fetchInstance();
     if (!buildIsCurrent()) return;
     instance ??= info;
-    final nextRepository = SyncRepository(
-      api: buildApi,
-      database: database,
-      crypto: crypto,
-      identity: currentIdentity,
-      serverSpaceId: info.serverSpaceId,
-      instanceId: info.instanceId,
-      trustedInstanceSigningPublicKey: info.signingPublicKey,
-      accountId: auth.accountId,
-      vaultId: vault.id,
-      keyEpoch: vault.activeKeyEpoch,
-      membershipVersion: vault.membershipVersion,
-      serverGeneration: info.generation,
-      vaultKey: _vaultKeys[vault.id]!,
-      vaultKeysByVersion: _vaultEpochKeys[vault.id] ?? const {},
-      knownHostDecisionLock: _knownHostDecisionLock,
-      canWrite: vault.canWrite,
-      deletionPending: vault.status == 'deleting',
-      publishDeviceCapabilities: _publishClientDeviceCapabilities,
-      beforeReplaceMergedOperationForTesting:
-          beforeReplaceMergedOperationForE2eTesting,
-      signerDirectoryCache: _verifiedSignerDirectoryCache,
-      signerDirectoryScope: SignerDirectoryCacheScope(
-        serverBaseUrl: buildApi.baseUrl,
-        serverSpaceId: info.serverSpaceId,
-        instanceId: info.instanceId,
-        accountId: auth.accountId,
-        vaultId: vault.id,
-      ),
-    );
+    final nextRepository = _vaultRepository(vault, buildApi, auth, currentIdentity, info);
     _repository = nextRepository;
     _knownHostDecisionGeneration++;
     await nextRepository.updateVaultAccess(
       canWrite: vault.canWrite,
       deletionPending: vault.status == 'deleting',
+    );
+  }
+
+  SyncRepository _vaultRepository(
+    VaultDescriptor vault,
+    ApiClient buildApi,
+    AuthSession auth,
+    DeviceIdentity currentIdentity,
+    InstanceInfo info, {
+    bool homeOnly = false,
+  }) => SyncRepository(
+    api: buildApi,
+    database: database,
+    crypto: crypto,
+    identity: currentIdentity,
+    serverSpaceId: info.serverSpaceId,
+    instanceId: info.instanceId,
+    trustedInstanceSigningPublicKey: info.signingPublicKey,
+    accountId: auth.accountId,
+    vaultId: vault.id,
+    keyEpoch: vault.activeKeyEpoch,
+    membershipVersion: vault.membershipVersion,
+    serverGeneration: info.generation,
+    vaultKey: _vaultKeys[vault.id]!,
+    vaultKeysByVersion: _vaultEpochKeys[vault.id] ?? const {},
+    knownHostDecisionLock: _knownHostDecisionLock,
+    canWrite: vault.canWrite,
+    deletionPending: vault.status == 'deleting',
+    publishDeviceCapabilities: homeOnly
+        ? null
+        : _publishClientDeviceCapabilities,
+    beforeReplaceMergedOperationForTesting:
+        beforeReplaceMergedOperationForE2eTesting,
+    signerDirectoryCache: _verifiedSignerDirectoryCache,
+    signerDirectoryScope: SignerDirectoryCacheScope(
+      serverBaseUrl: buildApi.baseUrl,
+      serverSpaceId: info.serverSpaceId,
+      instanceId: info.instanceId,
+      accountId: auth.accountId,
+      vaultId: vault.id,
+    ),
+  );
+
+  /// Home is a view over the unlocked Vaults. The active repository remains
+  /// the only source for edits, credentials, jump routes and connections.
+  Object? _homeAccount;
+  bool get canMixHomeVaults =>
+      vaults.where((v) => v.status == 'active').take(2).length == 2;
+  bool get allHomeVaults =>
+      _homeAccount == (authScopeToken, currentAccountId) &&
+      !workspaceLocked &&
+      stage == ClientStage.workspace &&
+      canMixHomeVaults;
+  int _homeRequest = 0;
+  bool homeVaultsLoading = false;
+  final _homeCatalog = <String, HomeVaultHosts>{};
+  final homeVaultFailures = <String>{};
+
+  Iterable<HomeVaultHosts> get otherHomeVaults sync* {
+    if (!allHomeVaults) return;
+    for (final vault in vaults) {
+      if (vault.id == currentVaultId || vault.status != 'active') continue;
+      final catalog = _homeCatalog[vault.id];
+      if (catalog != null && identical(catalog.vault, vault)) yield catalog;
+    }
+  }
+
+  Iterable<HomeVaultHosts> get homeVaults sync* {
+    final active = activeVault;
+    if (active != null && (!allHomeVaults || active.status == 'active')) {
+      yield (
+        vault: active,
+        hosts: hosts,
+        groups: groups,
+        sessions: const <CloudSshSession>[],
+        joinable: const <CloudSshJoinable>[],
+      );
+    }
+    yield* otherHomeVaults;
+  }
+
+  /// Resolve the displayed revision again after switching, before any
+  /// operation can use the selected Vault's credentials or permissions.
+  Future<HostRecord?> resolveHomeHost(
+    VaultDescriptor vault,
+    HostRecord displayed,
+  ) async {
+    final account = _homeAccount;
+    if (!allHomeVaults || !vaults.contains(vault)) return null;
+    if (currentVaultId != vault.id) {
+      final token = await selectVaultForOperation(vault.id);
+      if (token == null || token != vaultSelectionToken) return null;
+    }
+    if (!allHomeVaults ||
+        account != _homeAccount ||
+        currentVaultId != vault.id ||
+        activeVault?.status != 'active') {
+      return null;
+    }
+    final current = hosts.where((h) => h.id == displayed.id).firstOrNull;
+    if (current == null || current.revisionId != displayed.revisionId) {
+      throw StateError(currentL10n.hostUnavailable);
+    }
+    return current;
+  }
+
+  void _clearHomeVaults() {
+    _homeAccount = null;
+    _homeRequest++;
+    homeVaultsLoading = false;
+    homeVaultFailures.clear();
+    _homeCatalog.clear();
+  }
+
+  Future<void> selectHomeVault(String? vaultId) async {
+    if (vaultId == null && allHomeVaults) {
+      showWorkspacePage(WorkspacePage.hosts);
+      return;
+    }
+    _clearHomeVaults();
+    if (vaultId != null) {
+      notifyListeners();
+      await selectVault(vaultId);
+      return;
+    }
+    if (workspaceLocked || stage != ClientStage.workspace) return;
+    _homeAccount = (authScopeToken, currentAccountId);
+    showWorkspacePage(WorkspacePage.hosts);
+  }
+
+  Future<void> refreshHomeVaults({bool manual = false}) async {
+    if (!allHomeVaults || _controllerDisposed) return;
+    final request = ++_homeRequest;
+    final auth = authScopeToken;
+    final selection = vaultSelectionGeneration;
+    final list = vaults;
+    bool current() =>
+        !_controllerDisposed &&
+        allHomeVaults &&
+        stage == ClientStage.workspace &&
+        authScopeToken == auth &&
+        selection == vaultSelectionGeneration &&
+        request == _homeRequest &&
+        identical(list, vaults);
+    _homeCatalog.removeWhere(
+      (id, entry) => id == currentVaultId || !list.contains(entry.vault),
+    );
+    homeVaultFailures.clear();
+    homeVaultsLoading = true;
+    notifyListeners();
+    try {
+      for (final vault in list) {
+        if (!current()) return;
+        if (vault.id == currentVaultId || vault.status != 'active') continue;
+        try {
+          final catalog = await loadHomeVault(
+            vault,
+            pull: manual || automaticSyncActive,
+          );
+          if (!current()) return;
+          _homeCatalog[vault.id] = catalog;
+        } catch (_) {
+          if (!current()) return;
+          _homeCatalog.remove(vault.id);
+          homeVaultFailures.add(vault.id);
+        }
+        notifyListeners();
+      }
+    } finally {
+      if (request == _homeRequest && !_controllerDisposed) {
+        homeVaultsLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<HomeVaultHosts> loadHomeVault(
+    VaultDescriptor vault, {
+    required bool pull,
+  }) async {
+    final scope = authScopeToken;
+    final selection = vaultSelectionToken;
+    final request = _homeRequest;
+    await waitForMembershipRefresh();
+    await _waitForRetiredRepositoryDrains(vaultId: vault.id);
+    final auth = session;
+    final client = api;
+    final device = identity;
+    final info = instance;
+    if (_controllerDisposed ||
+        request != _homeRequest ||
+        !allHomeVaults ||
+        scope != authScopeToken ||
+        selection != vaultSelectionToken ||
+        auth == null ||
+        client == null ||
+        info == null ||
+        device == null ||
+        device.deviceId != auth.deviceId ||
+        !_vaultDescriptors.contains(vault) ||
+        vault.status != 'active' ||
+        !_vaultKeys.containsKey(vault.id) ||
+        vault.id == currentVaultId ||
+        _repository?.vaultId == vault.id ||
+        _membershipRefreshActive) {
+      throw StateError(currentL10n.theWorkspaceWasSwitchedTryAgain);
+    }
+    final reader = _vaultRepository(
+      vault,
+      client,
+      auth,
+      device,
+      info,
+      homeOnly: true,
+    );
+    final loading = reader.loadHomeRecords(pull: pull);
+    // The operation already owns its lease. Seal the reader immediately so
+    // selection, lock and key replacement all wait for the very same drain.
+    unawaited(_retireRepositoryAndTrack(reader));
+    final rows = await loading;
+    final catalog = _hostReferenceCatalogFromRows(rows);
+    // Session discovery is optional. Failure must not hide a saved machine.
+    bool current() =>
+        !_controllerDisposed &&
+        allHomeVaults &&
+        scope == authScopeToken &&
+        request == _homeRequest &&
+        selection == vaultSelectionToken &&
+        identical(api, client);
+    List<CloudSshSession> sessions = const [];
+    List<CloudSshJoinable> joinable = const [];
+    if (pull &&
+        current() &&
+        vault.canWrite &&
+        info.capabilities.contains('cloud_ssh')) {
+      try {
+        sessions = (await CloudSshApi(
+          client,
+          vault.id,
+        ).list()).where((s) => s.state == 'running').toList();
+      } on Exception {
+        // The selected Vault's normal live poll takes over on activation.
+      }
+    }
+    if (pull && current() && sessionJoinAvailable && vaultIsShared(vault.id)) {
+      try {
+        joinable = await joinableSessions(vault.id);
+      } on Exception {
+        // Sharing may have been disabled by the server.
+      }
+    }
+    return (
+      vault: vault,
+      hosts: catalog.hosts,
+      groups: catalog.groups,
+      sessions: sessions,
+      joinable: joinable,
     );
   }
 
@@ -27225,6 +27462,7 @@ class AppController extends ChangeNotifier {
     await _waitForArchiveOperations();
     final retiringRepository = _repository;
     _repository = null;
+    _clearHomeVaults();
     ++_vaultSelectionRequestGeneration;
     ++_vaultSelectionGeneration;
     ++_repositoryBuildGeneration;
@@ -27375,6 +27613,7 @@ class AppController extends ChangeNotifier {
     _verifiedSignerDirectoryCache.invalidate();
     ++_authContextGeneration;
     ++_vaultLoadGeneration;
+    _clearHomeVaults();
     ++_vaultSelectionRequestGeneration;
     ++_vaultSelectionGeneration;
     ++_repositoryBuildGeneration;
@@ -27605,6 +27844,7 @@ class AppController extends ChangeNotifier {
 
     final lockingSession = session!;
     final lockingAuthGeneration = _authContextGeneration;
+    _clearHomeVaults();
     workspaceLocked = true;
     // Takes back the reported connections while the session still can.
     _syncHostActivity();
@@ -28338,6 +28578,7 @@ class AppController extends ChangeNotifier {
     ++_authContextGeneration;
     ++_vaultLoadGeneration;
     _recoverySyncRequested = false;
+    _clearHomeVaults();
     ++_vaultSelectionRequestGeneration;
     ++_vaultSelectionGeneration;
     ++_repositoryBuildGeneration;

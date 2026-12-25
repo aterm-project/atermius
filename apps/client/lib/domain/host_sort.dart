@@ -119,8 +119,20 @@ class HostSortController extends ChangeNotifier {
     unawaited(_save());
   }
 
-  List<HostRecord> sorted(Iterable<HostRecord> hosts, {String? scope}) {
+  List<HostRecord> sorted(
+    Iterable<HostRecord> hosts, {
+    String? scope,
+    String? Function(HostRecord)? scopeFor,
+  }) {
     final recent = scope == null ? null : _requests[_key(scope)];
+    final byScope = <String, Map<String, int>>{};
+    int time(HostRecord host) {
+      if (scopeFor == null) return recent?[host.id] ?? 0;
+      final source = scopeFor(host);
+      if (source == null) return 0;
+      final times = byScope.putIfAbsent(source, () => _requests[_key(source)] ?? const {});
+      return times[host.id] ?? 0;
+    }
     int name(HostRecord a, HostRecord b) {
       final comparison = a.name.toLowerCase().compareTo(b.name.toLowerCase());
       return comparison != 0 ? comparison : a.id.compareTo(b.id);
@@ -128,9 +140,7 @@ class HostSortController extends ChangeNotifier {
 
     int compare(HostRecord a, HostRecord b) {
       final result = switch (order) {
-        HostSortOrder.recentRequested => (recent?[b.id] ?? 0).compareTo(
-          recent?[a.id] ?? 0,
-        ),
+        HostSortOrder.recentRequested => time(b).compareTo(time(a)),
         HostSortOrder.nameAscending => name(a, b),
         HostSortOrder.nameDescending => name(b, a),
         HostSortOrder.address => _address(a, b),
@@ -142,7 +152,10 @@ class HostSortController extends ChangeNotifier {
           a.isFavorite ? 1 : 0,
         ),
       };
-      return result == 0 ? name(a, b) : result;
+      if (result != 0) return result;
+      final byName = name(a, b);
+      if (byName != 0 || scopeFor == null) return byName;
+      return (scopeFor(a) ?? '').compareTo(scopeFor(b) ?? '');
     }
 
     return hosts.toList()..sort(compare);

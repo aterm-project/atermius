@@ -3722,7 +3722,25 @@ class SyncRepository {
     }),
   );
 
-  Future<SyncResult> _synchronizeLocked() async {
+  /// Read the Home projection under one key lease. A background Vault may
+  /// receive changes, but browsing it never publishes its pending edits.
+  Future<List<Map<String, dynamic>>> loadHomeRecords({required bool pull}) =>
+      _withKeyOperation(
+        () => _runSerialized(() async {
+          if (pull) {
+            final result = await _synchronizeLocked(homeOnly: true);
+            if (result.status != 'pulled') {
+              throw StateError('Vault needs a foreground sync.');
+            }
+          }
+          final snapshot = await _loadRecordsWithHeadRevisionSnapshot();
+          return snapshot.records
+              .where((row) => row['type'] == 'host' || row['type'] == 'group')
+              .toList(growable: false);
+        }),
+      );
+
+  Future<SyncResult> _synchronizeLocked({bool homeOnly = false}) async {
     var received = 0;
     try {
       // Pull-applied push proofs are needed only for a delayed response. Prune
@@ -3855,6 +3873,10 @@ class SyncRepository {
         serverSpaceId: serverSpaceId,
         serverGeneration: serverGeneration,
       );
+
+      if (homeOnly) {
+        return await _result(status: 'pulled', receivedCount: received);
+      }
 
       var conflictGeneration = await database.activeConflictFeedGeneration(
         vaultId,

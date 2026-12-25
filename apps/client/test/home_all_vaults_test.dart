@@ -1,0 +1,290 @@
+import 'dart:async';
+
+import 'package:aterm_client/api/api_client.dart';
+import 'package:aterm_client/app_controller.dart';
+import 'package:aterm_client/domain/connection_source.dart';
+import 'package:aterm_client/domain/host_sort.dart';
+import 'package:aterm_client/domain/models.dart';
+import 'package:aterm_client/ssh/cloud_ssh.dart';
+import 'package:aterm_client/storage/client_database.dart';
+import 'package:aterm_client/storage/secure_store.dart';
+import 'package:aterm_client/ui/app_shell.dart';
+import 'package:aterm_client/ui/home_vault_switch.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sodium/sodium_sumo.dart';
+
+import 'ui_review/support.dart';
+
+const personal = VaultDescriptor(
+  id: 'personal',
+  role: 'owner',
+  activeKeyEpoch: '1',
+  membershipVersion: '1',
+);
+const team = VaultDescriptor(
+  id: 'team-ops',
+  role: 'viewer',
+  activeKeyEpoch: '1',
+  membershipVersion: '1',
+  canWrite: false,
+);
+const deleting = VaultDescriptor(
+  id: 'deleting',
+  role: 'owner',
+  activeKeyEpoch: '1',
+  membershipVersion: '1',
+  status: 'deleting',
+);
+const privateHost = HostRecord(
+  id: 'shared-id',
+  name: 'Zulu',
+  address: 'p.example',
+  username: 'ops',
+  groupId: 'g',
+);
+const teamHost = HostRecord(
+  id: 'shared-id',
+  name: 'Alpha',
+  address: 't.example',
+  username: 'root',
+  groupId: 'g',
+);
+const privateGroup = GroupRecord(id: 'g', name: 'Private', color: 0x112233);
+const teamGroup = GroupRecord(id: 'g', name: 'Operations', color: 0x334455);
+
+class _App extends AppController {
+  _App({
+    required super.sodium,
+    required super.database,
+    required super.secureStore,
+  });
+  @override
+  final vaults = [personal, team, deleting];
+  final connected = <(String, String)>[];
+  final loaded = <String>[];
+  Completer<void>? gate;
+  bool failTeam = false;
+  bool running = false;
+  @override
+  String? hostSortScopeFor(String? vaultId) => vaultId;
+  @override
+  ({String id, String name})? vaultOrganization(String vaultId) =>
+      vaultId == team.id ? (id: 'org', name: 'Ops') : null;
+  @override
+  String vaultNameFor(String vaultId) =>
+      vaultId == team.id ? 'Infra' : 'My machines';
+  @override
+  Future<HomeVaultHosts> loadHomeVault(
+    VaultDescriptor vault, {
+    required bool pull,
+  }) async {
+    loaded.add(vault.id);
+    await gate?.future;
+    if (vault == team && failTeam) throw StateError('lost access');
+    return (
+      vault: vault,
+      hosts: [vault == personal ? privateHost : teamHost],
+      groups: [vault == personal ? privateGroup : teamGroup],
+      sessions: <CloudSshSession>[
+        if (running && vault == team)
+          CloudSshSession.fromJson({
+            'session_id': 's',
+            'host_id': teamHost.id,
+            'host_name': teamHost.name,
+            'window_name': 'Ops',
+            'state': 'running',
+            'attached_devices': 1,
+          }),
+      ],
+      joinable: const <CloudSshJoinable>[],
+    );
+  }
+
+  @override
+  Future<void> selectVault(String vaultId) async {
+    activeVault = vaults.firstWhere((v) => v.id == vaultId);
+    hosts
+      ..clear()
+      ..add(vaultId == personal.id ? privateHost : teamHost);
+    groups
+      ..clear()
+      ..add(vaultId == personal.id ? privateGroup : teamGroup);
+    setStage(ClientStage.workspace);
+  }
+
+  @override
+  Future<Object?> selectVaultForOperation(String vaultId) async {
+    await selectVault(vaultId);
+    return vaultSelectionToken;
+  }
+
+  @override
+  Future<void> openTerminalTab(
+    HostRecord host, {
+    void Function(String)? onTabOpened,
+    bool userStarted = true,
+    bool activate = true,
+    HostConnectionSource? sourceOverride,
+    bool remoteSpawn = true,
+  }) async {
+    connected.add((currentVaultId, host.address));
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(loadUiFonts);
+  late _App app;
+  late HostSortController sort;
+  setUp(() async {
+    sort = HostSortController();
+    HostSortController.debugInstance = sort;
+    app = _App(
+      sodium: await SodiumSumoInit.init(),
+      database: ClientDatabase.forTesting(NativeDatabase.memory()),
+      secureStore: ClientSecureStore(),
+    )..page = WorkspacePage.hosts;
+    await app.selectVault(personal.id);
+  });
+  tearDown(() async {
+    app.dispose();
+    await app.database.close();
+    HostSortController.debugInstance = null;
+  });
+  test('team colors stay distinct across reordered sources and collisions', () {
+    final ids = List.generate(50, (i) => 'team-$i');
+    final colors = homeTeamColors(ids);
+    expect(colors.values.toSet(), hasLength(ids.length));
+    expect(homeTeamColors(ids.reversed), colors);
+  });
+
+  for (final v in uiVariants.where(
+    (v) => v.language == 'zh' || v.name == 'phone_narrow_ru_large',
+  )) {
+    testWidgets('All keeps equal IDs and groups separate ${v.name}', (
+      tester,
+    ) async {
+      final errors = await reviewUi(
+        tester,
+        name: 'all_home',
+        variant: v,
+        home: () => AppShell(controller: app),
+        act: () async {
+          Future<void> tap(String key) async {
+            await tester.tap(find.byKey(ValueKey(key)));
+            await tester.pumpAndSettle();
+          }
+
+          await tap('home_vault_switch');
+          await tap('home_vault_all');
+          if (v.name == 'desktop_dark_zh') {
+            await tap('workspace_host_search_button');
+            await tester.enterText(
+              find.byKey(const ValueKey('cloud_host_search')),
+              'Operations',
+            );
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(
+                const ValueKey('host-search-result-team-ops/shared-id'),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.byKey(
+                const ValueKey('host-search-result-personal/shared-id'),
+              ),
+              findsNothing,
+            );
+            await tester.binding.handlePopRoute();
+            await tester.pumpAndSettle();
+          }
+          expect(app.loaded, [team.id]);
+          expect(app.currentVaultId, personal.id);
+          expect(
+            find.descendant(
+              of: find.byType(HomeVaultSwitch),
+              matching: find.text('All'),
+            ),
+            findsOneWidget,
+          );
+          expect(find.byType(HomeVaultBadge), findsNWidgets(2));
+          final badges = tester
+              .widgetList<HomeVaultBadge>(find.byType(HomeVaultBadge))
+              .toList();
+          expect(badges.map((b) => b.team), [true, false]);
+          expect(badges.first.label, contains('Ops'));
+          sort.requested(personal.id, [privateHost.id]);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widgetList<HomeVaultBadge>(find.byType(HomeVaultBadge))
+                .first
+                .team,
+            isFalse,
+          );
+          app.running = true;
+          await app.refreshHomeVaults();
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widgetList<HomeVaultBadge>(find.byType(HomeVaultBadge))
+                .first
+                .team,
+            isTrue,
+          );
+          app.running = false;
+          await app.refreshHomeVaults();
+          await sort.select(HostSortOrder.nameAscending);
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widgetList<HomeVaultBadge>(find.byType(HomeVaultBadge))
+                .first
+                .team,
+            isTrue,
+          );
+          final field = find.byKey(const ValueKey('cloud_home_search'));
+          await tester.enterText(field, 'Operations');
+          await tester.pumpAndSettle();
+          expect(find.text('Zulu'), findsNothing);
+          expect(find.text('Alpha'), findsOneWidget);
+          await tester.tap(find.text('Alpha'));
+          await tester.pumpAndSettle();
+          expect(app.connected, [(team.id, teamHost.address)]);
+          expect(app.allHomeVaults, isTrue);
+          await tester.enterText(field, '');
+          await tester.pumpAndSettle();
+          await tap('home_vault_switch');
+          await tap('home_vault_personal');
+          expect(app.allHomeVaults, isFalse);
+          expect(find.byType(HomeVaultBadge), findsNothing);
+          await tap('home_vault_switch');
+          await tap('home_vault_all');
+        },
+      );
+      expect(errors.where((e) => e.startsWith('EXCEPTION')), isEmpty);
+    });
+  }
+  test('a late result cannot restore All after switching back', () async {
+    app.gate = Completer<void>();
+    await app.selectHomeVault(null);
+    final load = app.refreshHomeVaults();
+    await app.selectHomeVault(personal.id);
+    app.gate!.complete();
+    await load;
+    expect(app.allHomeVaults, isFalse);
+    expect(app.otherHomeVaults, isEmpty);
+  });
+  test('a refused refresh drops old team cards', () async {
+    await app.selectHomeVault(null);
+    await app.refreshHomeVaults();
+    expect(app.otherHomeVaults.single.hosts.single, teamHost);
+    app.failTeam = true;
+    await app.refreshHomeVaults();
+    expect(app.otherHomeVaults, isEmpty);
+    expect(app.homeVaultFailures, {team.id});
+  });
+}

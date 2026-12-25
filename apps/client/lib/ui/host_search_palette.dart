@@ -8,6 +8,7 @@ import 'app_density.dart';
 import 'app_motion.dart';
 import 'app_theme.dart';
 import 'host_search_field.dart';
+import 'mcp_ui_protected.dart';
 import 'multi_protocol_dialogs.dart';
 import 'surfaces.dart';
 import '../l10n/l10n.dart';
@@ -76,12 +77,16 @@ List<HostRecord> rankHostSearchMatches(
   return ranked;
 }
 
+typedef HostSearchOrigin = ({String id, String label, bool current});
+
 class HostSearchSelection {
-  const HostSearchSelection.host(this.hostId, {this.protocol})
+  const HostSearchSelection.host(this.hostId, {this.protocol, this.displayed})
     : command = null;
   const HostSearchSelection.command(this.command)
     : hostId = null,
+      displayed = null,
       protocol = null;
+  final HostRecord? displayed;
   final String? hostId;
 
   /// The protocol to open a Host with; null opens its default.
@@ -96,6 +101,7 @@ Future<HostSearchSelection?> showHostSearchPalette(
   required Key fieldKey,
   required bool Function() isCurrent,
   Listenable? changes,
+  HostSearchOrigin Function(HostRecord)? origin,
   void Function(VoidCallback?)? onDismissChanged,
 }) async {
   // Window-level like every dialog: over the current frame.
@@ -115,6 +121,7 @@ Future<HostSearchSelection?> showHostSearchPalette(
     builder: (_) => _HostSearchPalette(
       hosts: hosts,
       groups: groups,
+      origin: origin,
       fieldKey: fieldKey,
       isCurrent: isCurrent,
       changes: changes,
@@ -134,6 +141,7 @@ class _HostSearchPalette extends StatefulWidget {
   const _HostSearchPalette({
     required this.hosts,
     required this.groups,
+    required this.origin,
     required this.fieldKey,
     required this.isCurrent,
     required this.onInvalidated,
@@ -141,6 +149,7 @@ class _HostSearchPalette extends StatefulWidget {
   });
   final List<HostRecord> Function() hosts;
   final Map<String, String> groups;
+  final HostSearchOrigin Function(HostRecord)? origin;
   final Key fieldKey;
   final bool Function() isCurrent;
   final VoidCallback onInvalidated;
@@ -197,6 +206,7 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
     _select(
       HostSearchSelection.host(
         host.id,
+        displayed: host,
         protocol: filtered != null && filtered != host.defaultProtocol
             ? filtered
             : null,
@@ -311,14 +321,16 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
     }
     final filtered = widget.hosts().where((host) {
       if (_protocol != null && !host.supports(_protocol!)) return false;
-      if (_group != null && host.groupId != _group) return false;
+      final origin = widget.origin?.call(host);
+      final group = origin == null ? host.groupId : '${origin.id}/${host.groupId}';
+      if (_group != null && group != _group) return false;
       if (_favorites && !host.isFavorite) return false;
       if (command != null) {
         final view = host.tryForProtocol(command.protocol);
         return view != null && command.matches(view);
       }
       return query.isEmpty ||
-          '${host.name} ${host.address} ${host.endpoints.map((e) => e.username).join(' ')} ${host.tags.join(' ')} ${widget.groups[host.groupId] ?? ''}'
+          '${host.name} ${host.address} ${host.endpoints.map((e) => e.username).join(' ')} ${host.tags.join(' ')} ${widget.groups[group] ?? ''} ${origin?.label ?? ''}'
               .toLowerCase()
               .contains(query);
     }).toList();
@@ -428,8 +440,10 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
               // The active row is an accent-tinted fill, no
               // outline; rows sit flush with the dialog's
               // content edge and take its concentric radius.
-              return ListTile(
-                key: ValueKey('host-search-result-${host.id}'),
+              final origin = widget.origin?.call(host);
+              final id = origin == null ? host.id : '${origin.id}/${host.id}';
+              final tile = ListTile(
+                key: ValueKey('host-search-result-$id'),
                 dense: true,
                 selected: selected,
                 selectedTileColor: palette.accent.withValues(
@@ -455,7 +469,7 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
                   ],
                 ),
                 subtitle: Text(
-                  '${shown.protocol.name.toUpperCase()} · ${shown.username.isEmpty ? '' : '${shown.username}@'}${shown.endpoint}',
+                  '${origin == null ? '' : '${origin.label} · '}${shown.protocol.name.toUpperCase()} · ${shown.username.isEmpty ? '' : '${shown.username}@'}${shown.endpoint}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -465,10 +479,10 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
                     // Each protocol of a multi-protocol Host
                     // opens it with that protocol.
                     HostProtocolBadges(
-                      key: ValueKey('host-search-protocols-${host.id}'),
+                      key: ValueKey('host-search-protocols-$id'),
                       host: host,
                       onOpen: (protocol) => _select(
-                        HostSearchSelection.host(host.id, protocol: protocol),
+                        HostSearchSelection.host(host.id, protocol: protocol, displayed: host),
                       ),
                     ),
                     if (host.isMultiProtocol) const SizedBox(width: 8),
@@ -482,6 +496,8 @@ class _HostSearchPaletteState extends State<_HostSearchPalette> {
                 ),
                 onTap: () => _open(host),
               );
+              return origin != null && !origin.current
+                  ? McpUiProtected(child: tile) : tile;
             },
           );
 
