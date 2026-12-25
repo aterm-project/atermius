@@ -17,7 +17,7 @@ use sqlx::{FromRow, Row, Sqlite, Transaction};
 use std::net::SocketAddr;
 use uuid::Uuid;
 
-use crate::{ApiError, AppState, jcs, now_rfc3339, sha256_hex};
+use crate::{ApiError, AppState, account_names::AccountNames, jcs, now_rfc3339, sha256_hex};
 
 pub(crate) const MAX_ACTIVE_DEVICES_PER_ACCOUNT: i64 = 20;
 const MAX_DEVICE_VAULT_ENVELOPES: usize = 1000;
@@ -182,15 +182,22 @@ pub struct SessionResponse {
     pub vaults: Vec<Value>,
 }
 
+/// A name as typed at sign-in, or as stored: a plain username, or an email.
 pub(crate) fn normalized_username(s: &str) -> Result<String, ApiError> {
     let n = s.trim().to_lowercase();
-    if n.is_empty() || n.len() > 320 || !n.contains('@') || n.chars().any(char::is_control) {
-        return Err(ApiError::bad_request(
-            "INVALID_USERNAME",
-            "username is invalid",
-        ));
+    let email_like = n.len() <= 320 && n.contains('@') && !n.chars().any(char::is_control);
+    if email_like || crate::account_names::is_plain_username(&n) {
+        Ok(n)
+    } else {
+        Err(invalid_username())
     }
-    Ok(n)
+}
+
+pub(crate) fn invalid_username() -> ApiError {
+    ApiError::bad_request(
+        "INVALID_USERNAME",
+        "a username is an email address, or 2 to 64 letters, digits, dots, hyphens and underscores that begin and end with a letter or digit",
+    )
 }
 
 pub(crate) const ACCOUNT_INVITATION_MIN_SECONDS: i64 = 60;
@@ -250,6 +257,7 @@ pub async fn create_account_invitation(
     create_account_invitation_with_credential_visibility(
         state,
         raw_username,
+        None,
         expires_in_seconds,
         None,
     )
@@ -262,10 +270,11 @@ pub async fn create_account_invitation(
 pub async fn create_account_invitation_with_credential_visibility(
     state: &AppState,
     raw_username: &str,
+    email: Option<&str>,
     expires_in_seconds: Option<i64>,
     credential_visibility: Option<&str>,
 ) -> Result<(String, String, String), ApiError> {
-    let username = normalized_username(raw_username)?;
+    let names = AccountNames::new(raw_username, email)?;
     let credential_visibility =
         crate::credential_visibility::parse_invitation_mode(credential_visibility)?;
     let lifetime = expires_in_seconds.unwrap_or(ACCOUNT_INVITATION_DEFAULT_SECONDS);
@@ -279,7 +288,10 @@ pub async fn create_account_invitation_with_credential_visibility(
         if credential_visibility.is_some() {
             return Err(crate::credential_visibility::pg_unsupported());
         }
-        return repository.issue_invitation(&username, lifetime).await;
+        if email.is_some() {
+            return Err(crate::account_names::unavailable());
+        }
+        return repository.issue_invitation(&names.username, lifetime).await;
     }
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
     sqlx::query("UPDATE instance_meta SET id=id WHERE id=1")
@@ -301,33 +313,18 @@ pub async fn create_account_invitation_with_credential_visibility(
             "complete initial bootstrap before issuing account invitations",
         ));
     }
-    let username_exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM users WHERE username=?")
-        .bind(&username)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(ApiError::internal)?;
-    if username_exists.is_some() {
-        return Err(ApiError::conflict(
-            "USERNAME_TAKEN",
-            "an account with this username already exists",
-        ));
-    }
+    names.require_free_tx(&mut tx, None).await?;
 
     let now = Utc::now();
     let created_at = now.to_rfc3339();
     let expires_at = (now + Duration::seconds(lifetime)).to_rfc3339();
-    // Reissuing for the same normalized username supersedes every old pending
-    // invitation, avoiding an unbounded set of credentials that can never be
-    // used after the first one creates that account.
-    let superseded = sqlx::query("UPDATE account_invitations SET revoked_at=? WHERE username=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>? RETURNING invitation_id")
-        .bind(&created_at)
-        .bind(&username)
-        .bind(&created_at)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(ApiError::internal)?;
-    for row in superseded {
-        let old_invitation_id: String = row.get("invitation_id");
+    // Reissuing for the same name supersedes every old pending invitation,
+    // avoiding an unbounded set of credentials that can never be used after
+    // the first one creates that account.
+    let superseded = names
+        .supersede_invitations_tx(&mut tx, state, &created_at, true)
+        .await?;
+    for old_invitation_id in superseded {
         crate::audit::record_instance_event_tx(
             &mut tx,
             state,
@@ -341,10 +338,11 @@ pub async fn create_account_invitation_with_credential_visibility(
     let token = random_token();
     let token_hash = sha256_hex(token.as_bytes());
     let invitation_id = Uuid::new_v4().to_string();
-    sqlx::query("INSERT INTO account_invitations(invitation_id,token_hash,username,created_at,expires_at,credential_visibility) VALUES(?,?,?,?,?,?)")
+    sqlx::query("INSERT INTO account_invitations(invitation_id,token_hash,username,email,created_at,expires_at,credential_visibility) VALUES(?,?,?,?,?,?,?)")
         .bind(&invitation_id)
         .bind(token_hash)
-        .bind(&username)
+        .bind(&names.username)
+        .bind(&names.email)
         .bind(&created_at)
         .bind(&expires_at)
         .bind(credential_visibility.map(|mode| mode.as_str()))
@@ -361,7 +359,7 @@ pub async fn create_account_invitation_with_credential_visibility(
     )
     .await?;
     tx.commit().await.map_err(ApiError::internal)?;
-    Ok((token, username, expires_at))
+    Ok((token, names.username, expires_at))
 }
 
 pub(crate) fn random_token() -> String {
@@ -759,7 +757,7 @@ pub async fn prelogin(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Json(request): Json<PreloginRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let username = normalized_username(&request.username)?;
+    let username = crate::account_names::username_for(&state, &request.username).await?;
     let retry_after = consume_auth_rate_limit(
         &state,
         crate::rate_limit::AuthOperation::Prelogin,
@@ -894,6 +892,7 @@ pub async fn register(
         .await
         .map_err(ApiError::internal)?;
     let account_invitation_id: Option<String>;
+    let names: AccountNames;
     let mut invitation_credential_visibility: Option<String> = None;
     let mut bootstrap_token_hash: Option<String> = None;
     if user_count == 0 {
@@ -918,6 +917,7 @@ pub async fn register(
         }
         bootstrap_token_hash = Some(expected);
         account_invitation_id = None;
+        names = AccountNames::new(&username, None)?;
     } else {
         if request.bootstrap_token.is_some() {
             return Err(ApiError::bad_request(
@@ -932,7 +932,7 @@ pub async fn register(
             ));
         };
         let token_hash = sha256_hex(token.as_bytes());
-        let invite = sqlx::query("SELECT invitation_id,username,expires_at,consumed_at,revoked_at,credential_visibility FROM account_invitations WHERE token_hash=?")
+        let invite = sqlx::query("SELECT invitation_id,username,email,expires_at,consumed_at,revoked_at,credential_visibility FROM account_invitations WHERE token_hash=?")
             .bind(token_hash)
             .fetch_optional(&mut *tx)
             .await
@@ -940,34 +940,29 @@ pub async fn register(
         let Some(invite) = invite else {
             return Err(account_invitation_invalid());
         };
-        let invite_username: String = invite.get("username");
+        let invited = AccountNames {
+            username: invite.get("username"),
+            email: invite.get("email"),
+        };
         let expires_at: String = invite.get("expires_at");
         let consumed_at: Option<String> = invite.get("consumed_at");
         let revoked_at: Option<String> = invite.get("revoked_at");
         let valid_until = chrono::DateTime::parse_from_rfc3339(&expires_at)
             .map(|value| value > Utc::now())
             .unwrap_or(false);
-        if invite_username != username
+        // Either name of the invitation will do; the account gets both.
+        if (invited.username != username && invited.email.as_deref() != Some(username.as_str()))
             || consumed_at.is_some()
             || revoked_at.is_some()
             || !valid_until
         {
             return Err(account_invitation_invalid());
         }
+        names = invited;
         account_invitation_id = Some(invite.get("invitation_id"));
         invitation_credential_visibility = invite.get("credential_visibility");
     }
-    let exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM users WHERE username=?")
-        .bind(&username)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(ApiError::internal)?;
-    if exists.is_some() {
-        return Err(ApiError::conflict(
-            "USERNAME_TAKEN",
-            "account identifier is already registered",
-        ));
-    }
+    names.require_free_tx(&mut tx, None).await?;
 
     let user_id = request.account_id.clone();
     let vault_id = request.initial_vault.vault_id.clone();
@@ -1014,10 +1009,11 @@ pub async fn register(
     )
     .await?;
     sqlx::query(
-        "INSERT INTO users(user_id,username,created_at,credential_visibility) VALUES(?,?,?,?)",
+        "INSERT INTO users(user_id,username,email,created_at,credential_visibility) VALUES(?,?,?,?,?)",
     )
     .bind(&user_id)
-    .bind(&username)
+    .bind(&names.username)
+    .bind(&names.email)
     .bind(&now)
     .bind(credential_visibility.as_str())
     .execute(&mut *tx)
@@ -1057,7 +1053,7 @@ pub async fn register(
             .bind(&now)
             .bind(&user_id)
             .bind(invitation_id)
-            .bind(&username)
+            .bind(&names.username)
             .bind(&now)
             .execute(&mut *tx)
             .await
@@ -1534,7 +1530,7 @@ async fn password_login(
     request: LoginRequest,
     new_device: Option<DeviceInput>,
 ) -> Result<Response, ApiError> {
-    let username = normalized_username(&request.username)?;
+    let username = crate::account_names::username_for(&state, &request.username).await?;
     let retry_after = consume_auth_rate_limit(
         &state,
         crate::rate_limit::AuthOperation::Login,
@@ -2151,11 +2147,12 @@ pub async fn me(
         }
         return Ok(Json(response));
     }
-    let username: String = sqlx::query_scalar("SELECT username FROM users WHERE user_id=?")
-        .bind(&user.user_id)
-        .fetch_one(&state.db)
-        .await
-        .map_err(ApiError::internal)?;
+    let (username, email): (String, Option<String>) =
+        sqlx::query_as("SELECT username,email FROM users WHERE user_id=?")
+            .bind(&user.user_id)
+            .fetch_one(&state.db)
+            .await
+            .map_err(ApiError::internal)?;
     let (account_key_envelope, version): (String, i64) = sqlx::query_as(
         "SELECT account_key_envelope,credential_version FROM auth_credentials WHERE user_id=?",
     )
@@ -2170,7 +2167,7 @@ pub async fn me(
     let mut policy = json!({"registration_open":state.config.registration_open,"instance_admin":instance_admin,"credential_visibility":credential_visibility});
     crate::instance_roles::add_me_policy(&state, &user.user_id, &mut policy).await?;
     Ok(Json(
-        json!({"account_id":user.user_id,"username":username,"device_id":user.device_id,"account_key_envelope":serde_json::from_str::<Value>(&account_key_envelope).unwrap_or(Value::Null),"account_key_envelope_version":version,"recovery_status":recovery_status,"policy":policy}),
+        json!({"account_id":user.user_id,"username":username,"email":email,"device_id":user.device_id,"account_key_envelope":serde_json::from_str::<Value>(&account_key_envelope).unwrap_or(Value::Null),"account_key_envelope_version":version,"recovery_status":recovery_status,"policy":policy}),
     ))
 }
 

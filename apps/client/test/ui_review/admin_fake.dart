@@ -100,6 +100,7 @@ class AdminFake {
   Object _account(int i) => {
     'user_id': uid(i + 1),
     'username': _name(i),
+    'email': i.isEven ? '${_name(i).split('@').first}@example.test' : null,
     'status': switch (i) {
       1 => 'disabled',
       5 => 'deleting',
@@ -548,7 +549,8 @@ class AdminFake {
       return _json({
         'invitation': {
           'invitation_id': uid(499),
-          'username': 'new.person@example.test',
+          'username': 'new.person',
+          'email': 'new.person@example.test',
           'created_at': '2026-10-01T09:00:00Z',
           'expires_at': '2026-10-08T09:00:00Z',
           'token': base64Url
@@ -603,6 +605,7 @@ Future<(AppController, ClientDatabase)> adminController({
             'organizations',
             'organizations_v2',
             'instance_roles_v1',
+            'account_email_v1',
             'workspace_agent_admin_v1',
             'credential_visibility',
           ],

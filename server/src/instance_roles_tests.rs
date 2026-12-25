@@ -137,7 +137,7 @@ fn error_code(body: &Value) -> &str {
 async fn state_of_world(world: &World) -> Vec<String> {
     let mut lines = Vec::new();
     for sql in [
-        "SELECT user_id||status FROM users ORDER BY 1",
+        "SELECT user_id||username||COALESCE(email,'')||status FROM users ORDER BY 1",
         "SELECT session_id||COALESCE(revoked_at,'') FROM sessions ORDER BY 1",
         "SELECT org_id||user_id||role FROM cloud_org_members ORDER BY 1",
         "SELECT user_id||role||granted_at FROM instance_roles ORDER BY 1",
@@ -184,6 +184,11 @@ async fn request(world: &World, cast: &Cast, name: &str) -> (Method, String, Opt
             Method::PUT,
             format!("/api/v1/admin/accounts/{t}/status"),
             with_password(json!({"status": "disabled"})),
+        ),
+        "names" => (
+            Method::PUT,
+            format!("/api/v1/admin/accounts/{t}/names"),
+            with_password(json!({"username": format!("renamed-{}", Uuid::new_v4().simple()), "email": null})),
         ),
         "revoke-all" => (
             Method::POST,
@@ -237,7 +242,7 @@ async fn request(world: &World, cast: &Cast, name: &str) -> (Method, String, Opt
     }
 }
 
-const ROUTES: [(&str, C, bool); 20] = [
+const ROUTES: [(&str, C, bool); 21] = [
     ("overview", C::OverviewRead, false),
     ("accounts", C::AccountsRead, false),
     ("sessions", C::AccountsRead, false),
@@ -249,6 +254,7 @@ const ROUTES: [(&str, C, bool); 20] = [
     ("audit", C::AuditRead, false),
     ("roles", C::OverviewRead, false),
     ("disable", C::AccountsWrite, true),
+    ("names", C::AccountsWrite, true),
     ("revoke-all", C::AccountsWrite, true),
     ("revoke-one", C::AccountsWrite, true),
     ("invite", C::AccountsWrite, true),

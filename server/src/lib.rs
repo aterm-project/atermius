@@ -3,6 +3,7 @@
 //! The service deliberately has no vault decryption primitive or plaintext record API.
 
 mod account;
+mod account_names;
 mod admin;
 mod audit;
 mod auth;
@@ -1784,6 +1785,7 @@ fn cloud_routes(app: Router<AppState>) -> Router<AppState> {
         )
         .route("/gateway/v1/connect", get(share_guest::connect))
         .merge(cloud_orgs::routes())
+        .merge(account_names::routes())
         .merge(instance_roles::routes())
 }
 
@@ -3206,6 +3208,7 @@ async fn instance_info(
             if !state.pg_sync_only {
                 c.push("instance_roles_v1");
                 c.push("membership_roles_v2");
+                c.push(account_names::CAPABILITY);
             }
             // `order=newest` on the account and instance-admin audit.
             c.push("audit_newest_first");
@@ -3759,8 +3762,12 @@ mod config_tests {
             ["admin@example.test"]
         );
         assert_eq!(
-            parse_admin_usernames(Some("admin@example.test,not-an-email")),
+            parse_admin_usernames(Some("admin@example.test,not a name")),
             Vec::<String>::new()
+        );
+        assert_eq!(
+            parse_admin_usernames(Some("Owner,admin@example.test")),
+            ["owner", "admin@example.test"]
         );
     }
 

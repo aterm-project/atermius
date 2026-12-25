@@ -188,6 +188,7 @@ import '../web_update/web_app_update_monitor.dart';
 import '../l10n/l10n.dart';
 import 'app_language_settings.dart';
 import 'account_settings.dart';
+import 'admin_account_names.dart';
 import 'admin_organizations.dart';
 import 'admin_panel.dart';
 import 'admin_reauth.dart';
@@ -18329,6 +18330,7 @@ String _instanceAdminAuditActionLabel(String action) => switch (action) {
   'admin.metrics_credential_revoked' => currentL10n.anAdministratorRevokedThePrometheusScrape,
   'admin.account_disabled' => currentL10n.anAdministratorDisabledTheAccount,
   'admin.account_enabled' => currentL10n.anAdministratorEnabledTheAccount,
+  'admin.account_names_changed' => currentL10n.auditAccountNamesChanged,
   'admin.account_session_revoked' => currentL10n.anAdministratorRevokedAnAccountSession,
   'admin.account_sessions_revoked' => currentL10n.anAdministratorRevokedAllOfThe,
   'admin.backup_completed' => currentL10n.adminBackupCompleted,
@@ -22958,6 +22960,7 @@ class _AdminAccountsCardState extends State<_AdminAccountsCard> {
     return [
       for (final account in accounts)
         if (account.username.toLowerCase().contains(query) ||
+            (account.email?.toLowerCase().contains(query) ?? false) ||
             account.userId.contains(query))
           account,
     ];
@@ -23163,7 +23166,7 @@ class _AdminAccountInvitationForm extends StatefulWidget {
 
 class _AdminAccountInvitationFormState
     extends State<_AdminAccountInvitationForm> {
-  late final TextEditingController _usernameController;
+  late final _names = AccountNamesDraft(withEmail: app.accountEmailAvailable);
   var _expiresInDays = 7;
   CredentialVisibilityMode? _credentialVisibility; // credential-visibility
   var _submitting = false;
@@ -23171,20 +23174,21 @@ class _AdminAccountInvitationFormState
 
   AppController get app => widget.app;
 
-  @override
-  void initState() {
-    super.initState();
-    _usernameController = TextEditingController();
-  }
-
   Future<void> _submit() async {
     if (_submitting) return;
+    final l10n = context.l10n;
+    final names = _names.read(l10n);
+    if (names == null) {
+      setState(() => _error = null);
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = null;
     });
     final success = await app.issueAdminAccountInvitation(
-      username: _usernameController.text,
+      username: names.username,
+      email: names.email,
       expiresInDays: _expiresInDays,
       credentialVisibility: _credentialVisibility,
     );
@@ -23197,15 +23201,23 @@ class _AdminAccountInvitationFormState
       widget.onCreated();
       return;
     }
+    // Said here, beside its field where it has one, and not again behind the
+    // sheet.
+    final error = app.adminAccountInvitationActionError;
+    app.adminAccountInvitationActionError = null;
+    final placed = _names.refuse(
+      l10n,
+      app.adminAccountInvitationActionErrorCode,
+    );
     setState(() {
       _submitting = false;
-      _error = app.adminAccountInvitationActionError;
+      _error = placed ? null : error;
     });
   }
 
   @override
   void dispose() {
-    _usernameController.dispose();
+    _names.dispose();
     super.dispose();
   }
 
@@ -23213,15 +23225,10 @@ class _AdminAccountInvitationFormState
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      TextField(
-        key: const ValueKey('admin_account_invitation_username'),
-        controller: _usernameController,
-        autofocus: true,
-        autocorrect: false,
-        keyboardType: TextInputType.emailAddress,
-        decoration: InputDecoration(
-          labelText: context.l10n.invitationUsername,
-        ),
+      AccountNamesFields(
+        draft: _names,
+        enabled: !_submitting,
+        onSubmitted: _submit,
       ),
       const SizedBox(height: 12),
       DropdownButtonFormField<int>(
@@ -23282,12 +23289,14 @@ class _AdminAccountInvitationTokenDialog extends StatefulWidget {
     required this.app,
     required this.tokenBuffer,
     required this.username,
+    required this.email,
     required this.expiresAt,
   });
 
   final AppController app;
   final _TransientInvitationToken tokenBuffer;
   final String username;
+  final String? email;
   final DateTime? expiresAt;
 
   @override
@@ -23333,8 +23342,13 @@ class _AdminAccountInvitationTokenDialogState
             Text(
               context.l10n.copyThisOneTimeInvitationToken),
             const SizedBox(height: 12),
-            _AdminLine(label: context.l10n.invitationUsername, value: widget.username,
-            ),
+            if (widget.username != widget.email)
+              _AdminLine(
+                label: context.l10n.username,
+                value: widget.username,
+              ),
+            if (widget.email case final email?)
+              _AdminLine(label: context.l10n.accountEmailLabel, value: email),
             _AdminLine(
               label: context.l10n.expires,
               value: widget.expiresAt == null
@@ -23446,6 +23460,7 @@ Future<void> _issueAdminInvitation(
   final tokenBuffer = _TransientInvitationToken(token);
   token = null;
   final issuedUsername = app.adminAccountInvitationTokenUsername ?? '';
+  final issuedEmail = app.adminAccountInvitationTokenEmail;
   final expiresAt = app.adminAccountInvitationTokenExpiresAt;
   try {
     await showAppDialog<void>(
@@ -23454,6 +23469,7 @@ Future<void> _issueAdminInvitation(
         app: app,
         tokenBuffer: tokenBuffer,
         username: issuedUsername,
+        email: issuedEmail,
         expiresAt: expiresAt,
       ),
     );
@@ -23535,6 +23551,9 @@ class _AdminAccountInvitationsCardState
           const SizedBox(height: 6),
           _adminInvitationStatus(context, invitation.status),
           const SizedBox(height: 8),
+          if (_secondName(invitation.username, invitation.email)
+              case final email?)
+            AdminField(context.l10n.accountEmailLabel, email),
           if (invitation.issuedBy case final issuer?)
             AdminField(context.l10n.adminIssuedBy, issuer),
           AdminField(
@@ -23700,7 +23719,11 @@ class _AdminAccountInvitationsCardState
                             icon: const Icon(Icons.link_off_rounded),
                           ),
                     cells: [
-                      adminCellTitle(invitation.username),
+                      _namesCell(
+                        context,
+                        adminCellTitle(invitation.username),
+                        _secondName(invitation.username, invitation.email),
+                      ),
                       adminCell(context, invitation.issuedBy ?? '—'),
                       adminCell(context, _validFor(l10n, invitation)),
                       _adminInvitationStatus(context, invitation.status),
@@ -23711,7 +23734,11 @@ class _AdminAccountInvitationsCardState
                       ),
                     ],
                     compact: [
-                      adminCellTitle(invitation.username),
+                      _namesCell(
+                        context,
+                        adminCellTitle(invitation.username),
+                        _secondName(invitation.username, invitation.email),
+                      ),
                       const SizedBox(height: 5),
                       _adminInvitationStatus(context, invitation.status),
                       const SizedBox(height: 5),
@@ -23751,6 +23778,24 @@ class _AdminAccountInvitationsCardState
     );
   }
 }
+
+/// The email of an account whose username is something else.
+String? _secondName(String username, String? email) =>
+    email == username ? null : email;
+
+/// A table's name cell, with the email under the username when there is one.
+Widget _namesCell(BuildContext context, Widget name, String? email) =>
+    email == null
+    ? name
+    : Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          name,
+          const SizedBox(height: 2),
+          adminCell(context, email, muted: true),
+        ],
+      );
 
 /// How long an invitation was issued for.
 String _validFor(
@@ -23947,7 +23992,7 @@ class _AdminAccountRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final muted = TextStyle(fontSize: 12, color: palette.muted);
-    final name = Row(
+    final name = _namesCell(context, Row(
       children: [
         Flexible(
           child: Text(
@@ -23968,7 +24013,7 @@ class _AdminAccountRow extends StatelessWidget {
           ),
         ],
       ],
-    );
+    ), _secondName(account.username, account.email));
     final status = Align(
       alignment: Alignment.centerLeft,
       child: _AdminAccountStatusPill(
@@ -24246,6 +24291,10 @@ class _AdminAccountDrawerState extends State<_AdminAccountDrawer> {
             app: app,
             account: account,
             reauth: _reauth,
+            isRoot:
+                _roleEntry?.role == 'root' ||
+                (app.isCurrentAdminAccount(account.userId) &&
+                    app.isInstanceAdmin),
             actionsAllowed:
                 !app.instanceRolesAvailable ||
                 app.instanceAccess.isRoot ||
@@ -24314,6 +24363,7 @@ class _AdminAccountDetails extends StatelessWidget {
     required this.app,
     required this.account,
     required this.reauth,
+    required this.isRoot,
     required this.actionsAllowed,
     this.roleArea,
   });
@@ -24321,6 +24371,7 @@ class _AdminAccountDetails extends StatelessWidget {
   final AppController app;
   final AdminAccountMetadata account;
   final AdminReauth reauth;
+  final bool isRoot;
 
   /// False for an account only a root administrator may change.
   final bool actionsAllowed;
@@ -24387,6 +24438,12 @@ class _AdminAccountDetails extends StatelessWidget {
           ),
         _AdminAccountActionOutcome(app: app),
         const SizedBox(height: 10),
+        if (app.accountEmailAvailable)
+          _DetailLine(
+            label: context.l10n.accountEmailLabel,
+            value: account.email ?? '—',
+            mono: false,
+          ),
         _DetailLine(label: context.l10n.userId, value: account.userId),
         _DetailLine(
           label: context.l10n.activeDevices,
@@ -24400,6 +24457,31 @@ class _AdminAccountDetails extends StatelessWidget {
           label: context.l10n.createdAt,
           value: adminDate(context, account.createdAt, time: true),
         ),
+        if (app.accountEmailAvailable &&
+            app.canInstance(InstanceCapability.accountsWrite) &&
+            actionsAllowed &&
+            !isDeleting)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, bottom: 4),
+            child: OutlinedButton.icon(
+              key: const ValueKey('admin_account_edit_names'),
+              onPressed:
+                  app.adminAccountsLoading ||
+                      app.adminAccountActionBusyId != null
+                  ? null
+                  : () => unawaited(
+                      editAdminAccountNames(
+                        context,
+                        app,
+                        reauth,
+                        account,
+                        usernameFixed: isRoot,
+                      ),
+                    ),
+              icon: const Icon(Icons.edit_outlined),
+              label: Text(context.l10n.adminEditAccountNames),
+            ),
+          ),
         ?roleArea,
         // credential-visibility: mode, escrow status, view credentials.
         if (app.isInstanceAdmin)

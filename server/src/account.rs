@@ -310,7 +310,7 @@ pub async fn cancel_account_deletion(
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Json(request): Json<CancelAccountDeletionRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let username = auth::normalized_username(&request.username)?;
+    let username = crate::account_names::username_for(&state, &request.username).await?;
     if let Some(repository) = state.pg_account_deletion.as_ref() {
         let limited = auth::consume_auth_rate_limit(
             &state,

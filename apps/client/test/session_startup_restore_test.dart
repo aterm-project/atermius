@@ -10,6 +10,8 @@ import 'package:aterm_client/auth/session_startup.dart';
 import 'package:aterm_client/crypto/vault_crypto.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
+import 'package:aterm_client/storage/wallpaper_store.dart';
+import 'package:aterm_client/sync/wallpaper_sync.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium_sumo.dart';
@@ -37,6 +39,9 @@ class _Store extends ClientSecureStore {
   late SessionSnapshotRead snapshot;
   int pendingWrites = 0;
   int readyWrites = 0;
+  Future<String?> Function() deviceAccount = () async => 'account-a';
+  @override
+  Future<String?> deviceAccountId(String base) => deviceAccount();
   @override
   Future<String?> lastServer() async => 'https://example.test/tenant';
   @override
@@ -225,6 +230,36 @@ void main() {
     await controller.closeWorkspace();
   });
 
+  test(
+    'the wallpaper changes hands once the last account is known, and the session does not wait for it',
+    () async {
+      final lastAccount = Completer<String?>();
+      store.deviceAccount = () => lastAccount.future;
+      final wallpaper = AppWallpaperAccount(controller);
+      expect(wallpaper.wallpaperOwner, isNull);
+      await controller.restoreLastServer();
+      expect(controller.stage, ClientStage.workspace);
+      expect(wallpaper.wallpaperOwner, isNull);
+      var changes = 0;
+      wallpaper.addListener(() => changes++);
+      lastAccount.complete('account-a');
+      await pumpEventQueue();
+      expect(changes, greaterThan(0));
+      expect(wallpaper.wallpaperOwner, WallpaperOwner.account('account-a'));
+      expect(wallpaper.wallpaperOwnerUsedDeviceLast, isTrue);
+    },
+  );
+  test(
+    'storage that cannot name the last account leaves the session alone',
+    () async {
+      store.deviceAccount = () async => throw StateError('locked');
+      final wallpaper = AppWallpaperAccount(controller);
+      await controller.restoreLastServer();
+      await pumpEventQueue();
+      expect(controller.stage, ClientStage.workspace);
+      expect(wallpaper.wallpaperOwner, WallpaperOwner.account('account-a'));
+    },
+  );
   test(
     'restores validated session to locked workspace without device or vault keys',
     () async {

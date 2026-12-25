@@ -617,12 +617,15 @@ for the pinned image and provisioning behavior.
 
 Public self-service signup stays disabled. After the first account has
 completed bootstrap, an operator can issue a one-time account invitation for
-the intended normalized username:
+the intended username, a short name or an email address:
 
 ```sh
 docker compose --env-file deploy/.env -f deploy/compose.yaml exec -T server \
-  /usr/local/bin/atermius-server create-account-invite --username 'person@example.com'
+  /usr/local/bin/atermius-server create-account-invite --username person --email 'person@example.com'
 ```
+
+`--email` is optional (SQLite only) and gives the account a second name to
+sign in with. No message is sent to it.
 
 The command prints a bearer token once. Transmit it to that person out of
 band, using a private channel, and do not commit it or copy it into tickets or
@@ -778,7 +781,7 @@ separate backup overlays documented below.
 
 To enable instance-wide administration, set
 `ATERMIUS_ADMIN_USERNAMES` to a comma-separated list of already enrolled,
-normalized lowercase usernames (email-like values), for example
+normalized lowercase usernames (never emails), for example
 `ATERMIUS_ADMIN_USERNAMES=admin@example.com,ops@example.com`, then recreate the
 server container so it reads the updated environment. Leave the value empty to
 disable instance-admin access; an invalid list also fails closed and disables

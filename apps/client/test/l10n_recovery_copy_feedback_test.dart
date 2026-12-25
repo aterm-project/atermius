@@ -197,7 +197,7 @@ void main() {
           );
           await tester.tap(find.byKey(const ValueKey('account_recovery_open')));
           await tester.pumpAndSettle();
-          await tester.enterText(_field('Account name'), 'alice@example.test');
+          await tester.enterText(find.byKey(const ValueKey('account_recovery_username')), 'alice@example.test');
           await tester.enterText(
             _field('Recovery code'),
             'previous-recovery-code',

@@ -663,7 +663,14 @@ class WallpaperController extends ChangeNotifier {
       context.getInheritedWidgetOfExactType<_WallpaperVisibility>()?.controller ??
       instance;
 
+  /// What [load] was given; [_store] is the [owner]'s compartment of it.
+  WallpaperStore? _stores;
   WallpaperStore? _store;
+  WallpaperOwner _owner = WallpaperOwner.device;
+  bool _ownerRecorded = false;
+  int _ownerChanges = 0;
+  bool _changingOwner = false;
+  int _queuedWrites = 0;
   WallpaperLayoutMode _mode = WallpaperLayoutMode.window;
   double _blur = wallpaperDefaultBlur;
   double? _overlay;
@@ -696,6 +703,9 @@ class WallpaperController extends ChangeNotifier {
   bool _syncEnabled = true;
   int _localChangeRevision = 0;
   String? _savedContent;
+
+  /// Whose wallpaper this is, or null while another owner's is being read.
+  WallpaperOwner? get owner => _changingOwner ? null : _owner;
 
   /// When the shown wallpaper was last changed by a user (0: unknown).
   int get updatedAtMs => _updatedAtMs;
@@ -751,8 +761,122 @@ class WallpaperController extends ChangeNotifier {
   /// background (startup is never blocked on decode). [cleanupStale] removes
   /// orphaned owned images; only the main window passes it, so a child window
   /// can never race a parent's in-progress replace.
+  ///
+  /// It is the wallpaper of whoever this device showed one for last, until
+  /// [setOwner] says otherwise.
   Future<void> load(WallpaperStore store, {bool cleanupStale = false}) async {
-    _store = store;
+    WallpaperOwner? recorded;
+    try {
+      recorded = await store.readOwner().timeout(const Duration(seconds: 2));
+      _ownerRecorded = recorded != null;
+    } on Object {
+      // Rather no wallpaper than somebody else's.
+      recorded = WallpaperOwner.nobody;
+      _ownerRecorded = true;
+    }
+    if (_disposed) return;
+    _stores = store;
+    _owner = recorded ?? WallpaperOwner.device;
+    if (_owner == WallpaperOwner.nobody) {
+      _show(const WallpaperPreferences());
+      return;
+    }
+    await _open(store.forOwner(_owner), cleanupStale: cleanupStale);
+  }
+
+  /// Shows [next]'s wallpaper from now on and puts the current one away.
+  /// Nothing of it is shown, changed or synchronized for [next].
+  ///
+  /// A wallpaper saved before they had owners goes to the account that used
+  /// this device then ([usedDeviceLast]), and to no other. Until somebody
+  /// signs in, it waits for that account.
+  Future<void> setOwner(
+    WallpaperOwner next, {
+    bool usedDeviceLast = false,
+  }) async {
+    final waits = !_ownerRecorded && next == WallpaperOwner.nobody;
+    if (_disposed || (_owner == next && (_ownerRecorded || waits))) return;
+    final stores = _stores;
+    final adopt = usedDeviceLast && !_ownerRecorded && next.isAccount;
+    final same = _owner == next;
+    _owner = next;
+    _ownerRecorded = !waits;
+    if (same) {
+      await _recordOwner(stores, next);
+      return;
+    }
+    final change = ++_ownerChanges;
+    bool superseded() => _disposed || change != _ownerChanges;
+    final previous = _store;
+    if (previous != null && _queuedWrites > 0 && _settingsKnown && !_busy) {
+      // The queued writes would find the next owner's values.
+      final last = _snapshot().encode();
+      unawaited(_enqueue(() => previous.writeSettings(last)).catchError((_) {}));
+    }
+    ++_writeRevision;
+    _store = null;
+    _changingOwner = true;
+    _show(const WallpaperPreferences());
+    await _writeChain;
+    if (superseded()) return;
+    var recordable = !waits;
+    if (adopt && stores != null) {
+      try {
+        await _enqueue(() => _moveSaved(stores, stores.forOwner(next)));
+      } on Object {
+        // Tried again at the next start, for as long as no owner is recorded.
+        recordable = false;
+      }
+      if (superseded()) return;
+    }
+    if (recordable) await _recordOwner(stores, next);
+    if (superseded()) return;
+    if (stores != null && next != WallpaperOwner.nobody) {
+      await _open(stores.forOwner(next), current: () => !superseded());
+      if (superseded()) return;
+    }
+    _changingOwner = false;
+    notifyListeners();
+  }
+
+  Future<void> _recordOwner(
+    WallpaperStore? stores,
+    WallpaperOwner owner,
+  ) async {
+    if (stores == null) return;
+    try {
+      await _enqueue(() async {
+        if (_owner == owner) await stores.writeOwner(owner);
+      });
+    } on Object {
+      // Only the next start's first moments depend on it.
+    }
+  }
+
+  /// Moves a saved wallpaper to a compartment that holds none yet.
+  static Future<void> _moveSaved(WallpaperStore from, WallpaperStore to) async {
+    final raw = await from.readSettings();
+    if (raw == null || !WallpaperPreferences.isTrusted(raw)) return;
+    if (await to.readSettings() == null) {
+      final id = WallpaperPreferences.parse(raw).imageId;
+      if (id != null) {
+        final bytes = await from.readImage(
+          id,
+          maxBytes: wallpaperMaxEncodedBytes,
+        );
+        if (bytes != null) await to.writeImage(id, bytes);
+      }
+      await to.writeSettings(raw);
+    }
+    await from.writeSettings(const WallpaperPreferences().encode());
+    await from.deleteImagesExcept(null);
+  }
+
+  Future<void> _open(
+    WallpaperStore store, {
+    bool cleanupStale = false,
+    bool Function()? current,
+  }) async {
     String? raw;
     var readable = true;
     try {
@@ -760,13 +884,27 @@ class WallpaperController extends ChangeNotifier {
     } on Object {
       readable = false;
     }
-    if (_disposed) return;
+    if (_disposed || (current != null && !current())) return;
+    _store = store;
     // Corrupt/untrusted records still fall back visually field by field.
-    final preferences = readable
-        ? WallpaperPreferences.parse(raw)
-        : const WallpaperPreferences();
-    _settingsKnown =
-        readable && (raw == null || WallpaperPreferences.isTrusted(raw));
+    final generation = _show(
+      readable ? WallpaperPreferences.parse(raw) : const WallpaperPreferences(),
+      known: readable && (raw == null || WallpaperPreferences.isTrusted(raw)),
+    );
+    // Only a successfully read, trusted record says which copy to keep.
+    if (cleanupStale && _settingsKnown && raw != null) {
+      final keep = _imageId;
+      unawaited(_enqueue(() => store.deleteImagesExcept(keep)));
+    }
+    final id = _imageId;
+    _restoring = id == null ? null : _restore(store, id, generation);
+  }
+
+  /// Takes [preferences] as the current values, without their image yet.
+  int _show(WallpaperPreferences preferences, {bool known = true}) {
+    _settingsKnown = known;
+    _writeFailed = false;
+    _lastError = null;
     _mode = preferences.mode;
     _blur = preferences.blur;
     _overlay = preferences.overlay;
@@ -779,13 +917,7 @@ class WallpaperController extends ChangeNotifier {
     _setImage(null);
     _status = _imageId == null ? WallpaperStatus.none : WallpaperStatus.loading;
     notifyListeners();
-    // Only a successfully read, trusted record says which copy to keep.
-    if (cleanupStale && _settingsKnown && raw != null) {
-      final keep = _imageId;
-      unawaited(_enqueue(() => store.deleteImagesExcept(keep)));
-    }
-    final id = _imageId;
-    _restoring = id == null ? null : _restore(store, id, generation);
+    return generation;
   }
 
   Future<void> _restore(WallpaperStore store, String id, int generation) async {
@@ -1088,7 +1220,9 @@ class WallpaperController extends ChangeNotifier {
       return Future<void>.value();
     }
     final revision = ++_writeRevision;
+    _queuedWrites++;
     return _enqueue(() async {
+      _queuedWrites--;
       if (_disposed) return;
       var failed = false;
       try {

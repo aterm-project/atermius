@@ -35,6 +35,7 @@ class AccountSessionSummary {
     required this.deviceId,
     required this.vaultName,
     required this.instanceAdmin,
+    this.email,
     this.insecureServerOrigin,
   });
 
@@ -42,6 +43,7 @@ class AccountSessionSummary {
     final vault = app.activeVault;
     return AccountSessionSummary(
       username: app.authenticatedUsername,
+      email: app.account?.email,
       serverUrl: app.serverUrl,
       accountId: app.currentAccountId,
       deviceId: app.identity?.deviceId ?? app.session?.deviceId,
@@ -52,6 +54,9 @@ class AccountSessionSummary {
   }
 
   final String? username;
+
+  /// Null for an account without one.
+  final String? email;
   final String? serverUrl;
   final String? accountId;
   final String? deviceId;
@@ -202,6 +207,8 @@ class _AccountSettingsViewState extends State<AccountSettingsView> {
         const ValueKey('account_settings_server'),
       ),
       (l10n.accountSettingsSignedInAs, summary.username ?? '—', null),
+      if (summary.email case final email? when email != summary.username)
+        (l10n.accountEmailLabel, email, null),
       (l10n.accountId, summary.accountId ?? '—', null),
       (l10n.deviceId, summary.deviceId ?? '—', null),
       (
@@ -470,6 +477,9 @@ class _AccountSettingsViewState extends State<AccountSettingsView> {
                 label: l10n.accountSettingsSignedInAs,
                 value: summary.username ?? '—',
               ),
+              if (summary.email case final email?
+                  when email != summary.username)
+                _AccountDetailRow(label: l10n.accountEmailLabel, value: email),
               _AccountDetailRow(
                 label: l10n.accountId,
                 value: summary.accountId ?? '—',

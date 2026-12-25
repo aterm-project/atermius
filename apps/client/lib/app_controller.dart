@@ -1272,11 +1272,10 @@ class AppController extends ChangeNotifier {
 
     final cached = _remoteAccessKdf;
     if (cached != null && await attempt(cached)) return true;
-    final username = _authenticatedUsername;
     final client = api;
-    if (username == null || client == null) return false;
+    if (_authenticatedUsername == null || client == null) return false;
     try {
-      final prelogin = await client.prelogin(username);
+      final prelogin = await preloginCurrentAccount(client);
       if (prelogin['account_id'] != profile.accountId) return false;
       final params = KdfParameters.fromJson(
         Map<String, dynamic>.from(prelogin['kdf'] as Map),
@@ -3870,10 +3869,14 @@ class AppController extends ChangeNotifier {
   bool adminAccountInvitationSubmitting = false;
   String? adminAccountInvitationsError;
   String? adminAccountInvitationActionError;
+
+  /// The server's code for the refusal, for the form to place it by.
+  String? adminAccountInvitationActionErrorCode;
   String? adminAccountInvitationNotice;
   String? adminAccountInvitationBusyId;
   String? adminAccountInvitationToken;
   String? adminAccountInvitationTokenUsername;
+  String? adminAccountInvitationTokenEmail;
   DateTime? adminAccountInvitationTokenExpiresAt;
   int _adminAccountInvitationsRequestGeneration = 0;
   String? adminAccountSessionsUserId;
@@ -3892,7 +3895,43 @@ class AppController extends ChangeNotifier {
   String? _authenticatedUsername;
   DateTime? _sessionAccessExpiresAt;
   DateTime? _sessionCredentialsAdoptedAt;
-  String? get authenticatedUsername => _authenticatedUsername;
+
+  /// The signed-in account's username. [_authenticatedUsername] is what was
+  /// typed at sign-in, possibly the email, and stays the name this device
+  /// files its session under.
+  String? get authenticatedUsername => _authenticatedUsername == null
+      ? null
+      : account?.username ?? _authenticatedUsername;
+
+  bool _isCurrentAccountName(String name) =>
+      name == _authenticatedUsername ||
+      name == account?.username ||
+      name == account?.email;
+
+  /// Whether the server gives accounts an email beside the username.
+  bool get accountEmailAvailable =>
+      instance?.capabilities.contains('account_email_v1') ?? false;
+
+  /// What [ApiClient.prelogin] answers for the signed-in account. An
+  /// administrator may have renamed it since this device last asked, and the
+  /// server answers a name it doesn't know with made-up parameters; the
+  /// account id tells them apart.
+  Future<Map<String, dynamic>> preloginCurrentAccount(ApiClient client) async {
+    final name = authenticatedUsername;
+    if (name == null) throw StateError(currentL10n.signInFirst);
+    final accountId = session?.accountId ?? account?.accountId;
+    final prelogin = await client.prelogin(name);
+    final answered = prelogin['account_id'];
+    if (answered == null || answered == accountId) return prelogin;
+    final profile = await client.accountProfile();
+    final current = profile.username;
+    if (profile.accountId != accountId || current == null || current == name) {
+      return prelogin;
+    }
+    if (account?.accountId == accountId) account = profile;
+    return client.prelogin(current);
+  }
+
   /// Root administrator. Admins and auditors are [instanceAccess].
   bool get isInstanceAdmin => account?.policy['instance_admin'] == true;
   InstanceAccess get instanceAccess =>
@@ -4584,12 +4623,37 @@ class AppController extends ChangeNotifier {
 
   bool restoringStoredSession = false;
 
+  /// Whether it is known if a session was saved here. It stays false when
+  /// the server or this device's storage couldn't be asked.
+  bool storedSessionChecked = false;
+
+  /// The account this device was last used with when the app started.
+  String? lastDeviceAccountId;
+
+  /// Whether [lastDeviceAccountId] is still being read.
+  bool readingLastDeviceAccount = false;
+
+  /// Restoring a saved session neither waits for this nor fails with it.
+  Future<void> _readLastDeviceAccount(String baseUrl) async {
+    readingLastDeviceAccount = true;
+    try {
+      lastDeviceAccountId =
+          await secureStore.deviceAccountId(baseUrl) ??
+          (await secureStore.sessionResumeHint(baseUrl))?.accountId;
+    } on Object {
+      lastDeviceAccountId = null;
+    }
+    readingLastDeviceAccount = false;
+    if (!_controllerDisposed) notifyListeners();
+  }
+
   Future<void> restoreLastServer() async {
     if (restoringStoredSession) return;
     restoringStoredSession = true;
     notifyListeners();
     try {
       final saved = await secureStore.lastServerSelection();
+      if (saved != null) unawaited(_readLastDeviceAccount(saved.baseUrl));
       if (serverHostedClient) {
         // The browser build signs in to the server it was served by, never
         // to an address remembered from somewhere else. A session saved for
@@ -4600,6 +4664,7 @@ class AppController extends ChangeNotifier {
         serverUrl = sameServer ? saved.baseUrl : origin;
         await configureHostedServer(showBusy: false);
         if (sameServer) await _restoreStoredSessionLocked();
+        storedSessionChecked = true;
         return;
       }
       serverUrl = saved?.baseUrl;
@@ -4615,6 +4680,7 @@ class AppController extends ChangeNotifier {
       } else {
         notifyListeners();
       }
+      storedSessionChecked = true;
     } on Object catch (error) {
       if (pendingInstanceIdentityRecovery != null) {
         errorMessage = _instanceIdentityRecoveryMessage;
@@ -14898,12 +14964,15 @@ class AppController extends ChangeNotifier {
     );
   }
 
+  /// [email] counts only where [accountEmailAvailable].
   Future<bool> issueAdminAccountInvitation({
     required String username,
+    String? email,
     required int expiresInDays,
     // credential-visibility: optional per-invitation mode (null = default).
     CredentialVisibilityMode? credentialVisibility,
   }) async {
+    adminAccountInvitationActionErrorCode = null;
     if (!canInstance(InstanceCapability.accountsWrite)) {
       adminAccountInvitationActionError =
           currentL10n.theCurrentAccountDoesntHaveInstance;
@@ -14931,22 +15000,29 @@ class AppController extends ChangeNotifier {
     adminAccountInvitationNotice = null;
     adminAccountInvitationToken = null;
     adminAccountInvitationTokenUsername = null;
+    adminAccountInvitationTokenEmail = null;
     adminAccountInvitationTokenExpiresAt = null;
     notifyListeners();
+    final withEmail = accountEmailAvailable;
     try {
       final receipt = credentialVisibility == null
           ? await client.createAdminAccountInvitation(
               username: normalizedUsername,
+              email: email,
+              withEmail: withEmail,
               expiresInSeconds: Duration(days: expiresInDays).inSeconds,
             )
           : await CredentialVisibilityApi(client).createAccountInvitation(
               username: normalizedUsername,
+              email: email,
+              withEmail: withEmail,
               expiresInSeconds: Duration(days: expiresInDays).inSeconds,
               mode: credentialVisibility,
             );
       if (!canInstance(InstanceCapability.accountsWrite)) return false;
       adminAccountInvitationToken = receipt.token;
       adminAccountInvitationTokenUsername = receipt.username;
+      adminAccountInvitationTokenEmail = receipt.email;
       adminAccountInvitationTokenExpiresAt = receipt.expiresAt;
       adminAccountInvitationNotice = currentL10n.invitationCreatedForUsername(
         receipt.username,
@@ -14957,6 +15033,9 @@ class AppController extends ChangeNotifier {
       ]);
       return canInstance(InstanceCapability.accountsWrite) && adminAccountInvitationToken != null;
     } catch (error) {
+      if (error is ApiException) {
+        adminAccountInvitationActionErrorCode = error.code;
+      }
       adminAccountInvitationActionError =
           error is ApiException && error.code == 'INSTANCE_ROLE_PROTECTED'
           ? currentL10n.adminRoleProtected
@@ -15029,7 +15108,36 @@ class AppController extends ChangeNotifier {
     }
     adminAccountInvitationToken = null;
     adminAccountInvitationTokenUsername = null;
+    adminAccountInvitationTokenEmail = null;
     adminAccountInvitationTokenExpiresAt = null;
+    notifyListeners();
+  }
+
+  /// Changes the names an account signs in with. Errors go to the caller,
+  /// which shows them beside the field they are about.
+  Future<void> setAdminAccountNames({
+    required String userId,
+    required String username,
+    required String? email,
+    String? loginVerifier,
+  }) async {
+    final client = api;
+    if (client == null) throw StateError(currentL10n.connectToTheServerFirst);
+    await client.setAdminAccountNames(
+      userId: userId,
+      username: username,
+      email: email,
+      loginVerifier: loginVerifier,
+    );
+    if (!identical(api, client)) return;
+    if (isCurrentAdminAccount(userId)) {
+      final profile = await client.accountProfile();
+      if (account?.accountId == profile.accountId) account = profile;
+      notifyListeners();
+    }
+    await loadAdminAccounts(offset: adminAccountsPage?.offset ?? 0);
+    adminAccountActionError = null;
+    adminAccountActionNotice = currentL10n.adminAccountNamesChanged;
     notifyListeners();
   }
 
@@ -15351,6 +15459,7 @@ class AppController extends ChangeNotifier {
                 createdAt: account.createdAt,
                 activeDeviceCount: account.activeDeviceCount,
                 activeSessionCount: account.activeSessionCount,
+                email: account.email,
               )
             else
               account,
@@ -15489,6 +15598,7 @@ class AppController extends ChangeNotifier {
     adminAccountInvitationBusyId = null;
     adminAccountInvitationToken = null;
     adminAccountInvitationTokenUsername = null;
+    adminAccountInvitationTokenEmail = null;
     adminAccountInvitationTokenExpiresAt = null;
   }
 
@@ -20330,7 +20440,7 @@ class AppController extends ChangeNotifier {
     Uint8List? verifierBytes;
     try {
       final client = _requireApi();
-      final prelogin = await client.prelogin(username);
+      final prelogin = await preloginCurrentAccount(client);
       if (prelogin['account_id'] != currentAccount.accountId) {
         throw FormatException(
           currentL10n.theCurrentAccountVerificationDetailsDont,
@@ -20397,7 +20507,7 @@ class AppController extends ChangeNotifier {
     Uint8List? accountKey;
     try {
       final client = _requireApi();
-      final prelogin = await client.prelogin(username);
+      final prelogin = await preloginCurrentAccount(client);
       if (prelogin['account_id'] != currentAccount.accountId) {
         throw FormatException(currentL10n.thisAccountNameDoesntMatchThe);
       }
@@ -21144,7 +21254,7 @@ class AppController extends ChangeNotifier {
     var installed = false;
     try {
       final client = _requireApi();
-      final prelogin = await client.prelogin(username);
+      final prelogin = await preloginCurrentAccount(client);
       if (prelogin['account_id'] != currentAccount.accountId) {
         throw FormatException(
           currentL10n.theCurrentAccountVerificationDetailsDont,
@@ -21457,7 +21567,7 @@ class AppController extends ChangeNotifier {
     Uint8List? verifier;
     try {
       final client = _requireApi();
-      final prelogin = await client.prelogin(username);
+      final prelogin = await preloginCurrentAccount(client);
       if (prelogin['account_id'] != currentAccount.accountId) {
         throw FormatException(
           currentL10n.theCurrentAccountVerificationDetailsDont,
@@ -21577,7 +21687,7 @@ class AppController extends ChangeNotifier {
       throw FormatException(currentL10n.enterTheCurrentAccountNameAnd);
     }
     if (_authenticatedUsername != null &&
-        normalizedUsername != _authenticatedUsername) {
+        !_isCurrentAccountName(normalizedUsername)) {
       throw FormatException(currentL10n.theReVerifiedAccountMustMatch);
     }
     if (password.length < 12) {
@@ -21597,7 +21707,9 @@ class AppController extends ChangeNotifier {
     var localCleanupFailed = false;
     try {
       final client = _requireApi();
-      final prelogin = await client.prelogin(normalizedUsername);
+      final prelogin = _authenticatedUsername == null
+          ? await client.prelogin(normalizedUsername)
+          : await preloginCurrentAccount(client);
       if (prelogin['account_id'] != currentAccount.accountId) {
         throw FormatException(currentL10n.thisAccountNameDoesntMatchThe);
       }
@@ -21862,7 +21974,7 @@ class AppController extends ChangeNotifier {
       throw FormatException(currentL10n.enterTheCurrentAccountNameAnd);
     }
     if (_authenticatedUsername != null &&
-        normalizedUsername != _authenticatedUsername) {
+        !_isCurrentAccountName(normalizedUsername)) {
       throw FormatException(currentL10n.theReVerifiedAccountMustMatch);
     }
     if (account == null) {
@@ -21878,7 +21990,9 @@ class AppController extends ChangeNotifier {
     var submittedRequest = false;
     try {
       final client = _requireApi();
-      final prelogin = await client.prelogin(normalizedUsername);
+      final prelogin = _authenticatedUsername == null
+          ? await client.prelogin(normalizedUsername)
+          : await preloginCurrentAccount(client);
       if (prelogin['account_id'] != account!.accountId) {
         throw FormatException(currentL10n.thisAccountNameDoesntMatchThe);
       }
@@ -27879,7 +27993,7 @@ class AppController extends ChangeNotifier {
           details: {},
         );
       }
-      final prelogin = await client.prelogin(username);
+      final prelogin = await preloginCurrentAccount(client);
       params = KdfParameters.fromJson(
         Map<String, dynamic>.from(prelogin['kdf'] as Map),
       );
@@ -28048,6 +28162,21 @@ class AppController extends ChangeNotifier {
           return currentL10n.theAccountDeletionGracePeriodHas;
         case 'ACCOUNT_DELETION_TRANSITION_CONFLICT':
           return currentL10n.theAccountStateJustChangedSign;
+        // A server without account emails takes nothing else as a username.
+        case 'INVALID_USERNAME':
+          return accountEmailAvailable
+              ? currentL10n.accountNameInvalid
+              : currentL10n.accountEmailInvalid;
+        case 'INVALID_EMAIL':
+          return currentL10n.accountEmailInvalid;
+        case 'INVALID_ACCOUNT_NAMES':
+          return currentL10n.accountNameEmailMismatch;
+        case 'USERNAME_TAKEN':
+          return currentL10n.accountNameTaken;
+        case 'EMAIL_TAKEN':
+          return currentL10n.accountEmailTaken;
+        case 'ROOT_USERNAME_FIXED':
+          return currentL10n.accountRootNameFixed;
         case 'SETUP_CLOSED':
           return currentL10n.theInstanceIsAlreadyInitializedFirst;
         case 'REVISION_CONFLICT':

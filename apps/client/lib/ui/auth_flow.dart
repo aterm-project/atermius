@@ -839,8 +839,8 @@ class _AuthFlowState extends State<AuthFlow> {
         _text(
           _username,
           isBootstrap
-              ? context.l10n.ownerEmail
-              : context.l10n.emailOnTheInvitation,
+              ? context.l10n.emailOrUsername
+              : context.l10n.accountNameOrEmailOnInvitation,
           icon: Icons.alternate_email_rounded,
         ),
         const SizedBox(height: 12),
@@ -1129,11 +1129,12 @@ class _AuthFlowState extends State<AuthFlow> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
+                  key: const ValueKey('account_recovery_username'),
                   controller: _recoveryUsername,
                   autofocus: true,
                   textInputAction: TextInputAction.next,
                   decoration: InputDecoration(
-                    labelText: context.l10n.accountName,
+                    labelText: context.l10n.emailOrUsername,
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -1419,7 +1420,7 @@ class _AuthFlowState extends State<AuthFlow> {
                 TextField(
                   controller: email,
                   decoration: InputDecoration(
-                    labelText: context.l10n.accountEmail,
+                    labelText: context.l10n.emailOrUsername,
                   ),
                 ),
                 const SizedBox(height: 10),

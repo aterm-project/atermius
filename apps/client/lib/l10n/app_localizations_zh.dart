@@ -6379,7 +6379,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get invitationExpired => '邀请已过期';
 
   @override
-  String get invitationExpiresInDays => '邀请有效天数';
+  String get invitationExpiresInDays => '邀请有效期';
 
   @override
   String invitationExpiresFormattedexpiry(String formattedExpiry) {
@@ -6397,9 +6397,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get invitationTokenCopied => '邀请令牌已复制。';
-
-  @override
-  String get invitationUsername => '邀请用户名';
 
   @override
   String get inviteMember => '邀请成员';
@@ -9507,12 +9504,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get aTrustedDeviceSignsEnvelopesFor => '由受信任的设备为每台新设备签署信封。';
 
   @override
-  String get accountEmail => '账户邮箱';
-
-  @override
-  String get accountName => '账户名';
-
-  @override
   String get accountRecoveredSignInWithThe => '账户已恢复。请使用新的主密码登录。';
 
   @override
@@ -9559,9 +9550,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get deviceName => '设备名称';
-
-  @override
-  String get emailOnTheInvitation => '邀请中的邮箱';
 
   @override
   String get emailOrUsername => '邮箱或用户名';
@@ -9621,9 +9609,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get onlyYourUnlockedDevicesCanRead => '只有你已解锁的设备才能读取已保存的数据。';
-
-  @override
-  String get ownerEmail => '所有者邮箱';
 
   @override
   String get pasteApprovalJson => '粘贴批准 JSON';
@@ -14316,7 +14301,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cloudAccessInviteMember => '邀请';
 
   @override
-  String get cloudAccessInviteUsername => '用户名（可选）';
+  String get cloudAccessInviteUsername => '用户名或邮箱（可选）';
 
   @override
   String get cloudAccessRole => '角色';
@@ -15847,7 +15832,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get adminPanelVaultsTitle => '保险库与配额';
 
   @override
-  String get adminPanelUserFilterHint => '按用户名或用户 ID 筛选';
+  String get adminPanelUserFilterHint => '按用户名、邮箱或用户 ID 筛选';
 
   @override
   String get adminPanelUserFilterNoMatch => '当前页没有符合筛选条件的账户。';
@@ -19941,4 +19926,43 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get auditOtherAccount => '其他账户';
+
+  @override
+  String get accountNameOrEmailOnInvitation => '邀请中的用户名或邮箱';
+
+  @override
+  String get accountEmailLabel => '邮箱';
+
+  @override
+  String get accountNamesHint => '填一项或两项，登录时用哪个都可以。';
+
+  @override
+  String get accountNameInvalid => '用户名为 2 至 64 个英文字母、数字、点、短横线或下划线，首尾须是字母或数字。';
+
+  @override
+  String get accountEmailInvalid => '请输入正确的邮箱，例如 name@example.com。';
+
+  @override
+  String get accountNameOrEmailRequired => '请填写用户名或邮箱。';
+
+  @override
+  String get accountNameEmailMismatch => '含 @ 的用户名必须与邮箱相同。';
+
+  @override
+  String get accountNameTaken => '其他账户已使用该用户名。';
+
+  @override
+  String get accountEmailTaken => '其他账户已使用该邮箱。';
+
+  @override
+  String get accountRootNameFixed => '该用户名是服务器配置指定的根管理员，不能在这里修改。';
+
+  @override
+  String get adminEditAccountNames => '修改用户名和邮箱';
+
+  @override
+  String get adminAccountNamesChanged => '用户名和邮箱已保存。';
+
+  @override
+  String get auditAccountNamesChanged => '管理员修改了用户名或邮箱';
 }

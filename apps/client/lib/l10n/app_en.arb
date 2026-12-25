@@ -5217,7 +5217,7 @@
   "@invitationCreated": {},
   "invitationExpired": "Invitation expired",
   "@invitationExpired": {},
-  "invitationExpiresInDays": "Invitation expires in days",
+  "invitationExpiresInDays": "Invitation valid for",
   "@invitationExpiresInDays": {},
   "invitationExpiresFormattedexpiry": "Invitation expires {formattedExpiry}",
   "@invitationExpiresFormattedexpiry": {
@@ -5235,8 +5235,6 @@
   "@invitationToken": {},
   "invitationTokenCopied": "Invitation token copied.",
   "@invitationTokenCopied": {},
-  "invitationUsername": "Invitation username",
-  "@invitationUsername": {},
   "inviteMember": "Invite member",
   "@inviteMember": {},
   "inviteToCurrentvaultname": "Invite to {currentVaultName}",
@@ -7945,10 +7943,6 @@
   "@aPrivateSshWorkspaceThatSyncs": {},
   "aTrustedDeviceSignsEnvelopesFor": "A trusted device signs envelopes for each new device.",
   "@aTrustedDeviceSignsEnvelopesFor": {},
-  "accountEmail": "Account email",
-  "@accountEmail": {},
-  "accountName": "Account name",
-  "@accountName": {},
   "accountRecoveredSignInWithThe": "Account recovered. Sign in with the new master password.",
   "@accountRecoveredSignInWithThe": {},
   "accountRecoveredSignInWithYour": "Account recovered. Sign in with your new master password.",
@@ -7981,8 +7975,6 @@
   "@createOwnerAccount": {},
   "deviceName": "Device name",
   "@deviceName": {},
-  "emailOnTheInvitation": "Email on the invitation",
-  "@emailOnTheInvitation": {},
   "emailOrUsername": "Email or username",
   "@emailOrUsername": {},
   "encryptedOutboxKeepsEditsSafeBetween": "Encrypted outbox keeps edits safe between connections.",
@@ -8027,8 +8019,6 @@
   "@offlineFirstSync": {},
   "onlyYourUnlockedDevicesCanRead": "Only your unlocked devices can read saved data.",
   "@onlyYourUnlockedDevicesCanRead": {},
-  "ownerEmail": "Owner email",
-  "@ownerEmail": {},
   "pasteApprovalJson": "Paste approval JSON",
   "@pasteApprovalJson": {},
   "personalVault": "Personal vault",
@@ -13129,7 +13119,7 @@
   "@cloudAccessInviteMember": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
-  "cloudAccessInviteUsername": "Username (optional)",
+  "cloudAccessInviteUsername": "Username or email (optional)",
   "@cloudAccessInviteUsername": {
     "description": "Cloud access (organizations, Host sharing, temporary links)."
   },
@@ -14837,7 +14827,7 @@
   "@adminPanelVaultsTitle": {
     "description": "Administration panel section that lists vault metadata and storage quotas."
   },
-  "adminPanelUserFilterHint": "Filter by username or user ID",
+  "adminPanelUserFilterHint": "Filter by username, email or user ID",
   "@adminPanelUserFilterHint": {
     "description": "Hint of the field that filters the loaded account list in the administration panel."
   },
@@ -17419,5 +17409,18 @@
   "errorNoResponse": "The server didn't respond",
   "errorUnreadableData": "The data couldn't be read",
   "errorSnapshotTooLarge": "The server holds more data than this device can load. The local cache and pending changes are kept.",
-  "auditOtherAccount": "Another account"
+  "auditOtherAccount": "Another account",
+  "accountNameOrEmailOnInvitation": "Username or email on the invitation",
+  "accountEmailLabel": "Email",
+  "accountNamesHint": "Fill in one or both. Either one signs in.",
+  "accountNameInvalid": "Use 2 to 64 letters, digits, dots, hyphens or underscores, beginning and ending with a letter or digit.",
+  "accountEmailInvalid": "Enter an email address such as name@example.com.",
+  "accountNameOrEmailRequired": "Enter a username or an email.",
+  "accountNameEmailMismatch": "A username with @ must be the same as the email.",
+  "accountNameTaken": "Another account already uses this username.",
+  "accountEmailTaken": "Another account already uses this email.",
+  "accountRootNameFixed": "The server configuration names this root administrator, so the username can't change here.",
+  "adminEditAccountNames": "Edit username and email",
+  "adminAccountNamesChanged": "Username and email saved.",
+  "auditAccountNamesChanged": "An administrator changed the username or email"
 }

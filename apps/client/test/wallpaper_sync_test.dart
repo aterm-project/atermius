@@ -151,6 +151,13 @@ class _Account extends ChangeNotifier implements WallpaperAccount {
 
   void changed() => notifyListeners();
 
+  /// Who is signed in on this device; its own user unless a test says so.
+  @override
+  WallpaperOwner? wallpaperOwner = WallpaperOwner.device;
+
+  @override
+  bool wallpaperOwnerUsedDeviceLast = false;
+
   @override
   WallpaperSyncAvailability get wallpaperSyncAvailability => availability;
 
@@ -568,6 +575,121 @@ void main() {
       expect(b.sync.state, WallpaperSyncState.failed);
       expect(b.wallpaper.hasImage, isTrue);
       expect(b.wallpaper.syncedBlobId, isNull);
+    });
+
+    test("one person's wallpaper stays with that person", () async {
+      final alice = WallpaperOwner.account('alice');
+      final bob = WallpaperOwner.account('bob');
+      final servers = {alice: _Server(), bob: _Server()};
+      final store = MemoryWallpaperStore();
+      final wallpaper = WallpaperController();
+      addTearDown(wallpaper.dispose);
+      await wallpaper.load(store);
+
+      // Signs [who] in on the same device and lets everything settle.
+      Future<void> as(
+        WallpaperOwner? who, [
+        Future<void> Function()? then,
+      ]) async {
+        final account = _Account(servers[who] ?? _Server())
+          ..wallpaperOwner = who ?? WallpaperOwner.nobody
+          ..availability = who == null
+              ? WallpaperSyncAvailability.signedOut
+              : WallpaperSyncAvailability.available;
+        final sync = WallpaperSyncCoordinator(
+          account: account,
+          wallpaper: wallpaper,
+          debounce: const Duration(hours: 1),
+        )..start();
+        // Not even for a moment.
+        if (wallpaper.owner == null) expect(wallpaper.hasImage, isFalse);
+        await pumpEventQueue();
+        expect(wallpaper.owner, account.wallpaperOwner);
+        await sync.runNow();
+        await then?.call();
+        await sync.runNow();
+        await wallpaper.debugIdle;
+        sync.dispose();
+      }
+
+      final red = await _png(40, 30, Colors.red);
+      await as(alice, () async {
+        expect(await wallpaper.setImageBytes(red), isNull);
+        wallpaper.setBlur(3);
+      });
+      expect(servers[alice]!.records.single.value.hasImage, isTrue);
+
+      await as(null);
+      expect(wallpaper.hasImage, isFalse);
+      await as(bob);
+      expect(wallpaper.hasImage, isFalse);
+      expect(wallpaper.blur, wallpaperDefaultBlur);
+      expect(servers[bob]!.records, isEmpty);
+      expect(servers[bob]!.objects, isEmpty);
+
+      final blue = await _png(20, 20, Colors.blue);
+      await as(bob, () async => wallpaper.setImageBytes(blue));
+      expect(servers[bob]!.records.single.value.hasImage, isTrue);
+
+      // Alice's comes back from this device, without another transfer.
+      final saves = servers[alice]!.saves;
+      await as(alice);
+      await wallpaper.debugRestoring;
+      expect(wallpaper.image?.width, 40);
+      expect(wallpaper.blur, 3);
+      expect(await wallpaper.readImageBytes(), red);
+      expect(servers[alice]!.saves, saves);
+      expect(servers[alice]!.downloads, 0);
+      expect(store.settings, isNull);
+      expect(store.images, isEmpty);
+    });
+
+    test('an account change during a transfer leaves both alone', () async {
+      final server = _Server();
+      final first = _Device(server);
+      addTearDown(first.dispose);
+      await first.start();
+      await first.wallpaper.setImageBytes(await _png(40, 30, Colors.red));
+      await first.settle();
+
+      final second = _Device(server);
+      addTearDown(second.dispose);
+      second.account.wallpaperOwner = WallpaperOwner.account('alice');
+      await second.start();
+      await pumpEventQueue();
+      final run = second.sync.runNow();
+      second.account
+        ..wallpaperOwner = WallpaperOwner.account('bob')
+        ..availability = WallpaperSyncAvailability.locked
+        ..changed();
+      await run;
+      await second.wallpaper.debugIdle;
+      expect(second.wallpaper.owner, WallpaperOwner.account('bob'));
+      expect(second.wallpaper.hasImage, isFalse);
+      for (final store in second.store.owned.values) {
+        expect(store.images, isEmpty);
+      }
+      expect(server.saves, 1);
+    });
+
+    test('nothing changes before the account is known', () async {
+      final device = _Device(_Server());
+      addTearDown(device.dispose);
+      final alice = WallpaperOwner.account('alice');
+      final image = await _png(40, 30, Colors.red);
+      device.store.owner = alice;
+      final saved = WallpaperController();
+      await saved.load(device.store.forOwner(alice));
+      await saved.setImageBytes(image);
+      await saved.debugIdle;
+      saved.dispose();
+      device.account.wallpaperOwner = null;
+      await device.start();
+      await device.settle();
+      // The start shows whose it was last, and publishes nothing yet.
+      expect(device.wallpaper.owner, alice);
+      expect(device.wallpaper.hasImage, isTrue);
+      expect(device.account.server.saves, 0);
     });
 
     testWidgets('settings show the switch and the sync status', (

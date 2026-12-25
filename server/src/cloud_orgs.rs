@@ -1192,7 +1192,7 @@ pub async fn create_invitation(
         Some(name) => {
             let normalized = crate::auth::normalized_username(name).map_err(|_| invalid("username is invalid"))?;
             Some(
-                sqlx::query_scalar::<_, String>("SELECT user_id FROM users WHERE username=? AND status='active'")
+                sqlx::query_scalar::<_, String>("SELECT user_id FROM users WHERE (username=?1 OR email=?1) AND status='active'")
                     .bind(normalized)
                     .fetch_optional(&mut *tx)
                     .await
@@ -1201,7 +1201,7 @@ pub async fn create_invitation(
                         ApiError::new(
                             StatusCode::NOT_FOUND,
                             "ACCOUNT_NOT_FOUND",
-                            "no active account has this username; ask an instance administrator for an account invitation first",
+                            "no active account has this username or email; ask an instance administrator for an account invitation first",
                         )
                     })?,
             )

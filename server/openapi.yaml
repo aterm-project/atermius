@@ -34,7 +34,7 @@ paths:
   /instance:
     get:
       summary: Instance identity and enabled capabilities
-      description: Returns persistent instance/server-space IDs, generation, current Ed25519 signing public key, ordered old-key-signed transition chain, and effective record restore window. `restore_retention_days` is the tombstone restore window (default 30, configured with ATERMIUS_RECORD_RESTORE_RETENTION_DAYS); `capabilities` and `limits` describe server support only and never substitute for signed per-device reports. The first key is trust-on-first-use; clients must verify the complete transition chain from a pinned key when the key changes. notifications is present only if ATERMIUS_PUBLIC_ORIGIN is configured; terminal_collaboration is present only when ATERMIUS_TERMINAL_COLLABORATION_ENABLED=true and ATERMIUS_PUBLIC_ORIGIN is configured; cloud_ssh is present only when ATERMIUS_CLOUD_SSH_ENABLED=true on SQLite and ATERMIUS_PUBLIC_ORIGIN is configured; the origin is not returned. organizations is present on SQLite unless organizations are turned off or misconfigured; organizations_v2 is present exactly when organizations is (activity log, key status, administrator organization routes). instance_roles_v1 is present on SQLite (instance roles, offboarding, organization to-do). desktop_audio_v1 is present on SQLite with guacd configured (the DesktopHello of the desktop sockets accepts audio local or remote for RDP sound).
+      description: Returns persistent instance/server-space IDs, generation, current Ed25519 signing public key, ordered old-key-signed transition chain, and effective record restore window. `restore_retention_days` is the tombstone restore window (default 30, configured with ATERMIUS_RECORD_RESTORE_RETENTION_DAYS); `capabilities` and `limits` describe server support only and never substitute for signed per-device reports. The first key is trust-on-first-use; clients must verify the complete transition chain from a pinned key when the key changes. notifications is present only if ATERMIUS_PUBLIC_ORIGIN is configured; terminal_collaboration is present only when ATERMIUS_TERMINAL_COLLABORATION_ENABLED=true and ATERMIUS_PUBLIC_ORIGIN is configured; cloud_ssh is present only when ATERMIUS_CLOUD_SSH_ENABLED=true on SQLite and ATERMIUS_PUBLIC_ORIGIN is configured; the origin is not returned. organizations is present on SQLite unless organizations are turned off or misconfigured; organizations_v2 is present exactly when organizations is (activity log, key status, administrator organization routes). instance_roles_v1 is present on SQLite (instance roles, offboarding, organization to-do). account_email_v1 is present on SQLite (accounts have an email beside the username). desktop_audio_v1 is present on SQLite with guacd configured (the DesktopHello of the desktop sockets accepts audio local or remote for RDP sound).
       security: []
       responses:
         '200':
@@ -1851,6 +1851,11 @@ paths:
           in: query
           required: false
           schema: {type: integer, minimum: 0, maximum: 1000000, default: 0}
+        - name: with_email
+          in: query
+          required: false
+          description: Adds email to every row. SQLite runtime only.
+          schema: {type: boolean, default: false}
       responses:
         '200':
           description: Bounded account metadata page
@@ -1884,6 +1889,11 @@ paths:
           required: false
           description: Adds issued_by to every invitation (not in restricted PostgreSQL mode).
           schema: {type: boolean, default: false}
+        - name: with_email
+          in: query
+          required: false
+          description: Adds email to every row. SQLite runtime only.
+          schema: {type: boolean, default: false}
       responses:
         '200':
           description: Paginated safe account invitation metadata
@@ -1898,7 +1908,11 @@ paths:
       description: >-
         Requires the current active authenticated session and current
         instance-admin allowlist. Username is trimmed and lowercased using the
-        account registration normalization. expires_in_seconds defaults to
+        account registration normalization; it is either a plain username (2 to
+        64 ASCII letters, digits, dots, hyphens or underscores, beginning and
+        ending with a letter or digit) or an email address. An account may have
+        both: with email the invitation carries the two names, either of which
+        completes the registration. expires_in_seconds defaults to
         604800 and must be between 60 and 2592000 inclusive. Reissuing to an
         existing username atomically revokes all older pending invitations and
         records their instance.account_invitation_revoked events together with
@@ -1919,10 +1933,11 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/AdminAccountInvitationCreated'}
-        '400': {description: INVALID_ACCOUNT_INVITATION, INVALID_USERNAME, INVALID_INVITATION_TTL}
+        '400': {description: 'INVALID_ACCOUNT_INVITATION, INVALID_USERNAME, INVALID_EMAIL, or INVALID_INVITATION_TTL'}
         '401': {description: AUTH_REQUIRED}
         '403': {description: INSTANCE_ADMIN_REQUIRED}
-        '409': {description: SETUP_REQUIRED or USERNAME_TAKEN}
+        '409': {description: 'SETUP_REQUIRED, USERNAME_TAKEN, or EMAIL_TAKEN'}
+        '503': {description: ACCOUNT_EMAIL_UNAVAILABLE for an email in restricted PostgreSQL mode}
   /admin/account-invitations/{invitation_id}/revoke:
     post:
       summary: Revoke a pending account invitation
@@ -1955,6 +1970,60 @@ paths:
         '403': {description: INSTANCE_ADMIN_REQUIRED}
         '404': {description: Invitation does not exist}
         '409': {description: ACCOUNT_INVITATION_NOT_PENDING}
+  /admin/accounts/{user_id}/names:
+    put:
+      summary: Change the username and email an account signs in with
+      description: >-
+        SQLite only; advertised by account_email_v1. Needs accounts.write.
+        Usernames and emails share one namespace: no name belongs to two
+        accounts, and either one signs in. A username containing @ must equal
+        the email, except that an account may keep the username it has. Keys,
+        sessions and devices are unaffected, since nothing is derived from a
+        name. login_verifier is required for a stored admin and optional for
+        root. An unchanged request succeeds with changed false and leaves no
+        audit event.
+      x-implementation-status: implemented
+      parameters:
+        - name: user_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+            pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, email]
+              properties:
+                username: {type: string, minLength: 1, maxLength: 320}
+                email: {type: [string, 'null'], maxLength: 320, description: Null for none.}
+                login_verifier: {type: [string, 'null'], description: Base64url login verifier of the calling administrator.}
+      responses:
+        '200':
+          description: The account's names
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [account_id, username, email, changed]
+                properties:
+                  account_id: {type: string, format: uuid}
+                  username: {type: string}
+                  email: {type: [string, 'null']}
+                  changed: {type: boolean}
+        '400': {description: 'INVALID_ACCOUNT_NAMES, INVALID_USERNAME, or INVALID_EMAIL'}
+        '401': {description: 'AUTH_REQUIRED, or REAUTH_REQUIRED for a missing or wrong login_verifier'}
+        '403': {description: 'INSTANCE_ADMIN_REQUIRED, INSTANCE_ADMIN_MFA_REQUIRED, or INSTANCE_ROLE_PROTECTED'}
+        '404': {description: Account does not exist}
+        '409': {description: 'USERNAME_TAKEN, EMAIL_TAKEN, ACCOUNT_DELETING, or ROOT_USERNAME_FIXED for a username the server configuration names as root'}
+        '429': {description: RATE_LIMITED}
+        '503': {description: ACCOUNT_EMAIL_UNAVAILABLE in restricted PostgreSQL mode}
   /admin/accounts/{user_id}/status:
     put:
       summary: Disable or enable an account
@@ -3227,7 +3296,7 @@ paths:
   /vaults/{vault_id}/snapshots:
     post:
       summary: Pin a current-head manifest and paired history boundaries
-      description: Captures record high_watermark and conflict_high_watermark in the same writer transaction and persists an immutable, keyset-ordered union of current heads and redaction graveyard entries. Each record ID appears exactly once; graveyard entries contain the signed redaction proof and no payload. Returns item_count with both watermarks. Large manifests remain available through GET snapshot pages; only one item that cannot fit within a 4194304-byte page returns 413 without persisting a snapshot. Returns 409 VAULT_CLIENT_CAPABILITY_REQUIRED without creating a snapshot if its manifest contains schema-2 envelopes and the request marker is not v2. Once a redaction exists, requires X-Atermius-Redaction-Marker (value v1).
+      description: Captures record high_watermark and conflict_high_watermark in the same writer transaction and persists an immutable, keyset-ordered union of current heads and redaction graveyard entries. Each record ID appears exactly once; graveyard entries contain the signed redaction proof and no payload. Returns item_count with both watermarks. A caller asking again while the Vault is unchanged may get the same snapshot_id, with at least 12 hours left before expires_at. Large manifests remain available through GET snapshot pages; only one item that cannot fit within a 4194304-byte page returns 413 without persisting a snapshot. Returns 409 VAULT_CLIENT_CAPABILITY_REQUIRED without creating a snapshot if its manifest contains schema-2 envelopes and the request marker is not v2. Once a redaction exists, requires X-Atermius-Redaction-Marker (value v1).
       parameters:
         - {$ref: '#/components/parameters/ClientCapabilityMarker'}
         - {$ref: '#/components/parameters/ClientRedactionMarker'}
@@ -6440,7 +6509,8 @@ components:
       required: [account_id, username, device_id, account_key_envelope, account_key_envelope_version, recovery_status, policy]
       properties:
         account_id: {type: string, format: uuid}
-        username: {type: string, description: Normalized lowercase email-like account username}
+        username: {type: string, description: Normalized lowercase account username}
+        email: {type: [string, 'null'], description: The account's email; null without one. Absent in the restricted PostgreSQL runtime.}
         device_id: {type: string, format: uuid}
         account_key_envelope: {type: object, description: Opaque encrypted account-key envelope}
         account_key_envelope_version: {type: integer, minimum: 1}
@@ -6954,6 +7024,7 @@ components:
       properties:
         user_id: {type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'}
         username: {type: string, description: Normalized account username, visible only to allowlisted instance administrators.}
+        email: {type: [string, 'null'], description: Only with with_email=true; null for an account without one.}
         status: {type: string, enum: [active, disabled, deleting]}
         created_at: {type: string, format: date-time}
         active_device_count: {type: integer, format: int64, minimum: 0}
@@ -6978,6 +7049,7 @@ components:
       properties:
         invitation_id: {type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'}
         username: {type: string, description: Normalized username bound to the invitation.}
+        email: {type: [string, 'null'], description: Only with with_email=true; null for an invitation without one.}
         created_at: {type: string, format: date-time}
         expires_at: {type: string, format: date-time}
         status: {type: string, enum: [pending, expired, consumed, revoked]}
@@ -6995,6 +7067,7 @@ components:
       required: [username]
       properties:
         username: {type: string, minLength: 1, maxLength: 320, x-maxUtf8Bytes: 320, description: Trimmed and lowercased before validation; the normalized UTF-8 encoding is limited to 320 bytes. maxLength counts Unicode characters and does not enforce this byte limit by itself.}
+        email: {type: [string, 'null'], maxLength: 320, description: The invited account's email beside its username. SQLite runtime only; the response repeats the key when it was sent.}
         expires_in_seconds: {type: integer, minimum: 60, maximum: 2592000, default: 604800}
         credential_visibility:
           description: Optional explicit mode for the invited account; absent or null uses the instance default at registration. A non-null value returns 503 PG_SYNC_SCOPE_LIMITED in the restricted PostgreSQL runtime.
@@ -7013,6 +7086,7 @@ components:
           properties:
             invitation_id: {type: string, format: uuid, pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'}
             username: {type: string}
+            email: {type: [string, 'null'], description: Present when the request had the key.}
             created_at: {type: string, format: date-time}
             expires_at: {type: string, format: date-time}
             token: {type: string, minLength: 43, maxLength: 43, description: One-time enrollment token returned only at issuance.}
@@ -7246,7 +7320,7 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [ciphertext_sync, instance_signing_key, instance_key_transitions, snapshots, revision_history, conflict_history, encrypted_objects, signed_membership, device_capability_reports, notifications, relay, web_static, credential_visibility, server_desktop, remote_access, remote_access_server_desktop, organizations, organizations_v2, instance_roles_v1, membership_roles_v2]
+            enum: [ciphertext_sync, instance_signing_key, instance_key_transitions, snapshots, revision_history, conflict_history, encrypted_objects, signed_membership, device_capability_reports, notifications, relay, web_static, credential_visibility, server_desktop, remote_access, remote_access_server_desktop, organizations, organizations_v2, instance_roles_v1, membership_roles_v2, account_email_v1]
         credential_visibility_default:
           $ref: '#/components/schemas/CredentialVisibilityMode'
           description: Present only with the credential_visibility capability (SQLite runtime); the mode new accounts receive unless their invitation names one. Clients show the admin_visible notice before registration.

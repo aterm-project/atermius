@@ -7431,7 +7431,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get invitationExpired => 'Invitation expired';
 
   @override
-  String get invitationExpiresInDays => 'Invitation expires in days';
+  String get invitationExpiresInDays => 'Invitation valid for';
 
   @override
   String invitationExpiresFormattedexpiry(String formattedExpiry) {
@@ -7449,9 +7449,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get invitationTokenCopied => 'Invitation token copied.';
-
-  @override
-  String get invitationUsername => 'Invitation username';
 
   @override
   String get inviteMember => 'Invite member';
@@ -10810,12 +10807,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'A trusted device signs envelopes for each new device.';
 
   @override
-  String get accountEmail => 'Account email';
-
-  @override
-  String get accountName => 'Account name';
-
-  @override
   String get accountRecoveredSignInWithThe =>
       'Account recovered. Sign in with the new master password.';
 
@@ -10865,9 +10856,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deviceName => 'Device name';
-
-  @override
-  String get emailOnTheInvitation => 'Email on the invitation';
 
   @override
   String get emailOrUsername => 'Email or username';
@@ -10933,9 +10921,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get onlyYourUnlockedDevicesCanRead =>
       'Only your unlocked devices can read saved data.';
-
-  @override
-  String get ownerEmail => 'Owner email';
 
   @override
   String get pasteApprovalJson => 'Paste approval JSON';
@@ -16093,7 +16078,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cloudAccessInviteMember => 'Invite';
 
   @override
-  String get cloudAccessInviteUsername => 'Username (optional)';
+  String get cloudAccessInviteUsername => 'Username or email (optional)';
 
   @override
   String get cloudAccessRole => 'Role';
@@ -17740,7 +17725,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get adminPanelVaultsTitle => 'Vaults and quotas';
 
   @override
-  String get adminPanelUserFilterHint => 'Filter by username or user ID';
+  String get adminPanelUserFilterHint => 'Filter by username, email or user ID';
 
   @override
   String get adminPanelUserFilterNoMatch =>
@@ -22094,4 +22079,49 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get auditOtherAccount => 'Another account';
+
+  @override
+  String get accountNameOrEmailOnInvitation =>
+      'Username or email on the invitation';
+
+  @override
+  String get accountEmailLabel => 'Email';
+
+  @override
+  String get accountNamesHint => 'Fill in one or both. Either one signs in.';
+
+  @override
+  String get accountNameInvalid =>
+      'Use 2 to 64 letters, digits, dots, hyphens or underscores, beginning and ending with a letter or digit.';
+
+  @override
+  String get accountEmailInvalid =>
+      'Enter an email address such as name@example.com.';
+
+  @override
+  String get accountNameOrEmailRequired => 'Enter a username or an email.';
+
+  @override
+  String get accountNameEmailMismatch =>
+      'A username with @ must be the same as the email.';
+
+  @override
+  String get accountNameTaken => 'Another account already uses this username.';
+
+  @override
+  String get accountEmailTaken => 'Another account already uses this email.';
+
+  @override
+  String get accountRootNameFixed =>
+      'The server configuration names this root administrator, so the username can\'t change here.';
+
+  @override
+  String get adminEditAccountNames => 'Edit username and email';
+
+  @override
+  String get adminAccountNamesChanged => 'Username and email saved.';
+
+  @override
+  String get auditAccountNamesChanged =>
+      'An administrator changed the username or email';
 }

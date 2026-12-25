@@ -116,8 +116,7 @@ void main() {
         expect(requests.single.url.path, '/root/api/v1/admin/accounts');
         expect(requests.single.url.queryParameters, {
           'limit': '50',
-          'offset': '0',
-        });
+          'offset': '0', 'with_email': 'true'});
         expect(
           requests.single.headers['authorization'],
           'Bearer session-access-token',
@@ -271,8 +270,7 @@ void main() {
         expect(requests.single.url.queryParameters, {
           'limit': '50',
           'offset': '0',
-          'with_issuer': 'true',
-        });
+          'with_issuer': 'true', 'with_email': 'true'});
         expect(
           requests.single.headers['authorization'],
           'Bearer session-access-token',
@@ -575,8 +573,10 @@ void main() {
         await tester.ensureVisible(find.text('Issue account invitation'));
         await tester.tap(find.text('Issue account invitation'));
         await tester.pumpAndSettle();
-        expect(find.text('Invitation username'), findsOneWidget);
-        expect(find.text('Invitation expires in days'), findsOneWidget);
+        // This server knows no account emails: one field, an email address.
+        expect(find.byKey(const ValueKey('admin_account_username')), findsNothing);
+        expect(find.text('Email'), findsOneWidget);
+        expect(find.text('Invitation valid for'), findsOneWidget);
         final expiry = find.byKey(
           const ValueKey('admin_account_invitation_expiry'),
         );
@@ -595,7 +595,7 @@ void main() {
           findsOneWidget,
         );
         await tester.enterText(
-          find.byKey(const ValueKey('admin_account_invitation_username')),
+          find.byKey(const ValueKey('admin_account_email')),
           ' New.User@Example.Test ',
         );
         await tester.tap(find.text('Create invitation'));
@@ -1316,6 +1316,8 @@ class _WidgetAdminAccountsApi extends ApiClient {
   @override
   Future<AdminAccountInvitationIssueReceipt> createAdminAccountInvitation({
     required String username,
+    String? email,
+    bool withEmail = false,
     int? expiresInSeconds,
   }) async {
     final normalizedUsername = username.trim().toLowerCase();

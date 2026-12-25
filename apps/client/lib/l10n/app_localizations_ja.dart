@@ -6915,7 +6915,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get invitationExpired => '招待は期限切れです';
 
   @override
-  String get invitationExpiresInDays => '招待の有効日数';
+  String get invitationExpiresInDays => '招待の有効期間';
 
   @override
   String invitationExpiresFormattedexpiry(String formattedExpiry) {
@@ -6933,9 +6933,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get invitationTokenCopied => '招待トークンをコピーしました。';
-
-  @override
-  String get invitationUsername => '招待するユーザー名';
 
   @override
   String get inviteMember => 'メンバーを招待';
@@ -10113,12 +10110,6 @@ class AppLocalizationsJa extends AppLocalizations {
       '信頼済みのデバイスが新しいデバイスごとにエンベロープに署名します。';
 
   @override
-  String get accountEmail => 'アカウントのメールアドレス';
-
-  @override
-  String get accountName => 'アカウント名';
-
-  @override
   String get accountRecoveredSignInWithThe =>
       'アカウントを復旧しました。新しいマスターパスワードでサインインしてください。';
 
@@ -10167,9 +10158,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get deviceName => 'デバイス名';
-
-  @override
-  String get emailOnTheInvitation => '招待に記載されたメールアドレス';
 
   @override
   String get emailOrUsername => 'メールアドレスまたはユーザー名';
@@ -10234,9 +10222,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get onlyYourUnlockedDevicesCanRead =>
       '保存されたデータを読み取れるのは、ロックを解除したあなたのデバイスだけです。';
-
-  @override
-  String get ownerEmail => 'オーナーのメールアドレス';
 
   @override
   String get pasteApprovalJson => '承認 JSON を貼り付け';
@@ -15109,7 +15094,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cloudAccessInviteMember => '招待';
 
   @override
-  String get cloudAccessInviteUsername => 'ユーザー名（任意）';
+  String get cloudAccessInviteUsername => 'ユーザー名またはメールアドレス（任意）';
 
   @override
   String get cloudAccessRole => '役割';
@@ -16680,7 +16665,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get adminPanelVaultsTitle => '保管庫とクォータ';
 
   @override
-  String get adminPanelUserFilterHint => 'ユーザー名またはユーザー ID で絞り込み';
+  String get adminPanelUserFilterHint => 'ユーザー名、メールアドレス、ユーザー ID で絞り込み';
 
   @override
   String get adminPanelUserFilterNoMatch => 'このページに条件に一致するアカウントはありません。';
@@ -20845,4 +20830,45 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get auditOtherAccount => '別のアカウント';
+
+  @override
+  String get accountNameOrEmailOnInvitation => '招待に記載されたユーザー名またはメールアドレス';
+
+  @override
+  String get accountEmailLabel => 'メールアドレス';
+
+  @override
+  String get accountNamesHint => 'どちらか一方または両方を入力します。サインインにはどちらも使えます。';
+
+  @override
+  String get accountNameInvalid =>
+      'ユーザー名は半角英数字・ドット・ハイフン・アンダースコアの 2〜64 文字で、先頭と末尾は英数字にしてください。';
+
+  @override
+  String get accountEmailInvalid => 'name@example.com のようなメールアドレスを入力してください。';
+
+  @override
+  String get accountNameOrEmailRequired => 'ユーザー名またはメールアドレスを入力してください。';
+
+  @override
+  String get accountNameEmailMismatch => '@ を含むユーザー名はメールアドレスと同じにしてください。';
+
+  @override
+  String get accountNameTaken => 'このユーザー名は別のアカウントで使われています。';
+
+  @override
+  String get accountEmailTaken => 'このメールアドレスは別のアカウントで使われています。';
+
+  @override
+  String get accountRootNameFixed =>
+      'このユーザー名はサーバー設定でルート管理者に指定されているため、ここでは変更できません。';
+
+  @override
+  String get adminEditAccountNames => 'ユーザー名とメールアドレスを変更';
+
+  @override
+  String get adminAccountNamesChanged => 'ユーザー名とメールアドレスを保存しました。';
+
+  @override
+  String get auditAccountNamesChanged => '管理者がユーザー名またはメールアドレスを変更しました';
 }

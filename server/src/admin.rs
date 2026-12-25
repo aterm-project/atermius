@@ -10,7 +10,7 @@ use crate::instance_roles::{
     InstanceCapability as Capability, InstanceRole, precheck_instance_capability,
     require_instance_capability_read_tx, require_instance_capability_write_tx,
 };
-use crate::{ApiError, AppState, audit, auth, now_rfc3339};
+use crate::{ApiError, AppState, account_names::AccountNames, audit, auth, now_rfc3339};
 use axum::{
     Extension, Json,
     body::{Body, Bytes, to_bytes},
@@ -69,6 +69,8 @@ pub struct UpdateVaultQuotaRequest {
 pub struct AdminAccountListQuery {
     limit: Option<String>,
     offset: Option<String>,
+    /// Asks for `email`; sent only by clients that know the key.
+    with_email: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -77,18 +79,32 @@ pub struct AdminAccountInvitationListQuery {
     offset: Option<String>,
     /// Asks for `issued_by`; clients that predate it reject unknown keys.
     with_issuer: Option<bool>,
+    /// Asks for `email`, for the same reason.
+    with_email: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CreateAdminAccountInvitationRequest {
     username: String,
+    /// The account's email, a second name to sign in with; null for none.
+    /// The answer repeats it only when the key was sent.
+    #[serde(default, deserialize_with = "deserialize_sent")]
+    email: Option<Option<String>>,
     #[serde(default, deserialize_with = "deserialize_account_invitation_ttl")]
     expires_in_seconds: Option<i64>,
     /// Optional explicit credential-visibility mode for the invited account;
     /// null or absent uses the instance default at registration.
     #[serde(default)]
     credential_visibility: Option<crate::credential_visibility::CredentialVisibility>,
+}
+
+/// Tells a null that was sent from a key that was not.
+fn deserialize_sent<'de, D>(deserializer: D) -> Result<Option<Option<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Option::<String>::deserialize(deserializer).map(Some)
 }
 
 fn deserialize_account_invitation_ttl<'de, D>(deserializer: D) -> Result<Option<i64>, D::Error>
@@ -3035,7 +3051,7 @@ pub async fn list_accounts(
         .map_err(ApiError::internal)?;
     let now = now_rfc3339();
     let rows = sqlx::query(&format!(
-        "SELECT u.user_id,u.username,u.status,u.created_at,u.credential_visibility,\
+        "SELECT u.user_id,u.username,u.email,u.status,u.created_at,u.credential_visibility,\
          ({}) AS escrow_status,\
          (SELECT COUNT(*) FROM devices d WHERE d.user_id=u.user_id AND d.status='active') AS active_device_count,\
          (SELECT COUNT(*) FROM sessions s WHERE s.user_id=u.user_id AND s.revoked_at IS NULL AND s.refresh_expires_at>? \
@@ -3052,7 +3068,7 @@ pub async fn list_accounts(
     let accounts: Vec<Value> = rows
         .into_iter()
         .map(|row| {
-            json!({
+            let mut account = json!({
                 "user_id": row.get::<String, _>("user_id"),
                 "username": row.get::<String, _>("username"),
                 "status": row.get::<String, _>("status"),
@@ -3061,7 +3077,11 @@ pub async fn list_accounts(
                 "active_session_count": row.get::<i64, _>("active_session_count"),
                 "credential_visibility": row.get::<String, _>("credential_visibility"),
                 "escrow_status": row.get::<String, _>("escrow_status"),
-            })
+            });
+            if query.with_email == Some(true) {
+                account["email"] = json!(row.get::<Option<String>, _>("email"));
+            }
+            account
         })
         .collect();
     tx.commit().await.map_err(ApiError::internal)?;
@@ -3114,7 +3134,7 @@ pub async fn list_account_invitations(
         .await
         .map_err(ApiError::internal)?;
     let rows = sqlx::query(
-        "SELECT invitation_id,i.username AS username,i.created_at AS created_at,expires_at,consumed_at,\
+        "SELECT invitation_id,i.username AS username,i.email AS email,i.created_at AS created_at,expires_at,consumed_at,\
          revoked_at,i.credential_visibility AS credential_visibility,u.username AS issued_by \
          FROM account_invitations i LEFT JOIN users u ON u.user_id=i.created_by \
          ORDER BY i.created_at DESC,invitation_id DESC LIMIT ? OFFSET ?",
@@ -3151,6 +3171,9 @@ pub async fn list_account_invitations(
         if query.with_issuer == Some(true) {
             invitation["issued_by"] = json!(row.get::<Option<String>, _>("issued_by"));
         }
+        if query.with_email == Some(true) {
+            invitation["email"] = json!(row.get::<Option<String>, _>("email"));
+        }
         invitations.push(invitation);
     }
     tx.commit().await.map_err(ApiError::internal)?;
@@ -3171,11 +3194,11 @@ pub async fn create_account_invitation(
     let Json(request) = request.map_err(|_| {
         ApiError::bad_request(
             "INVALID_ACCOUNT_INVITATION",
-            "request body must contain username, an optional integer expires_in_seconds and an \
-             optional credential_visibility of private, admin_visible or null",
+            "request body must contain username, an optional email, an optional integer \
+             expires_in_seconds and an optional credential_visibility of private, admin_visible or null",
         )
     })?;
-    let username = auth::normalized_username(&request.username)?;
+    let names = AccountNames::new(&request.username, request.email.as_ref().and_then(Option::as_deref))?;
     let lifetime = request
         .expires_in_seconds
         .unwrap_or(auth::ACCOUNT_INVITATION_DEFAULT_SECONDS);
@@ -3192,11 +3215,14 @@ pub async fn create_account_invitation(
         if request.credential_visibility.is_some() {
             return Err(crate::credential_visibility::pg_unsupported());
         }
+        if request.email.is_some() {
+            return Err(crate::account_names::unavailable());
+        }
         let body = crate::pg_admin_invitations::create_account_invitation(
             &state,
             &user,
             &state.config.admin_usernames,
-            &username,
+            &names.username,
             lifetime,
         )
         .await?;
@@ -3215,7 +3241,7 @@ pub async fn create_account_invitation(
         .await?;
     // Whoever holds the token sets the password, so only root may invite a
     // root username.
-    if actor != InstanceRole::Root && state.config.is_instance_admin(&username) {
+    if actor != InstanceRole::Root && names.include_root(&state) {
         return Err(crate::instance_roles::role_protected());
     }
     // Who can see credentials is root's decision, for a new account as well.
@@ -3241,34 +3267,15 @@ pub async fn create_account_invitation(
             "complete initial bootstrap before issuing account invitations",
         ));
     }
-    let username_exists: Option<i64> = sqlx::query_scalar("SELECT 1 FROM users WHERE username=?")
-        .bind(&username)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(ApiError::internal)?;
-    if username_exists.is_some() {
-        return Err(ApiError::conflict(
-            "USERNAME_TAKEN",
-            "an account with this username already exists",
-        ));
-    }
+    names.require_free_tx(&mut tx, None).await?;
 
     let now = chrono::Utc::now();
     let created_at = now.to_rfc3339();
     let expires_at = (now + chrono::Duration::seconds(lifetime)).to_rfc3339();
-    let superseded = sqlx::query(
-        "UPDATE account_invitations SET revoked_at=? \
-         WHERE username=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>? \
-         RETURNING invitation_id",
-    )
-    .bind(&created_at)
-    .bind(&username)
-    .bind(&created_at)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(ApiError::internal)?;
-    for row in superseded {
-        let old_invitation_id: String = row.get("invitation_id");
+    let superseded = names
+        .supersede_invitations_tx(&mut tx, &state, &created_at, actor == InstanceRole::Root)
+        .await?;
+    for old_invitation_id in superseded {
         audit::record_instance_admin_event_tx(
             &mut tx,
             &state,
@@ -3289,12 +3296,13 @@ pub async fn create_account_invitation(
         .credential_visibility
         .map(crate::credential_visibility::CredentialVisibility::as_str);
     sqlx::query(
-        "INSERT INTO account_invitations(invitation_id,token_hash,username,created_at,expires_at,\
-         credential_visibility,created_by) VALUES(?,?,?,?,?,?,?)",
+        "INSERT INTO account_invitations(invitation_id,token_hash,username,email,created_at,expires_at,\
+         credential_visibility,created_by) VALUES(?,?,?,?,?,?,?,?)",
     )
     .bind(&invitation_id)
     .bind(token_hash)
-    .bind(&username)
+    .bind(&names.username)
+    .bind(&names.email)
     .bind(&created_at)
     .bind(&expires_at)
     .bind(credential_visibility)
@@ -3314,19 +3322,18 @@ pub async fn create_account_invitation(
     )
     .await?;
     tx.commit().await.map_err(ApiError::internal)?;
-    Ok((
-        StatusCode::CREATED,
-        Json(json!({
-            "invitation": {
-                "invitation_id": invitation_id,
-                "username": username,
-                "created_at": created_at,
-                "expires_at": expires_at,
-                "token": token,
-                "credential_visibility": credential_visibility,
-            }
-        })),
-    ))
+    let mut invitation = json!({
+        "invitation_id": invitation_id,
+        "username": names.username,
+        "created_at": created_at,
+        "expires_at": expires_at,
+        "token": token,
+        "credential_visibility": credential_visibility,
+    });
+    if request.email.is_some() {
+        invitation["email"] = json!(names.email);
+    }
+    Ok((StatusCode::CREATED, Json(json!({ "invitation": invitation }))))
 }
 
 pub async fn revoke_account_invitation(

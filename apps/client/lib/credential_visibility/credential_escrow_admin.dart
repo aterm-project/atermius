@@ -184,12 +184,11 @@ class CredentialEscrowAdmin {
     _AdminScope scope,
     String password,
   ) async {
-    final username = app.authenticatedUsername;
     final account = app.account;
-    if (username == null || account == null) {
+    if (app.authenticatedUsername == null || account == null) {
       throw const CredentialEscrowAdminException('signed_out');
     }
-    final prelogin = await scope.client!.prelogin(username);
+    final prelogin = await app.preloginCurrentAccount(scope.client!);
     scope.verify();
     if (prelogin['account_id'] != scope.accountId || prelogin['kdf'] is! Map) {
       throw const CredentialEscrowAdminException('wrong_password');

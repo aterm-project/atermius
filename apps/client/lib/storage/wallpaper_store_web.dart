@@ -8,9 +8,53 @@ import 'wallpaper_store.dart';
 
 /// Browser wallpaper store: the small settings record in localStorage and the
 /// copied image content in an app-owned IndexedDB object store (localStorage
-/// quotas are too small for image bytes and would need base64).
+/// quotas are too small for image bytes and would need base64). An account's
+/// settings key ends in its owner id, and its image keys begin with it.
 class BrowserWallpaperStore implements WallpaperStore {
-  static const _settingsKey = 'atermius.wallpaper.v1';
+  BrowserWallpaperStore() : this._(null, null);
+
+  BrowserWallpaperStore._(this._owner, this._parent);
+
+  /// Null for the device's own compartment.
+  final WallpaperOwner? _owner;
+  final BrowserWallpaperStore? _parent;
+
+  static const _ownerKey = 'atermius.wallpaper.owner.v1';
+
+  String get _settingsKey => switch (_owner) {
+    null => 'atermius.wallpaper.v1',
+    final owner => 'atermius.wallpaper.v1.${owner.id}',
+  };
+
+  String _imageKey(String id) => switch (_owner) {
+    null => id,
+    final owner => '${owner.id}:$id',
+  };
+
+  /// Whether an image key is one of this compartment's.
+  bool _owns(String key) => switch (_owner) {
+    null => !key.contains(':'),
+    final owner => key.startsWith('${owner.id}:'),
+  };
+
+  @override
+  WallpaperStore forOwner(WallpaperOwner owner) => _parent != null
+      ? _parent.forOwner(owner)
+      : owner == WallpaperOwner.device
+      ? this
+      : BrowserWallpaperStore._(owner, this);
+
+  @override
+  Future<WallpaperOwner?> readOwner() async =>
+      switch (web.window.localStorage.getItem(_ownerKey)) {
+        null => null,
+        final id => WallpaperOwner.parse(id) ?? WallpaperOwner.nobody,
+      };
+
+  @override
+  Future<void> writeOwner(WallpaperOwner owner) async =>
+      web.window.localStorage.setItem(_ownerKey, owner.id);
+
   static const _databaseName = 'atermius-wallpaper-v1';
   static const _objectStore = 'images';
 
@@ -32,7 +76,7 @@ class BrowserWallpaperStore implements WallpaperStore {
     final database = await _open();
     final transaction = database.transaction(_objectStore.toJS, 'readonly');
     final result = await _request(
-      transaction.objectStore(_objectStore).get(id.toJS),
+      transaction.objectStore(_objectStore).get(_imageKey(id).toJS),
     );
     if (result == null || !result.isA<JSUint8Array>()) return null;
     final bytes = (result as JSUint8Array).toDart;
@@ -45,7 +89,7 @@ class BrowserWallpaperStore implements WallpaperStore {
     final database = await _open();
     final transaction = database.transaction(_objectStore.toJS, 'readwrite');
     final done = _complete(transaction);
-    transaction.objectStore(_objectStore).put(bytes.toJS, id.toJS);
+    transaction.objectStore(_objectStore).put(bytes.toJS, _imageKey(id).toJS);
     await done;
   }
 
@@ -55,7 +99,7 @@ class BrowserWallpaperStore implements WallpaperStore {
     final database = await _open();
     final transaction = database.transaction(_objectStore.toJS, 'readwrite');
     final done = _complete(transaction);
-    transaction.objectStore(_objectStore).delete(id.toJS);
+    transaction.objectStore(_objectStore).delete(_imageKey(id).toJS);
     await done;
   }
 
@@ -69,7 +113,9 @@ class BrowserWallpaperStore implements WallpaperStore {
     if (keys != null && keys.isA<JSArray>()) {
       for (final key in (keys as JSArray).toDart) {
         if (key == null || !key.isA<JSString>()) continue;
-        if ((key as JSString).toDart == keepId) continue;
+        final name = (key as JSString).toDart;
+        if (!_owns(name)) continue;
+        if (keepId != null && name == _imageKey(keepId)) continue;
         store.delete(key);
       }
     }
@@ -77,6 +123,7 @@ class BrowserWallpaperStore implements WallpaperStore {
   }
 
   Future<web.IDBDatabase> _open() {
+    if (_parent case final parent?) return parent._open();
     final pending = _database;
     if (pending != null) return pending;
     final completer = Completer<web.IDBDatabase>();

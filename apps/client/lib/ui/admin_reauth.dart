@@ -166,7 +166,9 @@ class _PasswordDialogState extends State<_PasswordDialog> {
     Object? error;
     try {
       // The same derivation account deletion uses.
-      final prelogin = await client.prelogin(username);
+      final prelogin = app.authenticatedUsername == null
+          ? await client.prelogin(username)
+          : await app.preloginCurrentAccount(client);
       if (prelogin['account_id'] != _accountId) {
         throw const _WrongAccount();
       }

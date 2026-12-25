@@ -2791,7 +2791,7 @@ async fn vault_owner_can_check_a_recipient_before_sharing() {
 // Registration and invitations
 // ---------------------------------------------------------------------------
 
-fn registration_body(username: &str, enrollment: (&str, &str)) -> (Value, String) {
+pub(crate) fn registration_body(username: &str, enrollment: (&str, &str)) -> (Value, String) {
     let account_id = Uuid::new_v4().to_string();
     let device_id = Uuid::new_v4().to_string();
     let vault_id = Uuid::new_v4().to_string();
@@ -3038,6 +3038,7 @@ async fn operator_cli_invitation_accepts_a_credential_visibility_mode() {
         &world.state,
         "cli@example.test",
         None,
+        None,
         Some("admin_visible"),
     )
     .await
@@ -3052,6 +3053,7 @@ async fn operator_cli_invitation_accepts_a_credential_visibility_mode() {
     let error = crate::create_account_invitation_with_credential_visibility(
         &world.state,
         "cli2@example.test",
+        None,
         None,
         Some("visible"),
     )

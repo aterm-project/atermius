@@ -832,6 +832,13 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
     }
   }
 
+  /// A workspace without an account has the device's own wallpaper. The files
+  /// window follows the main one.
+  void _showDeviceWallpaper() {
+    if (widget.filesLaunch != null) return;
+    unawaited(WallpaperController.instance.setOwner(WallpaperOwner.device));
+  }
+
   void _restoreServerSession() {
     final controller = _controller;
     if (controller == null || _serverRestoreStarted) return;
@@ -1050,10 +1057,9 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
           _serverRestoreStarted = false;
         }
       });
-      if (retiring != null) {
-        WallpaperSyncCoordinator.unbind(retiring);
-        await retiring.closeWorkspace();
-      }
+      if (retiring != null) WallpaperSyncCoordinator.unbind(retiring);
+      _showDeviceWallpaper();
+      if (retiring != null) await retiring.closeWorkspace();
     } on Object {
       if (mounted) {
         setState(
@@ -1149,10 +1155,9 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
           _serverRestoreStarted = false;
         }
       });
-      if (retiring != null) {
-        WallpaperSyncCoordinator.unbind(retiring);
-        await retiring.closeWorkspace();
-      }
+      if (retiring != null) WallpaperSyncCoordinator.unbind(retiring);
+      _showDeviceWallpaper();
+      if (retiring != null) await retiring.closeWorkspace();
     } on Object {
       if (mounted) {
         setState(

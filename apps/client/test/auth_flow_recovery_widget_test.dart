@@ -1,4 +1,3 @@
-import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
@@ -42,7 +41,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('account_recovery_open')));
         await tester.pumpAndSettle();
 
-        await tester.enterText(_field('Account name'), 'alice@example.test');
+        await tester.enterText(find.byKey(const ValueKey('account_recovery_username')), 'alice@example.test');
         await tester.enterText(
           _field('Recovery code'),
           'previous-recovery-code',

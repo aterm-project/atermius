@@ -365,6 +365,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         "create-account-invite" => {
             let mut username = None;
+            let mut email: Option<String> = None;
             let mut expires_in_seconds = None;
             let mut credential_visibility: Option<String> = None;
             let mut args = std::env::args().skip(2);
@@ -376,8 +377,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         username = Some(
                             args.next()
-                                .ok_or("--username requires an email-like account name")?,
+                                .ok_or("--username requires a username or an email address")?,
                         );
+                    }
+                    "--email" => {
+                        if email.is_some() {
+                            return Err("--email may only be provided once".into());
+                        }
+                        email = Some(args.next().ok_or("--email requires an email address")?);
                     }
                     "--expires-in-seconds" => {
                         if expires_in_seconds.is_some() {
@@ -411,6 +418,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 create_account_invitation_with_credential_visibility(
                     &state,
                     &username,
+                    email.as_deref(),
                     expires_in_seconds,
                     credential_visibility.as_deref(),
                 )

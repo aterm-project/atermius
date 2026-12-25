@@ -1745,7 +1745,7 @@ pub async fn start(
     if let Some(repository) = crate::pg_account_recovery::from_state(&state) {
         return Ok(Json(repository.start(&state, peer, request).await?));
     }
-    let username = crate::auth::normalized_username(&request.username)?;
+    let username = crate::account_names::username_for(&state, &request.username).await?;
     take_rate_limit(
         &state,
         crate::rate_limit::AuthOperation::RecoveryStart,

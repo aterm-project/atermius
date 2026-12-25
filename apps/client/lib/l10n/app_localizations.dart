@@ -11398,7 +11398,7 @@ abstract class AppLocalizations {
   /// No description provided for @invitationExpiresInDays.
   ///
   /// In en, this message translates to:
-  /// **'Invitation expires in days'**
+  /// **'Invitation valid for'**
   String get invitationExpiresInDays;
 
   /// No description provided for @invitationExpiresFormattedexpiry.
@@ -11430,12 +11430,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Invitation token copied.'**
   String get invitationTokenCopied;
-
-  /// No description provided for @invitationUsername.
-  ///
-  /// In en, this message translates to:
-  /// **'Invitation username'**
-  String get invitationUsername;
 
   /// No description provided for @inviteMember.
   ///
@@ -16932,18 +16926,6 @@ abstract class AppLocalizations {
   /// **'A trusted device signs envelopes for each new device.'**
   String get aTrustedDeviceSignsEnvelopesFor;
 
-  /// No description provided for @accountEmail.
-  ///
-  /// In en, this message translates to:
-  /// **'Account email'**
-  String get accountEmail;
-
-  /// No description provided for @accountName.
-  ///
-  /// In en, this message translates to:
-  /// **'Account name'**
-  String get accountName;
-
   /// No description provided for @accountRecoveredSignInWithThe.
   ///
   /// In en, this message translates to:
@@ -17039,12 +17021,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Device name'**
   String get deviceName;
-
-  /// No description provided for @emailOnTheInvitation.
-  ///
-  /// In en, this message translates to:
-  /// **'Email on the invitation'**
-  String get emailOnTheInvitation;
 
   /// No description provided for @emailOrUsername.
   ///
@@ -17159,12 +17135,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Only your unlocked devices can read saved data.'**
   String get onlyYourUnlockedDevicesCanRead;
-
-  /// No description provided for @ownerEmail.
-  ///
-  /// In en, this message translates to:
-  /// **'Owner email'**
-  String get ownerEmail;
 
   /// No description provided for @pasteApprovalJson.
   ///
@@ -25514,7 +25484,7 @@ abstract class AppLocalizations {
   /// Cloud access (organizations, Host sharing, temporary links).
   ///
   /// In en, this message translates to:
-  /// **'Username (optional)'**
+  /// **'Username or email (optional)'**
   String get cloudAccessInviteUsername;
 
   /// Cloud access (organizations, Host sharing, temporary links).
@@ -28250,7 +28220,7 @@ abstract class AppLocalizations {
   /// Hint of the field that filters the loaded account list in the administration panel.
   ///
   /// In en, this message translates to:
-  /// **'Filter by username or user ID'**
+  /// **'Filter by username, email or user ID'**
   String get adminPanelUserFilterHint;
 
   /// Shown when no account on the loaded page matches the filter.
@@ -35143,6 +35113,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Another account'**
   String get auditOtherAccount;
+
+  /// No description provided for @accountNameOrEmailOnInvitation.
+  ///
+  /// In en, this message translates to:
+  /// **'Username or email on the invitation'**
+  String get accountNameOrEmailOnInvitation;
+
+  /// No description provided for @accountEmailLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get accountEmailLabel;
+
+  /// No description provided for @accountNamesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill in one or both. Either one signs in.'**
+  String get accountNamesHint;
+
+  /// No description provided for @accountNameInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Use 2 to 64 letters, digits, dots, hyphens or underscores, beginning and ending with a letter or digit.'**
+  String get accountNameInvalid;
+
+  /// No description provided for @accountEmailInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an email address such as name@example.com.'**
+  String get accountEmailInvalid;
+
+  /// No description provided for @accountNameOrEmailRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a username or an email.'**
+  String get accountNameOrEmailRequired;
+
+  /// No description provided for @accountNameEmailMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'A username with @ must be the same as the email.'**
+  String get accountNameEmailMismatch;
+
+  /// No description provided for @accountNameTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'Another account already uses this username.'**
+  String get accountNameTaken;
+
+  /// No description provided for @accountEmailTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'Another account already uses this email.'**
+  String get accountEmailTaken;
+
+  /// No description provided for @accountRootNameFixed.
+  ///
+  /// In en, this message translates to:
+  /// **'The server configuration names this root administrator, so the username can\'t change here.'**
+  String get accountRootNameFixed;
+
+  /// No description provided for @adminEditAccountNames.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit username and email'**
+  String get adminEditAccountNames;
+
+  /// No description provided for @adminAccountNamesChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Username and email saved.'**
+  String get adminAccountNamesChanged;
+
+  /// No description provided for @auditAccountNamesChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'An administrator changed the username or email'**
+  String get auditAccountNamesChanged;
 }
 
 class _AppLocalizationsDelegate

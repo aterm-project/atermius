@@ -90,6 +90,8 @@ class CredentialVisibilityApi {
   /// receipt parser is the existing strict one.
   Future<AdminAccountInvitationIssueReceipt> createAccountInvitation({
     required String username,
+    String? email,
+    bool withEmail = false,
     required int expiresInSeconds,
     required CredentialVisibilityMode mode,
   }) async {
@@ -107,6 +109,7 @@ class CredentialVisibilityApi {
     return AdminAccountInvitationIssueReceipt.fromJson(
       await _api.post('/api/v1/admin/account-invitations', {
         'username': normalized,
+        if (withEmail) 'email': email,
         'expires_in_seconds': expiresInSeconds,
         'credential_visibility': mode.wire,
       }),

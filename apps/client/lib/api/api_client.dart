@@ -890,12 +890,19 @@ class AccountProfile {
     required this.deviceId,
     required this.accountKeyEnvelopeVersion,
     required this.accountKeyEnvelope,
+    this.username,
+    this.email,
     this.recoveryStatus = 'disabled',
     this.policy = const {},
   });
 
   final String accountId;
   final String deviceId;
+
+  /// The account's names. An administrator can change them, so they need not
+  /// be what was typed at sign-in; [email] is null when it has none.
+  final String? username;
+  final String? email;
   final int accountKeyEnvelopeVersion;
   final Map<String, dynamic> accountKeyEnvelope;
   final String recoveryStatus;
@@ -909,6 +916,8 @@ class AccountProfile {
     accountKeyEnvelope: Map<String, dynamic>.from(
       json['account_key_envelope'] as Map,
     ),
+    username: json['username'] as String?,
+    email: json['email'] as String?,
     recoveryStatus: json['recovery_status'] as String? ?? 'disabled',
     policy: Map<String, dynamic>.from(json['policy'] as Map? ?? const {}),
   );
@@ -2262,12 +2271,14 @@ class AdminAccountMetadata {
     required this.createdAt,
     required this.activeDeviceCount,
     required this.activeSessionCount,
+    this.email,
     this.credentialVisibility,
     this.escrowStatus,
   });
 
   final String userId;
   final String username;
+  final String? email;
   final String status;
   final DateTime createdAt;
   final int activeDeviceCount;
@@ -2290,7 +2301,9 @@ class AdminAccountMetadata {
     final activeSessionCount = json['active_session_count'];
     final credentialVisibility = json['credential_visibility'];
     final escrowStatus = json['escrow_status'];
-    if ((credentialVisibility != null &&
+    final email = json['email'];
+    if ((email != null && email is! String) ||
+        (credentialVisibility != null &&
             !_credentialVisibilityModes.contains(credentialVisibility)) ||
         (escrowStatus != null &&
             !_credentialEscrowStatuses.contains(escrowStatus))) {
@@ -2318,6 +2331,7 @@ class AdminAccountMetadata {
       createdAt: createdAt.toUtc(),
       activeDeviceCount: activeDeviceCount,
       activeSessionCount: activeSessionCount,
+      email: email as String?,
       credentialVisibility: credentialVisibility as String?,
       escrowStatus: escrowStatus as String?,
     );
@@ -2382,12 +2396,14 @@ class AdminAccountInvitationMetadata {
     required this.createdAt,
     required this.expiresAt,
     required this.status,
+    this.email,
     this.credentialVisibility,
     this.issuedBy,
   });
 
   final String invitationId;
   final String username;
+  final String? email;
   final DateTime createdAt;
   final DateTime expiresAt;
   final String status;
@@ -2409,7 +2425,9 @@ class AdminAccountInvitationMetadata {
       // credential-visibility: optional key on servers with the capability.
       if (json.containsKey('credential_visibility')) 'credential_visibility',
       if (json.containsKey('issued_by')) 'issued_by',
+      if (json.containsKey('email')) 'email',
     };
+    final email = json['email'];
     final issuedBy = json['issued_by'];
     final invitationId = json['invitation_id'];
     final username = json['username'];
@@ -2426,6 +2444,7 @@ class AdminAccountInvitationMetadata {
         expiresAt == null ||
         !const {'pending', 'expired', 'consumed', 'revoked'}.contains(status) ||
         (issuedBy != null && issuedBy is! String) ||
+        (email != null && email is! String) ||
         (credentialVisibility != null &&
             !_credentialVisibilityModes.contains(credentialVisibility))) {
       throw const FormatException('Invalid admin account invitation response.');
@@ -2436,6 +2455,7 @@ class AdminAccountInvitationMetadata {
       createdAt: createdAt,
       expiresAt: expiresAt,
       status: status as String,
+      email: email as String?,
       credentialVisibility: credentialVisibility as String?,
       issuedBy: issuedBy as String?,
     );
@@ -2518,11 +2538,13 @@ class AdminAccountInvitationIssueReceipt {
     required this.createdAt,
     required this.expiresAt,
     required this.token,
+    this.email,
     this.credentialVisibility,
   });
 
   final String invitationId;
   final String username;
+  final String? email;
   final DateTime createdAt;
   final DateTime expiresAt;
   final String token;
@@ -2552,7 +2574,9 @@ class AdminAccountInvitationIssueReceipt {
       // credential-visibility: optional key on servers with the capability.
       if (invitation.containsKey('credential_visibility'))
         'credential_visibility',
+      if (invitation.containsKey('email')) 'email',
     };
+    final email = invitation['email'];
     final invitationId = invitation['invitation_id'];
     final username = invitation['username'];
     final createdAt = _adminTimestamp(invitation['created_at']);
@@ -2568,6 +2592,7 @@ class AdminAccountInvitationIssueReceipt {
         expiresAt == null ||
         token is! String ||
         !_isCanonicalBase64Url32(token) ||
+        (email != null && email is! String) ||
         (credentialVisibility != null &&
             !_credentialVisibilityModes.contains(credentialVisibility))) {
       throw const FormatException(
@@ -2580,6 +2605,7 @@ class AdminAccountInvitationIssueReceipt {
       createdAt: createdAt,
       expiresAt: expiresAt,
       token: token,
+      email: email as String?,
       credentialVisibility: credentialVisibility as String?,
     );
   }
@@ -4667,7 +4693,11 @@ class ApiClient {
     return AdminAccountPage.fromJson(
       await get(
         '/api/v1/admin/accounts',
-        query: {'limit': '$limit', 'offset': '$offset'},
+        query: {
+          'limit': '$limit',
+          'offset': '$offset',
+          'with_email': 'true',
+        },
       ),
     );
   }
@@ -4689,15 +4719,23 @@ class ApiClient {
     return AdminAccountInvitationsPage.fromJson(
       await get(
         '/api/v1/admin/account-invitations',
-        query: {'limit': '$limit', 'offset': '$offset', 'with_issuer': 'true'},
+        query: {
+          'limit': '$limit',
+          'offset': '$offset',
+          'with_issuer': 'true',
+          'with_email': 'true',
+        },
       ),
       limit: limit,
       offset: offset,
     );
   }
 
+  /// The email is sent only [withEmail]: older servers reject the key.
   Future<AdminAccountInvitationIssueReceipt> createAdminAccountInvitation({
     required String username,
+    String? email,
+    bool withEmail = false,
     int? expiresInSeconds,
   }) async {
     final normalizedUsername = username.trim().toLowerCase();
@@ -4715,6 +4753,7 @@ class ApiClient {
     return AdminAccountInvitationIssueReceipt.fromJson(
       await post('/api/v1/admin/account-invitations', {
         'username': normalizedUsername,
+        if (withEmail) 'email': email,
         if (expiresInSeconds != null) 'expires_in_seconds': expiresInSeconds,
       }),
     );
@@ -4735,6 +4774,17 @@ class ApiClient {
       expectedInvitationId: invitationId,
     );
   }
+
+  Future<void> setAdminAccountNames({
+    required String userId,
+    required String username,
+    required String? email,
+    String? loginVerifier,
+  }) => put('/api/v1/admin/accounts/${Uri.encodeComponent(userId)}/names', {
+    'username': username,
+    'email': email,
+    'login_verifier': ?loginVerifier,
+  });
 
   Future<AdminAccountStatusReceipt> setAdminAccountStatus({
     required String userId,

@@ -7,6 +7,7 @@ import '../api/api_client.dart';
 import '../app_controller.dart';
 import '../crypto/host_attachment_crypto.dart';
 import '../domain/vault_wallpaper.dart';
+import '../storage/wallpaper_store.dart';
 import '../ui/wallpaper.dart';
 
 /// What the account wallpaper sync is doing (shown in wallpaper settings).
@@ -29,6 +30,12 @@ enum WallpaperSyncState {
 /// The account side of [WallpaperSyncCoordinator]; [AppController] in the
 /// app, a fake in tests.
 abstract interface class WallpaperAccount implements Listenable {
+  /// Whose wallpaper this window shows; null while that is not known yet.
+  WallpaperOwner? get wallpaperOwner;
+
+  /// Whether that account also was the last one here when the app started.
+  bool get wallpaperOwnerUsedDeviceLast;
+
   WallpaperSyncAvailability get wallpaperSyncAvailability;
   String? get wallpaperSyncVaultId;
   VaultWallpaperRecord? get accountWallpaperRecord;
@@ -45,6 +52,27 @@ class AppWallpaperAccount implements WallpaperAccount {
   AppWallpaperAccount(this.app);
 
   final AppController app;
+  bool _hadSession = false;
+
+  /// A saved session that can't be read or checked right now is still this
+  /// device's account, so the wallpaper stays as it is until somebody signs
+  /// in or out.
+  @override
+  WallpaperOwner? get wallpaperOwner {
+    if (app.session?.accountId case final id?) {
+      _hadSession = true;
+      return app.readingLastDeviceAccount ? null : WallpaperOwner.account(id);
+    }
+    return _hadSession || app.storedSessionChecked
+        ? WallpaperOwner.nobody
+        : null;
+  }
+
+  @override
+  bool get wallpaperOwnerUsedDeviceLast {
+    final id = app.session?.accountId;
+    return id != null && id == app.lastDeviceAccountId;
+  }
 
   @override
   void addListener(VoidCallback listener) => app.addListener(listener);
@@ -167,6 +195,8 @@ class WallpaperSyncCoordinator extends ChangeNotifier {
   Object _currentSignature() {
     final record = account.accountWallpaperRecord;
     return Object.hash(
+      account.wallpaperOwner,
+      wallpaper.owner,
       wallpaper.syncEnabled,
       account.wallpaperSyncAvailability,
       account.wallpaperSyncVaultId,
@@ -183,6 +213,14 @@ class WallpaperSyncCoordinator extends ChangeNotifier {
 
   void _changed() {
     if (_disposed) return;
+    if (account.wallpaperOwner case final owner?) {
+      unawaited(
+        wallpaper.setOwner(
+          owner,
+          usedDeviceLast: account.wallpaperOwnerUsedDeviceLast,
+        ),
+      );
+    }
     final signature = _currentSignature();
     if (signature == _signature) return;
     _signature = signature;
@@ -243,7 +281,18 @@ class WallpaperSyncCoordinator extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Whether what this device shows still belongs to [owner], the account
+  /// this reconcile began with.
+  bool _shows(WallpaperOwner owner) =>
+      account.wallpaperOwner == owner && wallpaper.owner == owner;
+
   Future<void> _reconcile() async {
+    final owner = account.wallpaperOwner;
+    // Another account's wallpaper is never compared with this one's.
+    if (owner == null || !_shows(owner)) {
+      _setState(WallpaperSyncState.unavailable);
+      return;
+    }
     if (!wallpaper.syncEnabled) {
       _setState(WallpaperSyncState.off);
       return;
@@ -259,7 +308,7 @@ class WallpaperSyncCoordinator extends ChangeNotifier {
     final remote = account.accountWallpaperRecord?.value;
     final local = wallpaper.updatedAtMs;
     if (remote != null && remote.updatedAtMs > local) {
-      await _applyAccount(remote, vaultId, api);
+      await _applyAccount(remote, vaultId, api, owner);
     } else if (remote != null && remote.updatedAtMs == local) {
       // Already the same change (published or applied here before).
       if (remote.hasImage &&
@@ -268,7 +317,7 @@ class WallpaperSyncCoordinator extends ChangeNotifier {
         wallpaper.markPublished(updatedAtMs: local, blobId: remote.blobId);
       }
     } else if (remote != null || wallpaper.hasImage || local > 0) {
-      await _publish(vaultId, api, remote);
+      await _publish(vaultId, api, remote, owner);
     }
     if (!_rerun) _setState(WallpaperSyncState.synced);
   }
@@ -277,6 +326,7 @@ class WallpaperSyncCoordinator extends ChangeNotifier {
     VaultWallpaperValue remote,
     String vaultId,
     ApiClient api,
+    WallpaperOwner owner,
   ) async {
     final state = WallpaperAccountState(
       updatedAtMs: remote.updatedAtMs,
@@ -309,12 +359,20 @@ class WallpaperSyncCoordinator extends ChangeNotifier {
     );
     try {
       if (_disposed) return;
+      if (!_shows(owner)) {
+        _rerun = true;
+        return;
+      }
       // A local change made meanwhile is newer: it is published instead.
       if (wallpaper.updatedAtMs >= remote.updatedAtMs) {
         _rerun = true;
         return;
       }
       final error = await wallpaper.applyAccountImage(bytes, state);
+      if (!_shows(owner)) {
+        _rerun = true;
+        return;
+      }
       if (error != null) throw StateError('Wallpaper image rejected: $error');
       if (wallpaper.updatedAtMs != remote.updatedAtMs) {
         throw StateError('Wallpaper image was not applied');
@@ -328,6 +386,7 @@ class WallpaperSyncCoordinator extends ChangeNotifier {
     String vaultId,
     ApiClient api,
     VaultWallpaperValue? remote,
+    WallpaperOwner owner,
   ) async {
     // A wallpaper saved before account sync existed has no change time.
     if (wallpaper.updatedAtMs == 0) wallpaper.stampChangeTime();
@@ -344,7 +403,7 @@ class WallpaperSyncCoordinator extends ChangeNotifier {
       }
     }
     if (_disposed) return;
-    if (wallpaper.updatedAtMs != changeTime) {
+    if (!_shows(owner) || wallpaper.updatedAtMs != changeTime) {
       _rerun = true;
       return;
     }
@@ -357,6 +416,7 @@ class WallpaperSyncCoordinator extends ChangeNotifier {
       image: image,
     );
     await account.saveAccountWallpaper(value, vaultId: vaultId);
+    if (!_shows(owner)) return;
     wallpaper.markPublished(updatedAtMs: changeTime, blobId: value.blobId);
   }
 

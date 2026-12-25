@@ -6,19 +6,45 @@ import 'package:path_provider/path_provider.dart';
 import 'wallpaper_store.dart';
 
 /// Stores the wallpaper under `<application support>/wallpaper-v1/`:
-/// `settings.json` plus one `<id>.img` copy of the chosen image content.
+/// `settings.json` plus one `<id>.img` copy of the chosen image content. An
+/// account has the same below `users/<owner>/`, and `owner` names the last one.
 class FileWallpaperStore implements WallpaperStore {
   FileWallpaperStore({Future<Directory> Function()? directory})
-    : _directory = directory ?? getApplicationSupportDirectory;
+    : this._(directory ?? getApplicationSupportDirectory, '');
+
+  FileWallpaperStore._(this._directory, this._compartment);
 
   final Future<Directory> Function() _directory;
+  final String _compartment;
 
   static const _folder = 'wallpaper-v1';
+  static const _ownerName = 'owner';
   static const _settingsName = 'settings.json';
   static const _imageSuffix = '.img';
 
   Future<Directory> _root() async =>
-      Directory('${(await _directory()).path}/$_folder');
+      Directory('${(await _directory()).path}/$_folder$_compartment');
+
+  @override
+  WallpaperStore forOwner(WallpaperOwner owner) => FileWallpaperStore._(
+    _directory,
+    owner == WallpaperOwner.device ? '' : '/users/${owner.id}',
+  );
+
+  @override
+  Future<WallpaperOwner?> readOwner() async {
+    final file = File('${(await _root()).path}/$_ownerName');
+    if (!await file.exists()) return null;
+    if (await file.length() > 64) return WallpaperOwner.nobody;
+    return WallpaperOwner.parse((await file.readAsString()).trim()) ??
+        WallpaperOwner.nobody;
+  }
+
+  @override
+  Future<void> writeOwner(WallpaperOwner owner) => _atomicWrite(
+    _ownerName,
+    (file) => file.writeAsString(owner.id, flush: true),
+  );
 
   Future<File> _image(String id) async {
     if (!isValidWallpaperImageId(id)) throw ArgumentError.value(id, 'id');

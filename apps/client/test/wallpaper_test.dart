@@ -703,6 +703,71 @@ void main() {
       controller.dispose();
     });
 
+    test('an earlier wallpaper goes to the account that used the device', () async {
+      final alice = WallpaperOwner.account('alice');
+      final bob = WallpaperOwner.account('bob');
+      FileWallpaperStore store() =>
+          FileWallpaperStore(directory: () async => root);
+      final image = await _png(40, 30, Colors.red);
+      final before = WallpaperController();
+      await before.load(store());
+      expect(await before.setImageBytes(image), isNull);
+      before.setBlur(5);
+      await before.debugIdle;
+      before.dispose();
+
+      // Nobody signed in: nothing is shown, and it waits.
+      final waiting = WallpaperController();
+      await waiting.load(store());
+      await waiting.setOwner(WallpaperOwner.nobody);
+      expect(waiting.hasImage, isFalse);
+      expect(owned(), hasLength(1));
+      await waiting.setOwner(alice, usedDeviceLast: true);
+      await waiting.debugRestoring;
+      expect(waiting.image?.width, 40);
+      expect(waiting.blur, 5);
+      expect(owned(), isEmpty);
+      await waiting.debugIdle;
+      waiting.dispose();
+
+      // The next start and other windows show it without asking anyone.
+      final next = WallpaperController();
+      await next.load(store(), cleanupStale: true);
+      expect(next.owner, alice);
+      await next.debugRestoring;
+      expect(next.active, isTrue);
+      await next.setOwner(bob, usedDeviceLast: true);
+      expect(next.hasImage, isFalse);
+      expect(next.blur, wallpaperDefaultBlur);
+      next.setBlur(9);
+      // A write still queued at the change belongs to the one who made it.
+      unawaited(next.setOwner(alice));
+      expect(next.owner, isNull);
+      await pumpEventQueue();
+      while (next.owner == null) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(next.blur, 5);
+      await next.setOwner(bob);
+      expect(next.blur, 9);
+      await next.setOwner(WallpaperOwner.device);
+      expect(next.hasImage, isFalse);
+      await next.debugIdle;
+      next.dispose();
+    });
+
+    test('somebody else signing in does not get an earlier wallpaper', () async {
+      final store = MemoryWallpaperStore();
+      final controller = WallpaperController();
+      await controller.load(store);
+      await controller.setImageBytes(await _png(40, 30, Colors.red));
+      await controller.setOwner(WallpaperOwner.account('bob'));
+      expect(controller.hasImage, isFalse);
+      expect(store.images, hasLength(1));
+      await controller.debugIdle;
+      controller.dispose();
+    });
+
     test('missing or damaged stored image falls back without wallpaper', () async {
       final id = 'ab' * 16;
       final store = MemoryWallpaperStore(

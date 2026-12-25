@@ -217,13 +217,47 @@ void main() {
     );
   }
   _scene(
+    'd_invite',
+    'users',
+    variants: dialogs,
+    then: (tester, app) => _tap(tester, _key('admin_accounts_invite')),
+  );
+  _scene(
+    'd_invite_errors',
+    'users',
+    variants: dialogs,
+    then: (tester, app) async {
+      await _tap(tester, _key('admin_accounts_invite'));
+      await tester.enterText(_key('admin_account_username'), '张三');
+      await _tap(tester, find.byType(FilledButton).last);
+    },
+  );
+  _scene(
+    'd_edit_names',
+    'users',
+    variants: dialogs,
+    then: (tester, app) async {
+      await account(tester, 3);
+      await _tap(tester, _key('admin_account_edit_names'));
+    },
+  );
+  _scene(
+    'd_edit_names_root',
+    'users',
+    variants: dialogs,
+    then: (tester, app) async {
+      await account(tester, 1);
+      await _tap(tester, _key('admin_account_edit_names'));
+    },
+  );
+  _scene(
     'd_invite_token',
     'users',
     variants: dialogs,
     then: (tester, app) async {
       await _tap(tester, _key('admin_accounts_invite'));
       await tester.enterText(
-        _key('admin_account_invitation_username'),
+        _key('admin_account_email'),
         'new.person@example.test',
       );
       await _tap(tester, find.byType(FilledButton).last);

@@ -7427,7 +7427,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get invitationExpired => 'Приглашение истекло';
 
   @override
-  String get invitationExpiresInDays => 'Срок действия приглашения (дни)';
+  String get invitationExpiresInDays => 'Срок действия приглашения';
 
   @override
   String invitationExpiresFormattedexpiry(String formattedExpiry) {
@@ -7445,9 +7445,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get invitationTokenCopied => 'Токен приглашения скопирован.';
-
-  @override
-  String get invitationUsername => 'Имя приглашаемого пользователя';
 
   @override
   String get inviteMember => 'Пригласить участника';
@@ -10816,12 +10813,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'Доверенное устройство подписывает конверты для каждого нового устройства.';
 
   @override
-  String get accountEmail => 'Электронная почта учётной записи';
-
-  @override
-  String get accountName => 'Имя учётной записи';
-
-  @override
   String get accountRecoveredSignInWithThe =>
       'Учётная запись восстановлена. Войдите с новым мастер-паролем.';
 
@@ -10871,9 +10862,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get deviceName => 'Имя устройства';
-
-  @override
-  String get emailOnTheInvitation => 'Почта из приглашения';
 
   @override
   String get emailOrUsername => 'Почта или имя пользователя';
@@ -10938,9 +10926,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get onlyYourUnlockedDevicesCanRead =>
       'Сохранённые данные могут читать только ваши разблокированные устройства.';
-
-  @override
-  String get ownerEmail => 'Почта владельца';
 
   @override
   String get pasteApprovalJson => 'Вставьте JSON одобрения';
@@ -16112,7 +16097,8 @@ class AppLocalizationsRu extends AppLocalizations {
   String get cloudAccessInviteMember => 'Пригласить';
 
   @override
-  String get cloudAccessInviteUsername => 'Логин (необязательно)';
+  String get cloudAccessInviteUsername =>
+      'Имя пользователя или почта (необязательно)';
 
   @override
   String get cloudAccessRole => 'Роль';
@@ -17778,7 +17764,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get adminPanelVaultsTitle => 'Хранилища и квоты';
 
   @override
-  String get adminPanelUserFilterHint => 'Фильтр по имени пользователя или ID';
+  String get adminPanelUserFilterHint => 'Фильтр по имени, почте или ID';
 
   @override
   String get adminPanelUserFilterNoMatch =>
@@ -22186,4 +22172,53 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get auditOtherAccount => 'Другая учётная запись';
+
+  @override
+  String get accountNameOrEmailOnInvitation =>
+      'Имя пользователя или почта из приглашения';
+
+  @override
+  String get accountEmailLabel => 'Эл. почта';
+
+  @override
+  String get accountNamesHint =>
+      'Заполните одно или оба поля. Войти можно с любым из них.';
+
+  @override
+  String get accountNameInvalid =>
+      'От 2 до 64 латинских букв, цифр, точек, дефисов или подчёркиваний; первый и последний знак — буква или цифра.';
+
+  @override
+  String get accountEmailInvalid =>
+      'Введите адрес почты, например name@example.com.';
+
+  @override
+  String get accountNameOrEmailRequired =>
+      'Введите имя пользователя или почту.';
+
+  @override
+  String get accountNameEmailMismatch =>
+      'Имя пользователя с @ должно совпадать с почтой.';
+
+  @override
+  String get accountNameTaken =>
+      'Это имя пользователя уже занято другой учётной записью.';
+
+  @override
+  String get accountEmailTaken =>
+      'Эта почта уже используется другой учётной записью.';
+
+  @override
+  String get accountRootNameFixed =>
+      'Это имя задано в настройках сервера как корневой администратор, здесь его изменить нельзя.';
+
+  @override
+  String get adminEditAccountNames => 'Изменить имя и почту';
+
+  @override
+  String get adminAccountNamesChanged => 'Имя пользователя и почта сохранены.';
+
+  @override
+  String get auditAccountNamesChanged =>
+      'Администратор изменил имя пользователя или почту';
 }
