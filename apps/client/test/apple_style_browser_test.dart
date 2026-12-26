@@ -367,6 +367,11 @@ void main() {
         final row = tester.widget<ListTile>(
           find.byKey(const ValueKey('settings_category_one')),
         );
+        final palette = tester.element(find.text('first page')).palette;
+        expect(row.selected, isTrue);
+        expect(row.selectedTileColor, palette.accent);
+        expect(row.selectedColor, palette.onAccent);
+        expect((row.title! as Text).style?.fontWeight, FontWeight.w600);
         if (browser) {
           expect(
             row.leading,
@@ -380,13 +385,11 @@ void main() {
             row.contentPadding,
             EdgeInsets.symmetric(horizontal: density.space5),
           );
-          expect((row.title! as Text).style?.fontWeight, isNull);
           expect(row.shape, isA<RoundedRectangleBorder>());
         } else {
           // The tinted icon tile of the Apple variant.
           expect(row.leading, isNot(isA<Icon>()));
           expect(row.minLeadingWidth, 28);
-          expect((row.title! as Text).style?.fontWeight, FontWeight.w600);
           expect(row.shape, isA<RoundedSuperellipseBorder>());
         }
       });
@@ -536,10 +539,7 @@ void main() {
             .where((pill) => pill.color != Colors.transparent)
             .toList();
         expect(pills, hasLength(1));
-        expect(
-          pills.single.color,
-          palette.accent.withValues(alpha: browser ? 0.22 : 0.24),
-        );
+        expect(pills.single.color, palette.accent);
         expect(
           pills.single.shape,
           browser
