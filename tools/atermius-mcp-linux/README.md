@@ -132,7 +132,21 @@ printf '%s' '{"protocol":"all"}' | atermius-mcp-linux call --config /path/to/ser
 
 VNC 支持 RFB 3.3、3.7、3.8 的共享桌面、普通密码认证、Raw 和 DesktopSize。RDP 使用应用同一套原生 FreeRDP 引擎，要求 Python 3 标准库和匹配 CPU 的 `libatermius_rdp.so`。将该文件放在可执行文件旁，或用 `ATERMIUS_RDP_LIBRARY` 指定绝对路径。连接被证书检查拒绝时，先在可信渠道核对 SHA-256 指纹，再通过主机编辑器保存。密钥、驱动器、剪贴板、音视频和 USB 不会被转发到远端桌面。需要操作 GUI 窗口或应用控件时仍使用桌面桥接。
 
-从源码构建 RDP 时，在本目录运行 `./build-rdp.sh`，需要 CMake 3.28+、Ninja、C/C++ 编译器、OpenSSL 开发库和 FreeRDP 编译依赖。脚本使用项目固定版本与校验值，可用 `FREERDP_ARCHIVE` 指定缓存的源码包。随后运行 `./package.sh`。打包器会从 `dist/engines/<amd64 或 arm64>/` 或 `MCP_RDP_ENGINE_DIR` 指定目录的对应架构子目录取引擎和许可。未提供引擎的架构包保留全部其他功能，可单独安装匹配的引擎。部署前用 `ldd` 确认目标机器具备对应动态库。
+独立发布的 0.9.0 amd64 和 arm64 包都带原生 RDP 引擎，运行需要 Python 3、glibc、OpenSSL 3 和 libgcc。可以用 `ldd libatermius_rdp.so` 检查动态依赖。
+
+**从源码打包**需要 CMake 3.28+、Ninja、C/C++ 编译器、binutils、OpenSSL 开发库和 FreeRDP 编译依赖。在本目录运行以下命令。构建脚本使用项目固定版本和校验值，支持用 `FREERDP_ARCHIVE` 指定已缓存的源码包。
+
+```sh
+# 在目标架构原生构建
+./build-rdp.sh
+
+# 也可以使用包含对应 sysroot、OpenSSL 和编译器配置的工具链交叉构建
+CMAKE_TOOLCHAIN_FILE=/path/to/arm64-linux.cmake RDP_TARGET_ARCH=arm64 ./build-rdp.sh
+
+./package.sh
+```
+
+每个架构使用独立的编译目录。构建时会检查 ELF 架构，本机架构还会运行引擎加载测试。打包器从 `dist/engines/<amd64 或 arm64>/` 或 `MCP_RDP_ENGINE_DIR` 指定目录的对应架构子目录取引擎和许可。未提供引擎的架构包保留其他功能，可单独安装匹配的引擎。
 
 ### 组织与团队仓库
 
