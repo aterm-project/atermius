@@ -12191,6 +12191,12 @@ abstract class AppLocalizations {
   /// **'Off-site encrypted backup copies'**
   String get offSiteEncryptedBackupCopies;
 
+  /// No description provided for @offlineHostDirectory.
+  ///
+  /// In en, this message translates to:
+  /// **'Cached hosts · Read-only'**
+  String get offlineHostDirectory;
+
   /// No description provided for @offline.
   ///
   /// In en, this message translates to:

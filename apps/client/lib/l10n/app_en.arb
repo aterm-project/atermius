@@ -5523,6 +5523,7 @@
   "@offByDefaultEnablingUploadsUp": {},
   "offSiteEncryptedBackupCopies": "Off-site encrypted backup copies",
   "@offSiteEncryptedBackupCopies": {},
+  "offlineHostDirectory": "Cached hosts · Read-only",
   "offline": "Offline",
   "@offline": {},
   "offlineDeviceCopiesAndExportsAre": "Offline device copies and exports are not removed.",

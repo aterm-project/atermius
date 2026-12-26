@@ -7877,6 +7877,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get offSiteEncryptedBackupCopies => 'Off-site encrypted backup copies';
 
   @override
+  String get offlineHostDirectory => 'Cached hosts · Read-only';
+
+  @override
   String get offline => 'Offline';
 
   @override

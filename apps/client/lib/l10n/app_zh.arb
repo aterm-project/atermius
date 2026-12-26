@@ -2004,6 +2004,7 @@
   "occurredAt": "发生时间",
   "offByDefaultEnablingUploadsUp": "默认关闭。启用后会上传此保险库中主机的最多 500 条现有本地命令以及之后的命令。",
   "offSiteEncryptedBackupCopies": "异地加密备份副本",
+  "offlineHostDirectory": "缓存的主机 · 只读",
   "offline": "离线",
   "offlineDeviceCopiesAndExportsAre": "离线设备副本和导出文件不会被移除。",
   "offlineDeviceCopiesAndRetainedBackups": "离线设备副本和保留的备份不会被远程擦除。",

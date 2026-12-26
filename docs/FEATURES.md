@@ -21,6 +21,16 @@
 | Headless Linux MCP / 无界面 Linux MCP | `atermius-mcp-linux` (amd64, arm64): SSH and SFTP tools, and, signed in to an account, editing of saved hosts, groups, credentials, snippets and trusted host keys with a recycle bin. See [MCP](MCP.md). / `atermius-mcp-linux`（amd64、arm64）：SSH 和 SFTP 工具；登录账户后可增删改保存的主机、分组、凭据、脚本片段和受信任的主机公钥，删除进回收站。见 [MCP](MCP.md)。 | Not available / 不提供 |
 
 
+## Working offline / 离线使用
+
+If the server cannot be reached at startup, Atermius shows **Offline** and retries in the background. After one successful online unlock with this version, a device that remembers the unlock can show a read-only directory of the last active Vault. Search the cached host names and copy addresses while the account reconnects. The directory contains names, addresses, ports and protocols only. Locking the workspace or signing out removes access to it. Native clients can also open local mode temporarily. A browser needs HTTPS and a previously downloaded, verified app bundle to start without a network.
+
+An already unlocked workspace keeps working from its encrypted local records. Pending edits stay queued and upload when automatic sync succeeds or you use **Sync now**.
+
+启动时连不上服务器，Atermius 会进入**离线**页面并在后台重连。使用此版本联网解锁一次后，保留自动解锁记录的设备可以查看上次使用的保险库的只读主机目录，搜索主机、复制地址。目录只包含名称、地址、端口和协议。锁定工作区或退出登录后，离线页无法再读取目录。原生客户端也可临时进入本地模式。浏览器离线启动需要通过 HTTPS 访问过本站并已下载、校验完整的应用资源。
+
+工作区解锁后断网，可以继续使用本地加密记录。待同步的修改会保留在队列中，联网后通过自动同步或“立即同步”上传。
+
 ## Offline SSH trust / 离线 SSH 信任
 
 SSH host-key decisions use the unlocked device's authenticated local Vault. An unavailable or older sync server does not block an existing trusted key or a newly confirmed key: approvals are saved encrypted locally, take effect immediately, and synchronize when available. Local revocations, changed fingerprints, conflicting approvals, unreadable records and account/Vault boundaries are still checked. Offline devices learn other devices' trust changes on their next successful sync. Native direct connections can operate without the cloud; browser connections still need their server Relay for the SSH transport.

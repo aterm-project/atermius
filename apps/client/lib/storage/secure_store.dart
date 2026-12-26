@@ -7,10 +7,12 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:uuid/uuid.dart';
 
 import '../auth/session_credentials.dart';
 import '../auth/session_startup.dart';
 import '../crypto/vault_crypto.dart';
+import 'offline_host_directory.dart';
 
 /// Returns a stable namespace for credentials belonging to one server base URL.
 /// Path prefixes matter because one origin can reverse-proxy multiple tenants.
@@ -195,6 +197,7 @@ class ClientSecureStore {
       value: jsonEncode({
         'version': 1,
         'binding': binding,
+        'directory_id': const Uuid().v4(),
         'key': base64Encode(accountKey),
       }),
     );
@@ -255,6 +258,103 @@ class ClientSecureStore {
     'remembered-account-key.v1.${Uri.encodeComponent(accountId)}.${Uri.encodeComponent(deviceId)}',
   );
 
+  // A new manual unlock gets a new directory ID, even for the same device.
+  // Older remembered keys have no ID until their next manual unlock.
+  Future<Map<String, Object>?> _directoryScope(
+    String baseUrl,
+    String accountId,
+    String deviceId,
+  ) async {
+    if (kIsWeb && Uri.base.scheme != 'https') return null;
+    if (await revocation.isRevoked(
+      _rememberedKeyRevocationScope(baseUrl, accountId, deviceId),
+    )) {
+      return null;
+    }
+    final pin = await readServerIdentityPin(baseUrl);
+    if (pin == null) return null;
+    final value = await _storage.read(
+      key: _key(baseUrl, 'remembered-account-key.v1'),
+    );
+    if (value == null || value.length > 8192) return null;
+    final record = jsonDecode(value) as Map;
+    final binding = record['binding'] as Map;
+    if (record['version'] != 1 ||
+        binding['instance_id'] != pin.instanceId ||
+        binding['server_space_id'] != pin.serverSpaceId ||
+        binding['account_id'] != accountId ||
+        binding['device_id'] != deviceId ||
+        record['key'] is! String) {
+      return null;
+    }
+    // Check the encoded form only. No account or Vault key is unwrapped.
+    if (!RegExp(r'^[A-Za-z0-9+/]{43}=$').hasMatch(record['key'] as String)) {
+      return null;
+    }
+    return {
+      ...pin.toJson(),
+      'account_id': accountId,
+      'device_id': deviceId,
+      'envelope_version': binding['envelope_version'] as int,
+      'envelope_sha256': binding['envelope_sha256'] as String,
+      'directory_id': record['directory_id'] as String? ?? 'legacy',
+    };
+  }
+
+  Future<void> saveOfflineHosts(
+    String baseUrl, {
+    required Map<String, Object> binding,
+    required String signingPublicKey,
+    required String directory,
+  }) async {
+    final scope = await _directoryScope(
+      baseUrl,
+      binding['account_id'] as String,
+      binding['device_id'] as String,
+    );
+    if (scope == null ||
+        scope['signing_public_key'] != signingPublicKey ||
+        binding.entries.any((e) => scope[e.key] != e.value)) {
+      return;
+    }
+    final key = _key(baseUrl, 'offline-hosts.v1');
+    // Keep large imports from exhausting secure storage or the browser quota.
+    if (directory.length > 512 * 1024) {
+      await _storage.delete(key: key);
+      return;
+    }
+    await _storage.write(
+      key: key,
+      value: jsonEncode({'scope': scope, 'directory': directory}),
+    );
+  }
+
+  Future<OfflineHostDirectory?> offlineHosts(String baseUrl) async {
+    final hint = await sessionResumeHint(baseUrl);
+    if (hint == null) return null;
+    final snapshot = await readSessionSnapshot(
+      baseUrl,
+      hint.username,
+      hint.deviceId,
+    );
+    if (snapshot.credentials?.accountId != hint.accountId ||
+        snapshot.credentials?.deviceId != hint.deviceId) {
+      return null;
+    }
+    final value = await _storage.read(key: _key(baseUrl, 'offline-hosts.v1'));
+    if (value == null || value.length > 2 * 1024 * 1024) return null;
+    final stored = jsonDecode(value) as Map;
+    final scope = await _directoryScope(baseUrl, hint.accountId, hint.deviceId);
+    if (scope == null ||
+        !mapEquals(scope, (stored['scope'] as Map).cast<String, Object>())) {
+      return null;
+    }
+    return OfflineHostDirectory.decode(stored['directory'] as String);
+  }
+
+  Future<void> clearOfflineHosts(String baseUrl) =>
+      _storage.delete(key: _key(baseUrl, 'offline-hosts.v1'));
+
   Future<void> clearRememberedAccountKey(
     String baseUrl, {
     String? accountId,
@@ -312,6 +412,11 @@ class ClientSecureStore {
       if (!vetoWritten) {
         throw StateError('Unable to revoke remembered account key.');
       }
+    }
+    try {
+      await clearOfflineHosts(baseUrl);
+    } catch (_) {
+      // Revocation or removal of the remembered record already denies access.
     }
   }
 
@@ -793,6 +898,7 @@ class ClientSecureStore {
       'pending-device-approval',
       'pending-full-account-recovery',
       'session-resume.v1',
+      'offline-hosts.v1',
     };
     final entries = await _storage.readAll();
     final usernames = <String>{};

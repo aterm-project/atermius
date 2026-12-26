@@ -65,6 +65,7 @@ class _LockedWorkspaceScreenState extends State<LockedWorkspaceScreen> {
   String get _statusLabel => switch (app.syncStatus) {
     'locked_receiving' => context.l10n.receivingSignedEncryptedChanges,
     'locked_ready' => context.l10n.encryptedChangesAreUpToDate,
+    'offline' => context.l10n.offline,
     'locked_no_vault' => context.l10n.noVaultIsCurrentlyAvailable,
     'unlock_required' => context.l10n.unlockToVerifyTheLatestVault,
     'auth_required' => context.l10n.accountSessionExpiredSignInAgain,

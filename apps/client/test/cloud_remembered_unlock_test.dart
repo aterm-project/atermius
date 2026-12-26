@@ -11,6 +11,8 @@ import 'package:aterm_client/crypto/vault_crypto.dart';
 import 'package:aterm_client/crypto/jcs.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
+import 'package:aterm_client/domain/models.dart';
+import 'package:aterm_client/storage/offline_host_directory.dart';
 import 'package:cryptography/cryptography.dart' as crypto;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
@@ -63,7 +65,12 @@ class _Api extends ApiClient {
   }
 
   @override
-  Future<List<VaultDescriptor>> vaults() async => [];
+  Future<List<VaultDescriptor>> vaults() async {
+    if (vaultsError case final error?) throw error;
+    return [];
+  }
+
+  Object? vaultsError;
   @override
   Future<List<Map<String, dynamic>>> devices() async => [];
   @override
@@ -198,6 +205,96 @@ void main() {
     await controller.closeWorkspace();
     await temp.delete(recursive: true);
   });
+  const pin = ServerIdentityPin(
+    instanceId: 'instance',
+    serverSpaceId: 'space',
+    signingPublicKey: 'test-pin',
+  );
+
+  Future<void> saveDirectory() async {
+    await store.saveServerIdentityPin(_base, pin);
+    final directory = OfflineHostDirectory.capture('Personal', [
+      const HostRecord(
+        id: 'host',
+        name: 'Gateway',
+        address: 'gateway.test',
+        username: 'sensitive-user',
+        credentialId: 'sensitive-id',
+      ),
+    ]).encode();
+    expect(directory, isNot(contains('sensitive')));
+    await store.saveOfflineHosts(
+      _base,
+      binding: binding,
+      signingPublicKey: pin.signingPublicKey,
+      directory: directory,
+    );
+    expect(
+      (await store.offlineHosts(_base))?.hosts.single.address,
+      'gateway.test',
+    );
+  }
+
+  test('loss during Vault hydration retires partial keys and retries without a new login', () async {
+    await saveDirectory();
+    api.vaultsError = const SyncReadTransportUnavailableException(
+      path: '/api/v1/devices',
+    );
+    await controller.restoreLastServer();
+    await pumpEventQueue();
+    expect(controller.waitingForSessionRestore, isTrue);
+    expect(controller.session, isNull);
+    expect(controller.identity, isNull);
+    expect(controller.offlineHosts?.hosts.single.name, 'Gateway');
+    expect(
+      await store.rememberedAccountKey(_base, binding: binding),
+      isNotNull,
+    );
+    api.vaultsError = null;
+    await controller.restoreLastServer();
+    expect(controller.authenticated, isTrue);
+    expect(controller.workspaceLocked, isFalse);
+    expect(controller.offlineHosts, isNull);
+  });
+
+  test('directory needs the saved device session, original pin and remembered unlock', () async {
+    await saveDirectory();
+    expect(await store.offlineHosts('https://example.test/other'), isNull);
+    await store.saveServerIdentityPin(
+      _base,
+      const ServerIdentityPin(
+        instanceId: 'instance',
+        serverSpaceId: 'space',
+        signingPublicKey: 'other-pin',
+      ),
+    );
+    expect(await store.offlineHosts(_base), isNull);
+    await store.saveServerIdentityPin(_base, pin);
+    await store.saveRememberedAccountKey(
+      _base,
+      binding: binding,
+      accountKey: Uint8List.fromList(List.filled(32, 42)),
+    );
+    expect(await store.offlineHosts(_base), isNull);
+    await saveDirectory();
+    await store.clearSessionResumeHint(_base);
+    expect(await store.offlineHosts(_base), isNull);
+  });
+
+  test(
+    'locking vetoes the offline directory even if native deletion fails',
+    () async {
+      await saveDirectory();
+      platform.failDelete = true;
+      await store.clearRememberedAccountKey(
+        _base,
+        accountId: 'account',
+        deviceId: 'device',
+      );
+      expect(await store.offlineHosts(_base), isNull);
+    },
+  );
+
   test('native remembered key restores authenticated workspace without password and survives normal close', () async {
     await controller.restoreLastServer();
     expect(controller.workspaceLocked, false);
@@ -347,8 +444,10 @@ void main() {
   test(
     'changed password envelope version fails closed to manual unlock',
     () async {
+      await saveDirectory();
       api.version = 2;
       await controller.restoreLastServer();
+      expect(await store.offlineHosts(_base), isNull);
       expect(controller.workspaceLocked, true);
       expect(controller.identity, isNull);
     },
@@ -367,8 +466,10 @@ void main() {
     expect(controller.identity, isNull);
   });
   test('revoked authenticated session cannot load remembered key', () async {
+    await saveDirectory();
     api.revoked = true;
     await controller.restoreLastServer();
+    expect(await store.offlineHosts(_base), isNull);
     expect(controller.session, isNull);
     expect(controller.identity, isNull);
   });

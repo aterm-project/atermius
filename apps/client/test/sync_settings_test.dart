@@ -89,6 +89,44 @@ void main() {
       }
     });
 
+    test(
+      'connection loss keeps local edits, including through a background retry',
+      () async {
+        final f = await _Fixture.create(sodium, realAutomaticSync: true);
+        try {
+          f.repository.syncFailure = TimeoutException('network lost');
+          final original = f.app.session;
+          await f.app.onForegroundResumed();
+          expect(f.app.syncDisplayStatus, 'offline');
+          expect(f.app.syncing, isFalse);
+          await f.app.saveHost(
+            const HostRecord(
+              id: '55555555-5555-4555-8555-555555555555',
+              name: 'Local edit',
+              username: 'user',
+              address: 'host.test',
+            ),
+          );
+          expect(f.app.hosts.single.name, 'Local edit');
+          expect(f.app.syncDisplayStatus, 'offline');
+          expect(await f.database.countPending(_vaultId), 1);
+          expect(f.app.session, same(original));
+          final gate = Completer<void>();
+          f.repository
+            ..syncFailure = null
+            ..gate = gate.future;
+          final retry = f.app.onForegroundResumed();
+          expect(f.app.syncDisplayStatus, 'offline');
+          gate.complete();
+          await retry;
+          expect(f.app.syncing, isFalse);
+          expect(f.app.syncDisplayStatus, isNot('offline'));
+        } finally {
+          await f.dispose();
+        }
+      },
+    );
+
     test('expired cursor rebuilds without publishing a recovery error', () async {
       final f = await _Fixture.create(sodium, realAutomaticSync: true);
       try {
@@ -633,6 +671,7 @@ class _CountingRepository extends SyncRepository {
   int snapshotAttempts = 0;
   bool needsSnapshot = false;
   Object? snapshotFailure;
+  Object? syncFailure;
   Future<void>? gate;
   // First pass is rejected as stale so the controller refreshes signed
   // membership and then retries with a new pass.
@@ -641,6 +680,7 @@ class _CountingRepository extends SyncRepository {
   @override
   Future<SyncResult> synchronize() async {
     passes++;
+    if (syncFailure case final error?) throw error;
     if (staleEpochOnce) {
       staleEpochOnce = false;
       throw const ApiException(

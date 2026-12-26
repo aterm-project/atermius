@@ -6796,6 +6796,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get offSiteEncryptedBackupCopies => '异地加密备份副本';
 
   @override
+  String get offlineHostDirectory => '缓存的主机 · 只读';
+
+  @override
   String get offline => '离线';
 
   @override

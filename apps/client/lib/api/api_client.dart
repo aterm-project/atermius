@@ -74,6 +74,14 @@ class SyncReadTransportUnavailableException implements Exception {
   String toString() => 'Vault sync read received no HTTP response.';
 }
 
+/// For displaying connectivity and reading an already unlocked local view
+/// only. Never use this to authorize SSH trust decisions or replay a write.
+bool isConnectionFailure(Object error) =>
+    error is ApiTransportException ||
+    error is SyncReadTransportUnavailableException ||
+    error is TimeoutException ||
+    error is http.ClientException;
+
 class InstanceInfo {
   const InstanceInfo({
     required this.instanceId,
@@ -3848,12 +3856,15 @@ class ApiClient {
     required String baseUrl,
     bool allowInsecure = false,
     @visibleForTesting
-    Duration controlPlaneResponseBodyTimeout = const Duration(seconds: 30),
+    Duration controlPlaneResponseBodyTimeout = const Duration(seconds: 8),
+    @visibleForTesting
+    Duration responseBodyTimeout = const Duration(seconds: 30),
   }) : this._(
          client,
          _normalize(baseUrl, allowInsecure: allowInsecure),
          allowInsecure ? InsecureServerPermission.forBaseUrl(baseUrl) : null,
          controlPlaneResponseBodyTimeout,
+         responseBodyTimeout,
        );
 
   ApiClient._(
@@ -3861,6 +3872,7 @@ class ApiClient {
     this.baseUrl,
     this.insecureServer,
     this.controlPlaneResponseBodyTimeout,
+    this.responseBodyTimeout,
   ) : _client = client ?? createServerHttpClient(insecureServer);
 
   final http.Client _client;
@@ -3874,6 +3886,7 @@ class ApiClient {
 
   @visibleForTesting
   final Duration controlPlaneResponseBodyTimeout;
+  final Duration responseBodyTimeout;
   String? accessToken;
 
   static String _normalize(String value, {required bool allowInsecure}) {
@@ -4137,7 +4150,7 @@ class ApiClient {
     final streamed = await _client
         .send(request)
         .timeout(const Duration(seconds: 45));
-    final response = await http.Response.fromStream(streamed);
+    final response = await _readResponse(streamed, responseBodyTimeout);
     return _decode(response);
   }
 
@@ -4149,51 +4162,57 @@ class ApiClient {
     bool authenticated = true,
     Map<String, String>? extraHeaders,
   }) async {
-    final request = http.Request(method, _uri(path, query))
-      // Login material, bearer tokens, and other request bodies are scoped to
-      // the configured HTTPS/loopback origin and never follow redirects.
-      ..followRedirects = false
-      ..headers.addAll({
-        ..._headers(authenticated: authenticated),
-        ..._withoutRedactionMarker(extraHeaders),
-        if (authenticated && accessToken != null)
-          _clientCapabilityMarkerHeader: _clientCapabilityMarker,
-        if (authenticated && accessToken != null)
-          _clientRedactionMarkerHeader: 'v1',
-      });
+    final isControlPlaneRead =
+        method == 'GET' && _isAccountControlPlaneReadPath(path);
+    final syncRead = method == 'GET' && _isVaultSyncReadPath(path);
+    final timeout = isControlPlaneRead || syncRead
+        ? controlPlaneResponseBodyTimeout
+        : responseBodyTimeout;
+    final abort = Completer<void>();
+    final request =
+        http.AbortableRequest(
+            method,
+            _uri(path, query),
+            abortTrigger: abort.future,
+          )
+          // Login material, bearer tokens, and other request bodies are scoped to
+          // the configured HTTPS/loopback origin and never follow redirects.
+          ..followRedirects = false
+          ..headers.addAll({
+            ..._headers(authenticated: authenticated),
+            ..._withoutRedactionMarker(extraHeaders),
+            if (authenticated && accessToken != null)
+              _clientCapabilityMarkerHeader: _clientCapabilityMarker,
+            if (authenticated && accessToken != null)
+              _clientRedactionMarkerHeader: 'v1',
+          });
     if (body != null) request.body = jsonEncode(body);
     late final http.StreamedResponse streamed;
     try {
-      streamed = await _client
-          .send(request)
-          .timeout(const Duration(seconds: 30));
+      streamed = await _client.send(request).timeout(timeout);
     } on http.ClientException {
       // Only the read-only synchronization control/data-plane GETs can be
       // classified as transport unavailable. A write may have committed even
       // when its response is lost, so POST/PUT/DELETE errors are never wrapped.
-      if (method == 'GET' &&
-          _isVaultSyncReadPath(path) &&
-          (!kIsWeb || browser.browserReportsOffline)) {
+      if (syncRead && (!kIsWeb || browser.browserReportsOffline)) {
         throw SyncReadTransportUnavailableException(path: Uri.parse(path).path);
       }
-      if (method == 'GET' && _isAccountControlPlaneReadPath(path)) {
+      if (isControlPlaneRead) {
         throw ApiTransportException(method: method, path: Uri.parse(path).path);
       }
       rethrow;
     } on TimeoutException {
-      if (method == 'GET' && _isAccountControlPlaneReadPath(path)) {
+      abort.complete();
+      if (isControlPlaneRead) {
         throw ApiTransportException(method: method, path: Uri.parse(path).path);
       }
       rethrow;
     }
-    final isControlPlaneRead =
-        method == 'GET' && _isAccountControlPlaneReadPath(path);
     late final http.Response response;
     try {
-      response = isControlPlaneRead
-          ? await _readControlPlaneResponse(streamed)
-          : await http.Response.fromStream(streamed);
+      response = await _readResponse(streamed, timeout);
     } catch (_) {
+      abort.complete();
       // A complete read is required before decoding or trusting membership.
       // Transport errors in its body are retryable for this idempotent GET;
       // _decode stays outside this block so malformed complete responses still
@@ -4206,17 +4225,20 @@ class ApiClient {
     return _decode(response);
   }
 
-  Future<http.Response> _readControlPlaneResponse(
+  // Receiving headers doesn't mean the body will ever finish. Cancel the
+  // subscription on timeout, including for refresh, changes and push replies.
+  Future<http.Response> _readResponse(
     http.StreamedResponse streamed,
+    Duration timeout,
   ) async {
     final iterator = StreamIterator<List<int>>(streamed.stream);
     final body = BytesBuilder(copy: false);
     final stopwatch = Stopwatch()..start();
     try {
       while (true) {
-        final remaining = controlPlaneResponseBodyTimeout - stopwatch.elapsed;
+        final remaining = timeout - stopwatch.elapsed;
         if (remaining <= Duration.zero) {
-          throw TimeoutException('Control-plane response body timed out.');
+          throw TimeoutException('Response body timed out.', timeout);
         }
         if (!await iterator.moveNext().timeout(remaining)) break;
         body.add(iterator.current);

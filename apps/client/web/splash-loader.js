@@ -463,7 +463,7 @@
     state.failed = code || "startup";
     stopAnimation();
     var attempts = readReloadAttempts();
-    if (attempts >= MAX_AUTO_RELOADS) {
+    if (window.navigator.onLine === false || attempts >= MAX_AUTO_RELOADS) {
       showStartFailure();
       return;
     }
@@ -507,12 +507,15 @@
     maybeRelease();
   });
 
-  // If the bridge never arrives (e.g. the app stalls before its first real
-  // page), never hold the splash forever.
+  // If the bundle or renderer stalls before Flutter paints, keep a reload
+  // action on screen. A late real frame can still take over.
   window.setTimeout(function () {
-    if (state.authResolved === null && !state.released) {
-      state.firstFrame = true;
-      if (state.resourcesSettled) releaseSplash();
+    if (state.released || state.failed) return;
+    if (!state.firstFrame && state.authResolved === null) {
+      stopAnimation();
+      showStartFailure();
+    } else {
+      releaseSplash();
     }
   }, FALLBACK_RELEASE_MS);
 

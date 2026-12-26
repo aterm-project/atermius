@@ -7867,6 +7867,9 @@ class AppLocalizationsRu extends AppLocalizations {
       'Внешние зашифрованные резервные копии';
 
   @override
+  String get offlineHostDirectory => 'Сохранённые хосты · Только чтение';
+
+  @override
   String get offline => 'Офлайн';
 
   @override

@@ -52,6 +52,10 @@ void main(List<String> arguments) {
   final manifest = jsonEncode({
     'version': 1,
     'build_id': buildId,
+    // The CDN may inject its own per-request script into HTML. Supply the
+    // original page inside this immutable JSON and verify it like any file.
+    if (sorted.containsKey('index.html'))
+      'index_html': File('${root.path}/index.html').readAsStringSync(),
     'files': sorted,
   });
   for (final name in [manifestName, versionedName]) {
@@ -157,7 +161,10 @@ void _versionBrowserEntrypoints(
     final splashName = 'splash-loader.$buildId.js';
     version.copySync('${root.path}/$versionName');
     File('${root.path}/$splashName').writeAsStringSync(
-      splash.readAsStringSync().replaceFirst('"version.json"', '"$versionName"'),
+      splash
+          .readAsStringSync()
+          .replaceFirst('"version.json"', '"$versionName"')
+          .replaceAll('path: "assets/', 'path: "builds/$buildId/assets/'),
     );
     indexHtml = indexHtml.replaceFirst(
       'src="splash-loader.js"',

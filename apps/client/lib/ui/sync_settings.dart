@@ -186,7 +186,7 @@ class _SyncSettingsViewState extends State<SyncSettingsView> {
         summary.preference == AutomaticSyncPreferenceState.ready &&
         summary.automaticEnabled;
     final running = _requested || summary.syncNowRunning;
-    final busy = running || summary.syncing;
+    final busy = running || (summary.syncing && summary.status != 'offline');
     final result = _resultScope == summary.scopeKey ? _result : null;
     final resultMessage = result == null || running
         ? null

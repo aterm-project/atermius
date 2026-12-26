@@ -141,6 +141,8 @@ async function atermiusStartBundleCache() {
 // A stored bundle that cannot start must not lock the user out: drop the
 // cache once and load from the server.
 async function atermiusRecoverFromCachedBundleFailure() {
+  // A disconnected browser cannot replace the last verified build.
+  if (navigator.onLine === false) return false;
   const key = 'atermius.bundle-cache-recovery.v1';
   try {
     if (!navigator.serviceWorker?.controller) return false;
@@ -277,7 +279,7 @@ async function loadAtermiusFlutter() {
   window.addEventListener('error', (event) => {
     const target = event.target;
     if (target instanceof HTMLScriptElement &&
-        /\/main\.dart\.(?:js|mjs)(?:\?|$)/.test(target.src)) {
+        /\/main\.dart\.(?:[A-Za-z0-9_-]+\.)?(?:js|mjs)(?:\?|$)/.test(target.src)) {
       console.error('Atermius app bundle failed to load');
       atermiusRecoverFromCachedBundleFailure().then((recovering) => {
         if (!recovering) splash?.fail?.('bundle-load');

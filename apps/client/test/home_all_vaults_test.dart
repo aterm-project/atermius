@@ -70,6 +70,7 @@ class _App extends AppController {
   Completer<void>? gate;
   Completer<void>? personalGate;
   bool failTeam = false;
+  bool offline = false;
   bool running = false;
   @override
   String? hostSortScopeFor(String? vaultId) => vaultId;
@@ -87,6 +88,7 @@ class _App extends AppController {
     loaded.add(vault.id);
     if (vault.id == 'imported') await personalGate?.future;
     await gate?.future;
+    if (offline && pull) throw TimeoutException('connection lost');
     if (vault == team && failTeam) throw StateError('lost access');
     return (
       vault: vault,
@@ -491,6 +493,20 @@ void main() {
     expect(app.allHomeVaults, isFalse);
     expect(app.otherHomeVaults, isEmpty);
   });
+  test(
+    'Home falls back to the local catalog only for transport failures',
+    () async {
+      await app.selectHomeVault(null);
+      app.offline = true;
+      await app.refreshHomeVaults(manual: true);
+      expect(app.loaded, [team.id, team.id]);
+      expect(app.homeVaultFailures, isEmpty);
+      expect(app.visibleHomeVaultsLoading, isFalse);
+      expect(app.syncDisplayStatus, 'offline');
+      expect(app.otherHomeVaults.single.hosts.single, teamHost);
+    },
+  );
+
   test('a refused refresh drops old team cards', () async {
     await app.selectHomeVault(null);
     await app.refreshHomeVaults();

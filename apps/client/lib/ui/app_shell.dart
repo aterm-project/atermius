@@ -5481,7 +5481,22 @@ class _HostsPageState extends State<_HostsPage>
               ),
             ),
             const SizedBox(height: 12),
-            if (mixed && app.visibleHomeVaultsLoading)
+            if (app.syncDisplayStatus == 'offline')
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.cloud_off_outlined,
+                      color: context.palette.orange,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(child: Text(context.l10n.offline)),
+                  ],
+                ),
+              )
+            else if (mixed && app.visibleHomeVaultsLoading)
               const LinearProgressIndicator(minHeight: 2),
             if (mixed && app.homeVaultFailures.any(app.homeIncludesVault))
               Text(
@@ -16228,7 +16243,9 @@ class _SyncSettingsSection extends StatelessWidget {
           builder: (context, now) => StatusHero(
             icon: _syncIcon(displayStatus),
             tone: _syncColor(context, displayStatus),
-            busy: app.syncing || app.snapshotRecoveryActive,
+            busy:
+                displayStatus != 'offline' &&
+                (app.syncing || app.snapshotRecoveryActive),
             title: _title(context),
             description: _summary(context),
             facts: [

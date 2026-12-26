@@ -7335,6 +7335,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get offSiteEncryptedBackupCopies => 'オフサイトの暗号化バックアップコピー';
 
   @override
+  String get offlineHostDirectory => 'キャッシュ済みのホスト · 読み取り専用';
+
+  @override
   String get offline => 'オフライン';
 
   @override

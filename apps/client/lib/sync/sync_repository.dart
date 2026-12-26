@@ -3733,7 +3733,13 @@ class SyncRepository {
               throw StateError('Vault needs a foreground sync.');
             }
           }
-          final snapshot = await _loadRecordsWithHeadRevisionSnapshot();
+          // A local-only Home read must never wait on another HTTP request.
+          // Without a verified roster only this device can be authenticated.
+          final snapshot = await _loadRecordsWithHeadRevisionSnapshot(
+            signers: !pull && _signers.isEmpty
+                ? {identity.deviceId: identity.signing.publicKey}
+                : null,
+          );
           return snapshot.records
               .where((row) => row['type'] == 'host' || row['type'] == 'group')
               .toList(growable: false);

@@ -12,6 +12,7 @@ import 'package:aterm_client/auth/session_startup.dart';
 import 'package:aterm_client/crypto/vault_crypto.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
+import 'package:aterm_client/storage/offline_host_directory.dart';
 import 'package:aterm_client/storage/wallpaper_store.dart';
 import 'package:aterm_client/sync/wallpaper_sync.dart';
 import 'package:drift/native.dart';
@@ -38,6 +39,9 @@ SessionCredentials _credentials({
 
 class _Store extends ClientSecureStore {
   SessionResumeHint? hint = _hint;
+  OfflineHostDirectory? directory;
+  @override
+  Future<OfflineHostDirectory?> offlineHosts(String baseUrl) async => directory;
   late SessionSnapshotRead snapshot;
   int pendingWrites = 0;
   int readyWrites = 0;
@@ -348,6 +352,74 @@ void main() {
       expect(controller.authenticated, isTrue);
       expect(controller.workspaceLocked, isTrue);
       expect(api.refreshes, 0);
+    },
+  );
+
+  testWidgets(
+    'a stalled check yields to the cached directory and retries in place',
+    (tester) async {
+      store.directory = const OfflineHostDirectory('My Vault', [
+        (name: 'Office', address: 'office.example', port: 22, protocol: 'ssh'),
+        (
+          name: 'Backup',
+          address: 'backup.example',
+          port: 3389,
+          protocol: 'rdp',
+        ),
+      ]);
+      api.profileGate = Completer<void>();
+      await tester.pumpWidget(AtermiusApp(controller: controller));
+      await tester.pump();
+      expect(api.profiles, 1);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump();
+      expect(find.text('Offline'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.text('Office'), findsOneWidget);
+      expect(controller.session, isNull);
+      expect(controller.identity, isNull);
+      await tester.enterText(find.byType(TextField), 'backup');
+      await tester.pump();
+      expect(find.text('Office'), findsNothing);
+      expect(find.text('Backup'), findsOneWidget);
+      api.profileGate!.completeError(TimeoutException('interrupted'));
+      await tester.pump();
+      api.profileGate = Completer<void>();
+      await tester.pump(const Duration(seconds: 3));
+      expect(api.profiles, 2);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.text('Backup'), findsOneWidget);
+      expect(find.text('Office'), findsNothing);
+      await controller.restoreLastServer();
+      expect(api.profiles, 2);
+      api.profileGate!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(controller.waitingForSessionRestore, isFalse);
+      expect(controller.offlineHosts, isNull);
+      expect(controller.workspaceLocked, isTrue);
+      expect(find.text('Workspace locked'), findsOneWidget);
+      await tester.runAsync(() => controller.closeWorkspace());
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'cancel stops offline retries without erasing the saved session',
+    (tester) async {
+      api.offline = TimeoutException('connection lost');
+      await tester.pumpWidget(AtermiusApp(controller: controller));
+      await tester.pump();
+      expect(controller.waitingForSessionRestore, isTrue);
+      controller.cancelSessionRestoreRetry();
+      api.offline = null;
+      await tester.pump(const Duration(seconds: 40));
+      expect(controller.waitingForSessionRestore, isFalse);
+      expect(api.profiles, 0);
+      expect(store.hint, _hint);
+      await tester.runAsync(() => controller.closeWorkspace());
+      await tester.pumpWidget(const SizedBox.shrink());
     },
   );
 

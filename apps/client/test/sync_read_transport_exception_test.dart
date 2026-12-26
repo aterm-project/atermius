@@ -238,6 +238,35 @@ void main() {
   });
 
   test(
+    'stalled sync and refresh bodies are cancelled without replaying writes',
+    () async {
+      var cancels = 0;
+      var requests = 0;
+      final api = ApiClient(
+        client: _StreamedResponseClient((_) {
+          requests++;
+          return StreamController<List<int>>(onCancel: () => cancels++).stream;
+        }),
+        baseUrl: 'https://sync-read-classifier.test',
+        controlPlaneResponseBodyTimeout: const Duration(milliseconds: 10),
+        responseBodyTimeout: const Duration(milliseconds: 10),
+      );
+      addTearDown(api.close);
+      await expectLater(
+        api.changes(_vaultId),
+        throwsA(isA<TimeoutException>()),
+      );
+      await expectLater(api.refresh('token'), throwsA(isA<TimeoutException>()));
+      await expectLater(
+        api.push(_vaultId, const {}),
+        throwsA(isA<TimeoutException>()),
+      );
+      expect(requests, 3);
+      expect(cancels, 3);
+    },
+  );
+
+  test(
     'auth, device, membership, epoch and CAS HTTP errors stay fail-closed',
     () async {
       const cases = <({int status, String code})>[

@@ -73,6 +73,7 @@ import 'ui/device_code_login_panel.dart';
 import 'ui/local_profile_flow.dart';
 import 'ui/local_vault_import_card.dart';
 import 'ui/locked_workspace_screen.dart';
+import 'ui/offline_workspace_screen.dart';
 import 'l10n/l10n.dart';
 import 'storage/app_language_store.dart';
 import 'storage/app_theme_store.dart';
@@ -1487,6 +1488,30 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
     return AnimatedBuilder(
       animation: controller,
       builder: (context, _) {
+        if (controller.waitingForSessionRestore) {
+          if (kIsWeb) reportSplashAuthResolution('anon');
+          final checking = controller.restoringStoredSession;
+          final localAvailable =
+              !serverHostedClient &&
+              widget.filesLaunch == null &&
+              widget.movedTab == null &&
+              widget.crypto != null &&
+              (_localCatalog != null ||
+                  widget.localProfileCatalogInitializer != null);
+          return _withModeSettings(
+            context,
+            OfflineWorkspaceScreen(
+              directory: controller.offlineHosts,
+              onRetry: checking ? null : controller.restoreLastServer,
+              onCancel: checking ? null : controller.cancelSessionRestoreRetry,
+              // A temporary fallback must not change the default on next launch.
+              onLocal: localAvailable
+                  ? () => _enterLocalMode(remember: false)
+                  : null,
+              localError: _localError,
+            ),
+          );
+        }
         if (controller.restoringStoredSession) {
           return _serverStartupSurface;
         }
@@ -1503,40 +1528,6 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
             controller.stage == ClientStage.workspace && !deviceLogin
                 ? (controller.workspaceLocked ? 'locked' : 'workspace')
                 : 'anon',
-          );
-        }
-        if (controller.waitingForSessionRestore) {
-          return _withModeSettings(
-            context,
-            Scaffold(
-              body: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.cloud_off_outlined, size: 36),
-                      const SizedBox(height: 16),
-                      Text(
-                        context.l10n.couldntConnectToTheServer,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(context.l10n.sessionReconnectAutomatic),
-                      const SizedBox(height: 20),
-                      FilledButton(
-                        onPressed: controller.restoreLastServer,
-                        child: Text(context.l10n.retry),
-                      ),
-                      TextButton(
-                        onPressed: controller.cancelSessionRestoreRetry,
-                        child: Text(context.l10n.cancel2),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
           );
         }
         if (controller.stage == ClientStage.workspace) {

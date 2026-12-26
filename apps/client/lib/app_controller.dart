@@ -101,6 +101,8 @@ import 'terminal/shell_history_completion.dart';
 import 'storage/client_database.dart';
 import 'storage/database_quarantine.dart';
 import 'storage/secure_store.dart';
+import 'storage/offline_host_directory.dart';
+import 'api/browser_offline_signal.dart';
 import 'storage/sync_preference_store.dart';
 import 'sync/auto_sync.dart';
 import 'mobile_push/mobile_push_registration.dart';
@@ -1194,6 +1196,19 @@ class AppController extends ChangeNotifier {
         insecure: api?.insecureServer,
       ),
     );
+    _stopConnectivityListener = listenToBrowserConnectivity((online) {
+      if (_controllerDisposed) return;
+      if (online && waitingForSessionRestore) {
+        unawaited(restoreLastServer());
+      } else if (online && authenticated && !restoringStoredSession) {
+        unawaited(_automaticSync.foregroundResumed());
+      } else if (!online &&
+          restoringStoredSession &&
+          _restoreDeadline != null) {
+        _showOfflineRestore(serverUrl);
+      }
+      notifyListeners();
+    });
     databaseQuarantineRegistry.addListener(_onDatabaseQuarantineChanged);
     addListener(_syncHostActivity);
     addListener(_syncTerminalJoin);
@@ -3897,6 +3912,7 @@ class AppController extends ChangeNotifier {
   String? adminAccountSessionActionBusyId;
   int _adminAccountSessionsRequestGeneration = 0;
   final Map<String, TerminalTabSession> _terminalTabs = {};
+  late final void Function() _stopConnectivityListener;
   bool _controllerDisposed = false;
   final List<String> _terminalTabOrder = [];
   String? _activeTerminalTabId;
@@ -4062,8 +4078,36 @@ class AppController extends ChangeNotifier {
   DateTime? lastSuccessfulSyncAt;
   String? syncCheckpointServerGeneration;
 
+  // Local edits can change the checkpoint to 'pending' while the server is
+  // still unreachable. Keep connectivity separate from that durable state.
+  Object? _offlineScope;
+  bool get _offline => browserReportsOffline || _offlineScope == authScopeToken;
+
+  String _syncFailureStatus(Object error) {
+    if (isConnectionFailure(error)) {
+      _offlineScope = authScopeToken;
+      return 'offline';
+    }
+    if (error is ApiException) {
+      _offlineScope = null;
+      return error.code.toLowerCase();
+    }
+    return 'retry_wait';
+  }
+
   /// A successful transfer can still leave records this client cannot display.
   String get syncDisplayStatus {
+    if (_offline &&
+        const {
+          'idle',
+          'syncing',
+          'pending',
+          'retry_wait',
+          'offline',
+          'read_only',
+        }.contains(syncStatus)) {
+      return 'offline';
+    }
     if (snapshotRecoveryActive) return 'snapshot_recovering';
     if (syncing) return 'syncing';
     if (syncStatus == 'idle' || syncStatus == 'read_only') {
@@ -4652,22 +4696,62 @@ class AppController extends ChangeNotifier {
 
   Timer? _restoreRetry;
   int _restoreRetrySeconds = 3;
-  bool get waitingForSessionRestore => _restoreRetry != null;
+  // Keep the offline view mounted while a retry is in flight. A slow
+  // request can finish normally, without a second concurrent token rotation.
+  Timer? _restoreDeadline;
+  bool _restoreOffline = false;
+  bool get waitingForSessionRestore => _restoreOffline;
+  OfflineHostDirectory? offlineHosts;
+  int _directoryRead = 0;
 
-  void cancelSessionRestoreRetry() {
+  void _showOfflineRestore(String? base) {
+    if (_controllerDisposed) return;
+    _restoreOffline = true;
+    final read = ++_directoryRead;
+    if (base == null) {
+      offlineHosts = null;
+    } else {
+      unawaited(_readOfflineHosts(base, read));
+    }
+    notifyListeners();
+  }
+
+  Future<void> _readOfflineHosts(String base, int read) async {
+    OfflineHostDirectory? directory;
+    try {
+      directory = await secureStore.offlineHosts(base);
+    } on Object {
+      // A missing or damaged cache never prevents online verification.
+    }
+    if (_controllerDisposed || read != _directoryRead || !_restoreOffline) {
+      return;
+    }
+    offlineHosts = directory;
+    notifyListeners();
+  }
+
+  void _endOfflineRestore() {
+    _restoreDeadline?.cancel();
+    _restoreDeadline = null;
     _restoreRetry?.cancel();
     _restoreRetry = null;
     _restoreRetrySeconds = 3;
+    _restoreOffline = false;
+    ++_directoryRead;
+    offlineHosts = null;
+  }
+
+  void cancelSessionRestoreRetry() {
+    if (restoringStoredSession) return;
+    _endOfflineRestore();
     notifyListeners();
   }
 
   bool _serverUnavailable(Object error) =>
-      error is ApiTransportException ||
-      error is SyncReadTransportUnavailableException ||
-      error is http.ClientException ||
-      error is TimeoutException ||
+      isConnectionFailure(error) ||
       (error is ApiException &&
           !error.rejectsSession &&
+          error.code != 'VAULT_ACCESS_REVOKED' &&
           (error.isRetryable ||
               error.statusCode == 401 ||
               error.statusCode == 403 ||
@@ -4675,38 +4759,19 @@ class AppController extends ChangeNotifier {
 
   // Keep the sign-in form out of the way while a saved session awaits
   // verification. A retry always repeats instance pinning and the live check.
-  Future<void> _waitForSessionRestore(String base) async {
+  void _waitForSessionRestore(String? base) {
     final generation = authScopeToken;
-    try {
-      final hint = await secureStore.sessionResumeHint(base);
-      if (hint == null) return;
-      final snapshot = await secureStore.readSessionSnapshot(
-        base,
-        hint.username,
-        hint.deviceId,
-      );
-      final saved = snapshot.credentials;
-      if (_controllerDisposed ||
-          authScopeToken != generation ||
-          session != null ||
-          saved == null ||
-          saved.accountId != hint.accountId ||
-          saved.deviceId != hint.deviceId) {
-        return;
+    errorMessage = currentL10n.couldntConnectToTheServer;
+    _showOfflineRestore(base);
+    _restoreRetry = Timer(Duration(seconds: _restoreRetrySeconds), () {
+      _restoreRetry = null;
+      if (!_controllerDisposed &&
+          authScopeToken == generation &&
+          session == null) {
+        unawaited(restoreLastServer());
       }
-      errorMessage = currentL10n.couldntConnectToTheServer;
-      _restoreRetry = Timer(Duration(seconds: _restoreRetrySeconds), () {
-        _restoreRetry = null;
-        if (!_controllerDisposed &&
-            authScopeToken == generation &&
-            session == null) {
-          unawaited(restoreLastServer());
-        }
-      });
-      _restoreRetrySeconds = (_restoreRetrySeconds * 2).clamp(3, 30);
-    } catch (_) {
-      // Unreadable local storage cannot establish a resumable session.
-    }
+    });
+    _restoreRetrySeconds = (_restoreRetrySeconds * 2).clamp(3, 30);
   }
 
   Future<void> restoreLastServer() async {
@@ -4720,24 +4785,34 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     try {
       final saved = await secureStore.lastServerSelection();
-      if (saved != null) unawaited(_readLastDeviceAccount(saved.baseUrl));
+      if (_controllerDisposed) return;
+      if (saved != null &&
+          (!serverHostedClient ||
+              serverOriginOf(saved.baseUrl) == serverHostedOrigin)) {
+        resumeBase = saved.baseUrl;
+        unawaited(_readLastDeviceAccount(saved.baseUrl));
+      }
+      if (resumeBase != null || serverHostedClient) {
+        serverUrl = resumeBase ?? serverHostedOrigin;
+        if (browserReportsOffline) {
+          _showOfflineRestore(resumeBase);
+        } else if (!_restoreOffline) {
+          _restoreDeadline = Timer(const Duration(seconds: 4), () {
+            if (restoringStoredSession) _showOfflineRestore(resumeBase);
+          });
+        }
+      }
       if (serverHostedClient) {
         // The browser build signs in to the server it was served by, never
         // to an address remembered from somewhere else. A session saved for
         // another address is left alone and simply not used here.
-        final origin = serverHostedOrigin;
-        final sameServer =
-            saved != null && serverOriginOf(saved.baseUrl) == origin;
-        serverUrl = sameServer ? saved.baseUrl : origin;
-        if (sameServer) resumeBase = saved.baseUrl;
         await configureHostedServer(showBusy: false);
-        if (sameServer) await _restoreStoredSessionLocked();
+        if (resumeBase != null) await _restoreStoredSessionLocked();
         storedSessionChecked = true;
         return;
       }
       serverUrl = saved?.baseUrl;
       if (saved != null) {
-        resumeBase = saved.baseUrl;
         // The insecure-option choice is restored only together with the exact
         // address it was saved for.
         if (saved.allowInsecure) {
@@ -4751,6 +4826,7 @@ class AppController extends ChangeNotifier {
       }
       storedSessionChecked = true;
     } on Object catch (error) {
+      if (_controllerDisposed) return;
       if (pendingInstanceIdentityRecovery != null) {
         errorMessage = _instanceIdentityRecoveryMessage;
         notifyListeners();
@@ -4763,9 +4839,12 @@ class AppController extends ChangeNotifier {
         notifyListeners();
         return;
       }
-      if (resumeBase != null && _serverUnavailable(error)) {
-        await _waitForSessionRestore(resumeBase);
-        if (waitingForSessionRestore) return;
+      if (session == null &&
+          (resumeBase != null || serverHostedClient) &&
+          _serverUnavailable(error)) {
+        // An HTTP denial is not permission to display the cached directory.
+        _waitForSessionRestore(isConnectionFailure(error) ? resumeBase : null);
+        return;
       }
       // Keep implementation or platform details out of user-visible startup
       // errors. A storage failure should leave the server onboarding screen
@@ -4780,7 +4859,9 @@ class AppController extends ChangeNotifier {
       };
       notifyListeners();
     } finally {
-      if (!waitingForSessionRestore) _restoreRetrySeconds = 3;
+      _restoreDeadline?.cancel();
+      _restoreDeadline = null;
+      if (_restoreRetry == null) _endOfflineRestore();
       restoringStoredSession = false;
       if (!_controllerDisposed) notifyListeners();
     }
@@ -4836,13 +4917,16 @@ class AppController extends ChangeNotifier {
       accountId: hint.accountId,
       deviceId: hint.deviceId,
     );
+    String? checkedToken;
     Future<SessionSnapshotRead> read() async {
       if (!isCurrent()) throw const SessionRecoveryRequiredException();
-      return secureStore.readSessionSnapshot(
+      final snapshot = await secureStore.readSessionSnapshot(
         client.baseUrl,
         hint.username,
         hint.deviceId,
       );
+      checkedToken ??= snapshot.credentials?.refreshToken;
+      return snapshot;
     }
 
     final coordinator = SessionRefreshCoordinator(
@@ -4877,6 +4961,7 @@ class AppController extends ChangeNotifier {
         readSnapshot: read,
         verify: (credentials) async {
           if (!isCurrent()) throw const SessionRecoveryRequiredException();
+          checkedToken = credentials.refreshToken;
           client.accessToken = credentials.accessToken;
           final profile = await client.accountProfile();
           if (!isCurrent() ||
@@ -4920,24 +5005,51 @@ class AppController extends ChangeNotifier {
         noticeMessage = currentL10n.theSignInSessionWasRestored;
         notifyListeners();
       });
-      if (verifiedProfile != null) {
-        await _restoreRememberedWorkspace(
-          client,
-          verifiedProfile!,
-          authGeneration,
-        );
-      }
     } catch (error) {
-      if (isCurrent()) {
-        client.accessToken = null;
-        if (_serverUnavailable(error)) rethrow;
-        // The sign-in form is already the fallback for an unusable session.
-        // Keep explicit login errors and security prompts separate.
-        noticeMessage = null;
-        notifyListeners();
-      } else {
+      if (!isCurrent()) {
         _restoreCurrentApiAccessToken(client);
+        return;
       }
+      client.accessToken = null;
+      if (_serverUnavailable(error)) rethrow;
+      // An explicit rejection or an identity mismatch must also retire the
+      // last directory. A newer login in another window owns its own cache.
+      await _discardOfflineHosts(client, hint, checkedToken);
+      if (!isCurrent()) return;
+      noticeMessage = null;
+      notifyListeners();
+      return;
+    }
+    if (verifiedProfile != null) {
+      await _restoreRememberedWorkspace(
+        client,
+        verifiedProfile!,
+        authGeneration,
+        hint,
+      );
+    }
+  }
+
+  Future<void> _discardOfflineHosts(
+    ApiClient client,
+    SessionResumeHint hint,
+    String? expectedRefreshToken,
+  ) async {
+    if (expectedRefreshToken == null) return;
+    try {
+      await _sessionRefreshLock.run(() async {
+        final latest = await secureStore.readSessionSnapshot(
+          client.baseUrl,
+          hint.username,
+          hint.deviceId,
+        );
+        if (latest.credentials?.accountId == hint.accountId &&
+            latest.credentials?.refreshToken == expectedRefreshToken) {
+          await secureStore.clearOfflineHosts(client.baseUrl);
+        }
+      });
+    } on Object {
+      // Cache cleanup must not interfere with signing in again.
     }
   }
 
@@ -4959,6 +5071,81 @@ class AppController extends ChangeNotifier {
       'envelope_version': profile.accountKeyEnvelopeVersion,
       'envelope_sha256': base64Encode(digest.bytes),
     };
+  }
+
+  int _offlineWrite = 0;
+  Object? _lastOfflineWrite;
+
+  // Only a verified, unlocked workspace can replace the directory. Keep
+  // credentials, private keys and SSH trust out of this display cache.
+  Future<void> _cacheOfflineHosts({bool force = false}) async {
+    final client = api;
+    final profile = account;
+    final auth = session;
+    final info = instance;
+    final username = _authenticatedUsername;
+    if (client == null ||
+        auth == null ||
+        profile == null ||
+        username == null ||
+        info == null ||
+        info.signingPublicKey.isEmpty ||
+        workspaceLocked ||
+        identity?.deviceId != auth.deviceId ||
+        profile.accountId != auth.accountId ||
+        profile.deviceId != auth.deviceId ||
+        _accountKey == null ||
+        vaultRecordsLoadedFor != activeVault?.id) {
+      return;
+    }
+    final generation = authScopeToken;
+    final vault = activeVault;
+    final write = ++_offlineWrite;
+    bool current() =>
+        !_controllerDisposed &&
+        write == _offlineWrite &&
+        authScopeToken == generation &&
+        identical(activeVault, vault) &&
+        identical(session, auth) &&
+        identical(api, client) &&
+        !workspaceLocked;
+    try {
+      final directory =
+          vault != null && vault.status == 'active' && hosts.isNotEmpty
+          ? OfflineHostDirectory.capture(currentVaultName, hosts).encode()
+          : null;
+      final digest = directory == null
+          ? null
+          : base64Encode(
+              (await cryptography.Sha256().hash(utf8.encode(directory))).bytes,
+            );
+      final marker = (generation, vault?.id, digest);
+      if (!current() || (!force && marker == _lastOfflineWrite)) return;
+      final binding = await _rememberedKeyBinding(profile);
+      if (binding == null || !current()) return;
+      await _sessionRefreshLock.run(() async {
+        if (!current()) return;
+        final latest = await secureStore.readSessionCredentials(
+          client.baseUrl,
+          username,
+          auth.deviceId,
+        );
+        if (!current() || latest?.refreshToken != auth.refreshToken) return;
+        if (directory == null) {
+          await secureStore.clearOfflineHosts(client.baseUrl);
+        } else {
+          await secureStore.saveOfflineHosts(
+            client.baseUrl,
+            binding: binding,
+            signingPublicKey: info.signingPublicKey,
+            directory: directory,
+          );
+        }
+        if (current()) _lastOfflineWrite = marker;
+      });
+    } on Object {
+      // This optional projection cannot prevent edits, unlock or sync.
+    }
   }
 
   Future<void> _rememberAccountKey() async {
@@ -5001,6 +5188,7 @@ class AppController extends ChangeNotifier {
           accountKey: key,
         );
       });
+      await _cacheOfflineHosts(force: true);
     } catch (_) {
       // OS keychain availability must not prevent a successful manual unlock.
     }
@@ -5010,6 +5198,7 @@ class AppController extends ChangeNotifier {
     ApiClient client,
     AccountProfile profile,
     int generation,
+    SessionResumeHint hint,
   ) async {
     final auth = session;
     if (auth == null) return;
@@ -5031,9 +5220,15 @@ class AppController extends ChangeNotifier {
         client.baseUrl,
         binding: binding,
       );
-      if (key == null || !current()) return;
+      if (!current()) return;
+      if (key == null) {
+        await _discardOfflineHosts(client, hint, auth.refreshToken);
+        return;
+      }
       device = await secureStore.loadDevice(client.baseUrl, crypto);
-      if (device == null || device.deviceId != auth.deviceId || !current()) {
+      if (!current()) return;
+      if (device == null || device.deviceId != auth.deviceId) {
+        await _discardOfflineHosts(client, hint, auth.refreshToken);
         return;
       }
       // Recheck after keychain I/O under the same lock as logout and rotation.
@@ -5065,7 +5260,23 @@ class AppController extends ChangeNotifier {
       await _finishUnlockedWorkspace();
       completed = true;
       noticeMessage = null;
-    } catch (_) {
+    } catch (error) {
+      if (installedKey && current() && _serverUnavailable(error)) {
+        // The live account check succeeded, but hydration lost the network.
+        // Retire the partial workspace without deleting the saved login.
+        final cleared = await _clearLocalAuthenticatedState(
+          expectedSession: auth,
+          expectedApi: client,
+          expectedBase: client.baseUrl,
+          expectedUsername: _authenticatedUsername,
+          removeMobilePushEndpoint: false,
+          preserveStoredSession: true,
+        );
+        if (cleared) rethrow;
+      }
+      if (current()) {
+        await _discardOfflineHosts(client, hint, auth.refreshToken);
+      }
       // A missing or stale native record leaves manual unlock available.
     } finally {
       if (installedKey &&
@@ -5163,6 +5374,10 @@ class AppController extends ChangeNotifier {
               : apiClientFactoryForTesting?.call(normalized)) ??
           ApiClient(baseUrl: normalized, allowInsecure: allowInsecure);
       final candidateInfo = await candidate.fetchInstance();
+      if (_controllerDisposed) {
+        candidate.close();
+        return;
+      }
       final ServerIdentityPin? previousPin;
       try {
         previousPin = await _verifyInstanceIdentity(
@@ -5173,6 +5388,10 @@ class AppController extends ChangeNotifier {
         final fingerprint = await publicKeyFingerprint(
           candidateInfo.signingPublicKey,
         );
+        if (_controllerDisposed) {
+          candidate.close();
+          return;
+        }
         _pendingInstanceReplacementApi = candidate;
         pendingInstanceReplacement = PendingInstanceReplacement(
           baseUrl: candidate.baseUrl,
@@ -5183,6 +5402,10 @@ class AppController extends ChangeNotifier {
         );
         candidate = null;
         rethrow;
+      }
+      if (_controllerDisposed) {
+        candidate.close();
+        return;
       }
       if (previousPin != null) {
         await _retainPendingInstanceIdentityRecovery(
@@ -6215,6 +6438,7 @@ class AppController extends ChangeNotifier {
     await _buildRepository();
     if (activeVault == null) {
       _clearVaultWorkspaceProjection();
+      unawaited(_cacheOfflineHosts());
     } else {
       await reloadRecords();
       await refreshSyncStatus();
@@ -7500,7 +7724,9 @@ class AppController extends ChangeNotifier {
   bool homeVaultsLoading = false;
   final _loadingHomeVaults = <String>{};
   bool get visibleHomeVaultsLoading =>
-      homeVaultsLoading && _loadingHomeVaults.any(homeIncludesVault);
+      !_offline &&
+      homeVaultsLoading &&
+      _loadingHomeVaults.any(homeIncludesVault);
   final _homeCatalog = <String, HomeVaultHosts>{};
   final homeVaultFailures = <String>{};
 
@@ -7633,10 +7859,18 @@ class AppController extends ChangeNotifier {
       while (current() && index < pending.length) {
         final vault = pending[index++];
         try {
-          final catalog = await loadHomeVault(
-            vault,
-            pull: manual || automaticSyncActive,
-          );
+          final pull = manual || (automaticSyncActive && !_offline);
+          HomeVaultHosts catalog;
+          try {
+            catalog = await loadHomeVault(vault, pull: pull);
+          } catch (error) {
+            // Authentication, membership and integrity errors must still drop
+            // the cards. Only a transport outage can use the local projection.
+            if (!current() || !pull || !isConnectionFailure(error)) rethrow;
+            _offlineScope = authScopeToken;
+            notifyListeners();
+            catalog = await loadHomeVault(vault, pull: false);
+          }
           if (!current()) return;
           _homeCatalog[vault.id] = catalog;
         } catch (_) {
@@ -8272,6 +8506,7 @@ class AppController extends ChangeNotifier {
       return time == 0 ? a.id.compareTo(b.id) : time;
     });
     _traceSafeTeamLifecycle('records.notify.start');
+    unawaited(_cacheOfflineHosts());
     notifyListeners();
     _traceSafeTeamLifecycle('records.notify.done');
   }
@@ -13109,6 +13344,7 @@ class AppController extends ChangeNotifier {
     try {
       lockedInboxReceivedCount = await activeReceiver.receive();
       if (workspaceLocked && identical(_lockedSyncReceiver, activeReceiver)) {
+        _offlineScope = null;
         syncStatus = 'locked_ready';
         _syncPassCompletions++;
       }
@@ -13133,7 +13369,7 @@ class AppController extends ChangeNotifier {
       if (!background) rethrow;
     } catch (error) {
       if (workspaceLocked && identical(_lockedSyncReceiver, activeReceiver)) {
-        syncStatus = 'retry_wait';
+        syncStatus = _syncFailureStatus(error);
         errorMessage = background ? null : friendlyError(error);
       }
       if (!background) rethrow;
@@ -13198,9 +13434,7 @@ class AppController extends ChangeNotifier {
           if (initialSelectionGeneration != _vaultSelectionGeneration) return;
           if (!background) rethrow;
           if (authenticated && stage == ClientStage.workspace) {
-            syncStatus = error is ApiException
-                ? error.code.toLowerCase()
-                : 'retry_wait';
+            syncStatus = _syncFailureStatus(error);
             notifyListeners();
           }
           return;
@@ -13275,9 +13509,7 @@ class AppController extends ChangeNotifier {
       } catch (error) {
         if (initialSelectionGeneration != _vaultSelectionGeneration) return;
         if (authenticated && stage == ClientStage.workspace) {
-          syncStatus = error is ApiException
-              ? error.code.toLowerCase()
-              : 'retry_wait';
+          syncStatus = _syncFailureStatus(error);
           errorMessage = background ? null : friendlyError(error);
           notifyListeners();
         }
@@ -13341,6 +13573,7 @@ class AppController extends ChangeNotifier {
     try {
       final result = await repository.synchronize();
       if (!syncIsCurrent()) return;
+      _offlineScope = null;
       _syncPassCompletions++;
       if (result.status == 'resnapshot_required' &&
           syncSelectionRequestIsCurrent() &&
@@ -13428,9 +13661,7 @@ class AppController extends ChangeNotifier {
               ? null
               : currentL10n.theVaultKeyStateStillCant;
         } else {
-          syncStatus = error is ApiException
-              ? error.code.toLowerCase()
-              : 'retry_wait';
+          syncStatus = _syncFailureStatus(error);
           if (background) {
             errorMessage = null;
           } else {
@@ -13600,6 +13831,10 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> onForegroundResumed() async {
+    if (waitingForSessionRestore) {
+      await restoreLastServer();
+      return;
+    }
     await _automaticSync.foregroundResumed();
     await _restoreMobilePushRegistration();
     if (SshKeepaliveController.instance.policy.probeOnResume) {
@@ -17292,6 +17527,10 @@ class AppController extends ChangeNotifier {
       _traceSafeTeamLifecycle('reload.load.offline_error');
       if (!loadScopeIsCurrent()) return;
       rethrow;
+    } on http.ClientException {
+      _traceSafeTeamLifecycle('reload.load.transport_error');
+      if (!loadScopeIsCurrent()) return;
+      rethrow;
     } on TimeoutException {
       _traceSafeTeamLifecycle('reload.load.timeout');
       if (!loadScopeIsCurrent()) return;
@@ -17354,7 +17593,9 @@ class AppController extends ChangeNotifier {
     // the same Vault's records back, so the selection follows the host id.
     final selectedHostIdBeforeRefresh = selectedHost?.id;
     _clearVaultWorkspaceProjection(preserveSyncStatus: true);
-    if (activeVault != null) {
+    if (activeVault == null) {
+      unawaited(_cacheOfflineHosts());
+    } else {
       _traceSafeTeamLifecycle('reload.records.start');
       await reloadRecords();
       _traceSafeTeamLifecycle('reload.records.done');
@@ -18151,6 +18392,7 @@ class AppController extends ChangeNotifier {
         _adoptRecoveredGeneration(recoveredGeneration);
       }
       _automaticSnapshotBlockedScope = null;
+      _offlineScope = null;
       syncStatus = result.status;
       pendingCount = result.pendingCount;
       receivedCount = result.receivedCount;
@@ -18178,11 +18420,7 @@ class AppController extends ChangeNotifier {
         // checkpoint. A rebuilt repository must use its verified generation.
         _adoptRecoveredGeneration(repository.serverGeneration);
       }
-      final retryable =
-          error is TimeoutException ||
-          error is ApiTransportException ||
-          error is SyncReadTransportUnavailableException ||
-          (error is ApiException && error.isRetryable);
+      final retryable = error is ApiException && error.isRetryable;
       if (error is SnapshotRedactionResurrectionException) {
         syncStatus = 'redaction_restore_conflict';
       } else if (error is SnapshotBootstrapLimitException) {
@@ -18193,6 +18431,7 @@ class AppController extends ChangeNotifier {
           ApiException(code: 'DEVICE_REVOKED' || 'VAULT_ACCESS_REVOKED') =>
             'revoked',
           ApiException(code: 'VAULT_DELETION_PENDING') => 'deletion_pending',
+          _ when isConnectionFailure(error) => _syncFailureStatus(error),
           _ when retryable ||
               repository.lastRecoveryCommitted ||
               !requiredForSync => 'retry_wait',
@@ -27510,8 +27749,7 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    _restoreRetry?.cancel();
-    _restoreRetry = null;
+    _endOfflineRestore();
     if (vaultMembershipBusy) {
       throw StateError(currentL10n.theVaultMemberKeyRotationIs2);
     }
@@ -27595,6 +27833,7 @@ class AppController extends ChangeNotifier {
     String? expectedUsername,
     bool expectedNoSession = false,
     bool removeMobilePushEndpoint = true,
+    bool preserveStoredSession = false,
   }) async {
     bool expectedStateIsCurrent() {
       if (expectedNoSession) {
@@ -27813,7 +28052,8 @@ class AppController extends ChangeNotifier {
     lastSuccessfulSyncAt = null;
     syncCheckpointServerGeneration = null;
     var shouldSignalRemoved = signalOnStorageError;
-    if (endingSession != null &&
+    if (!preserveStoredSession &&
+        endingSession != null &&
         endingBaseUrl != null &&
         endingUsername != null) {
       try {
@@ -28559,7 +28799,7 @@ class AppController extends ChangeNotifier {
 
   void _setBusy(bool value) {
     busy = value;
-    notifyListeners();
+    _notifyListenersIfAlive();
   }
 
   void _assertEditsAllowed({bool requireWritableVault = false}) {
@@ -28820,7 +29060,8 @@ class AppController extends ChangeNotifier {
     if (_controllerDisposed) return;
     final pendingSync = _activeSyncCompletion?.future;
     _controllerDisposed = true;
-    _restoreRetry?.cancel();
+    _stopConnectivityListener();
+    _endOfflineRestore();
     _terminalJoinHost?.dispose();
     if (_hostActivityStarted) hostActivity.dispose();
     _sessionLogScope.dispose();

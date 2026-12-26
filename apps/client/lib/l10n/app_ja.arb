@@ -2004,6 +2004,7 @@
   "occurredAt": "発生日時",
   "offByDefaultEnablingUploadsUp": "既定ではオフです。有効にすると、この保管庫内のホストについて既存のローカルコマンドを最大 500 件と、以降のコマンドをアップロードします。",
   "offSiteEncryptedBackupCopies": "オフサイトの暗号化バックアップコピー",
+  "offlineHostDirectory": "キャッシュ済みのホスト · 読み取り専用",
   "offline": "オフライン",
   "offlineDeviceCopiesAndExportsAre": "オフラインのデバイスのコピーやエクスポートしたファイルは削除されません。",
   "offlineDeviceCopiesAndRetainedBackups": "オフラインのデバイスのコピーや保持されたバックアップがリモートで消去されることはありません。",

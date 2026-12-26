@@ -137,14 +137,6 @@ self.addEventListener('fetch', (event) => {
 
 async function serve(event, request, relative) {
   try {
-    if (request.mode === 'navigate') {
-      try {
-        const response = await fetch(new Request(request, {cache: 'no-store'}));
-        if (response.ok) return response;
-      } catch (_) {
-        // Offline navigation can still use the last complete verified build.
-      }
-    }
     const state = await readState();
     const buildId = (request.mode !== 'navigate' && clientBuilds.get(event.clientId)) ||
       state.active;
@@ -161,6 +153,21 @@ async function serve(event, request, relative) {
     if (!expected || SKIP.test(path)) return fetch(request);
     const cache = await caches.open(CACHE_PREFIX + buildId);
     const hit = await cache.match(SCOPE + path);
+    if (request.mode === 'navigate' && hit) {
+      // A dropped connection can leave a pending navigation for minutes.
+      // Bound only the network preference, and only with a verified fallback.
+      if (self.navigator.onLine === false) return hit;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4000);
+      try {
+        const response = await fetch(request, {cache: 'no-store', signal: controller.signal});
+        if (response.ok) return response;
+      } catch (_) {
+        // Use the last complete build.
+      } finally {
+        clearTimeout(timer);
+      }
+    }
     if (hit) return hit;
     if (request.mode === 'navigate') return fetch(request);
     const fetched = await fetchVerified(cache, path, expected);
@@ -173,6 +180,16 @@ async function serve(event, request, relative) {
 // --- commands from the page ------------------------------------------------
 
 const preparing = new Map();
+
+// A stable alias can still contain a previous build at the CDN. If this
+// page uses immutable paths, only those copies belong in its offline build.
+function hasVersionedCopy(path, files, id) {
+  if (path.startsWith('assets/')) return files['builds/' + id + '/' + path] === files[path];
+  if (!/^(?:(?:main\.dart|flutter_bootstrap|startup-theme|splash-loader)\.js|version\.json)$/.test(path)) {
+    return false;
+  }
+  return Object.hasOwn(files, path.replace(/\.(js|json)$/, '.' + id + '.$1'));
+}
 
 /// The manifest at the build's own path. A CDN may keep an earlier one at the
 /// stable path. Null when the server has none there (an older bundle).
@@ -227,7 +244,22 @@ async function prepare(buildId, report) {
   const reuseFiles = reuse ? (await buildManifest(state.active)) || {} : {};
   for (const path of Object.keys(files)) {
     if (SKIP.test(path) || NETWORK_ONLY.test(path)) continue;
-    if (LAZY.test(path)) {
+    if (typeof manifest.index_html === 'string') {
+      if (path === 'index.html') {
+        const body = new TextEncoder().encode(manifest.index_html);
+        if (await sha256Hex(body) !== files[path]) throw new Error('index digest');
+        await cache.put(SCOPE + path, new Response(body, {
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        }));
+        continue;
+      }
+      if (hasVersionedCopy(path, files, buildId)) continue;
+    }
+    // The first visit loads the renderer before the worker controls the
+    // page. Keep both JS-build variants even without a previous cache.
+    const renderer = /^canvaskit\/(?:chromium\/)?canvaskit\.(?:js|wasm)$/.test(path) &&
+      files['canvaskit/canvaskit.wasm'];
+    if (LAZY.test(path) && !renderer) {
       // Keep the renderer files this browser already uses.
       if (!reuse || !(await reuse.match(SCOPE + path))) continue;
     }
