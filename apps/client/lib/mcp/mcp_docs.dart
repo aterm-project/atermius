@@ -155,6 +155,9 @@ abstract final class McpDocs {
 
   /// What a tool needs from the per-machine policy.
   static String accessOf(McpToolDefinition tool) {
+    if (tool.name == 'ssh_run_many') return 'read_write on each target machine';
+    if (tool.name == 'ssh_run_output') return 'read_only or read_write on the target machine';
+    if (tool.name == 'ssh_run_kill') return 'read_write on the target machine';
     if (tool.name == 'console_open') return 'read_write on the local device';
     final machine =
         tool.properties.containsKey('session_id') ||
@@ -429,7 +432,7 @@ abstract final class McpDocs {
 - Up to 16 requests at once; each call has a 130 s deadline (waits are capped at 120 s, `ssh_run` waits at 100 s and continues with `ssh_run_output`). A client that closes its connection cancels its call.
 - `ssh_run` commands may run up to an hour (`timeout_seconds`), 16 at a time; output not read yet is kept up to 1 MiB, a finished command for ten minutes.
 - Text results (terminal text, files, command output) are capped at 64 KiB; `terminal_read` returns at most 2000 lines; list pages hold at most 200 items (`offset`/`limit`, follow `next_offset`).
-- `sftp_read_text`/`sftp_write_text` handle UTF-8 text files up to 64 KiB; paths must be absolute.
+- `sftp_read_text`/`sftp_write_text` handle UTF-8 text files up to 64 KiB. Use `sftp_patch_text` for a unique literal replacement and `sftp_sync_directory` to preview and apply a tree of text files without deletions. All paths must be absolute.
 ''';
 
   static const _workflows = '''# Workflows
@@ -437,7 +440,7 @@ abstract final class McpDocs {
 ## Run a command on a host
 1. `ssh_run {host: "web-1", command: "systemctl is-active nginx; df -h /"}` → `output`, `exit_code`. `host` is the saved host's name, address or id; if several hosts match, the error lists their ids.
 2. Long command: `ssh_run {host, command: "apt-get -y upgrade", wait_seconds: 60, timeout_seconds: 1800}`. If the result says `running: true`, call `ssh_run_output {run_id, wait_seconds: 60}` until `running` is false; each call returns only the new output. `ssh_run_kill {run_id}` stops it.
-3. Several machines: send one `ssh_run` per host at the same time.
+3. Several machines: `ssh_run_many {hosts: ["web-1", "web-2"], command: "uptime"}`. Check each result, including errors and run IDs.
 4. First connection to a host: the new SSH host key is trusted and the command runs; `host_key_notice` and `host_keys_trusted` in the result name the key. With `host_key: "ask"`, `answer_required` means the connection asks to verify the host's SSH key and the command was not run. The message shows the fingerprint (`prompt.fingerprint`): call again with the same arguments plus `host_key: "<that fingerprint>"` and the key is trusted and the command runs. Nobody has to click in Atermius. `session_answer_prompt {session_id, prompt_id, approve: false}` refuses the key.
 5. `connecting`: the host was still connecting after about 25 seconds, or a login dialog is open over its pane; the command was not run. Call `ssh_run` again (it goes on with the same session) or look at the session (`session_wait`, `ui_snapshot {session_id}`).
 6. Input for the command goes in `stdin`; a working directory is `cd /path && …` in the command.
@@ -540,6 +543,9 @@ Tool failures come back as a normal result with `isError: true`, `structuredCont
 | `busy` | Another call is changing the same session, host or window (the message names it) | Wait for it; do not resend side effects blindly. Reads and `ssh_run` are never busy |
 | `answer_required` | `ssh_run` had to open the host and the connection asks a question (a new SSH host key with `host_key` `"ask"` or a fingerprint that does not match, or a key the user revoked); the command was not run. `session_id` and `prompt` are in the result | Call `ssh_run` again with `host_key` set to the fingerprint shown (or `"accept_new"`) to trust the key and run the command; `session_answer_prompt` to refuse. A `dangerous` prompt: ask the user |
 | `connecting` | `ssh_run` had to open the host and it is not connected yet (still connecting, or a login dialog is open); the command was not run | Call again: it goes on with the same session; `session_wait` or `ui_snapshot {session_id}` to look |
+| `duplicate_host` | A second reference resolves to the same saved host | Check the first entry in the batch. |
+| `patch_conflict` | The literal was missing or appeared more than once | Read the file again and include enough unique context. |
+| `invalid_text` | Text has NUL or exceeds 64 KiB | Use a smaller UTF-8 text file. |
 | `ambiguous_host` | Several saved hosts match the name or address given to `ssh_run` | Pass the id of the one you mean (the message lists them) |
 | `protocol_unavailable` | The host does not offer the `protocol` given to `host_connect` or `host_password_export`; the message and `protocols` list those it offers | Pass one of them, or leave `protocol` out for the default |
 | `run_unavailable` / `too_many_runs` | Unknown `run_id` (ended over ten minutes ago, or MCP restarted); 16 commands are already running | Start again; read or stop running commands first |

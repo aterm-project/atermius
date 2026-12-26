@@ -29,6 +29,7 @@ import 'mcp_terminal_text.dart';
 import 'mcp_ui.dart';
 import 'mcp_workspace.dart';
 
+part 'mcp_tools_batch.dart';
 part 'mcp_tools_desktop.dart';
 part 'mcp_tools_prompts.dart';
 part 'mcp_tools_ui.dart';
@@ -206,7 +207,16 @@ const _pattern = {'type': 'string', 'minLength': 1, 'maxLength': 256};
 const _bool = {'type': 'boolean'};
 const _idleMs = {'type': 'integer', 'minimum': 100, 'maximum': 30000};
 const _waitSeconds = {'type': 'integer', 'minimum': 1, 'maximum': 120};
+const _runOptions = {
+  'host_key': _hostKey,
+  'command': {'type': 'string', 'minLength': 1, 'maxLength': 100000},
+  'stdin': {'type': 'string', 'maxLength': 262144},
+  'timeout_seconds': {'type': 'integer', 'minimum': 1, 'maximum': 3600},
+  'wait_seconds': {'type': 'integer', 'minimum': 0, 'maximum': 100},
+  'max_output_chars': _maxOutputChars,
+};
 const mcpTools = [
+  ..._batchTools,
   mcpDocsTool,
   McpToolDefinition(
     'workspace_status',
@@ -403,16 +413,11 @@ const mcpTools = [
   ),
   McpToolDefinition(
     'ssh_run',
-    'Run a shell command on a saved host over SSH, the way `ssh host \'command\'` does, in one call. host is a host id, name or address from hosts_list (or pass session_id of an open SSH session instead); the host must offer SSH among its protocols, and its SSH protocol (port, login) is used even when its default is RDP or VNC. An open SSH connection to it is reused, otherwise its SSH protocol is opened in a tab first. The command runs through the remote login shell on a channel of its own, so it may be a whole script (several lines, pipes, here-documents), does not disturb the interactive terminal and does not change its directory; start with cd when you need one. Returns output (standard output and standard error together, in the order they arrived) and exit_code. The call waits up to wait_seconds (default 30, max 100) for the command to end; a longer command keeps running and the result has running: true and a run_id: continue with ssh_run_output, stop it with ssh_run_kill. timeout_seconds (default 120, max 3600) ends the command itself. Output over max_output_chars (default 30000) has its middle left out (truncated, omitted_chars). stdin is given to the command as its standard input. Commands on different hosts, or several on one host, may run at the same time. If the host is not connected yet and the connection meets an SSH host key that is not trusted yet (a first connection), the key is trusted and the command runs (host_key "accept_new", the default); host_keys_trusted and host_key_notice in the result say which keys were trusted, so tell the user when they care. With host_key "ask", or a fingerprint that does not match, the command is not run and the error is answer_required: its message gives the fingerprint and the session; call ssh_run again with host_key set to that fingerprint to trust the key and run the command in one call, or reject it with session_answer_prompt. You decide; nobody has to click in Atermius. A key the user revoked before is never trusted this way, and a key that differs from the trusted one fails. If connecting takes longer than about 25 seconds or a login dialog is open, the error is connecting and the command was not run: calling ssh_run again goes on with the same session, it never opens the host twice. Requires read_write access. Executes arbitrary commands; never retry automatically.',
+    'Run a shell command on a saved host over SSH, the way `ssh host \'command\'` does, in one call. host is a host id, name or address from hosts_list (or pass session_id of an open SSH session instead); the host must offer SSH among its protocols, and its SSH protocol (port, login) is used even when its default is RDP or VNC. An open SSH connection to it is reused, otherwise its SSH protocol is opened in a tab first. The command runs through the remote login shell on a channel of its own, so it may be a whole script (several lines, pipes, here-documents), does not disturb the interactive terminal and does not change its directory; start with cd when you need one. Returns stdout, stderr, merged output in arrival order and exit_code. The call waits up to wait_seconds (default 30, max 100) for the command to end; a longer command keeps running and the result has running: true and a run_id: continue with ssh_run_output, stop it with ssh_run_kill. timeout_seconds (default 120, max 3600) ends the command itself. Output over max_output_chars (default 30000) has its middle left out (truncated, omitted_chars). stdin is given to the command as its standard input. Commands on different hosts, or several on one host, may run at the same time. If the host is not connected yet and the connection meets an SSH host key that is not trusted yet (a first connection), the key is trusted and the command runs (host_key "accept_new", the default); host_keys_trusted and host_key_notice in the result say which keys were trusted, so tell the user when they care. With host_key "ask", or a fingerprint that does not match, the command is not run and the error is answer_required: its message gives the fingerprint and the session; call ssh_run again with host_key set to that fingerprint to trust the key and run the command in one call, or reject it with session_answer_prompt. You decide; nobody has to click in Atermius. A key the user revoked before is never trusted this way, and a key that differs from the trusted one fails. If connecting takes longer than about 25 seconds or a login dialog is open, the error is connecting and the command was not run: calling ssh_run again goes on with the same session, it never opens the host twice. Requires read_write access. Executes arbitrary commands; never retry automatically.',
     {
       'host': {'type': 'string', 'minLength': 1, 'maxLength': 255},
       'session_id': _id,
-      'host_key': _hostKey,
-      'command': {'type': 'string', 'minLength': 1, 'maxLength': 100000},
-      'stdin': {'type': 'string', 'maxLength': 262144},
-      'timeout_seconds': {'type': 'integer', 'minimum': 1, 'maximum': 3600},
-      'wait_seconds': {'type': 'integer', 'minimum': 0, 'maximum': 100},
-      'max_output_chars': _maxOutputChars,
+      ..._runOptions,
     },
     required: ['command'],
     mutating: true,
@@ -1094,6 +1099,8 @@ class McpToolRunner {
         return _uiCall(name, args, context);
     }
     switch (name) {
+      case 'ssh_run_many':
+        return _runMany(args, context);
       case 'ssh_run':
         return _run(args, context);
       case 'ssh_run_output':
@@ -1346,6 +1353,8 @@ class McpToolRunner {
           'output_truncated': result.outputTruncated,
           'exec_open_pending': result.execOpenPending,
         };
+      case 'sftp_sync_directory':
+        return _syncDirectory(args, context);
       case 'sftp_stat':
       case 'sftp_mkdir':
       case 'sftp_rename':
@@ -1520,12 +1529,17 @@ class McpToolRunner {
           'Safe file creation requires SFTP version 3 or newer.',
         );
       }
-      final text = args['text'] as String;
-      if (utf8.encode(text).length > mcpTextBytes) {
-        throw const McpToolException(
-          'file_too_large',
-          'Text exceeds the 64 KiB MCP limit.',
-        );
+      String checkedText(String text) {
+        if (utf8.encode(text).length > mcpTextBytes) {
+          throw const McpToolException('file_too_large', 'Text exceeds the 64 KiB MCP limit.');
+        }
+        if (text.contains('\x00')) {
+          throw const McpToolException(
+            'invalid_text',
+            'Use UTF-8 text without NUL, up to 64 KiB.',
+          );
+        }
+        return text;
       }
       late final SftpTextSaveResult result;
       if (args['mode'] == 'create') {
@@ -1535,7 +1549,7 @@ class McpToolRunner {
             'Create mode does not accept expected_sha256.',
           );
         }
-        result = await editor.saveAs(path, text);
+        result = await editor.saveAs(path, checkedText(args['text'] as String));
       } else {
         final expected = args['expected_sha256'];
         if (expected is! String ||
@@ -1559,7 +1573,10 @@ class McpToolRunner {
             bytes.fillRange(0, bytes.length, 0);
           }
           checkSession();
-          result = await editor.save(doc, text);
+          final text = name == 'sftp_patch_text'
+              ? mcpPatchText(doc.text, args['old_text'] as String, args['new_text'] as String)
+              : args['text'] as String;
+          result = await editor.save(doc, checkedText(text));
         } finally {
           doc.dispose();
         }
@@ -1901,13 +1918,15 @@ class McpToolRunner {
 
   Map<String, Object?> _runJson(
     McpRun run,
-    ({String text, int missed}) piece,
+    McpOutputPiece piece,
     int maxChars,
   ) {
     final shown = mcpElide(piece.text, maxChars);
     return {
       ...run.statusJson(),
       'output': shown.text,
+      'stdout': mcpElide(piece.stdout, maxChars).text,
+      'stderr': mcpElide(piece.stderr, maxChars).text,
       if (shown.omitted > 0) ...{
         'truncated': true,
         'omitted_chars': shown.omitted,

@@ -105,7 +105,7 @@ String? mcpCallLock(McpToolDefinition tool, Map<String, dynamic> arguments) {
 }
 
 /// Mutating tools that never wait for another call.
-const mcpIndependentTools = {'ssh_exec', 'ssh_run', 'ssh_run_kill'};
+const mcpIndependentTools = {'ssh_exec', 'ssh_run', 'ssh_run_many', 'ssh_run_kill'};
 
 class McpProtocol {
   McpProtocol({

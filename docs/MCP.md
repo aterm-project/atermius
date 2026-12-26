@@ -32,7 +32,8 @@ Android 使用带“停止 MCP”按钮的前台通知；切换到其他应用�
 | `terminal_write` | 向交互终端输入文本（换行可能执行命令） | 是 |
 | `terminal_send_keys` | 发送命名按键：回车、方向键、F1–F12、Ctrl+C 等，跟随终端的光标键模式 | 是 |
 | `terminal_run` | 在用户看得见的交互终端里输入一行命令并回车，等输出结束后返回输出（没有退出码） | 是 |
-| `ssh_run` | 像 `ssh 主机 '命令'` 那样在一台已保存的主机上执行命令：`host` 填主机的 ID、名称或地址（也可给 `session_id`），总是用这台主机的 SSH 协议（默认协议是 RDP、VNC 也一样），已有 SSH 连接就复用，没有就先打开；返回合并的输出和退出码。超过 `wait_seconds` 还没结束时先返回 `run_id` | 是 |
+| `ssh_run` | 像 `ssh 主机 '命令'` 那样在一台已保存的主机上执行命令：`host` 填主机的 ID、名称或地址（也可给 `session_id`），总是用这台主机的 SSH 协议（默认协议是 RDP、VNC 也一样），已有 SSH 连接就复用，没有就先打开；返回合并的 `output`、独立的 `stdout` 和 `stderr` 及退出码。超过 `wait_seconds` 还没结束时先返回 `run_id` | 是 |
+| `ssh_run_many` | `hosts` 指定 1–8 台主机，并行执行同一命令。按输入顺序返回 `results`，重复指向同一台机器的条目只执行第一条 | 是 |
 | `ssh_run_output` / `ssh_run_kill` | 继续读取 / 终止一条还在运行的 `ssh_run` 命令 | 否 / 是 |
 | `ssh_exec` | 在已有 SSH 连接的独立通道执行命令，返回退出码和 stdout/stderr（`ssh_run` 的旧形式，上限 64 KiB、120 秒） | 是 |
 | `ssh_system_overview` | 只读采集远端主机 OS、内核、负载、CPU、内存与根分区概览 | 否 |
@@ -41,6 +42,8 @@ Android 使用带“停止 MCP”按钮的前台通知；切换到其他应用�
 | `ssh_service_logs` | 只读查看 `journalctl` 或绝对路径日志尾行（本地过滤关键字） | 否 |
 | `sftp_list` / `sftp_stat` / `sftp_read_text` | 列目录 / 查看路径属性（不存在时 `exists: false`）/ 读取 UTF-8 文本和 SHA-256 | 否 |
 | `sftp_write_text` | 独占创建或核对摘要后替换文本文件 | 是 |
+| `sftp_patch_text` | 在 `expected_sha256` 匹配时，将唯一的字面片段 `old_text` 替换为 `new_text`，可用空字符串删除片段 | 是 |
+| `sftp_sync_directory` | 在已有绝对目录 `path` 内同步清单 `files`（最多 32 项，每项为相对路径 `path` 与 UTF-8 `text`，每个文件最多 64 KiB）。默认预览。写入传 `dry_run: false`，每个替换项另传预览返回的 `sha256` 作为 `expected_sha256`。会建子目录，不跟随符号链接，不删除其他文件。逐文件提交，中断后先重新预览 | 是 |
 | `sftp_mkdir` / `sftp_rename` / `sftp_remove` | 建目录 / 改名（不覆盖已有文件）/ 删除文件或空目录（须写明 `type`） | 是 |
 | `ui_notify` | 在 Atermius 界面上给用户显示一条消息（每 2 秒最多一条） | 否 |
 | `ui_snapshot` | 读取本窗口当前界面上的元素（按钮、输入框、菜单项、列表行、标签、对话框、文字），每个带 `ref`、角色、名称、状态、位置和可用操作；可按会话、文字、角色筛选 | 否（见下文「界面操作」） |

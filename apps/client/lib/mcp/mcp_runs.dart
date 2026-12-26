@@ -1,9 +1,17 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:math';
 
 import '../ssh/ssh_service.dart';
 import 'mcp_workspace.dart';
+
+typedef McpOutputPiece = ({
+  String text,
+  String stdout,
+  String stderr,
+  int missed,
+});
 
 /// Output of one command as it arrives, standard output and standard error
 /// in the order they came. Text is addressed by character offset from the
@@ -12,7 +20,7 @@ import 'mcp_workspace.dart';
 class McpRunOutput {
   static const retained = 1024 * 1024;
 
-  final _chunks = <String>[];
+  final _chunks = Queue<({String text, bool stderr})>();
   int _first = 0;
   int _length = 0;
 
@@ -22,12 +30,12 @@ class McpRunOutput {
   /// Offset one past the newest character.
   int get end => _first + _length;
 
-  void add(String text) {
+  void add(String text, {bool stderr = false}) {
     if (text.isEmpty) return;
-    _chunks.add(text);
+    _chunks.add((text: text, stderr: stderr));
     _length += text.length;
     while (_length > retained && _chunks.length > 1) {
-      final dropped = _chunks.removeAt(0).length;
+      final dropped = _chunks.removeFirst().text.length;
       _first += dropped;
       _length -= dropped;
     }
@@ -35,16 +43,25 @@ class McpRunOutput {
 
   /// The text from [offset] on. [missed] counts characters between [offset]
   /// and the oldest kept one that are gone.
-  ({String text, int missed}) since(int offset) {
+  McpOutputPiece since(int offset) {
     final from = offset.clamp(_first, end);
-    final text = StringBuffer();
+    final text = StringBuffer(), out = StringBuffer(), err = StringBuffer();
     var at = _first;
     for (final chunk in _chunks) {
-      final next = at + chunk.length;
-      if (next > from) text.write(at >= from ? chunk : chunk.substring(from - at));
+      final next = at + chunk.text.length;
+      if (next > from) {
+        final part = at >= from ? chunk.text : chunk.text.substring(from - at);
+        text.write(part);
+        (chunk.stderr ? err : out).write(part);
+      }
       at = next;
     }
-    return (text: text.toString(), missed: max(0, _first - offset));
+    return (
+      text: text.toString(),
+      stdout: out.toString(),
+      stderr: err.toString(),
+      missed: max(0, _first - offset),
+    );
   }
 }
 
@@ -157,7 +174,10 @@ class McpRuns {
 
   int get running => _runs.values.where((run) => run.running).length;
 
-  McpRun? operator [](String id) => _runs[id];
+  McpRun? operator [](String id) {
+    _prune();
+    return _runs[id];
+  }
 
   String _newId() => [
     for (var i = 0; i < 6; i++)
@@ -191,14 +211,14 @@ class McpRuns {
       );
     }
     final run = McpRun._(_newId(), session, hostId, command);
-    Sink<List<int>> decoder() => const Utf8Decoder(allowMalformed: true)
-        .startChunkedConversion(
+    Sink<List<int>> decoder(bool stderr) =>
+        const Utf8Decoder(allowMalformed: true).startChunkedConversion(
           _TextSink((text) {
-            run.output.add(text);
+            run.output.add(text, stderr: stderr);
             if (!run._changes.isClosed) run._changes.add(null);
           }),
         );
-    final out = decoder(), err = decoder();
+    final out = decoder(false), err = decoder(true);
     run._watch = SshExecWatch(
       onOutput: (bytes, {required stderr}) => (stderr ? err : out).add(bytes),
     );

@@ -184,6 +184,21 @@ void main() {
     () => McpToolRunner.connectWait = const Duration(seconds: 25),
   );
 
+  test('batch preserves order, checks permissions and handles aliases once', () async {
+    final h = _Harness();
+    h.sessions['db'] = h._session('db');
+    final result = await h.call('ssh_run_many', {
+      'hosts': ['web', 'hidden', 'ro', '10.0.0.5', 'db'],
+      'command': 'false',
+    });
+    final rows = (result['results'] as List).cast<Map>();
+    expect(rows.map((row) => row['error']),
+        [null, 'host_unavailable', 'read_only', 'duplicate_host', null]);
+    expect(rows.first['exit_code'], 1);
+    expect(rows.last['stderr'], 'oops\n');
+    expect(h.connection.commands, ['false', 'false']);
+  });
+
   test('runs a command on a host named like `ssh host command`', () async {
     final h = _Harness();
     h.terminal.write(r'root@web:~# ');
@@ -194,6 +209,8 @@ void main() {
     });
     expect(result['running'], false);
     expect(result['exit_code'], 1);
+    expect(result['stdout'], 'out\n');
+    expect(result['stderr'], 'oops\n');
     // Standard output and standard error together, in arrival order.
     expect(result['output'], 'out\noops\n');
     expect(result['session_id'], 's-web');

@@ -21,7 +21,7 @@ const _noise = {
 
 /// Arguments that carry file or document contents: only their size is
 /// shown. `terminal_write` text is what the AI types, so it is shown.
-const _contents = {'text', 'content', 'contents', 'data', 'body', 'stdin'};
+const _contents = {'text', 'content', 'contents', 'data', 'body', 'stdin', 'old_text', 'new_text'};
 
 /// Shown first and bare (without `name=`), in this order.
 const _primary = [
@@ -79,6 +79,10 @@ String summarizeArguments(
   }
   for (final entry in arguments.entries) {
     if (shown.contains(entry.key) || entry.value == null) continue;
+    if (entry.key == 'files' && entry.value is List) {
+      parts.add(_count((entry.value as List).length, 'file'));
+      continue;
+    }
     if (_contents.contains(entry.key)) {
       parts.add(_size(entry.value));
       continue;
