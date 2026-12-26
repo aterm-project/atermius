@@ -148,6 +148,22 @@ void _versionBrowserEntrypoints(
       'src="$themeName"',
     );
   }
+  // A long-lived CDN entry for version.json can outlive many deployments.
+  // Load the release metadata from the same immutable path as the program.
+  final version = File('${root.path}/version.json');
+  final splash = File('${root.path}/splash-loader.js');
+  if (version.existsSync() && splash.existsSync()) {
+    final versionName = 'version.$buildId.json';
+    final splashName = 'splash-loader.$buildId.js';
+    version.copySync('${root.path}/$versionName');
+    File('${root.path}/$splashName').writeAsStringSync(
+      splash.readAsStringSync().replaceFirst('"version.json"', '"$versionName"'),
+    );
+    indexHtml = indexHtml.replaceFirst(
+      'src="splash-loader.js"',
+      'src="$splashName"',
+    );
+  }
   index.writeAsStringSync(indexHtml);
   // Older workers fall back to a cached index on client routes. Their fetch
   // handler treats an explicit HTML file as a regular network resource.
