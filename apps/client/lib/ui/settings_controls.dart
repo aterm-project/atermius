@@ -162,6 +162,7 @@ class SettingsSegments<T extends Object> extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(_inset),
             child: Stack(
+              fit: StackFit.passthrough,
               children: [
                 if (chosen >= 0)
                   Positioned.fill(

@@ -9,6 +9,7 @@ import 'app_density.dart';
 import 'app_motion.dart';
 import 'app_theme.dart';
 import 'apple_hig.dart';
+import 'home_toolbar.dart';
 import 'ios_native/ios_native.dart';
 
 Future<HostRecord?> chooseQuickConnectHost(
@@ -283,6 +284,10 @@ class _HostSearchFieldState extends State<HostSearchField> {
   );
 
   Widget _field(BuildContext context, double width) {
+    final height = widget.captureTyping ? homeToolbarHeight(context) : null;
+    final fieldStyle = widget.captureTyping
+        ? const TextStyle(fontSize: homeToolbarFontSize)
+        : null;
     final controller = widget.controller;
     final enabled = widget.enabled;
     final onConnect = widget.onConnect;
@@ -327,7 +332,7 @@ class _HostSearchFieldState extends State<HostSearchField> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          iosField,
+          SizedBox(height: height, child: iosField),
           if (command != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
@@ -367,6 +372,17 @@ class _HostSearchFieldState extends State<HostSearchField> {
     final density = AppDensity.of(context);
     final hasText = widget.controller.text.isNotEmpty;
 
+    // InputDecorator sizes its fill from the icons even in a tight box.
+    // Retain the leading inset and full field height when the glyph is hidden.
+    final iconConstraints = height == null
+        ? null
+        : BoxConstraints(
+            minWidth: density.isCompact ? 40 : 48,
+            minHeight: height,
+          );
+    final prefixConstraints = tight
+        ? BoxConstraints.tightFor(width: 12, height: height)
+        : iconConstraints;
     final Widget searchField;
     if (apple) {
       // A filled well like every other field: no outline; focus tints the
@@ -418,6 +434,7 @@ class _HostSearchFieldState extends State<HostSearchField> {
             shape: appleSquircleBorder(searchRadius, platform: platform),
           ),
           child: TextField(
+            style: fieldStyle,
             textAlignVertical: TextAlignVertical.center,
             key: widget.fieldKey,
             controller: controller,
@@ -440,23 +457,23 @@ class _HostSearchFieldState extends State<HostSearchField> {
               isDense: true,
               contentPadding: EdgeInsets.symmetric(
                 horizontal: 12,
-                vertical: density.isCompact ? 10 : 12,
+                vertical: widget.captureTyping
+                    ? 0
+                    : (density.isCompact ? 10 : 12),
               ),
               prefixIcon: tight
-                  ? null
+                  ? const SizedBox.shrink()
                   : Icon(
                       Icons.search,
                       size: 19,
                       color: _focused ? palette.accentText : palette.muted,
                     ),
-              prefixIconConstraints: const BoxConstraints(
-                minWidth: 38,
-                minHeight: 36,
-              ),
-              suffixIconConstraints: const BoxConstraints(
-                minWidth: 38,
-                minHeight: 36,
-              ),
+              prefixIconConstraints:
+                  prefixConstraints ??
+                  const BoxConstraints(minWidth: 38, minHeight: 36),
+              suffixIconConstraints:
+                  iconConstraints ??
+                  const BoxConstraints(minWidth: 38, minHeight: 36),
               hintText: hintText,
               hintStyle: TextStyle(color: palette.hint),
               border: InputBorder.none,
@@ -470,6 +487,7 @@ class _HostSearchFieldState extends State<HostSearchField> {
       );
     } else {
       searchField = TextField(
+        style: fieldStyle,
         textAlignVertical: TextAlignVertical.center,
         key: widget.fieldKey,
         controller: controller,
@@ -488,7 +506,15 @@ class _HostSearchFieldState extends State<HostSearchField> {
                 }
               },
         decoration: InputDecoration(
-          prefixIcon: tight ? null : const Icon(Icons.search, size: 20),
+          isDense: widget.captureTyping,
+          contentPadding: widget.captureTyping
+              ? const EdgeInsets.symmetric(horizontal: 12)
+              : null,
+          prefixIconConstraints: prefixConstraints,
+          suffixIconConstraints: iconConstraints,
+          prefixIcon: tight
+              ? const SizedBox.shrink()
+              : const Icon(Icons.search, size: 20),
           hintText: hintText,
           suffixIcon: !hasText
               ? null
@@ -504,7 +530,7 @@ class _HostSearchFieldState extends State<HostSearchField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        searchField,
+        SizedBox(height: height, child: searchField),
         if (command != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),

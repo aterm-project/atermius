@@ -14,6 +14,7 @@ import '../telnet/telnet_ui.dart';
 import 'app_density.dart';
 import 'app_theme.dart';
 import 'apple_hig.dart';
+import 'home_toolbar.dart';
 import 'local_shell_menu.dart';
 import 'host_sort_menu.dart';
 import 'usb_serial_console_dialog.dart';
@@ -48,16 +49,20 @@ class HomeSearchRow extends StatelessWidget {
         double.infinity,
       );
       final compact = width < 380 * scale;
+      final height = homeToolbarHeight(context);
       return Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         spacing: compact ? 4 : 8,
         children: [
           Expanded(child: search),
-          HostSortMenu(
-            compact: width < 600 * scale,
-            onMergeSameAddress: onMergeSameAddress,
+          SizedBox(
+            height: height,
+            child: HostSortMenu(
+              compact: width < 600 * scale,
+              onMergeSameAddress: onMergeSameAddress,
+            ),
           ),
-          if (add != null) add!(compact),
+          if (add != null) SizedBox(height: height, child: add!(compact)),
         ],
       );
     },
@@ -206,10 +211,7 @@ class HomeAddSharingRow extends StatelessWidget {
       actions: _actions(context),
       borderRadius: buttonRadius,
       child: ConstrainedBox(
-        constraints: BoxConstraints(
-          minHeight: kMinInteractiveDimension,
-          minWidth: compact ? 48 : 88,
-        ),
+        constraints: BoxConstraints(minWidth: compact ? 48 : 88),
         child: DecoratedBox(
           decoration: ShapeDecoration(
             color: palette.actionFill,
@@ -218,10 +220,7 @@ class HomeAddSharingRow extends StatelessWidget {
           child: compact
               ? Icon(Icons.add_rounded, size: 23, color: palette.onActionFill)
               : Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 9,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -231,6 +230,7 @@ class HomeAddSharingRow extends StatelessWidget {
                         l10n.homeAddButton,
                         style: TextStyle(
                           color: palette.onActionFill,
+                          fontSize: homeToolbarFontSize,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -277,10 +277,9 @@ class HomeAddSharingRow extends StatelessWidget {
             ),
           ),
           ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: stacked ? width : width - primaryWidth - 12,
-              minHeight: kMinInteractiveDimension,
-            ),
+            constraints: BoxConstraints.tightFor(
+              height: homeToolbarHeight(context),
+            ).copyWith(maxWidth: stacked ? width : width - primaryWidth - 12),
             child: sharing,
           ),
         ],
@@ -856,12 +855,6 @@ class _CloudHomeSharingStatusState extends State<CloudHomeSharingStatus> {
   }
 }
 
-/// Height of the row's two controls: a full touch target where fingers tap.
-double _controlHeight(TargetPlatform platform) =>
-    platform == TargetPlatform.android || platform == TargetPlatform.iOS
-    ? 48
-    : 40;
-
 /// Avatars + status label. Tapping opens [onOpenDetails].
 class HomeSharingCluster extends StatelessWidget {
   const HomeSharingCluster({
@@ -928,7 +921,7 @@ class HomeSharingCluster extends StatelessWidget {
           tooltip: snapshot.mode == HomeSharingMode.local
               ? context.l10n.homeSharingLocalTooltip
               : '$label · ${context.l10n.homeSharingDetailsTooltip}',
-          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+          constraints: const BoxConstraints.tightFor(width: 48),
           onPressed: onOpenDetails,
           icon: Icon(
             snapshot.mode == HomeSharingMode.local
@@ -959,9 +952,9 @@ class HomeSharingCluster extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final palette = context.palette;
     final local = snapshot.mode == HomeSharingMode.local;
-    // A tonal capsule, concentric with the round avatars inside it; the
-    // ink highlight takes the same shape.
-    const clusterShape = StadiumBorder();
+    final clusterShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppDensity.of(context).radiusMd),
+    );
     return Semantics(
       container: true,
       button: true,
@@ -980,87 +973,80 @@ class HomeSharingCluster extends StatelessWidget {
               AppleHaptics.selection(context);
               onOpenDetails();
             },
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: _controlHeight(Theme.of(context).platform),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (local)
-                      _Avatar(
-                        key: ValueKey('${idPrefix}_home_sharing_local_avatar'),
-                        tooltip: context.l10n.homeSharingLocalTooltip,
-                        background: scheme.surfaceContainerHighest,
-                        foreground: scheme.onSurfaceVariant,
-                        icon: Icons.person_outline,
-                      )
-                    else
-                      for (final (index, person) in visible.indexed)
-                        Padding(
-                          padding: EdgeInsets.only(left: index == 0 ? 0 : 2),
-                          child: _Avatar(
-                            key: ValueKey(
-                              '${idPrefix}_home_sharing_avatar_${person.userId}',
-                            ),
-                            tooltip: _personTooltip(context, person),
-                            text: person.initials,
-                            background: person.isSelf
-                                ? scheme.primaryContainer
-                                : scheme.secondaryContainer,
-                            foreground: person.isSelf
-                                ? scheme.onPrimaryContainer
-                                : scheme.onSecondaryContainer,
-                            dashed: person.invited,
-                            presence: person.presence,
-                          ),
-                        ),
-                    if (hidden.isNotEmpty)
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (local)
+                    _Avatar(
+                      key: ValueKey('${idPrefix}_home_sharing_local_avatar'),
+                      tooltip: context.l10n.homeSharingLocalTooltip,
+                      background: scheme.surfaceContainerHighest,
+                      foreground: scheme.onSurfaceVariant,
+                      icon: Icons.person_outline,
+                    )
+                  else
+                    for (final (index, person) in visible.indexed)
                       Padding(
-                        padding: const EdgeInsets.only(left: 2),
+                        padding: EdgeInsets.only(left: index == 0 ? 0 : 2),
                         child: _Avatar(
-                          key: ValueKey('${idPrefix}_home_sharing_overflow'),
-                          tooltip: context.l10n.homeSharingMore(
-                            hidden.length,
-                            hidden
-                                .map(
-                                  (person) => _personTooltip(context, person),
-                                )
-                                .join('\n'),
+                          key: ValueKey(
+                            '${idPrefix}_home_sharing_avatar_${person.userId}',
                           ),
-                          text: '+${hidden.length}',
-                          background: scheme.surfaceContainerHighest,
-                          foreground: scheme.onSurfaceVariant,
+                          tooltip: _personTooltip(context, person),
+                          text: person.initials,
+                          background: person.isSelf
+                              ? scheme.primaryContainer
+                              : scheme.secondaryContainer,
+                          foreground: person.isSelf
+                              ? scheme.onPrimaryContainer
+                              : scheme.onSecondaryContainer,
+                          dashed: person.invited,
+                          presence: person.presence,
                         ),
                       ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      // The capsule's own label already says it.
-                      child: ExcludeSemantics(
-                        child: Text(
-                          status,
-                          key: ValueKey('${idPrefix}_home_sharing_status'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: context.palette.muted,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                          ),
+                  if (hidden.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 2),
+                      child: _Avatar(
+                        key: ValueKey('${idPrefix}_home_sharing_overflow'),
+                        tooltip: context.l10n.homeSharingMore(
+                          hidden.length,
+                          hidden
+                              .map((person) => _personTooltip(context, person))
+                              .join('\n'),
+                        ),
+                        text: '+${hidden.length}',
+                        background: scheme.surfaceContainerHighest,
+                        foreground: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    // The button's own label already says it.
+                    child: ExcludeSemantics(
+                      child: Text(
+                        status,
+                        key: ValueKey('${idPrefix}_home_sharing_status'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: context.palette.muted,
+                          fontSize: homeToolbarFontSize,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    if (snapshot.loading) ...[
-                      const SizedBox(width: 6),
-                      const SizedBox.square(
-                        dimension: 12,
-                        child: CircularProgressIndicator(strokeWidth: 1.6),
-                      ),
-                    ],
+                  ),
+                  if (snapshot.loading) ...[
+                    const SizedBox(width: 6),
+                    const SizedBox.square(
+                      dimension: 12,
+                      child: CircularProgressIndicator(strokeWidth: 1.6),
+                    ),
                   ],
-                ),
+                ],
               ),
             ),
           ),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../domain/host_sort.dart';
 import '../l10n/l10n.dart';
 import 'app_density.dart';
+import 'home_toolbar.dart';
 
 String hostSortLabel(AppLocalizations l10n, HostSortOrder order) =>
     switch (order) {
@@ -62,17 +63,18 @@ class HostSortMenu extends StatelessWidget {
             ],
           ],
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.sort_rounded, size: 22),
+                const Icon(Icons.sort_rounded, size: 20),
                 if (!compact) ...[
                   const SizedBox(width: 8),
                   ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 200),
                     child: Text(
                       label,
+                      style: const TextStyle(fontSize: homeToolbarFontSize),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

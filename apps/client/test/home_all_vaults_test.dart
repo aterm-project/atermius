@@ -11,6 +11,7 @@ import 'package:aterm_client/ssh/cloud_ssh.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
 import 'package:aterm_client/ui/app_shell.dart';
+import 'package:aterm_client/ui/home_add_sharing_row.dart';
 import 'package:aterm_client/ui/home_vault_switch.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -169,6 +170,13 @@ void main() {
       (v) => v.language == 'zh' || v.name == 'phone_narrow_ru_large',
     ),
     const UiVariant(
+      'large_text_en',
+      Size(1800, 900),
+      TargetPlatform.macOS,
+      language: 'en',
+      textScale: 1.3,
+    ),
+    const UiVariant(
       'wide_en',
       Size(2000, 854),
       TargetPlatform.linux,
@@ -248,29 +256,62 @@ void main() {
             ),
             findsOneWidget,
           );
-          final searchY = tester
-              .getCenter(find.byKey(const ValueKey('cloud_home_search')))
-              .dy;
-          final controlsY = tester
-              .getCenter(find.byKey(const ValueKey('home_vault_switch')))
-              .dy;
-          expect(
-            tester.getCenter(find.byKey(const ValueKey('cloud_home_add'))).dy,
-            closeTo(searchY, 2),
-          );
-          for (final name in [
-            'home_organizations',
-            'home_members',
-            'home_refresh',
-          ]) {
-            final control = find.byKey(ValueKey(name));
-            expect(tester.getCenter(control).dy, closeTo(controlsY, 2));
+          final field = find.byKey(const ValueKey('cloud_home_search'));
+          void checkToolbar() {
+            final search = tester.getRect(field);
+            final input = find.descendant(
+              of: field,
+              matching: find.byType(EditableText),
+            );
+            final fill = InputDecorator.containerOf(tester.element(input))!;
+            expect(fill.size.height, search.height);
+            if (v.platform == TargetPlatform.android) {
+              expect(
+                search.height,
+                greaterThanOrEqualTo(kMinInteractiveDimension),
+              );
+            } else if (v.textScale == 1) {
+              expect(search.height, 36);
+            } else {
+              expect(search.height, greaterThan(36));
+            }
+            final picker = tester.getRect(
+              find.byKey(const ValueKey('home_vault_switch')),
+            );
+            final row = tester.getRect(find.byType(HomeSearchRow));
+            if (tester.view.physicalSize == v.size) {
+              expect(picker.top, compact ? row.bottom + 8 : search.top);
+            } else {
+              expect(picker.top, anyOf(search.top, row.bottom + 8));
+            }
+            void aligned(String name, double top) {
+              final rect = tester.getRect(find.byKey(ValueKey(name)));
+              expect(rect.height, search.height, reason: name);
+              expect(rect.top, top, reason: name);
+            }
+
+            aligned('home_host_sort', search.top);
+            aligned('cloud_home_add', search.top);
+            aligned('home_vault_switch', picker.top);
+            aligned('home_organizations', picker.top);
+            aligned('home_members', picker.top);
+            aligned('home_refresh', picker.top);
+            final scope = find.byType(VaultScopeSwitch);
+            if (scope.evaluate().isNotEmpty) {
+              final track = tester.getRect(scope);
+              expect(track.height, search.height);
+              expect(track.top, picker.top);
+              for (final name in ['all', 'personal', 'team']) {
+                final segment = tester.getRect(
+                  find.byKey(ValueKey('home_scope_$name')),
+                );
+                expect(segment.center.dy, track.center.dy);
+                expect(segment.height, track.height - 6);
+              }
+            }
           }
-          if (compact) {
-            expect(controlsY - searchY, inInclusiveRange(48, 75));
-          } else {
-            expect(controlsY, closeTo(searchY, 2));
-          }
+
+          checkToolbar();
           expect(find.byType(HomeVaultBadge), findsNWidgets(2));
           final badges = tester
               .widgetList<HomeVaultBadge>(find.byType(HomeVaultBadge))
@@ -307,7 +348,15 @@ void main() {
                 .team,
             isTrue,
           );
-          final field = find.byKey(const ValueKey('cloud_home_search'));
+          await tester.enterText(field, 'ssh root@edge.test');
+          await tester.pumpAndSettle();
+          checkToolbar();
+          expect(
+            tester
+                .getRect(find.byKey(const ValueKey('quick_connect_action')))
+                .top,
+            greaterThan(tester.getRect(field).bottom),
+          );
           await tester.enterText(field, 'Operations');
           await tester.pumpAndSettle();
           if (v.name == 'wide_en') {
@@ -325,6 +374,7 @@ void main() {
             ]) {
               tester.view.physicalSize = Size(width, v.size.height);
               await tester.pumpAndSettle();
+              checkToolbar();
               expect(tester.element(field), same(input));
               expect(editor.controller!.text, 'Operations');
               expect(editor.focusNode!.hasFocus, isTrue);
@@ -340,6 +390,7 @@ void main() {
           expect(app.allHomeVaults, isTrue);
           await tester.enterText(field, '');
           await tester.pumpAndSettle();
+          checkToolbar();
           await tap('home_vault_switch');
           await tap('home_vault_personal');
           expect(app.allHomeVaults, isFalse);

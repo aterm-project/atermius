@@ -7,7 +7,9 @@ import '../cloud/cloud_access_service.dart';
 import 'cloud_access/organizations_page.dart';
 import '../app_controller.dart';
 import '../l10n/l10n.dart';
+import 'app_density.dart';
 import 'app_theme.dart';
+import 'home_toolbar.dart';
 import 'settings_controls.dart';
 import 'cloud_access/team_vaults.dart';
 import 'credential_visibility/credential_visibility_widgets.dart';
@@ -94,7 +96,9 @@ class VaultScopeSwitch extends StatelessWidget {
     return Theme(
       data: theme.copyWith(
         textTheme: theme.textTheme.copyWith(
-          labelLarge: theme.textTheme.labelLarge?.copyWith(fontSize: 15),
+          labelLarge: theme.textTheme.labelLarge?.copyWith(
+            fontSize: homeToolbarFontSize,
+          ),
         ),
       ),
       child: SettingsSegments<VaultScopeFilter>(
@@ -158,6 +162,7 @@ class HomeVaultControls extends StatelessWidget {
       );
       return Row(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         spacing: gap,
         children: [
@@ -210,6 +215,7 @@ class HomeCatalogActions extends StatelessWidget {
       final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
       return Row(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Flexible(
             child: Tooltip(
@@ -219,12 +225,11 @@ class HomeCatalogActions extends StatelessWidget {
                 child: InkWell(
                   key: const ValueKey('home_members'),
                   onTap: onMembers,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(
+                    AppDensity.of(context).radiusMd,
+                  ),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
+                    constraints: const BoxConstraints(minWidth: 48),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       mainAxisSize: MainAxisSize.min,
@@ -235,7 +240,10 @@ class HomeCatalogActions extends StatelessWidget {
                           Flexible(
                             child: Text(
                               label,
-                              style: TextStyle(color: context.palette.muted),
+                              style: TextStyle(
+                                color: context.palette.muted,
+                                fontSize: homeToolbarFontSize,
+                              ),
                               overflow: TextOverflow.ellipsis,
                               maxLines: 1,
                             ),
@@ -248,8 +256,8 @@ class HomeCatalogActions extends StatelessWidget {
               ),
             ),
           ),
-          SizedBox.square(
-            dimension: 48,
+          SizedBox(
+            width: 48,
             child: IconButton(
               key: const ValueKey('home_refresh'),
               tooltip: context.l10n.refresh,
@@ -296,7 +304,9 @@ class HomeVaultSwitch extends StatelessWidget {
     final currentLabel = mixed
         ? vaultFilterLabel(context.l10n, app.homeFilter)
         : label(app.activeVault!);
+    final radius = BorderRadius.circular(AppDensity.of(context).radiusMd);
     final picker = PopupMenuButton<Object>(
+      borderRadius: radius,
       key: const ValueKey('home_vault_switch'),
       tooltip: mixed ? '${context.l10n.vaults} · $currentLabel' : currentLabel,
       position: PopupMenuPosition.under,
@@ -340,12 +350,12 @@ class HomeVaultSwitch extends StatelessWidget {
           ),
       ],
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+        constraints: const BoxConstraints(minWidth: 48),
         child: compact
             ? DecoratedBox(
                 decoration: BoxDecoration(
                   color: style.accentContainer,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: radius,
                 ),
                 child: Padding(
                   padding: const EdgeInsetsDirectional.only(start: 10, end: 6),
@@ -360,6 +370,7 @@ class HomeVaultSwitch extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: style.onAccentContainer,
+                            fontSize: homeToolbarFontSize,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -384,6 +395,7 @@ class HomeVaultSwitch extends StatelessWidget {
                       context.l10n.all,
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
+                        fontSize: homeToolbarFontSize,
                         color: style.accentText,
                       ),
                     )
@@ -400,7 +412,7 @@ class HomeVaultSwitch extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           maxLines: 1,
                           style: const TextStyle(
-                            fontSize: 13,
+                            fontSize: homeToolbarFontSize,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -416,6 +428,7 @@ class HomeVaultSwitch extends StatelessWidget {
     return SizedBox(
       width: expandedWidth,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(
             child: VaultScopeSwitch(
@@ -546,6 +559,7 @@ class _HomeOrganizationsState extends State<HomeOrganizations> {
     final count = one ? _orgs?.firstOrNull?.count : names.length;
     final palette = context.palette;
     final l10n = context.l10n;
+    final radius = BorderRadius.circular(AppDensity.of(context).radiusMd);
     final label = one ? names.values.single : l10n.cloudAccessOrganizations;
     return Tooltip(
       message: widget.compact
@@ -553,10 +567,10 @@ class _HomeOrganizationsState extends State<HomeOrganizations> {
           : l10n.cloudAccessOrganizationsSubtitle,
       child: Material(
         color: palette.accentContainer,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: radius,
         child: InkWell(
           key: const ValueKey('home_organizations'),
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: radius,
           onTap: () async {
             final service = CloudAccessService(app);
             await showOrganizationsDialog(
@@ -567,11 +581,7 @@ class _HomeOrganizationsState extends State<HomeOrganizations> {
             if (mounted) unawaited(_load());
           },
           child: ConstrainedBox(
-            constraints: const BoxConstraints(
-              minHeight: 48,
-              minWidth: 48,
-              maxWidth: 235,
-            ),
+            constraints: const BoxConstraints(minWidth: 48, maxWidth: 235),
             child: widget.compact
                 ? Icon(
                     Icons.apartment_rounded,
@@ -597,7 +607,7 @@ class _HomeOrganizationsState extends State<HomeOrganizations> {
                             style: TextStyle(
                               color: palette.onAccentContainer,
                               fontWeight: FontWeight.w600,
-                              fontSize: 13,
+                              fontSize: homeToolbarFontSize,
                             ),
                           ),
                         ),
@@ -608,6 +618,7 @@ class _HomeOrganizationsState extends State<HomeOrganizations> {
                             style: TextStyle(
                               color: palette.onAccentContainer,
                               fontWeight: FontWeight.w600,
+                              fontSize: homeToolbarFontSize,
                             ),
                           ),
                         ],
