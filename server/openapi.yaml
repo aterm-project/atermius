@@ -815,7 +815,7 @@ paths:
   /auth/refresh:
     post:
       summary: Rotate refresh token
-      description: A valid refresh token atomically replaces both bearer credentials while preserving its session. Reuse of a previously consumed token revokes every session in that family whose revoked_at is null and returns 401 AUTH_REQUIRED when the revocation transaction commits. If that revocation changes state, the server best-effort writes one account-scoped auth.refresh_reuse_detected audit event with a random session-family ID and null actor IDs. If the audit INSERT fails but the revocation transaction still commits, the revocation remains and the response is 401; if the transaction commit fails, the response is 500 INTERNAL and the revocation outcome is unknown. Unknown, expired, or otherwise invalid tokens without a matching consumed-token history are not audited.
+      description: A valid refresh token atomically replaces both bearer credentials while preserving its session. With refresh_retry_v1, an exact retry with the same rotation_secret returns the current successor pair with its remaining lifetime. Any other reuse of a previously consumed token revokes every session in that family whose revoked_at is null and returns 401 AUTH_REQUIRED when the revocation transaction commits. If that revocation changes state, the server best-effort writes one account-scoped auth.refresh_reuse_detected audit event with a random session-family ID and null actor IDs. If the audit INSERT fails but the revocation transaction still commits, the revocation remains and the response is 401; if the transaction commit fails, the response is 500 INTERNAL and the revocation outcome is unknown. Unknown, expired, or otherwise invalid tokens without a matching consumed-token history are not audited.
       security: []
       requestBody:
         required: true
@@ -826,6 +826,7 @@ paths:
               required: [refresh_token]
               properties:
                 refresh_token: {type: string, minLength: 1}
+                rotation_secret: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', description: Fresh random 32-byte base64url secret per rotation. Keep private and reuse only to recover that exact request.}
       responses:
         '200':
           description: Rotated bearer credentials and the stable account/device identity for the existing session
@@ -6358,7 +6359,7 @@ components:
         account_id: {type: string, format: uuid}
         device_id: {type: string, format: uuid}
         access_token: {type: string, minLength: 1}
-        expires_in: {type: integer, minimum: 1}
+        expires_in: {type: integer, minimum: 0}
         refresh_token: {type: string, minLength: 1}
     RecoveryOpaqueEnvelope:
       type: object

@@ -22,6 +22,7 @@ import 'package:xterm/xterm.dart' show TerminalClipboard;
 
 import 'app_controller.dart';
 import 'app_update/app_update_controller.dart';
+import 'ui/app_update_widgets.dart';
 import 'app_update/app_update_platform.dart';
 import 'mcp/mcp_listener_lifecycle.dart';
 import 'mcp/mcp_service.dart';
@@ -1317,7 +1318,13 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
         ),
       ),
     ),
-    home: _restoringMode || _modeReadFailed
+    home: AppUpdateResultPrompt(
+      controller: AppUpdateController.instance,
+      child: _home(),
+    ),
+  );
+
+  Widget _home() => _restoringMode || _modeReadFailed
         ? _StartupRecovery(
             starting: _restoringMode,
             unsupportedStorage: false,
@@ -1398,8 +1405,7 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
             onLocal: _enterLocalMode,
             onICloud: _enterICloudMode,
             onReloadLocal: reloadApplication,
-          ),
-  );
+          );
 
   Widget _withModeSettings(BuildContext context, Widget child) {
     if (widget.modeStore == null) return child;
@@ -1497,6 +1503,40 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
             controller.stage == ClientStage.workspace && !deviceLogin
                 ? (controller.workspaceLocked ? 'locked' : 'workspace')
                 : 'anon',
+          );
+        }
+        if (controller.waitingForSessionRestore) {
+          return _withModeSettings(
+            context,
+            Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.cloud_off_outlined, size: 36),
+                      const SizedBox(height: 16),
+                      Text(
+                        context.l10n.couldntConnectToTheServer,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(context.l10n.sessionReconnectAutomatic),
+                      const SizedBox(height: 20),
+                      FilledButton(
+                        onPressed: controller.restoreLastServer,
+                        child: Text(context.l10n.retry),
+                      ),
+                      TextButton(
+                        onPressed: controller.cancelSessionRestoreRetry,
+                        child: Text(context.l10n.cancel2),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           );
         }
         if (controller.stage == ClientStage.workspace) {

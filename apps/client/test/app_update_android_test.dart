@@ -45,7 +45,8 @@ void main() {
   Object? Function(MethodCall call)? native;
   var downloads = 0;
 
-  AndroidAppUpdateBackend backend() => AndroidAppUpdateBackend(
+  AndroidAppUpdateBackend backend([String tag = _current]) => AndroidAppUpdateBackend(
+    currentTag: tag,
     client: MockClient((request) async {
       downloads++;
       return http.Response.bytes(apk, 200);
@@ -95,6 +96,9 @@ void main() {
     final later = backend();
     expect((await later.staged(_current))!.release.tag, _next);
     expect(downloads, 1);
+    expect(await later.takeResult(), isNull);
+    expect((await backend(_next).takeResult())?.tag, _next);
+    expect(await backend(_next).takeResult(), isNull);
     // Once that release runs, the package is removed.
     expect(await later.staged(_next), isNull);
     await later.cleanup(_next);

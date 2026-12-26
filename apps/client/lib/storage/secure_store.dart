@@ -884,11 +884,26 @@ class ClientSecureStore {
     String baseUrl,
     String username,
     SessionCredentials credentials,
+  ) => _writeSession(baseUrl, username, credentials, null);
+
+  Future<void> savePendingRotation(
+    String baseUrl,
+    String username,
+    SessionCredentials credentials,
+    String secret,
+  ) => _writeSession(baseUrl, username, credentials, secret);
+
+  Future<void> _writeSession(
+    String baseUrl,
+    String username,
+    SessionCredentials credentials,
+    String? secret,
   ) async {
     await _storage.write(
       key: _sessionSnapshotKey(baseUrl, username, credentials.deviceId),
       value: jsonEncode({
-        'state': 'ready',
+        'state': secret == null ? 'ready' : 'rotation_pending',
+        'rotation_secret': ?secret,
         'account_id': credentials.accountId,
         'device_id': credentials.deviceId,
         'access_token': credentials.accessToken,
@@ -966,10 +981,14 @@ class ClientSecureStore {
         return const SessionSnapshotRead.invalid();
       }
       final state = decoded['state'];
-      if (state == 'rotation_pending') {
+      final pending = state == 'rotation_pending';
+      final secret = decoded['rotation_secret'];
+      if (pending &&
+          (secret is! String ||
+              !RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(secret))) {
         return const SessionSnapshotRead.rotationPending();
       }
-      if (state != null && state != 'ready') {
+      if (!pending && state != null && state != 'ready') {
         return const SessionSnapshotRead.invalid();
       }
       if (decoded['access_token'] is! String ||
@@ -979,18 +998,19 @@ class ClientSecureStore {
           decoded['access_expires_at_ms'] is! int) {
         return const SessionSnapshotRead.invalid();
       }
-      return SessionSnapshotRead.ready(
-        SessionCredentials(
-          accountId: decoded['account_id'] as String,
-          deviceId: decoded['device_id'] as String,
-          accessToken: decoded['access_token'] as String,
-          refreshToken: decoded['refresh_token'] as String,
-          accessExpiresAt: DateTime.fromMillisecondsSinceEpoch(
-            decoded['access_expires_at_ms'] as int,
-            isUtc: true,
-          ),
+      final credentials = SessionCredentials(
+        accountId: decoded['account_id'] as String,
+        deviceId: decoded['device_id'] as String,
+        accessToken: decoded['access_token'] as String,
+        refreshToken: decoded['refresh_token'] as String,
+        accessExpiresAt: DateTime.fromMillisecondsSinceEpoch(
+          decoded['access_expires_at_ms'] as int,
+          isUtc: true,
         ),
       );
+      return pending
+          ? SessionSnapshotRead.retry(credentials, secret as String)
+          : SessionSnapshotRead.ready(credentials);
     } on FormatException {
       return const SessionSnapshotRead.invalid();
     }

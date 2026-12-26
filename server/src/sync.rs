@@ -3326,6 +3326,7 @@ mod tests {
         let refresh_result = crate::auth::refresh(
             State(state.clone()),
             axum::Json(crate::auth::RefreshRequest {
+                rotation_secret: None,
                 refresh_token: writer_refresh_token,
             }),
         )

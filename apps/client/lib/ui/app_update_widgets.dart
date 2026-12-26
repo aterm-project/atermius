@@ -120,6 +120,60 @@ Future<void> restartForAppUpdate(
   await controller.restart(closeOthers: !_android);
 }
 
+/// Consume the install receipt once, above the workspace and sign-in pages.
+/// The updater may finish reading its state after the first frame.
+class AppUpdateResultPrompt extends StatelessWidget {
+  const AppUpdateResultPrompt({
+    required this.controller,
+    required this.child,
+    super.key,
+  });
+
+  final AppUpdateController? controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final updates = controller;
+    if (updates == null) return child;
+    return ListenableBuilder(
+      listenable: updates,
+      child: child,
+      builder: (context, child) {
+        final result = updates.result;
+        if (result != null && result.succeeded) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted || !identical(updates.result, result)) return;
+            updates.dismissResult();
+            unawaited(
+              showAppDialog<void>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  key: const ValueKey('app_update_success'),
+                  icon: const Icon(Icons.check_circle_outline_rounded),
+                  title: Text(
+                    dialogContext.l10n.appUpdateUpdatedTo(
+                      releaseLabel(result.tag),
+                    ),
+                  ),
+                  actions: [
+                    FilledButton(
+                      key: const ValueKey('app_update_dismiss'),
+                      onPressed: () => Navigator.pop(dialogContext),
+                      child: Text(dialogContext.l10n.close),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          });
+        }
+        return child!;
+      },
+    );
+  }
+}
+
 /// The Home strip offers a restart once an update is verified and ready.
 class AppUpdateBanner extends StatelessWidget {
   const AppUpdateBanner({
@@ -191,10 +245,8 @@ class AppUpdateBanner extends StatelessWidget {
               ),
             ),
           );
-      } else if (result != null) {
-        title = result.succeeded
-            ? l10n.appUpdateUpdatedTo(releaseLabel(result.tag))
-            : l10n.appUpdateFailed;
+      } else if (result != null && !result.succeeded) {
+        title = l10n.appUpdateFailed;
         body = '';
         onDismiss = controller.dismissResult;
       } else {

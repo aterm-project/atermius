@@ -2,7 +2,9 @@ import 'package:aterm_client/main.dart';
 import 'package:aterm_client/storage/workspace_mode.dart';
 import 'package:aterm_client/storage/local_profile_catalog.dart';
 import 'package:flutter/material.dart';
+
 import 'dart:async';
+
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/auth/session_credentials.dart';
@@ -39,6 +41,32 @@ class _Store extends ClientSecureStore {
   late SessionSnapshotRead snapshot;
   int pendingWrites = 0;
   int readyWrites = 0;
+
+  @override
+  Future<void> savePendingRotation(
+    String base,
+    String username,
+    SessionCredentials value,
+    String secret,
+  ) async {
+    pendingWrites++;
+    snapshot = SessionSnapshotRead.retry(value, secret);
+  }
+
+  @override
+  Future<void> saveSessionSnapshot(
+    String base,
+    String username,
+    SessionCredentials value,
+  ) => saveSessionCredentials(base, username, value);
+
+  @override
+  Future<void> saveRefreshToken(
+    String base,
+    String username,
+    String token,
+  ) async {}
+
   Future<String?> Function() deviceAccount = () async => 'account-a';
   @override
   Future<String?> deviceAccountId(String base) => deviceAccount();
@@ -128,11 +156,23 @@ class _Api extends ApiClient {
   int profiles = 0;
   int refreshes = 0;
   bool rejected = false;
+  Object? offline;
+  Object? profileError;
+  Object? refreshError;
+  final secrets = <String>[];
+  @override
+  Future<AuthSession> refreshWithSecret(String token, String secret) async {
+    secrets.add(secret);
+    if (refreshError case final error?) throw error;
+    return refresh(token);
+  }
+
   bool wrongAccount = false;
   Completer<void>? profileGate;
   @override
   Future<AccountProfile> accountProfile() async {
     profiles++;
+    if (profileError case final error?) throw error;
     await profileGate?.future;
     if (rejected) {
       throw const ApiException(
@@ -191,6 +231,7 @@ class _Controller extends AppController {
   Future<void> configureServer(String value, {bool showBusy = true}) async {
     // Instance pin verification is separately covered by instance identity
     // tests; here the activation boundary is already trusted.
+    if (client.offline case final error?) throw error;
     api = client;
     serverUrl = value;
     stage = ClientStage.login;
@@ -230,25 +271,22 @@ void main() {
     await controller.closeWorkspace();
   });
 
-  test(
-    'the wallpaper changes hands once the last account is known, and the session does not wait for it',
-    () async {
-      final lastAccount = Completer<String?>();
-      store.deviceAccount = () => lastAccount.future;
-      final wallpaper = AppWallpaperAccount(controller);
-      expect(wallpaper.wallpaperOwner, isNull);
-      await controller.restoreLastServer();
-      expect(controller.stage, ClientStage.workspace);
-      expect(wallpaper.wallpaperOwner, isNull);
-      var changes = 0;
-      wallpaper.addListener(() => changes++);
-      lastAccount.complete('account-a');
-      await pumpEventQueue();
-      expect(changes, greaterThan(0));
-      expect(wallpaper.wallpaperOwner, WallpaperOwner.account('account-a'));
-      expect(wallpaper.wallpaperOwnerUsedDeviceLast, isTrue);
-    },
-  );
+  test('the wallpaper changes hands once the last account is known, and the session does not wait for it', () async {
+    final lastAccount = Completer<String?>();
+    store.deviceAccount = () => lastAccount.future;
+    final wallpaper = AppWallpaperAccount(controller);
+    expect(wallpaper.wallpaperOwner, isNull);
+    await controller.restoreLastServer();
+    expect(controller.stage, ClientStage.workspace);
+    expect(wallpaper.wallpaperOwner, isNull);
+    var changes = 0;
+    wallpaper.addListener(() => changes++);
+    lastAccount.complete('account-a');
+    await pumpEventQueue();
+    expect(changes, greaterThan(0));
+    expect(wallpaper.wallpaperOwner, WallpaperOwner.account('account-a'));
+    expect(wallpaper.wallpaperOwnerUsedDeviceLast, isTrue);
+  });
   test(
     'storage that cannot name the last account leaves the session alone',
     () async {
@@ -260,22 +298,135 @@ void main() {
       expect(wallpaper.wallpaperOwner, WallpaperOwner.account('account-a'));
     },
   );
+  test('restores validated session to locked workspace without device or vault keys', () async {
+    await controller.restoreLastServer();
+    expect(controller.stage, ClientStage.workspace);
+    expect(controller.workspaceLocked, isTrue);
+    expect(controller.authenticatedUsername, 'alice');
+    expect(controller.session?.accessToken, 'stored-access');
+    expect(controller.identity, isNull);
+    expect(controller.account, isNull);
+    expect(controller.hosts, isEmpty);
+    expect(api.profiles, 1);
+    expect(api.refreshes, 0);
+    expect(store.pendingWrites, 0);
+  });
+
+  const retryInstance = InstanceInfo(
+    instanceId: 'instance',
+    serverSpaceId: 'space',
+    generation: '1',
+    protocolVersion: 1,
+    setupRequired: false,
+    capabilities: ['refresh_retry_v1'],
+  );
+
   test(
-    'restores validated session to locked workspace without device or vault keys',
+    'offline startup waits for verification and recovers without signing in',
     () async {
+      api.offline = const ApiTransportException(
+        method: 'GET',
+        path: '/api/v1/instance',
+      );
       await controller.restoreLastServer();
-      expect(controller.stage, ClientStage.workspace);
+      expect(controller.waitingForSessionRestore, isTrue);
+      expect(controller.session, isNull);
+      expect(api.profiles, 0);
+      api.offline = null;
+      api.profileError = const ApiException(
+        statusCode: 503,
+        code: 'UNAVAILABLE',
+        message: '',
+      );
+      await controller.restoreLastServer();
+      expect(controller.waitingForSessionRestore, isTrue);
+      expect(api.accessToken, isNull);
+      expect(store.hint, _hint);
+      api.profileError = null;
+      await controller.restoreLastServer();
+      expect(controller.waitingForSessionRestore, isFalse);
+      expect(controller.authenticated, isTrue);
       expect(controller.workspaceLocked, isTrue);
-      expect(controller.authenticatedUsername, 'alice');
-      expect(controller.session?.accessToken, 'stored-access');
-      expect(controller.identity, isNull);
-      expect(controller.account, isNull);
-      expect(controller.hosts, isEmpty);
-      expect(api.profiles, 1);
       expect(api.refreshes, 0);
-      expect(store.pendingWrites, 0);
     },
   );
+
+  test(
+    'an interrupted startup rotation is resumed with its original secret',
+    () async {
+      controller.instance = retryInstance;
+      store.snapshot = SessionSnapshotRead.ready(_credentials(expired: true));
+      api.refreshError = TimeoutException('offline');
+      await controller.restoreLastServer();
+      expect(controller.waitingForSessionRestore, isTrue);
+      expect(controller.authenticated, isFalse);
+      expect(store.snapshot.rotationSecret, api.secrets.single);
+      api.refreshError = null;
+      await controller.restoreLastServer();
+      expect(controller.authenticated, isTrue);
+      expect(api.secrets, [api.secrets.first, api.secrets.first]);
+      expect(store.pendingWrites, 1);
+      expect(store.snapshot.rotationSecret, isNull);
+      expect(controller.session?.refreshToken, 'rotated-refresh');
+    },
+  );
+
+  test(
+    'repeated outages and gateway denials keep a live workspace signed in',
+    () async {
+      controller.instance = retryInstance;
+      await controller.restoreLastServer();
+      final original = controller.session;
+      for (final error in [
+        TimeoutException('lost response'),
+        const ApiException(statusCode: 503, code: 'AUTH_REQUIRED', message: ''),
+        const ApiException(statusCode: 429, code: 'RATE_LIMITED', message: ''),
+        const ApiException(
+          statusCode: 401,
+          code: 'INVALID_RESPONSE',
+          message: '',
+        ),
+        const ApiException(
+          statusCode: 403,
+          code: 'NETWORK_BLOCKED',
+          message: '',
+        ),
+      ]) {
+        api.refreshError = error;
+        expect(await controller.refreshSessionForTesting(), isFalse);
+        expect(controller.authenticated, isTrue);
+        expect(controller.session, same(original));
+        expect(api.accessToken, original!.accessToken);
+        expect(store.snapshot.rotationSecret, api.secrets.first);
+      }
+      api.refreshError = null;
+      expect(await controller.refreshSessionForTesting(), isTrue);
+      expect(api.secrets.toSet(), hasLength(1));
+      expect(controller.session?.refreshToken, 'rotated-refresh');
+    },
+  );
+
+  test('an explicitly revoked device still ends the active session', () async {
+    controller.instance = retryInstance;
+    await controller.restoreLastServer();
+    api.refreshError = const ApiException(
+      statusCode: 403,
+      code: 'DEVICE_REVOKED',
+      message: '',
+    );
+    expect(await controller.refreshSessionForTesting(), isFalse);
+    expect(controller.session, isNull);
+    expect(controller.stage, ClientStage.login);
+  });
+
+  test('legacy pending request does not erase the open workspace', () async {
+    await controller.restoreLastServer();
+    store.snapshot = const SessionSnapshotRead.rotationPending();
+    expect(await controller.refreshSessionForTesting(), isFalse);
+    expect(controller.authenticated, isTrue);
+    expect(api.refreshes, 0);
+  });
+
   test(
     'expired access rotates the persisted snapshot before restoring',
     () async {

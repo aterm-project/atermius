@@ -8,6 +8,62 @@ import 'package:aterm_client/auth/session_update_notifier.dart';
 void main() {
   group('SessionRefreshCoordinator', () {
     test(
+      'lost response recovers across tabs and renews an expired successor',
+      () async {
+        final now = DateTime.now().toUtc();
+        final stored = _credentials('a', 'r', now);
+        var snapshot = SessionSnapshotRead.ready(stored);
+        final events = <SessionUpdateKind>[];
+        final calls = <(String, String)>[];
+        final lock = _MemoryRefreshLock();
+        SessionRefreshCoordinator tab() => SessionRefreshCoordinator(
+          scope: _scope,
+          lock: lock,
+          readLatest: () async => snapshot,
+          markRotationPending: () async => fail('legacy pending'),
+          refresh: (_) async => fail('legacy refresh'),
+          writeLatest: (value) async {
+            snapshot = SessionSnapshotRead.ready(value);
+          },
+          signalOtherTabs: events.add,
+          recovery: (
+            prepare: (value, secret) async {
+              snapshot = SessionSnapshotRead.retry(value, secret);
+            },
+            send: (token, secret) async {
+              calls.add((token, secret));
+              expect(snapshot.rotationSecret, secret);
+              if (calls.length == 1) throw TimeoutException('lost response');
+              if (token == 'r') {
+                return _credentials(
+                  'b',
+                  's',
+                  now.subtract(const Duration(hours: 1)),
+                );
+              }
+              return _credentials('c', 't', now);
+            },
+          ),
+        );
+        await expectLater(
+          tab().refreshIfNeeded(stored),
+          throwsA(isA<TimeoutException>()),
+        );
+        expect(events, [SessionUpdateKind.rotationPending]);
+        final results = await Future.wait([
+          tab().refreshIfNeeded(stored),
+          tab().refreshIfNeeded(stored),
+        ]);
+        expect(calls, hasLength(3));
+        expect(calls.first, calls[1]);
+        expect(calls.last.$1, 's');
+        expect(calls.last.$2, isNot(calls.first.$2));
+        expect(results.map((r) => r.credentials.refreshToken), ['t', 't']);
+        expect(events, isNot(contains(SessionUpdateKind.refreshUnrecoverable)));
+      },
+    );
+
+    test(
       'serializes concurrent tab refreshes and converges credentials',
       () async {
         final issuedAt = DateTime.utc(2026, 9, 28, 10);

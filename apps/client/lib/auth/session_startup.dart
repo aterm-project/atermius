@@ -1,4 +1,6 @@
 import 'dart:convert';
+
+import '../api/api_client.dart' show ApiException;
 import 'session_credentials.dart';
 
 /// Locates a secure snapshot. Contains no password or encryption key.
@@ -48,20 +50,34 @@ Future<SessionCredentials> resumeStoredSession({
 }) async {
   final snapshot = await readSnapshot();
   final stored = snapshot.credentials;
-  if (snapshot.status != SessionSnapshotStatus.ready ||
+  if ((snapshot.status != SessionSnapshotStatus.ready &&
+          snapshot.rotationSecret == null) ||
       stored == null ||
       stored.accountId != hint.accountId ||
       stored.deviceId != hint.deviceId) {
     throw const SessionRecoveryRequiredException();
   }
-  final outcome = await coordinator.refreshIfNeeded(stored, force: false);
-  final credentials = outcome.credentials;
-  if (!outcome.persisted ||
-      credentials.accountId != hint.accountId ||
-      credentials.deviceId != hint.deviceId ||
-      !credentials.isAccessUsable()) {
-    throw const SessionRecoveryRequiredException();
+  Future<SessionCredentials> checked(SessionRefreshOutcome outcome) async {
+    final credentials = outcome.credentials;
+    if (!outcome.persisted ||
+        credentials.accountId != hint.accountId ||
+        credentials.deviceId != hint.deviceId ||
+        !credentials.isAccessUsable()) {
+      throw const SessionRecoveryRequiredException();
+    }
+    await verify(credentials);
+    return credentials;
   }
-  await verify(credentials);
-  return credentials;
+
+  final outcome = await coordinator.refreshIfNeeded(stored, force: false);
+  try {
+    return await checked(outcome);
+  } on ApiException catch (error) {
+    // The server clock can expire a cached access token before the local
+    // clock does. Only a rejected refresh establishes that login has ended.
+    if (outcome.rotated || error.statusCode != 401 || !error.rejectsSession) {
+      rethrow;
+    }
+    return checked(await coordinator.refreshIfNeeded(outcome.credentials));
+  }
 }

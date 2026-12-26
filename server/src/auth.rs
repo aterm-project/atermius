@@ -1822,10 +1822,50 @@ async fn record_password_change_failure_best_effort(state: &AppState, user: &Aut
 #[derive(Deserialize)]
 pub struct RefreshRequest {
     pub refresh_token: String,
+    pub rotation_secret: Option<String>,
+}
+
+// An exact retry can reconstruct only the immediate successor. Its two
+// hashes must still match the live session. No plaintext receipt is stored,
+// and possession of the consumed refresh token alone still triggers reuse.
+pub(crate) struct Rotation {
+    pub access: String,
+    pub refresh: String,
+}
+
+impl Rotation {
+    pub fn new(key: &[u8; 32], token: &str, secret: Option<&str>) -> Result<Self, ApiError> {
+        let Some(secret) = secret else {
+            return Ok(Self {
+                access: random_token(),
+                refresh: random_token(),
+            });
+        };
+        let invalid =
+            || ApiError::bad_request("INVALID_ROTATION_SECRET", "invalid rotation secret");
+        let secret = URL_SAFE_NO_PAD.decode(secret).map_err(|_| invalid())?;
+        if secret.len() != 32 {
+            return Err(invalid());
+        }
+        let derive = |kind: u8| -> Result<String, ApiError> {
+            let mut mac = HmacSha256::new_from_slice(key).map_err(ApiError::internal)?;
+            mac.update(b"atermius/session-rotation/v1\0");
+            mac.update(&[kind]);
+            mac.update(&secret);
+            mac.update(token.as_bytes());
+            Ok(URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes()))
+        };
+        Ok(Self {
+            access: derive(0)?,
+            refresh: derive(1)?,
+        })
+    }
 }
 
 #[derive(FromRow)]
 struct RefreshRow {
+    refresh_hash: String,
+    access_expires_at: String,
     session_id: String,
     user_id: String,
     device_id: String,
@@ -1838,8 +1878,13 @@ pub async fn refresh(
     State(state): State<AppState>,
     Json(request): Json<RefreshRequest>,
 ) -> Result<Json<Value>, ApiError> {
+    let rotation = Rotation::new(
+        &state.auth_rate_key,
+        &request.refresh_token,
+        request.rotation_secret.as_deref(),
+    )?;
     if let Some(repository) = state.pg_auth_lifecycle.as_ref() {
-        let tokens = repository.refresh_token(&request.refresh_token).await?;
+        let tokens = repository.rotate(&request.refresh_token, rotation).await?;
         return Ok(Json(
             serde_json::to_value(tokens).map_err(ApiError::internal)?,
         ));
@@ -1885,8 +1930,11 @@ pub async fn refresh(
             return Err(ApiError::unauthorized());
         }
     }
-    let row = sqlx::query_as::<_, RefreshRow>("SELECT session_id,user_id,device_id,family_id,refresh_expires_at,revoked_at FROM sessions WHERE refresh_hash=?")
-        .bind(&old_hash).fetch_optional(&mut *tx).await.map_err(ApiError::internal)?;
+    let row = sqlx::query_as::<_, RefreshRow>("SELECT session_id,user_id,device_id,family_id,refresh_expires_at,revoked_at,refresh_hash,access_expires_at FROM sessions WHERE refresh_hash=? OR (refresh_hash=? AND access_hash=?)")
+        .bind(&old_hash)
+        .bind(sha256_hex(rotation.refresh.as_bytes()))
+        .bind(sha256_hex(rotation.access.as_bytes()))
+        .fetch_optional(&mut *tx).await.map_err(ApiError::internal)?;
     let Some(row) = row else {
         let history: Option<(String, String)> =
             sqlx::query_as("SELECT family_id,user_id FROM refresh_history WHERE refresh_hash=?")
@@ -1956,8 +2004,19 @@ pub async fn refresh(
             "device is not active",
         ));
     }
-    let access = random_token();
-    let refresh = random_token();
+    let Rotation { access, refresh } = rotation;
+    if row.refresh_hash != old_hash {
+        // Never extend either lifetime on a retry. A long outage may leave
+        // the client with only a usable refresh token.
+        let expiry = chrono::DateTime::parse_from_rfc3339(&row.access_expires_at)
+            .map_err(ApiError::internal)?;
+        tx.commit().await.map_err(ApiError::internal)?;
+        return Ok(Json(json!({
+            "account_id": row.user_id, "device_id": row.device_id,
+            "access_token": access, "refresh_token": refresh,
+            "expires_in": (expiry.timestamp() - Utc::now().timestamp()).clamp(0, ACCESS_TTL_SECONDS),
+        })));
+    }
     let now = Utc::now();
     let access_exp = (now + Duration::seconds(ACCESS_TTL_SECONDS)).to_rfc3339();
     let refresh_exp = (now + Duration::days(REFRESH_TTL_DAYS)).to_rfc3339();
@@ -3453,6 +3512,29 @@ mod tests {
                 .fetch_one(&state.db)
                 .await
                 .unwrap();
+        let secret = random_token();
+        let retry = || {
+            refresh(
+                State(state.clone()),
+                Json(RefreshRequest {
+                    refresh_token: active_tokens.refresh_token.clone(),
+                    rotation_secret: Some(secret.clone()),
+                }),
+            )
+        };
+        let first = retry().await.unwrap().0;
+        let second = retry().await.unwrap().0;
+        for field in ["access_token", "refresh_token", "account_id", "device_id"] {
+            assert_eq!(first[field], second[field]);
+        }
+        assert_ne!(first["refresh_token"], active_tokens.refresh_token);
+        sqlx::query("UPDATE sessions SET access_expires_at=? WHERE session_id=?")
+            .bind(&now)
+            .bind(&session_id)
+            .execute(&state.db)
+            .await
+            .unwrap();
+        assert_eq!(retry().await.unwrap().0["expires_in"], 0);
         let reused_token = "old-refresh-token-must-not-be-persisted";
         sqlx::query("INSERT INTO refresh_history(refresh_hash,family_id,user_id,device_id,consumed_at) VALUES(?,?,?,?,?)")
             .bind(sha256_hex(reused_token.as_bytes()))
@@ -3477,6 +3559,7 @@ mod tests {
         let unknown = refresh(
             State(state.clone()),
             Json(RefreshRequest {
+                rotation_secret: None,
                 refresh_token: "unknown-refresh-token".to_owned(),
             }),
         )
@@ -3494,12 +3577,14 @@ mod tests {
         let replay = refresh(
             State(state.clone()),
             Json(RefreshRequest {
+                rotation_secret: None,
                 refresh_token: reused_token.to_owned(),
             }),
         )
         .await
         .unwrap_err();
         assert_eq!(replay.body.code, "AUTH_REQUIRED");
+        assert_eq!(retry().await.unwrap_err().body.code, "AUTH_REQUIRED");
         let revoked_at: Option<String> =
             sqlx::query_scalar("SELECT revoked_at FROM sessions WHERE session_id=?")
                 .bind(&session_id)
@@ -3559,6 +3644,7 @@ mod tests {
         let repeated = refresh(
             State(state.clone()),
             Json(RefreshRequest {
+                rotation_secret: None,
                 refresh_token: reused_token.to_owned(),
             }),
         )
@@ -3579,6 +3665,7 @@ mod tests {
         let second_same_family_replay = refresh(
             State(state.clone()),
             Json(RefreshRequest {
+                rotation_secret: None,
                 refresh_token: another_consumed_token.to_owned(),
             }),
         )
@@ -3630,6 +3717,7 @@ mod tests {
             refresh(
                 State(left_state),
                 Json(RefreshRequest {
+                    rotation_secret: None,
                     refresh_token: left_token,
                 }),
             )
@@ -3641,6 +3729,7 @@ mod tests {
             refresh(
                 State(right_state),
                 Json(RefreshRequest {
+                    rotation_secret: None,
                     refresh_token: right_token,
                 }),
             )
@@ -3707,6 +3796,7 @@ mod tests {
         let rejected = refresh(
             State(state.clone()),
             Json(RefreshRequest {
+                rotation_secret: None,
                 refresh_token: third_reused_token.to_owned(),
             }),
         )

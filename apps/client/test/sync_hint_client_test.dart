@@ -209,6 +209,33 @@ void main() {
     client.stop();
   });
 
+  test(
+    'a failed refresh backs off and resumes the notification stream',
+    () async {
+      final first = _FakeSyncHintSocket();
+      final second = _FakeSyncHintSocket();
+      var connections = 0;
+      final delays = <int>[];
+      final client = SyncHintClient(
+        fetchTicket: () async => 'A' * 43,
+        onHint: (_) async {},
+        refreshSession: () async => false,
+        connect: (_, {required origin}) async =>
+            ++connections == 1 ? first : second,
+        retryDelay: (attempt) {
+          delays.add(attempt);
+          return Duration.zero;
+        },
+      );
+      addTearDown(client.stop);
+      client.start(_scope);
+      await _waitUntil(() => first.sent.isNotEmpty);
+      first.serverClose(4001);
+      await _waitUntil(() => second.sent.isNotEmpty);
+      expect(delays.last, greaterThan(0));
+    },
+  );
+
   test('1008 policy close stops without retry', () async {
     final socket = _FakeSyncHintSocket();
     var tickets = 0;

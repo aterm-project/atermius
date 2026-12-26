@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import '../api/api_client.dart' show ApiException;
 
 /// The bearer credentials shared by tabs for one account/device session.
 ///
@@ -70,9 +74,13 @@ class SessionUpdateEvent {
 enum SessionSnapshotStatus { ready, missing, invalid, rotationPending }
 
 /// A secure-store read distinguishes an absent key from corrupt or unsafe
-/// state. Only [SessionSnapshotStatus.ready] can authorize a refresh request.
+/// state. A pending snapshot can only repeat its exact, recoverable request.
 class SessionSnapshotRead {
-  const SessionSnapshotRead._(this.status, [this.credentials]);
+  const SessionSnapshotRead._(
+    this.status, [
+    this.credentials,
+    this.rotationSecret,
+  ]);
 
   const SessionSnapshotRead.ready(SessionCredentials credentials)
     : this._(SessionSnapshotStatus.ready, credentials);
@@ -84,6 +92,10 @@ class SessionSnapshotRead {
   const SessionSnapshotRead.rotationPending()
     : this._(SessionSnapshotStatus.rotationPending);
 
+  const SessionSnapshotRead.retry(SessionCredentials credentials, String secret)
+    : this._(SessionSnapshotStatus.rotationPending, credentials, secret);
+
+  final String? rotationSecret;
   final SessionSnapshotStatus status;
   final SessionCredentials? credentials;
 }
@@ -105,6 +117,13 @@ class SessionRecoveryRequiredException implements Exception {
 
   @override
   String toString() => 'The stored session cannot be safely resumed.';
+}
+
+/// An older server cannot safely resolve a lost refresh response. Keep the
+/// open workspace and never send the single-use token again.
+class SessionRotationUncertainException
+    extends SessionRecoveryRequiredException {
+  const SessionRotationUncertainException();
 }
 
 /// Raised when the pre-request rotation marker could not be made durable.
@@ -132,11 +151,13 @@ abstract interface class SessionUpdateNotifier {
 }
 
 typedef ReadSessionSnapshot = Future<SessionSnapshotRead> Function();
-typedef WriteSessionCredentials =
-    Future<void> Function(SessionCredentials credentials);
+typedef WriteSessionCredentials = Future<void> Function(
+  SessionCredentials credentials,
+);
 typedef MarkSessionRotationPending = Future<void> Function();
-typedef RefreshSessionCredentials =
-    Future<SessionCredentials> Function(String refreshToken);
+typedef RefreshSessionCredentials = Future<SessionCredentials> Function(
+  String refreshToken,
+);
 
 class SessionRefreshOutcome {
   const SessionRefreshOutcome({
@@ -150,9 +171,14 @@ class SessionRefreshOutcome {
 
   /// False means the server returned new credentials but the ready snapshot
   /// could not replace the durable rotation-pending state. The caller may keep
-  /// the credentials in memory for this tab, but other tabs must reauthenticate.
+  /// the credentials in memory. A recoverable request can still be resumed.
   final bool persisted;
 }
+
+typedef RecoverableRotation = ({
+  Future<void> Function(SessionCredentials, String) prepare,
+  Future<SessionCredentials> Function(String, String) send,
+});
 
 /// Coordinates the server's single-use refresh token without relaxing replay
 /// detection. The caller's token is only a hint: after entering the shared lock
@@ -167,6 +193,7 @@ class SessionRefreshCoordinator {
     required this.writeLatest,
     required this.refresh,
     required this.signalOtherTabs,
+    this.recovery,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -174,6 +201,7 @@ class SessionRefreshCoordinator {
   final SessionScope scope;
   final ReadSessionSnapshot readLatest;
   final MarkSessionRotationPending markRotationPending;
+  final RecoverableRotation? recovery;
   final WriteSessionCredentials writeLatest;
   final RefreshSessionCredentials refresh;
   final void Function(SessionUpdateKind kind) signalOtherTabs;
@@ -188,15 +216,17 @@ class SessionRefreshCoordinator {
     }
 
     final snapshot = await readLatest();
-    if (snapshot.status != SessionSnapshotStatus.ready) {
-      throw const SessionRecoveryRequiredException();
+    final pending = snapshot.status == SessionSnapshotStatus.rotationPending;
+    if (pending && (snapshot.rotationSecret == null || recovery == null)) {
+      throw const SessionRotationUncertainException();
     }
     final latest = snapshot.credentials;
     if (latest == null || !scope.matches(latest)) {
       throw const SessionRecoveryRequiredException();
     }
 
-    if (latest.isAccessUsable(now: _now()) &&
+    if (!pending &&
+        latest.isAccessUsable(now: _now()) &&
         (!force ||
             latest.refreshToken != callerCredentials.refreshToken ||
             latest.accessToken != callerCredentials.accessToken)) {
@@ -207,22 +237,54 @@ class SessionRefreshCoordinator {
       );
     }
 
-    // Persisting this state in the same secure-store key as the ready snapshot
-    // prevents any waking tab from mistaking the previous token for current.
-    // A crash after this write requires reauthentication, which is safer than
-    // replaying a refresh token whose request outcome may be unknown.
-    try {
-      await markRotationPending();
-    } catch (_) {
-      throw const SessionSnapshotPersistenceException();
+    final result = await _rotate(latest, snapshot.rotationSecret);
+    // After a long outage the recovered access token may already be expired.
+    // Persist its successor before starting a distinct rotation under the lock.
+    if (pending &&
+        result.persisted &&
+        !result.credentials.isAccessUsable(now: _now())) {
+      return _rotate(result.credentials, null);
     }
-    signalOtherTabs(SessionUpdateKind.rotationPending);
+    return result;
+  });
+
+  Future<SessionRefreshOutcome> _rotate(
+    SessionCredentials latest,
+    String? secret,
+  ) async {
+    final retry = recovery;
+    if (secret == null) {
+      try {
+        if (retry == null) {
+          await markRotationPending();
+        } else {
+          final random = Random.secure();
+          secret = base64Url
+              .encode(List.generate(32, (_) => random.nextInt(256)))
+              .replaceAll('=', '');
+          await retry.prepare(latest, secret);
+        }
+      } catch (_) {
+        throw const SessionSnapshotPersistenceException();
+      }
+      signalOtherTabs(SessionUpdateKind.rotationPending);
+    }
 
     late final SessionCredentials rotated;
     try {
-      rotated = await refresh(latest.refreshToken);
-    } catch (_) {
-      signalOtherTabs(SessionUpdateKind.refreshUnrecoverable);
+      rotated = retry == null
+          ? await refresh(latest.refreshToken)
+          : await retry.send(latest.refreshToken, secret!);
+      if (!scope.matches(rotated) ||
+          rotated.accessToken.isEmpty ||
+          rotated.refreshToken.isEmpty) {
+        throw const SessionRecoveryRequiredException();
+      }
+    } on ApiException catch (error) {
+      // A proxy error or missing response says nothing about revocation.
+      if (error.rejectsSession) {
+        signalOtherTabs(SessionUpdateKind.refreshUnrecoverable);
+      }
       rethrow;
     }
 
@@ -232,17 +294,17 @@ class SessionRefreshCoordinator {
     } catch (_) {
       persisted = false;
     }
-    signalOtherTabs(
-      persisted
-          ? SessionUpdateKind.updated
-          : SessionUpdateKind.refreshUnrecoverable,
-    );
+    if (persisted) {
+      signalOtherTabs(SessionUpdateKind.updated);
+    } else if (retry == null) {
+      signalOtherTabs(SessionUpdateKind.refreshUnrecoverable);
+    }
     return SessionRefreshOutcome(
       credentials: rotated,
       rotated: true,
       persisted: persisted,
     );
-  });
+  }
 }
 
 /// Observes scoped session events and adopts only a fresh, exact session

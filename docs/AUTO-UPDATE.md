@@ -14,9 +14,13 @@ Release builds for **Windows, Linux and Android** look for newer releases by the
 | Automatic updates off, or metered connection (Android) | nothing | "Atermius … is available" · **Download** |
 | The download did not finish | nothing | "The download did not finish. It continues at the next check." · **Download** to continue now |
 | Linux copy in a directory the user cannot write to | nothing | "Atermius … is available" · **Open download page** |
-| First start after an update | "Updated to Atermius …" (dismissible) | — |
+| First start after an update | No strip (one startup dialog) | — |
 
-The Home strip only appears once there is something to do (restart) or to report (the outcome of an update); everything before that stays in Settings. Android phones have a second section, Settings → Notifications, for push notifications.
+On the first launch after a successful update, a dialog shows the installed version once. Home keeps a strip for updates awaiting restart or an installation failure.
+
+升级成功后首次启动时，弹窗提示一次已安装的版本。首页仅在等待重启安装或安装失败时显示横幅。
+
+Android phones have a second section, Settings → Notifications, for push notifications.
 
 - **Restart now** always asks first on Windows and Linux: *Close the current workspace and update?* It names the open sessions that are disconnected and, when other Atermius windows of the user run (also one hidden in the notification area because MCP runs in the background), says that they close too. **Close and update** closes those windows itself and switches; nothing has to be closed by hand. Only a window that does not close within 30 seconds (an older version) is reported: "Some Atermius windows did not close". On Android it asks only when sessions are open; the system asks before installing anyway.
 - **Windows: closing Atermius finishes the update quietly.** When the last Atermius window really ends (the close button with MCP off, or *Quit* in the notification-area menu), the ready version replaces the installed one in the background, with no window and no prompt, and the app is not started again; the next start runs the new version and says "Updated to …". A window hidden in the notification area keeps running (its sessions and MCP stay), so nothing is replaced until it quits.

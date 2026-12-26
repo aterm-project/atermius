@@ -37,6 +37,10 @@ class ApiException implements Exception {
   final int? retryAfterSeconds;
   final Map<String, dynamic> details;
 
+  bool get rejectsSession =>
+      (statusCode == 401 && code == 'AUTH_REQUIRED') ||
+      (statusCode == 403 && code == 'DEVICE_REVOKED');
+
   bool get isRetryable =>
       statusCode >= 500 || statusCode == 408 || statusCode == 429;
 
@@ -4248,7 +4252,9 @@ class ApiClient {
   bool _isAccountControlPlaneReadPath(String path) {
     final parsed = Uri.tryParse(path);
     if (parsed == null) return false;
-    if (parsed.path == '/api/v1/devices' ||
+    if (parsed.path == '/api/v1/instance' ||
+        parsed.path == '/api/v1/me' ||
+        parsed.path == '/api/v1/devices' ||
         parsed.path == '/api/v1/vaults' ||
         parsed.path == '/api/v1/auth/password-keyring') {
       return true;
@@ -4443,12 +4449,20 @@ class ApiClient {
     return session;
   }
 
-  Future<AuthSession> refresh(String refreshToken) async {
+  Future<AuthSession> refresh(String refreshToken) => _rotate(refreshToken);
+
+  Future<AuthSession> refreshWithSecret(String refreshToken, String secret) =>
+      _rotate(refreshToken, secret);
+
+  Future<AuthSession> _rotate(String refreshToken, [String? secret]) async {
     final json = await postPublic('/api/v1/auth/refresh', {
       'refresh_token': refreshToken,
-    });
+      'rotation_secret': ?secret,
+    }).timeout(const Duration(seconds: 35));
     final session = AuthSession.fromJson(json);
-    accessToken = session.accessToken;
+    // A recoverable request may be followed immediately by another rotation.
+    // Publish only the final, validated credentials in the controller.
+    if (secret == null) accessToken = session.accessToken;
     return session;
   }
 

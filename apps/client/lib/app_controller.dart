@@ -4648,8 +4648,72 @@ class AppController extends ChangeNotifier {
     if (!_controllerDisposed) notifyListeners();
   }
 
+  Timer? _restoreRetry;
+  int _restoreRetrySeconds = 3;
+  bool get waitingForSessionRestore => _restoreRetry != null;
+
+  void cancelSessionRestoreRetry() {
+    _restoreRetry?.cancel();
+    _restoreRetry = null;
+    _restoreRetrySeconds = 3;
+    notifyListeners();
+  }
+
+  bool _serverUnavailable(Object error) =>
+      error is ApiTransportException ||
+      error is SyncReadTransportUnavailableException ||
+      error is http.ClientException ||
+      error is TimeoutException ||
+      (error is ApiException &&
+          !error.rejectsSession &&
+          (error.isRetryable ||
+              error.statusCode == 401 ||
+              error.statusCode == 403 ||
+              error.code == 'INVALID_RESPONSE'));
+
+  // Keep the sign-in form out of the way while a saved session awaits
+  // verification. A retry always repeats instance pinning and the live check.
+  Future<void> _waitForSessionRestore(String base) async {
+    final generation = authScopeToken;
+    try {
+      final hint = await secureStore.sessionResumeHint(base);
+      if (hint == null) return;
+      final snapshot = await secureStore.readSessionSnapshot(
+        base,
+        hint.username,
+        hint.deviceId,
+      );
+      final saved = snapshot.credentials;
+      if (_controllerDisposed ||
+          authScopeToken != generation ||
+          session != null ||
+          saved == null ||
+          saved.accountId != hint.accountId ||
+          saved.deviceId != hint.deviceId) {
+        return;
+      }
+      errorMessage = currentL10n.couldntConnectToTheServer;
+      _restoreRetry = Timer(Duration(seconds: _restoreRetrySeconds), () {
+        _restoreRetry = null;
+        if (!_controllerDisposed &&
+            authScopeToken == generation &&
+            session == null) {
+          unawaited(restoreLastServer());
+        }
+      });
+      _restoreRetrySeconds = (_restoreRetrySeconds * 2).clamp(3, 30);
+    } catch (_) {
+      // Unreadable local storage cannot establish a resumable session.
+    }
+  }
+
   Future<void> restoreLastServer() async {
-    if (restoringStoredSession) return;
+    if (restoringStoredSession || _controllerDisposed || session != null) {
+      return;
+    }
+    _restoreRetry?.cancel();
+    _restoreRetry = null;
+    String? resumeBase;
     restoringStoredSession = true;
     notifyListeners();
     try {
@@ -4663,6 +4727,7 @@ class AppController extends ChangeNotifier {
         final sameServer =
             saved != null && serverOriginOf(saved.baseUrl) == origin;
         serverUrl = sameServer ? saved.baseUrl : origin;
+        if (sameServer) resumeBase = saved.baseUrl;
         await configureHostedServer(showBusy: false);
         if (sameServer) await _restoreStoredSessionLocked();
         storedSessionChecked = true;
@@ -4670,6 +4735,7 @@ class AppController extends ChangeNotifier {
       }
       serverUrl = saved?.baseUrl;
       if (saved != null) {
+        resumeBase = saved.baseUrl;
         // The insecure-option choice is restored only together with the exact
         // address it was saved for.
         if (saved.allowInsecure) {
@@ -4695,6 +4761,10 @@ class AppController extends ChangeNotifier {
         notifyListeners();
         return;
       }
+      if (resumeBase != null && _serverUnavailable(error)) {
+        await _waitForSessionRestore(resumeBase);
+        if (waitingForSessionRestore) return;
+      }
       // Keep implementation or platform details out of user-visible startup
       // errors. A storage failure should leave the server onboarding screen
       // available so the user can retry after adjusting browser settings.
@@ -4708,9 +4778,34 @@ class AppController extends ChangeNotifier {
       };
       notifyListeners();
     } finally {
+      if (!waitingForSessionRestore) _restoreRetrySeconds = 3;
       restoringStoredSession = false;
       if (!_controllerDisposed) notifyListeners();
     }
+  }
+
+  RecoverableRotation? _rotationRecovery(
+    ApiClient client,
+    String username,
+    bool Function() current,
+  ) {
+    if (instance?.capabilities.contains('refresh_retry_v1') != true) {
+      return null;
+    }
+    return (
+      prepare: (credentials, secret) => secureStore.savePendingRotation(
+        client.baseUrl,
+        username,
+        credentials,
+        secret,
+      ),
+      send: (token, secret) async {
+        if (!current()) throw const SessionRotationUncertainException();
+        return _sessionCredentialsFor(
+          await client.refreshWithSecret(token, secret),
+        );
+      },
+    );
   }
 
   Future<void> _restoreStoredSessionLocked() async {
@@ -4752,6 +4847,7 @@ class AppController extends ChangeNotifier {
       lock: _sessionRefreshLock,
       scope: scope,
       readLatest: read,
+      recovery: _rotationRecovery(client, hint.username, isCurrent),
       markRotationPending: () => secureStore.markSessionRotationPending(
         client.baseUrl,
         hint.username,
@@ -4765,8 +4861,6 @@ class AppController extends ChangeNotifier {
       refresh: (token) async {
         if (!isCurrent()) throw const SessionRecoveryRequiredException();
         final refreshed = _sessionCredentialsFor(await client.refresh(token));
-        if (!scope.matches(refreshed))
-          throw const SessionRecoveryRequiredException();
         return refreshed;
       },
       signalOtherTabs: (kind) => _sessionUpdateNotifier.signal(
@@ -4831,9 +4925,10 @@ class AppController extends ChangeNotifier {
           authGeneration,
         );
       }
-    } catch (_) {
+    } catch (error) {
       if (isCurrent()) {
         client.accessToken = null;
+        if (_serverUnavailable(error)) rethrow;
         // The sign-in form is already the fallback for an unusable session.
         // Keep explicit login errors and security prompts separate.
         noticeMessage = null;
@@ -16044,8 +16139,7 @@ class AppController extends ChangeNotifier {
       final payload = {...reported, 'device_name': ?name};
       if (isCurrent()) await client.reportDeviceActivity(payload);
     } on ApiException catch (error) {
-      if (isCurrent() &&
-          (error.code == 'AUTH_REQUIRED' || error.code == 'DEVICE_REVOKED')) {
+      if (isCurrent() && error.rejectsSession) {
         // Access tokens also expire normally. The coordinated refresh closes
         // this workspace only when the server rejects its login session.
         await _refreshSessionForSyncHint();
@@ -17627,6 +17721,7 @@ class AppController extends ChangeNotifier {
       final coordinator = SessionRefreshCoordinator(
         lock: _sessionRefreshLock,
         scope: scope,
+        recovery: _rotationRecovery(client, username, attemptIsCurrent),
         readLatest: () =>
             secureStore.readSessionSnapshot(base, username, current.deviceId),
         markRotationPending: () =>
@@ -17700,6 +17795,13 @@ class AppController extends ChangeNotifier {
       noticeMessage = currentL10n.thisBrowserCantSafelyCoordinateSession;
       notifyListeners();
       return false;
+    } on SessionRotationUncertainException {
+      _restoreCurrentApiAccessToken(client);
+      if (attemptIsCurrent()) {
+        noticeMessage = currentL10n.thisSessionsRefreshTokenStateCant;
+        notifyListeners();
+      }
+      return false;
     } on SessionRecoveryRequiredException {
       if (!attemptIsCurrent()) {
         _restoreCurrentApiAccessToken(client);
@@ -17729,7 +17831,7 @@ class AppController extends ChangeNotifier {
         _restoreCurrentApiAccessToken(client);
         return false;
       }
-      if (error.statusCode == 401 || error.statusCode == 403) {
+      if (error.rejectsSession) {
         await _clearLocalAuthenticatedState(
           expectedSession: current,
           expectedApi: client,
@@ -17739,9 +17841,7 @@ class AppController extends ChangeNotifier {
       }
       return false;
     } catch (_) {
-      if (!attemptIsCurrent()) {
-        _restoreCurrentApiAccessToken(client);
-      }
+      _restoreCurrentApiAccessToken(client);
       return false;
     }
   }
@@ -19657,7 +19757,18 @@ class AppController extends ChangeNotifier {
               currentL10n.serverStateAdvancedUnexpectedlyDuringRotation,
             );
           }
-        } catch (_) {
+        } catch (verificationError) {
+          if (_serverUnavailable(verificationError)) {
+            // The membership change may have committed. Retire the keys
+            // until a verified reload, but retain the account session.
+            await _lockWorkspace(
+              forgetRememberedKey: false,
+              duringRotation: true,
+            );
+            errorMessage = currentL10n.couldntConnectToTheServer;
+            notifyListeners();
+            rethrow;
+          }
           await _clearLocalAuthenticatedState();
           final recoveryError = currentL10n.theMemberRotationResultCantBe;
           errorMessage = recoveryError;
@@ -27349,6 +27460,8 @@ class AppController extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _restoreRetry?.cancel();
+    _restoreRetry = null;
     if (vaultMembershipBusy) {
       throw StateError(currentL10n.theVaultMemberKeyRotationIs2);
     }
@@ -27902,9 +28015,13 @@ class AppController extends ChangeNotifier {
   /// for explicit sign-out or server-side session revocation.
   Future<void> lock() => _lockWorkspace();
 
-  Future<void> _lockWorkspace({bool forgetRememberedKey = true}) async {
+  Future<void> _lockWorkspace({
+    bool forgetRememberedKey = true,
+    bool duringRotation = false,
+  }) async {
     if (workspaceLocked || session == null) return;
-    if (vaultMembershipBusy || _vaultMembershipChangeActive) {
+    if (!duringRotation &&
+        (vaultMembershipBusy || _vaultMembershipChangeActive)) {
       throw StateError(currentL10n.theVaultMemberKeyRotationIs);
     }
     if (accountPasswordChangeBusy) {
@@ -28129,6 +28246,13 @@ class AppController extends ChangeNotifier {
           : await inFlightHintRefresh;
       if (!hintRefreshSucceeded &&
           !await _refreshSessionForSyncHint(duringUnlock: true)) {
+        if (session != null) {
+          throw StateError(
+            noticeMessage == currentL10n.thisSessionsRefreshTokenStateCant
+                ? noticeMessage!
+                : currentL10n.couldntConnectToTheServer,
+          );
+        }
         throw ApiException(
           statusCode: 401,
           code: 'AUTH_REQUIRED',
@@ -28646,6 +28770,7 @@ class AppController extends ChangeNotifier {
     if (_controllerDisposed) return;
     final pendingSync = _activeSyncCompletion?.future;
     _controllerDisposed = true;
+    _restoreRetry?.cancel();
     _terminalJoinHost?.dispose();
     if (_hostActivityStarted) hostActivity.dispose();
     _sessionLogScope.dispose();

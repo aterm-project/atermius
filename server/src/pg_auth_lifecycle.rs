@@ -650,7 +650,17 @@ impl PgAuthLifecycleRepository {
     /// Rotates an active refresh token. A previously consumed token revokes
     /// every still-live session in its family and commits that revocation
     /// before attempting optional audit persistence.
-    pub(crate) async fn refresh_token(&self, raw_token: &str) -> Result<PgAuthTokens, ApiError> {
+    #[cfg(test)]
+    async fn refresh_token(&self, raw_token: &str) -> Result<PgAuthTokens, ApiError> {
+        self.rotate(raw_token, auth::Rotation::new(&[0; 32], raw_token, None)?)
+            .await
+    }
+
+    pub(crate) async fn rotate(
+        &self,
+        raw_token: &str,
+        rotation: auth::Rotation,
+    ) -> Result<PgAuthTokens, ApiError> {
         let old_hash = sha256_hex(raw_token.as_bytes());
         let mut transaction = self.pool.begin().await.map_err(ApiError::internal)?;
 
@@ -674,10 +684,12 @@ impl PgAuthLifecycleRepository {
         // rotates this token while we wait, PostgreSQL rechecks the predicate
         // against the updated row and this lookup falls through to history.
         let current = sqlx::query(
-            "SELECT session_id,user_id,device_id,family_id,refresh_expires_at,revoked_at \
-             FROM sessions WHERE refresh_hash=$1 FOR UPDATE",
+            "SELECT session_id,user_id,device_id,family_id,refresh_expires_at,revoked_at,refresh_hash,access_expires_at \
+             FROM sessions WHERE refresh_hash=$1 OR (refresh_hash=$2 AND access_hash=$3) FOR UPDATE",
         )
         .bind(&old_hash)
+        .bind(sha256_hex(rotation.refresh.as_bytes()))
+        .bind(sha256_hex(rotation.access.as_bytes()))
         .fetch_optional(&mut *transaction)
         .await
         .map_err(ApiError::internal)?;
@@ -738,8 +750,26 @@ impl PgAuthLifecycleRepository {
             ));
         }
 
-        let access_token = crate::auth::random_token();
-        let refresh_token = crate::auth::random_token();
+        let access_token = rotation.access;
+        let refresh_token = rotation.refresh;
+        if current
+            .try_get::<String, _>("refresh_hash")
+            .map_err(ApiError::internal)?
+            != old_hash
+        {
+            let expiry: chrono::DateTime<Utc> = current
+                .try_get("access_expires_at")
+                .map_err(ApiError::internal)?;
+            transaction.commit().await.map_err(ApiError::internal)?;
+            return Ok(PgAuthTokens {
+                account_id: user_id,
+                device_id,
+                access_token,
+                refresh_token,
+                expires_in: (expiry.timestamp() - Utc::now().timestamp())
+                    .clamp(0, ACCESS_TTL_SECONDS),
+            });
+        }
         let now = Utc::now();
         let updated = sqlx::query(
             "UPDATE sessions SET access_hash=$1,refresh_hash=$2, \

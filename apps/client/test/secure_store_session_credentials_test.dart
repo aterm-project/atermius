@@ -23,6 +23,32 @@ void main() {
   });
 
   test(
+    'a pending rotation keeps its secret out of ready credentials',
+    () async {
+      const base = 'https://sync.example.test';
+      final original = SessionCredentials(
+        accountId: 'account',
+        deviceId: 'device',
+        accessToken: 'access',
+        refreshToken: 'refresh',
+        accessExpiresAt: DateTime.utc(2026),
+      );
+      await store.saveSessionCredentials(base, 'alice', original);
+      await store.savePendingRotation(base, 'alice', original, 'A' * 43);
+      final pending = await store.readSessionSnapshot(base, 'alice', 'device');
+      expect(pending.status, SessionSnapshotStatus.rotationPending);
+      expect(pending.rotationSecret, 'A' * 43);
+      expect(pending.credentials?.refreshToken, 'refresh');
+      expect(
+        await store.readSessionCredentials(base, 'alice', 'device'),
+        isNull,
+      );
+      await store.saveSessionCredentials(base, 'alice', original);
+      expect(values.values.join(), isNot(contains('rotation_secret')));
+    },
+  );
+
+  test(
     'round trips a session snapshot scoped to server, user and device',
     () async {
       final credentials = SessionCredentials(

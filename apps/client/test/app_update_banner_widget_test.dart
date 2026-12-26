@@ -119,21 +119,24 @@ void main() {
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         theme: buildAppTheme(locale: locale),
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: Column(
-              children: [
-                if (!settings || showBoth)
-                  AppUpdateBanner(
-                    controller: controller,
-                    openSessions: () => sessions,
-                  ),
-                if (settings || showBoth)
-                  AppUpdateSettingsCard(
-                    controller: controller,
-                    openSessions: () => sessions,
-                  ),
-              ],
+        home: AppUpdateResultPrompt(
+          controller: controller,
+          child: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  if (!settings || showBoth)
+                    AppUpdateBanner(
+                      controller: controller,
+                      openSessions: () => sessions,
+                    ),
+                  if (settings || showBoth)
+                    AppUpdateSettingsCard(
+                      controller: controller,
+                      openSessions: () => sessions,
+                    ),
+                ],
+              ),
             ),
           ),
         ),
@@ -330,10 +333,17 @@ void main() {
 
   testWidgets('the first start after an update says so, once', (tester) async {
     backend.result = const AppUpdateResult(tag: _current, succeeded: true);
-    await pump(tester);
+    final controller = await pump(tester);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('app_update_banner')), findsNothing);
+    expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.text('Updated to Atermius 20261124.2.'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('app_update_dismiss')));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.runAsync(controller.checkNow);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(controller.result, isNull);
     expect(find.byKey(const ValueKey('app_update_banner')), findsNothing);
   });
 

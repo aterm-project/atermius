@@ -24,6 +24,7 @@ class AndroidAppUpdateBackend implements AppUpdateBackend {
     required http.Client client,
     required Future<Directory> Function() cacheDirectory,
     required AppUpdateDoneNotice Function() doneNotice,
+    this.currentTag = atermiusReleaseTag,
     MethodChannel channel = const MethodChannel('atermius/app_update'),
   }) : _client = client,
        _cacheDirectory = cacheDirectory,
@@ -39,6 +40,7 @@ class AndroidAppUpdateBackend implements AppUpdateBackend {
     });
   }
 
+  final String currentTag;
   final http.Client _client;
   final Future<Directory> Function() _cacheDirectory;
   final AppUpdateDoneNotice Function() _doneNotice;
@@ -83,7 +85,18 @@ class AndroidAppUpdateBackend implements AppUpdateBackend {
   Future<Set<String>> blockedTags() async => (await _state()).blocked;
 
   @override
-  Future<AppUpdateResult?> takeResult() async => null;
+  Future<AppUpdateResult?> takeResult() async {
+    // Android replaces the process during installation. Only the matching
+    // running build can consume the staged package as an install receipt.
+    final state = await _state();
+    if (currentTag.isEmpty || state.staged?.release.tag != currentTag) {
+      return null;
+    }
+    state
+      ..staged = null
+      ..write();
+    return AppUpdateResult(tag: currentTag, succeeded: true);
+  }
 
   @override
   Future<bool> metered() async {

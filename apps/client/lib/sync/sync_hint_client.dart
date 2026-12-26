@@ -139,10 +139,6 @@ class SyncHintClient {
       }
       if (closeCode == 4001) {
         reconnectImmediately = await _refreshSafely();
-        if (!reconnectImmediately) {
-          _stopForPolicy(runId);
-          return;
-        }
       }
       // 4008, 1011, abnormal close (1006), and all other transient closes
       // reconnect with a fresh single-use ticket.
@@ -152,12 +148,8 @@ class SyncHintClient {
         _stopForPolicy(runId);
         return;
       }
-      if (error.statusCode == 401) {
+      if (error.rejectsSession) {
         reconnectImmediately = await _refreshSafely();
-        if (!reconnectImmediately) {
-          _stopForPolicy(runId);
-          return;
-        }
       }
     } on SyncHintHandshakeException catch (error) {
       if (!_isCurrent(runId)) return;

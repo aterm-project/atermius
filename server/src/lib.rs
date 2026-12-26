@@ -3158,6 +3158,7 @@ async fn instance_info(
                     "device_redaction_capability_reports",
                 ]
             };
+            c.push("refresh_retry_v1");
             c.push("password_device_enrollment");
             c.push("device_activity");
             c.push("workspace_agent_admin_v1");
