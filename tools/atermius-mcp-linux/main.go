@@ -24,11 +24,13 @@ import (
 )
 
 var version = "20261226.2"
+
 const name = "atermius-mcp-linux"
 const usage = `atermius-mcp-linux                                  Start the authenticated HTTP MCP service
 atermius-mcp-linux start [--config path]             Start with an optional YAML file
 atermius-mcp-linux http-config [--output path]       Generate agent HTTP config with the Bearer token
 atermius-mcp-linux account [login|status|logout]    Manage the Atermius account on this terminal
+atermius-mcp-linux account ssh [options] HOST       Open a shell using a saved account host
 atermius-mcp-linux remote-access [run|status|pin|allow|...]
                                                    Let the account's other devices connect through this one
 atermius-mcp-linux login [options] [user@]host       Open an interactive SSH login

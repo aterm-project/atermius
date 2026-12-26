@@ -101,6 +101,18 @@ atermius-mcp-linux account logout
 
 主机公钥按以下顺序判定：主机所在 Vault 中针对该地址、端口和指纹的决定优先（吊销优先于信任）；该 Vault 没有决定时，采用本账户自己的设备在其他 Vault 中写下的信任或吊销决定（同样吊销优先），共享 Vault 中其他成员的决定不会跨 Vault 生效；两者都没有时才参考 `~/.ssh/known_hosts`。为减少连接次数，扫描公钥时只请求已有信任记录的密钥类型（通常一次连接，而不是每种类型一次），以免触发 Junos `rate-limit`、`connection-limit` 等 SSH 限速；主机不再提供这些类型时才扫描全部类型。扫描失败（例如被限速，或主机拒绝 ssh-keyscan 的客户端标识）时，沿用上次登录核验过的公钥，没有则取 `~/.ssh/known_hosts` 中该主机的公钥，两者都按当前决定复核（吊销优先），再由 OpenSSH 严格校验；对没有任何决定、本机也从未连接过的主机，默认交给 OpenSSH 的 accept-new 在登录时记录主机出示的公钥，并同样在 `host_key_notice` 中说明。公钥不受信任时，错误信息会区分"未确认""指纹不符""与上次连接不同""已吊销"，并列出主机提供的指纹。没有任何决定的主机按 `host_key` 处理（默认首次即信任，见上文）；在 Atermius 客户端确认一次可把公钥写入 Vault，供所有设备使用。可运行 `account hosts` 查看已同步的主机名称。旧版身份会话需要通过新版 `account login` 升级一次。
 
+### 用账户中保存的 SSH 凭据打开终端
+
+```sh
+atermius-mcp-linux account hosts
+atermius-mcp-linux account ssh staging
+atermius-mcp-linux account ssh --expect ops@staging.example.com:22 staging
+```
+
+`account ssh` 和 MCP 的 `ssh_login` 使用同一条 SSH 记录。可传主机名或完整的 `vault_id/record_id`。主机须已有可信的 SSH 公钥。脚本可用 `--expect` 核对有效用户名、地址和端口，任一不符就停止。每次启动都会建立独立连接，退出时关闭。账户不可用、主机不明确或认证失败时会返回错误，不会退回交互式密码提示。
+
+直接运行 `login user@host` 使用本机 OpenSSH 配置，不会读取账户中的凭据。
+
 ## 无桌面环境的框架接入
 
 登录和工具调用可以由不同进程完成，使用同一个 Linux 用户和配置目录即可。框架先在本机执行以下命令。

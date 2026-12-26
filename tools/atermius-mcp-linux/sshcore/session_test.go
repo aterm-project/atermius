@@ -1,9 +1,34 @@
 package sshcore
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
+
+func TestLoginChannelUsesOnlyAuthenticatedMaster(t *testing.T) {
+	session := Session{Target: Target{Host: "desk.example"}}
+	if _, err := session.loginArgs(true); err == nil {
+		t.Fatal("accepted a direct login without a session")
+	}
+	session.Target.socket = "/private/master"
+	args, err := session.loginArgs(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"-S", session.Target.socket, "BatchMode=yes", "ProxyCommand=/bin/false", "StrictHostKeyChecking=yes"} {
+		if !slices.Contains(args, want) {
+			t.Errorf("missing %s in %v", want, args)
+		}
+	}
+	if slices.Index(args, "-t") <= slices.Index(args, "-T") {
+		t.Errorf("interactive login must request a PTY: %v", args)
+	}
+	batch, err := session.loginArgs(false)
+	if err != nil || !slices.Contains(batch, "-T") || slices.Contains(batch, "-t") {
+		t.Errorf("batch channels must disable the PTY: %v, %v", batch, err)
+	}
+}
 
 func TestAnswersPrompt(t *testing.T) {
 	for prompt, want := range map[string]bool{

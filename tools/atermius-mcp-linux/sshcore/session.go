@@ -12,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // Session owns one foreground OpenSSH control master. Each session has its own
@@ -23,6 +25,30 @@ type Session struct {
 }
 
 func (s *Session) Done() <-chan struct{} { return s.done }
+
+func (s *Session) loginArgs(tty bool) ([]string, error) {
+	if s.Target.socket == "" {
+		return nil, errors.New("SSH login requires an authenticated session")
+	}
+	if tty {
+		return s.Target.channelArgs("-t")
+	}
+	return s.Target.channelArgs()
+}
+
+// Login attaches the caller to the authenticated master. Only request a
+// remote PTY for a local terminal, preserving piped input and output.
+func (s *Session) Login(ctx context.Context) error {
+	_, ttyErr := unix.IoctlGetTermios(int(os.Stdin.Fd()), unix.TCGETS)
+	args, err := s.loginArgs(ttyErr == nil)
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(ctx, "ssh", args...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	return cmd.Run()
+}
+
 func (s *Session) Close() {
 	select {
 	case <-s.done:
@@ -151,7 +177,10 @@ func OpenSession(ctx context.Context, target Target, password string) (*Session,
 	}
 	cmd := exec.Command("ssh", args...)
 	cmd.Env = env
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGTERM}
+	// The master reads the terminal fd passed by a multiplexed login.
+	// In a background group of the caller's session, that read gets
+	// SIGTTIN and stops the master. Give it its own session instead.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Pdeathsig: syscall.SIGTERM}
 	diagnostic := &cappedBuffer{max: 2048}
 	cmd.Stderr = diagnostic
 	cmd.WaitDelay = time.Second

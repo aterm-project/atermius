@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,35 @@ import (
 	"testing"
 	"time"
 )
+
+func TestAccountSSHRequiresSavedHost(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, args := range [][]string{{"ssh"}, {"ssh", " "}, {"ssh", "one", "two"}, {"ssh", "--expect=", "one"}} {
+		if err := accountCommand(args, &bytes.Buffer{}); err == nil || errors.Is(err, os.ErrNotExist) {
+			t.Errorf("invalid arguments %q: %v", args, err)
+		}
+	}
+	if err := accountCommand([]string{"ssh", "example.invalid"}, &bytes.Buffer{}); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("must stop at missing account: %v", err)
+	}
+}
+
+func TestAccountSSHChecksEffectiveDestination(t *testing.T) {
+	records := cloudRecords{
+		"v/h": {"type": "host", "id": "h", "name": "desk", "address": "desk.example", "protocol": "rdp", "port": float64(3389),
+			"_manifest": map[string]any{"connection_source": "server"},
+			"endpoints": []any{map[string]any{"protocol": "ssh", "port": float64(22), "username": "ops"}}},
+	}
+	for _, expect := range []string{"ops@desk.example:3389", "other@desk.example:22", "ops@other.example:22"} {
+		if _, _, err := records.targetFor(t.Context(), "v/h", hostKeyPolicy{}, expect); err == nil || !strings.Contains(err.Error(), "--expect") {
+			t.Errorf("expected destination mismatch for %q, got %v", expect, err)
+		}
+	}
+	// A match still obeys the saved connection source, without dialing.
+	if _, _, err := records.targetFor(t.Context(), "desk", hostKeyPolicy{}, "ops@desk.example:22"); err == nil || !strings.Contains(err.Error(), "Server") {
+		t.Fatalf("expected Server source rejection, got %v", err)
+	}
+}
 
 func TestAccountCommandsCompleteDeviceLogin(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

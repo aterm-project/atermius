@@ -470,6 +470,10 @@ func (records cloudRecords) hostDetails() []map[string]any {
 }
 
 func (records cloudRecords) target(ctx context.Context, hostName string, policy hostKeyPolicy) (settings, string, error) {
+	return records.targetFor(ctx, hostName, policy, "")
+}
+
+func (records cloudRecords) targetFor(ctx context.Context, hostName string, policy hostKeyPolicy, expect string) (settings, string, error) {
 	var matches []string
 	for key, record := range records {
 		if stringField(record, "type") == "host" && (stringField(record, "name") == hostName ||
@@ -523,6 +527,9 @@ func (records cloudRecords) target(ctx context.Context, hostName string, policy 
 	}
 	port := recordInt(host, "port", 22)
 	target := sshcore.Target{Host: stringField(host, "address"), User: user, Port: port, ConnectTimeout: 10}
+	if expect != "" && expect != user+"@"+net.JoinHostPort(target.Host, strconv.Itoa(port)) {
+		return settings{}, "", errors.New("saved SSH destination does not match --expect")
+	}
 	source, via := hostConnectionSource(host, records.selfDevice())
 	if source == sourceServer {
 		// No silent fallback to a direct connection (design §13.3).

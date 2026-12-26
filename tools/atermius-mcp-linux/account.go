@@ -22,15 +22,18 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/aterm-project/atermius/tools/atermius-mcp-linux/sshcore"
 	"golang.org/x/crypto/nacl/box"
 )
 
 const accountUsage = `atermius-mcp-linux account login --server URL [--name NAME] [--json]
 atermius-mcp-linux account status [--json]
 atermius-mcp-linux account hosts [--json]
+atermius-mcp-linux account ssh [--expect user@host:port] HOST
 atermius-mcp-linux account logout
 
 Sign in with a device code using a browser or signed-in Atermius app.
+For ssh, use a name from account hosts or a vault/record ID. The SSH host key must already be trusted.
 ATERMIUS_SERVER_URL can supply the URL for account login.`
 
 const accountAPI = "/api/v1/auth/cli-device"
@@ -98,6 +101,39 @@ func accountCommand(args []string, stdout io.Writer) error {
 		fs.BoolVar(&asJSON, "json", false, "emit device approval and signed-in status as newline-delimited JSON")
 	}
 	switch action {
+	case "ssh":
+		// Like ssh_login, this reads the account without holding the
+		// exclusive account management lock for the life of the shell.
+		var expect string
+		fs.Func("expect", "require the saved SSH destination to match user@host:port", func(s string) error {
+			if s == "" || expect != "" {
+				return errors.New("supply one nonempty SSH destination")
+			}
+			expect = s
+			return nil
+		})
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if fs.NArg() != 1 || strings.TrimSpace(fs.Arg(0)) == "" {
+			return errors.New("account ssh requires one saved host name or vault/record ID")
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		records, err := accountDestinations(ctx)
+		if err != nil {
+			return fmt.Errorf("load account hosts: %w", err)
+		}
+		saved, password, err := records.targetFor(ctx, fs.Arg(0), hostKeyPolicy{}, expect)
+		if err != nil {
+			return err
+		}
+		session, err := sshcore.OpenSession(ctx, saved.target, password)
+		if err != nil {
+			return err
+		}
+		defer session.Close()
+		return session.Login(ctx)
 	case "login":
 		hostname, _ := os.Hostname()
 		if hostname == "" || len(hostname) > 100 {
