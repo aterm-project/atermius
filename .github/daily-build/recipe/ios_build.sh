@@ -31,7 +31,10 @@ cp "$ENGINE_OUT/engine-manifest.json" "$META/engine-manifest.json"
 cd "$ROOT/apps/client"
 flutter config --no-analytics >/dev/null
 flutter pub get --enforce-lockfile
-flutter build ios --release --no-codesign --no-pub --target lib/main.dart
+version_name="$(python3 -I "$ROOT/scripts/release_version.py" --tag "$ATERMIUS_RELEASE_TAG")"
+native_version="$(python3 -I "$ROOT/scripts/release_version.py" --tag "$ATERMIUS_RELEASE_TAG" --native)"
+flutter build ios --release --no-codesign --no-pub --target lib/main.dart \
+  --build-name="$native_version" --dart-define="ATERMIUS_RELEASE_TAG=$ATERMIUS_RELEASE_TAG"
 
 app="$ROOT/apps/client/build/ios/iphoneos/Runner.app"
 [[ -f "$app/Info.plist" ]] || die "Runner.app missing"
@@ -51,12 +54,7 @@ if codesign -dv "$app" > "$META/codesign.txt" 2>&1; then
 fi
 git -C "$ROOT" diff --quiet HEAD || { echo "::warning::the build modified tracked files:"; git -C "$ROOT" diff --stat HEAD; }
 
-version_name="$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' "$ROOT/apps/client/pubspec.yaml")"
-# Asset names keep the pre-monorepo form: the platform namespace of the tag is dropped
-# (<p>-daily-20261114.1-<sha12> -> 20261114.1-<sha12>, release <p>-v1.0.0 -> v1.0.0).
-label="${ATERMIUS_RELEASE_TAG#ios-daily-}"
-label="${label#ios-}"
-name="atermius-ios-${version_name}-${label}.unsigned.ipa"
+name="atermius-ios-${version_name}-${ATERMIUS_SOURCE_SHA:0:12}.unsigned.ipa"
 stage="$RUNNER_TEMP/ipa-stage"
 rm -rf "$stage"
 mkdir -p "$stage/Payload"

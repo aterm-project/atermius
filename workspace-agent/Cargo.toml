@@ -1,6 +1,6 @@
 [package]
 name = "atermius-agent"
-version = "0.1.0"
+version = "2026.1226.2"
 edition = "2024"
 license = "AGPL-3.0-or-later"
 description = "Outbound authenticated workspace nodes for Atermius Server"

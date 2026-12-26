@@ -23,7 +23,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const version = "0.9.0"
+var version = "20261226.2"
 const name = "atermius-mcp-linux"
 const usage = `atermius-mcp-linux                                  Start the authenticated HTTP MCP service
 atermius-mcp-linux start [--config path]             Start with an optional YAML file

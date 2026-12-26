@@ -30,7 +30,10 @@ cp "$ENGINE_OUT/engine-manifest.json" "$META/engine-manifest.json"
 cd "$ROOT/apps/client"
 flutter config --no-analytics >/dev/null
 flutter pub get --enforce-lockfile
-flutter build macos --release --no-pub --target lib/main.dart
+version_name="$(python3 -I "$ROOT/scripts/release_version.py" --tag "$ATERMIUS_RELEASE_TAG")"
+native_version="$(python3 -I "$ROOT/scripts/release_version.py" --tag "$ATERMIUS_RELEASE_TAG" --native)"
+flutter build macos --release --no-pub --target lib/main.dart \
+  --build-name="$native_version" --dart-define="ATERMIUS_RELEASE_TAG=$ATERMIUS_RELEASE_TAG"
 
 shopt -s nullglob
 apps=("$ROOT"/apps/client/build/macos/Build/Products/Release/*.app)
@@ -62,12 +65,7 @@ codesign --verify --deep --strict "$app" || die "ad-hoc code signature does not 
 codesign -dv --verbose=2 "$app" 2> "$META/codesign.txt" || true
 git -C "$ROOT" diff --quiet HEAD || { echo "::warning::the build modified tracked files:"; git -C "$ROOT" diff --stat HEAD; }
 
-version_name="$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' "$ROOT/apps/client/pubspec.yaml")"
-# Asset names keep the pre-monorepo form: the platform namespace of the tag is dropped
-# (<p>-daily-20261114.1-<sha12> -> 20261114.1-<sha12>, release <p>-v1.0.0 -> v1.0.0).
-label="${ATERMIUS_RELEASE_TAG#desktop-daily-}"
-label="${label#desktop-}"
-name="atermius-desktop-macos-${version_name}-${label}.adhoc-signed.zip"
+name="atermius-desktop-macos-${version_name}-${ATERMIUS_SOURCE_SHA:0:12}.adhoc-signed.zip"
 /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "$ATERMIUS_OUT/$name"
 python3 -I - "$META" <<'PY'
 import json, sys

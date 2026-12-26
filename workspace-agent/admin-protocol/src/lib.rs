@@ -3,6 +3,8 @@ use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+/// Product release shared by the server and agent, independent of IPC.
+pub const APP_VERSION: &str = "20261226.2";
 pub const MAX_COMMAND: usize = 32 * 1024;
 pub const MAX_REPLY: usize = 512 * 1024;
 pub const PROTOCOL: u8 = 1;

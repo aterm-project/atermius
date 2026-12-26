@@ -23,6 +23,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -45,7 +46,7 @@ LOCALIZED_METADATA: dict[str, dict[str, str]] = {
         "name": "Atermius - SSH 终端与远程桌面",
         "subtitle": "SFTP、RDP 与本地加密密钥库",
         "promotionalText": (
-            "1.0.5 重磅升级！新增统一 SFTP/SCP 文件工作区与 iOS 原生拖出、SSH 保活看门狗与 120Hz 高吞吐终端、生产粘贴安全护栏、全屏壁纸同步与全新界面；免注册开箱即用。"
+            "新增统一 SFTP/SCP 文件工作区与 iOS 原生拖出、SSH 保活看门狗与 120Hz 高吞吐终端、生产粘贴安全护栏、全屏壁纸同步与全新界面；免注册开箱即用。"
         ),
         "keywords": "ssh,sftp,scp,rdp,vnc,telnet,terminal,linux,devops,tunnel,ed25519,bastion,tmux,终端,远程桌面,端口转发,运维,服务器",
         "whatsNew": """• 统一 SFTP / SCP 文件工作区与 iOS 原生文件拖出：整合远程文件浏览、目录搜索与全宽路径栏，支持在 iOS 上长按并直接将远程文件或文件夹拖出至其他应用。
@@ -79,7 +80,7 @@ LOCALIZED_METADATA: dict[str, dict[str, str]] = {
         "name": "Atermius: SSH, SFTP & RDP",
         "subtitle": "Encrypted Terminal & Vault",
         "promotionalText": (
-            "New in 1.0.5: Unified SFTP/SCP workspace with iOS drag-out, SSH keepalive watchdog, 120Hz terminal, paste safety guardrail, wallpaper sync & refreshed UI."
+            "Unified SFTP/SCP workspace with iOS drag-out, SSH keepalive watchdog, 120Hz terminal, paste safety guardrail, wallpaper sync & refreshed UI."
         ),
         "keywords": "vnc,telnet,devops,linux,shell,tunnel,ed25519,openssh,bastion,tmux,sysadmin,cli,scp,it,server,vault",
         "whatsNew": """• Unified SFTP & SCP File Workspace with Native iOS Drag-Out: Browse, search, and manage remote directories in one workspace, and touch-hold-drag remote files or folders straight into other iOS apps.
@@ -110,7 +111,7 @@ KEYS, TUNNELS & SNIPPETS
         "name": "Atermius - SSH・SFTP・リモートデスクトップ",
         "subtitle": "ローカル暗号化保管庫を搭載",
         "promotionalText": (
-            "1.0.5登場：SFTP/SCP統合ワークスペースとiOSドラッグ書き出し、SSHキープアライブ監視、120Hz高スループット端末、危険ペースト保護、壁紙同期と刷新UIを登録不要で。"
+            "SFTP/SCP統合ワークスペースとiOSドラッグ書き出し、SSHキープアライブ監視、120Hz高スループット端末、危険ペースト保護、壁紙同期と刷新UIを登録不要で。"
         ),
         "keywords": "ssh,sftp,scp,rdp,vnc,telnet,terminal,devops,linux,tunnel,ed25519,bastion,ターミナル,サーバー,リモート,転送",
         "whatsNew": """• SFTP / SCP 統合ファイルワークスペース＆iOSドラッグ書き出し：検索・フル幅パスバーを備えた統合ファイル管理に加え、iOSでリモートファイルやフォルダを長押しドラッグして他アプリへ直接渡せます。
@@ -138,7 +139,7 @@ KEYS, TUNNELS & SNIPPETS
         "name": "Atermius — SSH, SFTP и RDP",
         "subtitle": "Терминал и локальный сейф",
         "promotionalText": (
-            "Версия 1.0.5: SFTP/SCP и перетаскивание файлов в iOS, контроль SSH-соединения, терминал 120 Гц, защита вставки, синхронизация обоев и обновлённый интерфейс."
+            "SFTP/SCP и перетаскивание файлов в iOS, контроль SSH-соединения, терминал 120 Гц, защита вставки, синхронизация обоев и обновлённый интерфейс."
         ),
         "keywords": "ssh,sftp,scp,rdp,vnc,telnet,terminal,devops,linux,tunnel,ed25519,bastion,сервер,консоль,ключи",
         "whatsNew": """• Единое пространство SFTP/SCP и перетаскивание файлов в iOS: поиск по каталогам, удобная строка пути и нативное перетаскивание удалённых файлов и папок в другие приложения iOS.
@@ -164,7 +165,7 @@ KEYS, TUNNELS & SNIPPETS
     },
 }
 
-REVIEW_NOTES = """1. What's New in 1.0.5 (Build 6):
+REVIEW_NOTES = """1. What’s new in this build
 - Added unified SFTP/SCP remote file workspace with native iOS UIDragInteraction support (`FileDragOut*.swift`) allowing users to touch, hold, and drag remote files or folders out into other iOS apps.
 - Added commercial-grade SSH connection resilience: OpenSSH-semantics keepalive watchdog, TCP_NODELAY, periodic key rotation, instant foreground wake probing, real-time connection health badges, and a two-stage 120Hz adaptive terminal output coalescer.
 - Added production paste safety guardrails (bracketed-paste aware multiline & high-risk command confirmation), clickable visible terminal URLs, non-jumping search, and press-and-hold keybar repeat.
@@ -1015,13 +1016,16 @@ def main() -> None:
     parser.add_argument("--key-id", help="App Store Connect API Key ID")
     parser.add_argument("--key-path", "--key-file", dest="key_path", help="AuthKey_<KEY_ID>.p8 路径")
     parser.add_argument("--bundle-id", default="com.atermius.ios", help="App Bundle ID")
-    parser.add_argument("--version", default="1.0.5", help="目标上架版本号")
+    repo_root = Path(__file__).resolve().parents[1]
+    manifest = (repo_root / "apps/client/pubspec.yaml").read_text()
+    match = re.search(r"^version: ([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)$", manifest, re.M)
+    if not match:
+        parser.error("Invalid product version in pubspec.yaml")
+    parser.add_argument("--version", default=match[1], help="目标上架版本号")
     parser.add_argument("--build-number", help="精准绑定目标 Build 号（如 6）")
     parser.add_argument("--create-version", action="store_true", help="目标版本不存在时自动创建 iOS 版本")
-    repo_root = Path(__file__).resolve().parents[1]
     parser.add_argument(
         "--ipa",
-        default=str(repo_root / "dist" / "appstore" / "com-atermius-ios-1.0.5-build6.ipa"),
         help="待上传的正式 IPA 路径",
     )
     parser.add_argument(
@@ -1063,7 +1067,10 @@ def main() -> None:
     app_name = apps[0]["attributes"].get("name", args.bundle_id)
     print(f"==> 已连接 App Store Connect 应用: {app_name} (ID: {app_id}, Bundle: {args.bundle_id})")
 
-    ipa_path = Path(args.ipa)
+    ipa_path = Path(args.ipa) if args.ipa else (
+        repo_root / "dist" / "appstore" /
+        f"com-atermius-ios-{args.version}-build{args.build_number or match[2]}.ipa"
+    )
     if not args.skip_ipa_upload:
         if not ipa_path.is_file():
             raise FileNotFoundError(f"未找到指定 IPA 文件: {ipa_path}")

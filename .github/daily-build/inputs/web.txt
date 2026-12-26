@@ -45,6 +45,8 @@ version 1
 + .github/workflows/daily-web.yml
 + .github/daily-build/recipe/web_*
 + .github/daily-build/recipe/flutter_sdk.py
++ VERSION
++ scripts/release_version.py
 
 # Deployment nginx config shipped in the static bundle
 + deploy/nginx.conf

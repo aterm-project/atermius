@@ -29,6 +29,9 @@ add_executable(${BINARY_NAME} WIN32
 apply_standard_settings(${BINARY_NAME})
 
 # Add preprocessor definitions for the build version.
+# Keep the numeric resource fields within 16 bits while displaying YYYYMMDD.N.
+math(EXPR release_day "${FLUTTER_VERSION_MAJOR} * 10000 + ${FLUTTER_VERSION_MINOR}")
+set(FLUTTER_VERSION "${release_day}.${FLUTTER_VERSION_PATCH}")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION=\"${FLUTTER_VERSION}\"")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MAJOR=${FLUTTER_VERSION_MAJOR}")
 target_compile_definitions(${BINARY_NAME} PRIVATE "FLUTTER_VERSION_MINOR=${FLUTTER_VERSION_MINOR}")

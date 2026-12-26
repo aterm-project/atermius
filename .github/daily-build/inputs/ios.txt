@@ -45,3 +45,5 @@ version 1
 + .github/workflows/daily-ios.yml
 + .github/daily-build/recipe/ios_*
 + .github/daily-build/recipe/flutter_sdk.py
++ VERSION
++ scripts/release_version.py

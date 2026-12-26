@@ -11,11 +11,11 @@
 
 ## 下载
 
-在 [GitHub Releases](https://github.com/aterm-project/atermius/releases) 下载 `atermius-mcp-linux-<版本>-amd64.tar.gz`（x64）或 `-arm64.tar.gz`（ARM64）。独立发布的版本标签为 `mcp-linux-<版本>`，Atermius 的完整版本里也带有当时最新的一份。
+在 [GitHub Releases](https://github.com/aterm-project/atermius/releases) 下载 `atermius-mcp-linux-<版本>-amd64.tar.gz`（x64）或 `-arm64.tar.gz`（ARM64）。版本号沿用其他客户端的 `YYYYMMDD.序号`，独立发布的标签为 `mcp-linux-<版本>`，Atermius 的完整版本里也带有当时最新的一份。
 
 ```sh
-sha256sum -c atermius-mcp-linux-0.9.0-amd64.tar.gz.sha256
-tar -xzf atermius-mcp-linux-0.9.0-amd64.tar.gz
+sha256sum -c atermius-mcp-linux-20261226.2-amd64.tar.gz.sha256
+tar -xzf atermius-mcp-linux-20261226.2-amd64.tar.gz
 cd atermius-mcp-linux
 ./atermius-mcp-linux version
 ```
@@ -132,7 +132,7 @@ printf '%s' '{"protocol":"all"}' | atermius-mcp-linux call --config /path/to/ser
 
 VNC 支持 RFB 3.3、3.7、3.8 的共享桌面、普通密码认证、Raw 和 DesktopSize。RDP 使用应用同一套原生 FreeRDP 引擎，要求 Python 3 标准库和匹配 CPU 的 `libatermius_rdp.so`。将该文件放在可执行文件旁，或用 `ATERMIUS_RDP_LIBRARY` 指定绝对路径。连接被证书检查拒绝时，先在可信渠道核对 SHA-256 指纹，再通过主机编辑器保存。密钥、驱动器、剪贴板、音视频和 USB 不会被转发到远端桌面。需要操作 GUI 窗口或应用控件时仍使用桌面桥接。
 
-独立发布的 0.9.0 amd64 和 arm64 包都带原生 RDP 引擎，运行需要 Python 3、glibc、OpenSSL 3 和 libgcc。可以用 `ldd libatermius_rdp.so` 检查动态依赖。
+独立发布的 amd64 和 arm64 包都带原生 RDP 引擎，运行需要 Python 3、glibc、OpenSSL 3 和 libgcc。可以用 `ldd libatermius_rdp.so` 检查动态依赖。
 
 **从源码打包**需要 CMake 3.28+、Ninja、C/C++ 编译器、binutils、OpenSSL 开发库和 FreeRDP 编译依赖。在本目录运行以下命令。构建脚本使用项目固定版本和校验值，支持用 `FREERDP_ARCHIVE` 指定已缓存的源码包。
 

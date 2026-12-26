@@ -43,6 +43,8 @@ version 1
 + .github/workflows/daily-desktop.yml
 + .github/daily-build/recipe/desktop_*
 + .github/daily-build/recipe/flutter_sdk.py
++ VERSION
++ scripts/release_version.py
 
 # Windows engine helper used by the build (docs/INSTALLATION.en.md)
 + integration/native/build_rdp_windows.ps1

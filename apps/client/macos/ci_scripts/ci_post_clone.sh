@@ -37,7 +37,7 @@ echo "==> [Xcode Cloud macOS 4/4] Generating Flutter macOS config & installing C
 RAW_VER="$(sed -nE 's/^version:[[:space:]]*([^[:space:]#]+).*/\1/p' "$CLIENT_DIR/pubspec.yaml" | head -n 1)"
 VERSION_NAME="${RAW_VER%%+*}"
 DEFAULT_BUILD="${RAW_VER#*+}"
-[[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || VERSION_NAME="1.0.5"
+[[ "$VERSION_NAME" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "Invalid product version in pubspec.yaml" >&2; exit 1; }
 [[ "$DEFAULT_BUILD" =~ ^[1-9][0-9]*$ ]] || DEFAULT_BUILD="1"
 BUILD_NUM="${CI_BUILD_NUMBER:-$DEFAULT_BUILD}"
 

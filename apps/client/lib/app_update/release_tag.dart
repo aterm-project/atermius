@@ -4,6 +4,12 @@
 /// builds, which never look for updates.
 const atermiusReleaseTag = String.fromEnvironment('ATERMIUS_RELEASE_TAG');
 
+// Synchronized by scripts/release_version.py. A daily or local release
+// carries its own date even when built from an earlier source snapshot.
+const sourceVersion = '20261226.2';
+final appReleaseVersion =
+    ReleaseStamp.tryParse(atermiusReleaseTag)?.label ?? sourceVersion;
+
 /// The ordering part of a release tag: the build day and its number on that
 /// day (`<prefix>-<yyyymmdd>.<n>-<commit>`). Releases are compared by this
 /// alone, so every channel prefix sorts on one timeline.

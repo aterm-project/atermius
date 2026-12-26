@@ -120,7 +120,7 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "atermius-server"
-version = "0.1.0"
+version = "2026.1226.2"
 dependencies = [
  "argon2 0.5.3",
  "atermius-workspace-admin",
@@ -168,7 +168,7 @@ dependencies = [
 
 [[package]]
 name = "atermius-workspace-admin"
-version = "0.1.0"
+version = "2026.1226.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",

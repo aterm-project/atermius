@@ -1,7 +1,7 @@
 {
   "name": "atermius-web-acceptance",
   "private": true,
-  "version": "0.1.0",
+  "version": "2026.1226.2",
   "scripts": {
     "test:local-profile": "node local_profile.cjs",
     "test:web-bundle-cache": "node web_bundle_cache.cjs",

@@ -2,13 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import '../app_update/release_tag.dart';
 import 'mcp_docs.dart';
 import 'mcp_runs.dart';
 import 'mcp_tools.dart';
 import 'mcp_workspace.dart';
 
 const mcpVersions = ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'];
-const mcpServerInfo = {'name': 'atermius', 'version': '0.1.0'};
+final mcpServerInfo = {'name': 'atermius', 'version': appReleaseVersion};
 const _instructions =
     'Atermius terminal workspace (SSH, Telnet, local Console, RDP, VNC). '
     'Documentation: read resource atermius://docs/index (or call docs_read) '

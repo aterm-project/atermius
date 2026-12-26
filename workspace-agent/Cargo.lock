@@ -30,7 +30,7 @@ dependencies = [
 
 [[package]]
 name = "atermius-agent"
-version = "0.1.0"
+version = "2026.1226.2"
 dependencies = [
  "anyhow",
  "atermius-workspace-admin",
@@ -50,7 +50,7 @@ dependencies = [
 
 [[package]]
 name = "atermius-workspace-admin"
-version = "0.1.0"
+version = "2026.1226.2"
 dependencies = [
  "anyhow",
  "base64",

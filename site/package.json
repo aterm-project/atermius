@@ -2,7 +2,7 @@
   "name": "atermius-site",
   "private": true,
   "type": "module",
-  "version": "1.0.0",
+  "version": "2026.1226.2",
   "scripts": {
     "dev": "node scripts/serve.mjs --watch",
     "build": "node scripts/build.mjs",

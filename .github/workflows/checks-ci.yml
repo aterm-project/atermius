@@ -8,10 +8,14 @@ on:
   push:
     paths:
       - .github/**
+      - VERSION
+      - scripts/release_version.py
       - apps/client/native/desktop/android/build_engine.sh
   pull_request:
     paths:
       - .github/**
+      - VERSION
+      - scripts/release_version.py
       - apps/client/native/desktop/android/build_engine.sh
   workflow_dispatch:
 permissions:
@@ -26,6 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: python3 -I .github/daily-build/tests/lint_workflows.py
+      - run: python3 -I .github/daily-build/tests/test_date_version.py
       - run: python3 -I .github/daily-build/tests/test_inputs.py
       - run: python3 -I .github/daily-build/tests/test_daily_gate.py
       - run: python3 -I .github/daily-build/tests/test_release_tool.py

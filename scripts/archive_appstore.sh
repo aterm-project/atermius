@@ -42,9 +42,9 @@ export LANG="${LANG:-en_US.UTF-8}"
 export LC_ALL="${LC_ALL:-en_US.UTF-8}"
 
 # ------------------------------------------------------------------------------
-# 默认参数解析（优先读取 pubspec.yaml，兜底 1.0.0 / Build 1）
+# 默认参数解析（读取 pubspec.yaml）
 # ------------------------------------------------------------------------------
-DEFAULT_VERSION="1.0.0"
+DEFAULT_VERSION=""
 DEFAULT_BUILD_NUMBER="1"
 if [ -f "$PUBSPEC_FILE" ]; then
   RAW_PUBSPEC_VER="$(sed -nE 's/^version:[[:space:]]*([^[:space:]#]+).*/\1/p' "$PUBSPEC_FILE" | head -n 1)"
@@ -62,6 +62,7 @@ if [ -f "$PUBSPEC_FILE" ]; then
   fi
 fi
 
+[[ -n "$DEFAULT_VERSION" ]] || { echo "Invalid product version in pubspec.yaml" >&2; exit 1; }
 BUNDLE_ID="${ATERMIUS_APPSTORE_BUNDLE_ID:-}"
 TEAM_ID="${ATERMIUS_IOS_TEAM_ID:-2QJ8K75QL2}"
 VERSION="$DEFAULT_VERSION"
@@ -86,7 +87,7 @@ Options:
   --bundle-id <ID>         [必填] 新 App 在 Apple Developer 后台注册的显式 Bundle ID
                            (禁止通配符 * 或复用旧开发默认 ID com.atermius.atermClient)
   --team-id <TEAM_ID>      Apple Developer Team ID (默认: 2QJ8K75QL2)
-  --version <X.Y.Z>        App Store 营销版本号 CFBundleShortVersionString (默认读取 pubspec.yaml 或 1.0.0)
+  --version <X.Y.Z>        App Store 营销版本号 CFBundleShortVersionString (默认读取 pubspec.yaml)
   --build-number <N>       构建递增号 CFBundleVersion (默认: 1)
   --display-name <Name>    可选：覆盖新 App 桌面显示名称 (CFBundleDisplayName & 四语本地化)
   --upload                 导出并终检本地洁净 IPA 后，自动直传构建至 App Store Connect (destination=upload)
@@ -106,8 +107,8 @@ Examples:
   ./scripts/archive_appstore.sh \
     --bundle-id com.yourcompany.newapp \
     --team-id 2QJ8K75QL2 \
-    --version 1.0.0 \
-    --build-number 1 \
+    --version $DEFAULT_VERSION \
+    --build-number $DEFAULT_BUILD_NUMBER \
     --display-name "Atermius SSH" \
     --upload
 EOF
@@ -738,7 +739,7 @@ else
 fi
 
 if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]; then
-  gate_fail "版本号 --version '$VERSION' 格式非法（必须符合 X.Y 或 X.Y.Z 纯数字格式，如 1.0.0）"
+  gate_fail "版本号 --version '$VERSION' 格式非法（必须符合 X.Y 或 X.Y.Z 纯数字格式，如 $DEFAULT_VERSION）"
 elif ! [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
   gate_fail "构建号 --build-number '$BUILD_NUMBER' 格式非法（必须为正整数，如 1）"
 else

@@ -27,6 +27,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let command = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "serve".to_owned());
+    if matches!(command.as_str(), "--version" | "version") {
+        println!("atermius-server {}", atermius_workspace_admin::APP_VERSION);
+        return Ok(());
+    }
     if command == "healthcheck" {
         return healthcheck();
     }

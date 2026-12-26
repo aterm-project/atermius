@@ -24,6 +24,10 @@ atermius-agent check-registration FILE";
 async fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    if a == ["--version"] || a == ["version"] {
+        println!("atermius-agent {}", atermius_workspace_admin::APP_VERSION);
+        return Ok(());
+    }
     if a.is_empty() || a == ["--help"] {
         println!("{HELP}");
         return Ok(());

@@ -7170,7 +7170,7 @@ fn build_manifest(
     }
     Ok(BackupManifest {
         format_version: FORMAT_VERSION,
-        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+        app_version: atermius_workspace_admin::APP_VERSION.to_owned(),
         created_at: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
         database_engine: "sqlite".to_owned(),
         journal_mode: "wal".to_owned(),
@@ -11810,7 +11810,7 @@ mod tests {
         }
         let manifest = BackupManifest {
             format_version: FORMAT_VERSION,
-            app_version: env!("CARGO_PKG_VERSION").to_owned(),
+            app_version: atermius_workspace_admin::APP_VERSION.to_owned(),
             created_at: "2026-01-01T00:00:00Z".to_owned(),
             database_engine: "sqlite".to_owned(),
             journal_mode: "wal".to_owned(),

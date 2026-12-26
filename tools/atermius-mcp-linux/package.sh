@@ -8,6 +8,10 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 name=atermius-mcp-linux
 version=$(go run . version)
+if [[ -n ${ATERMIUS_RELEASE_TAG:-} ]]; then
+    version=$(python3 -I ../../scripts/release_version.py --tag "$ATERMIUS_RELEASE_TAG")
+fi
+[[ "$version" =~ ^[0-9]{8}[.][1-9][0-9]{0,3}$ ]] || { echo "Invalid date version" >&2; exit 1; }
 bundle="$stage/$name"
 mkdir -p "$bundle/licenses"
 cp README.md atermius-remote-access.service "$bundle/"
@@ -27,7 +31,7 @@ for arch in amd64 arm64; do
         cp "$engine/libatermius_rdp.so" "$bundle/"
         cp "$engine/FreeRDP-LICENSE" "$engine/FreeRDP-CHANGES" "$bundle/licenses/"
     fi
-    GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -trimpath -ldflags='-s -w' -o "$bundle/$name" .
+    GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w -X main.version=$version" -o "$bundle/$name" .
     archive="$name-$version-$arch.tar.gz"
     tar -C "$stage" -czf "$out/$archive" "$name"
     (cd "$out" && sha256sum "$archive") > "$out/$archive.sha256"

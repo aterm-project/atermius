@@ -30,6 +30,8 @@ NATIVE = {"android", "desktop", "ios"}
 NONE: set[str] = set()
 
 DAILY = {
+    "VERSION": ALL,
+    "scripts/release_version.py": ALL,
     # shared client code
     "apps/client/lib/main.dart": ALL,
     "apps/client/lib/l10n/app_en.arb": ALL,

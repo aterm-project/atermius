@@ -27,9 +27,11 @@ python3 -I "$TOOLS/recipe/flutter_sdk.py" verify --out "$META/flutter-version.js
 cd "$ROOT/apps/client"
 flutter config --no-analytics >/dev/null
 flutter pub get --enforce-lockfile
+version_name="$(python3 -I "$ROOT/scripts/release_version.py" --tag "$ATERMIUS_RELEASE_TAG")"
+native_version="$(python3 -I "$ROOT/scripts/release_version.py" --tag "$ATERMIUS_RELEASE_TAG" --native)"
 # The tag is compiled in so the app can find newer releases (lib/app_update).
 flutter build linux --release --no-pub --target lib/main.dart \
-  --dart-define="ATERMIUS_RELEASE_TAG=$ATERMIUS_RELEASE_TAG"
+  --build-name="$native_version" --dart-define="ATERMIUS_RELEASE_TAG=$ATERMIUS_RELEASE_TAG"
 bundle="$ROOT/apps/client/build/linux/x64/release/bundle"
 [[ -x "$bundle/aterm_client" ]] || die "aterm_client executable missing"
 for required in lib/libflutter_linux_gtk.so lib/libapp.so data/icudtl.dat data/flutter_assets/AssetManifest.bin; do
@@ -38,12 +40,7 @@ done
 compgen -G "$bundle/lib/*pty*.so" >/dev/null || die "bundle lacks the flutter_pty library"
 git -C "$ROOT" diff --quiet HEAD || { echo "::warning::the build modified tracked files:"; git -C "$ROOT" diff --stat HEAD; }
 
-version_name="$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' "$ROOT/apps/client/pubspec.yaml")"
-# Asset names keep the pre-monorepo form: the platform namespace of the tag is dropped
-# (<p>-daily-20261114.1-<sha12> -> 20261114.1-<sha12>, release <p>-v1.0.0 -> v1.0.0).
-label="${ATERMIUS_RELEASE_TAG#desktop-daily-}"
-label="${label#desktop-}"
-name="atermius-desktop-linux-x64-${version_name}-${label}.tar.gz"
+name="atermius-desktop-linux-x64-${version_name}-${ATERMIUS_SOURCE_SHA:0:12}.tar.gz"
 python3 -I "$TOOLS/release_tool.py" archive --src "$bundle" --out "$ATERMIUS_OUT/$name" --prefix atermius-linux-x64
 (cd "$bundle" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum) > "$META/bundle-files.sha256"
 python3 -I - "$META/bundle-files.sha256" "$META/bundle-files.json" <<'PY'

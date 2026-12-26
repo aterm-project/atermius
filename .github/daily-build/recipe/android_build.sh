@@ -69,9 +69,10 @@ python3 -I "$TOOLS/recipe/flutter_sdk.py" verify --out "$META/flutter-version.js
 cd "$ROOT/apps/client"
 flutter config --no-analytics >/dev/null
 flutter pub get --enforce-lockfile
+version_name="$(python3 -I "$ROOT/scripts/release_version.py" --tag "$ATERMIUS_RELEASE_TAG")"
 ATERMIUS_ANDROID_RDP_ENGINE_DIR="$ENGINE_OUT" flutter build apk --release --no-pub \
   --target lib/main.dart --target-platform android-arm64,android-x64 \
-  --build-number "$ATERMIUS_VERSION_CODE" \
+  --build-name "$version_name" --build-number "$ATERMIUS_VERSION_CODE" \
   --dart-define="ATERMIUS_RELEASE_TAG=$ATERMIUS_RELEASE_TAG" \
   --android-project-arg=atermius.requireRdpEngine=true \
   --android-project-arg="atermius.rdpEngineDir=$ENGINE_OUT"
@@ -88,12 +89,7 @@ python3 -I "$TOOLS/release_tool.py" inspect-apk --apk "$apk" --abis arm64-v8a,x8
   --engine-out "$ENGINE_OUT" --json-out "$META/apk-inspection.json" >/dev/null
 echo "::endgroup::"
 
-version_name="$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' "$ROOT/apps/client/pubspec.yaml")"
-# Asset names keep the pre-monorepo form: the platform namespace of the tag is dropped
-# (<p>-daily-20261114.1-<sha12> -> 20261114.1-<sha12>, release <p>-v1.0.0 -> v1.0.0).
-label="${ATERMIUS_RELEASE_TAG#android-daily-}"
-label="${label#android-}"
-name="atermius-android-${version_name}-${label}-arm64-x86_64.debugsigned-intermediate.apk"
+name="atermius-android-${version_name}-${ATERMIUS_SOURCE_SHA:0:12}-arm64-x86_64.debugsigned-intermediate.apk"
 cp "$apk" "$ATERMIUS_OUT/$name"
 python3 -I "$TOOLS/release_tool.py" evidence --platform android-intermediate --out-dir "$ATERMIUS_OUT" \
   --artifact "$name" \

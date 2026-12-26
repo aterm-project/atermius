@@ -62,9 +62,7 @@ class RemoteAccessController extends ChangeNotifier
        _apiFactory = apiFactory,
        _connector = connector ?? connectRemoteSocket,
        _random = random ?? Random.secure(),
-       appVersion =
-           appVersion ??
-           (atermiusReleaseTag.isEmpty ? 'dev' : atermiusReleaseTag),
+       appVersion = appVersion ?? appReleaseVersion,
        instanceId = instanceId ?? _newInstanceId(random ?? Random.secure()) {
     if (!isValidInstanceId(this.instanceId)) {
       throw ArgumentError.value(instanceId, 'instanceId');

@@ -19,7 +19,9 @@ python3 -I "$TOOLS/recipe/flutter_sdk.py" verify --out "$META/flutter-version.js
 cd "$ROOT/apps/client"
 flutter config --no-analytics >/dev/null
 flutter pub get --enforce-lockfile
-flutter build web --release --no-pub --no-web-resources-cdn --target lib/main.dart
+version_name="$(python3 -I "$ROOT/scripts/release_version.py" --tag "$ATERMIUS_RELEASE_TAG")"
+flutter build web --release --no-pub --no-web-resources-cdn --target lib/main.dart \
+  --build-name="$version_name" --dart-define="ATERMIUS_RELEASE_TAG=$ATERMIUS_RELEASE_TAG"
 # File list for the browser's bundle cache (web/atermius-sw.js).
 dart run tool/web_cache_manifest.dart build/web
 web="$ROOT/apps/client/build/web"
@@ -39,12 +41,7 @@ rm -rf "$stage"
 mkdir -p "$stage/deploy"
 cp -R "$web" "$stage/web"
 cp deploy/nginx.conf "$stage/deploy/nginx.conf"
-version_name="$(sed -n 's/^version: *\([0-9][0-9.]*\).*/\1/p' "$ROOT/apps/client/pubspec.yaml")"
-# Asset names keep the pre-monorepo form: the platform namespace of the tag is dropped
-# (<p>-daily-20261114.1-<sha12> -> 20261114.1-<sha12>, release <p>-v1.0.0 -> v1.0.0).
-label="${ATERMIUS_RELEASE_TAG#web-daily-}"
-label="${label#web-}"
-name="atermius-web-${version_name}-${label}.tar.gz"
+name="atermius-web-${version_name}-${ATERMIUS_SOURCE_SHA:0:12}.tar.gz"
 python3 -I "$TOOLS/release_tool.py" archive --src "$stage" --out "$ATERMIUS_OUT/$name" --prefix atermius-web
 python3 -I "$TOOLS/release_tool.py" evidence --platform web --out-dir "$ATERMIUS_OUT" --artifact "$name" \
   --meta "version_name=$version_name" --meta "entry_point=lib/main.dart" \

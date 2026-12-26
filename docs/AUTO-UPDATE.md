@@ -4,6 +4,12 @@ Release builds for **Windows, Linux and Android** look for newer releases by the
 
 发布版的 **Windows、Linux、Android** 客户端会自己检查新版本，在后台下载并验证，并在首页提示「新版本已就绪」，重启后生效；Windows 上关闭 Atermius 时也会在后台静默完成更新。浏览器端由托管它的服务器更新；iOS 和 macOS 不在此列。
 
+## Release numbers / 日期版本号
+
+All clients, both MCP implementations, the server and the workspace agent use `YYYYMMDD.N`. The sequence starts at 1 on each UTC day. A release tag supplies the date and sequence for that build. The source default comes from [VERSION](../VERSION). Use `python3 scripts/release_version.py --set 20261226.2` to stamp a new release, and `python3 scripts/release_version.py --check` to check the manifests. Three-component package formats use `2026.1226.2` for the same release. Android version codes and Apple build numbers remain separate.
+
+各端共用 `YYYYMMDD.序号`，按 UTC 日期每天从 1 开始。同一天的第二版例如 `20261226.2`。发布构建优先读取标签中的日期版本，源码默认值来自 [VERSION](../VERSION)。修改版本时运行 `python3 scripts/release_version.py --set 20261226.2`，再用 `--check` 核对。三段式清单对应 `2026.1226.2`，月日在年内按数字表示。Android 安装版本码、Apple 构建号和各协议版本独立维护。
+
 ## What the user sees / 用户看到的
 
 | State | Home (hosts page only) | Settings → App updates |

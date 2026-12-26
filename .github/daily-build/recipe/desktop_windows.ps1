@@ -124,7 +124,9 @@ $env:CL_MPCount = "$Workers"
 $env:ATERMIUS_RDP_DIR = ($Bundle -replace '\\', '/')
 Push-Location $App
 # The tag is compiled in so the app can find newer releases (lib/app_update).
-try { flutter build windows --release --no-pub --target lib/main.dart "--dart-define=ATERMIUS_RELEASE_TAG=$Tag" } finally { Pop-Location }
+$version = (& python -I (Join-Path $Root 'scripts/release_version.py') --tag $Tag).Trim()
+$nativeVersion = (& python -I (Join-Path $Root 'scripts/release_version.py') --tag $Tag --native).Trim()
+try { flutter build windows --release "--build-name=$nativeVersion" --no-pub --target lib/main.dart "--dart-define=ATERMIUS_RELEASE_TAG=$Tag" } finally { Pop-Location }
 $Release = Join-Path $App 'build/windows/x64/runner/Release'
 foreach ($f in 'aterm_client.exe', 'flutter_windows.dll', 'atermius_rdp.dll', 'libusb-1.0.dll', 'data/licenses/desktop/libusb-LGPL-2.1.txt', 'msvcp140.dll', 'vcruntime140.dll',
                'data/app.so', 'data/icudtl.dat',
@@ -153,15 +155,7 @@ $files = @(Get-ChildItem -LiteralPath $Stage -Recurse -File | Sort-Object FullNa
 $files | ConvertTo-Json -Depth 3 | Set-Content -LiteralPath (Join-Path $Meta 'bundle-files.json') -Encoding utf8NoBOM
 $Info.engine_sha256 = $EngineSha
 $Info | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $Meta 'windows.json') -Encoding utf8NoBOM
-$version = ((Get-Content (Join-Path $App 'pubspec.yaml') | Where-Object { $_ -match '^version:\s*([0-9][0-9.]*)' } | Select-Object -First 1) -replace '^version:\s*([0-9][0-9.]*).*$', '$1')
-# Asset names keep the pre-monorepo form (as desktop_linux.sh / desktop_macos.sh): the platform
-# namespace of the tag is dropped (desktop-daily-20261114.1-<sha12> -> 20261114.1-<sha12>,
-# release desktop-v1.0.0 -> v1.0.0).
-$Suffix = $Tag
-foreach ($Prefix in @('desktop-daily-', 'desktop-')) {
-    if ($Suffix.StartsWith($Prefix)) { $Suffix = $Suffix.Substring($Prefix.Length); break }
-}
-$name = "atermius-desktop-windows-x64-$version-$Suffix.zip"
+$name = "atermius-desktop-windows-x64-$version-$($SourceSha.Substring(0,12)).zip"
 & python -I (Join-Path $Tools 'release_tool.py') archive --src $Stage --out (Join-Path $Out $name) --prefix atermius-windows-x64
 & python -I (Join-Path $Tools 'release_tool.py') evidence --platform windows-x64 --out-dir $Out --artifact $name `
     --meta "version_name=$version" --meta 'entry_point=lib/main.dart' --meta "build_workers=$Workers" `
