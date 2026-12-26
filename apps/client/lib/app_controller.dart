@@ -10728,6 +10728,9 @@ class AppController extends ChangeNotifier {
     hosts.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     _rebuildJumpHostRouteIssues();
     _rebuildHostGroupReferenceIssues();
+    // The fast edit path updates the projection without reloadRecords().
+    // Refresh the directory even if no network sync can run before restart.
+    unawaited(_cacheOfflineHosts());
     _automaticSync.scheduleEdit();
     notifyListeners();
     try {
@@ -12688,6 +12691,7 @@ class AppController extends ChangeNotifier {
     _recordsLoadGeneration++;
     _revisionIds.remove(id);
     hosts.removeWhere((item) => item.id == id);
+    if (type == 'host') unawaited(_cacheOfflineHosts());
     _rebuildJumpHostRouteIssues();
     credentials.removeWhere((item) => item.id == id);
     groups.removeWhere((item) => item.id == id);

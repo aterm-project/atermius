@@ -809,6 +809,50 @@ void main() {
     },
   );
 
+  test('the offline directory follows local host edits before any upload', () async {
+    final harness = await _createRegisteredSyncHarness(sodium);
+    final app = harness.app;
+    final store = harness.secureStore;
+    try {
+      await app.setAutomaticSyncEnabled(false);
+      final info = app.instance!;
+      app.instance = InstanceInfo(
+        instanceId: info.instanceId,
+        serverSpaceId: info.serverSpaceId,
+        generation: info.generation,
+        protocolVersion: info.protocolVersion,
+        setupRequired: false,
+        capabilities: info.capabilities,
+        signingPublicKey: 'pinned',
+      );
+      const host = HostRecord(
+        id: '21212121-2121-4121-8121-212121212121',
+        name: 'New host',
+        address: 'offline.example.test',
+        username: 'private-user',
+      );
+      await app.saveHost(host);
+      await _waitForCondition(
+        () => store.directory?.contains('New host') == true,
+        reason: 'missing offline addition',
+      );
+      expect(store.directory, isNot(contains('private-user')));
+      await app.saveHost(host.copyWith(name: 'Updated host'));
+      await _waitForCondition(
+        () => store.directory?.contains('Updated host') == true,
+        reason: 'missing offline update',
+      );
+      await app.deleteHost(app.hosts.single);
+      await _waitForCondition(
+        () => store.directory == null,
+        reason: 'deleted host still visible offline',
+      );
+    } finally {
+      app.dispose();
+      await harness.database.close();
+    }
+  });
+
   test(
     'previously visited Vault decrypts its cached records after offline switch',
     () async {
@@ -4747,6 +4791,23 @@ Future<void> _waitForCondition(
 }
 
 class _MemorySecureStore extends ClientSecureStore {
+  String? directory;
+
+  @override
+  Future<void> saveOfflineHosts(
+    String baseUrl, {
+    required Map<String, Object> binding,
+    required String signingPublicKey,
+    required String directory,
+  }) async {
+    this.directory = directory;
+  }
+
+  @override
+  Future<void> clearOfflineHosts(String baseUrl) async {
+    directory = null;
+  }
+
   final deviceOwners = <String,String>{};
 
   @override

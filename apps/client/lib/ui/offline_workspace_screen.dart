@@ -120,13 +120,16 @@ class _OfflineWorkspaceScreenState extends State<OfflineWorkspaceScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 12),
-                        TextField(
-                          decoration: InputDecoration(
-                            prefixIcon: const Icon(Icons.search),
-                            hintText: l10n.search,
-                          ),
-                          onChanged: (value) => setState(
-                            () => _query = value.trim().toLowerCase(),
+                        Semantics(
+                          container: true,
+                          child: TextField(
+                            decoration: InputDecoration(
+                              prefixIcon: const Icon(Icons.search),
+                              hintText: l10n.search,
+                            ),
+                            onChanged: (value) => setState(
+                              () => _query = value.trim().toLowerCase(),
+                            ),
                           ),
                         ),
                       ],
