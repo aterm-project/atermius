@@ -25,8 +25,9 @@ import (
 	"golang.org/x/crypto/nacl/box"
 )
 
-const accountUsage = `atermius-mcp-linux account login --server URL [--name NAME]
-atermius-mcp-linux account status
+const accountUsage = `atermius-mcp-linux account login --server URL [--name NAME] [--json]
+atermius-mcp-linux account status [--json]
+atermius-mcp-linux account hosts [--json]
 atermius-mcp-linux account logout
 
 Sign in with a device code using a browser or signed-in Atermius app.
@@ -92,7 +93,10 @@ func accountCommand(args []string, stdout io.Writer) error {
 	action := args[0]
 	fs := flag.NewFlagSet("account "+action, flag.ContinueOnError)
 	var server, deviceName string
-	var describeHosts bool
+	var describeHosts, asJSON bool
+	if action == "login" || action == "status" {
+		fs.BoolVar(&asJSON, "json", false, "emit device approval and signed-in status as newline-delimited JSON")
+	}
 	switch action {
 	case "login":
 		hostname, _ := os.Hostname()
@@ -188,6 +192,10 @@ func accountCommand(args []string, stdout io.Writer) error {
 				return errors.New("already signed in to Atermius; run account logout to switch accounts or servers")
 			}
 			if action != "login" {
+				if asJSON {
+					existing.Username = current.Username
+					return json.NewEncoder(stdout).Encode(publicStatus(existing))
+				}
 				fmt.Fprintf(stdout, "Signed in to %s as %s.\n", existing.Server, strconv.QuoteToGraphic(current.Username))
 				return nil
 			}
@@ -212,11 +220,14 @@ func accountCommand(args []string, stdout io.Writer) error {
 			return err
 		}
 	}
+	if action == "status" && asJSON {
+		return json.NewEncoder(stdout).Encode(publicStatus(accountSession{}))
+	}
 	if action != "login" {
 		return errors.New("no active Atermius account session")
 	}
 
-	session, err := loginAccount(ctx, base, deviceName, stdout)
+	session, err := loginAccount(ctx, base, deviceName, stdout, asJSON)
 	if err != nil {
 		return err
 	}
@@ -227,6 +238,9 @@ func accountCommand(args []string, stdout io.Writer) error {
 	}
 	if existing.AccessToken != "" && existing.Access == nil {
 		_ = revokeAccountSession(ctx, existing)
+	}
+	if asJSON {
+		return json.NewEncoder(stdout).Encode(publicStatus(session))
 	}
 	fmt.Fprintf(stdout, "Signed in to %s as %s.\n", session.Server, strconv.QuoteToGraphic(session.Username))
 	return nil
@@ -300,7 +314,7 @@ func callAccountAPI(ctx context.Context, server, method, path, token string, bod
 	return response, nil
 }
 
-func loginAccount(ctx context.Context, base *url.URL, deviceName string, stdout io.Writer) (accountSession, error) {
+func loginAccount(ctx context.Context, base *url.URL, deviceName string, stdout io.Writer, asJSON bool) (accountSession, error) {
 	var grant deviceGrant
 	var session accountSession
 	publicKey, privateKey, err := box.GenerateKey(rand.Reader)
@@ -326,10 +340,14 @@ func loginAccount(ctx context.Context, base *url.URL, deviceName string, stdout 
 		return session, errors.New("invalid device code response from Atermius server")
 	}
 	verificationURL, err := base.Parse(grant.VerificationURI)
-	if err != nil || !trustedAccountURL(verificationURL) || verificationURL.Fragment != "" {
+	if err != nil || !trustedAccountURL(verificationURL) || verificationURL.Fragment != "" || verificationURL.Scheme != base.Scheme || !strings.EqualFold(verificationURL.Host, base.Host) {
 		return session, errors.New("invalid verification URL from Atermius server")
 	}
-	if _, err = fmt.Fprintf(stdout,
+	if asJSON {
+		if err = json.NewEncoder(stdout).Encode(map[string]any{"event": "approval_required", "user_code": grant.UserCode, "verification_uri": verificationURL.String(), "expires_in": grant.ExpiresIn, "device_name": deviceName}); err != nil {
+			return session, err
+		}
+	} else if _, err = fmt.Fprintf(stdout,
 		"Open %s on a device with a browser, or go to Settings → Device code sign-in in a signed-in Atermius app.\nEnter this code and approve the request for %s.\n\n  %s\n\nWaiting for approval. Code expires in %s. Press Ctrl+C to cancel.\n",
 		verificationURL, strconv.QuoteToGraphic(deviceName), grant.UserCode, time.Duration(grant.ExpiresIn)*time.Second,
 	); err != nil {
@@ -458,7 +476,7 @@ func saveAccountSession(path string, session accountSession) error {
 // `remote-access run` notices and stops.
 func wipeAccountState(dir string) error {
 	var errs []error
-	for _, name := range []string{"remote-access", "ssh"} {
+	for _, name := range []string{"remote-access", "ssh", "pending-vaults.json"} {
 		if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
 			errs = append(errs, err)
 		}

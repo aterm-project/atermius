@@ -23,7 +23,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const version = "0.8.0"
+const version = "0.9.0"
 const name = "atermius-mcp-linux"
 const usage = `atermius-mcp-linux                                  Start the authenticated HTTP MCP service
 atermius-mcp-linux start [--config path]             Start with an optional YAML file
@@ -33,6 +33,9 @@ atermius-mcp-linux remote-access [run|status|pin|allow|...]
                                                    Let the account's other devices connect through this one
 atermius-mcp-linux login [options] [user@]host       Open an interactive SSH login
 atermius-mcp-linux mcp-config [options] [user@]host  Generate the agent's MCP configuration
+atermius-mcp-linux serve --account                  Serve account tools over stdin/stdout
+atermius-mcp-linux mcp-config --account             Generate account-mode stdio configuration
+atermius-mcp-linux call [--config path] TOOL        Invoke the HTTP MCP daemon with JSON on stdin
 atermius-mcp-linux serve [options] [user@]host       Serve MCP on stdin/stdout
 atermius-mcp-linux bridge [--url URL] [--token-file path]
                                                    Serve the GUI MCP over stdin/stdout
@@ -48,6 +51,7 @@ type entry struct {
 }
 
 type settings struct {
+	accountOnly          bool
 	target               sshcore.Target
 	logSources           []string
 	transferRoot         string
@@ -62,6 +66,9 @@ type settings struct {
 func parse(action string, args []string) (settings, error) {
 	var s settings
 	fs := flag.NewFlagSet(action, flag.ContinueOnError)
+	if action == "serve" || action == "mcp-config" {
+		fs.BoolVar(&s.accountOnly, "account", false, "use the signed-in account over stdio, with no direct SSH fallback")
+	}
 	t := &s.target
 	fs.StringVar(&t.Host, "host", "", "hostname, OpenSSH alias or user@host")
 	fs.StringVar(&t.User, "user", "", "SSH login user")
@@ -125,7 +132,20 @@ func parse(action string, args []string) (settings, error) {
 	if err != nil {
 		return s, err
 	}
-	s.target, err = t.Normalize()
+	if s.accountOnly {
+		if t.Host != "" {
+			return s, errors.New("--account does not take a fixed host")
+		}
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "account", "format", "name", "output", "local-transfer-root":
+			default:
+				err = fmt.Errorf("--%s cannot be used with --account", f.Name)
+			}
+		})
+	} else {
+		s.target, err = t.Normalize()
+	}
 	if err == nil {
 		s.transferRoot, err = normalizeTransferRoot(s.transferRoot)
 	}
@@ -145,6 +165,9 @@ func config(s settings, binary string) ([]byte, error) {
 	}
 	for _, v := range s.logSources {
 		args = append(args, "--log-source", v)
+	}
+	if s.accountOnly {
+		args = []string{"serve", "--account"}
 	}
 	if s.transferRoot != "" {
 		args = append(args, "--local-transfer-root", s.transferRoot)
@@ -225,6 +248,8 @@ func run(args []string) error {
 	case "--version", "version":
 		fmt.Println(version)
 		return nil
+	case "call":
+		return callCommand(args[1:], os.Stdin, os.Stdout)
 	case "account":
 		return accountCommand(args[1:], os.Stdout)
 	case "remote-access":
@@ -258,6 +283,9 @@ func run(args []string) error {
 		defer stop()
 		pool := newSessionPool()
 		defer pool.close()
+		if s.accountOnly {
+			return makeServer(nil, nil, pool, s.transferRoot, true).Run(ctx, &mcp.StdioTransport{})
+		}
 		return newServer(&s, nil, pool, s.transferRoot).Run(ctx, &mcp.StdioTransport{})
 	}
 }

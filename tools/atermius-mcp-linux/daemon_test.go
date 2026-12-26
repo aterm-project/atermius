@@ -82,17 +82,6 @@ func TestInvalidConfigIsPreserved(t *testing.T) {
 	}
 }
 
-type bearerTransport struct {
-	token string
-	base  http.RoundTripper
-}
-
-func (t bearerTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	r := req.Clone(req.Context())
-	r.Header.Set("Authorization", "Bearer "+t.token)
-	return t.base.RoundTrip(r)
-}
-
 func TestBearerOnAllMethodsAndSDKClient(t *testing.T) {
 	p := newSessionPool()
 	defer p.close()

@@ -34,14 +34,19 @@ type cloudAccess struct {
 	AccountID     string            `json:"account_id"`
 	ServerSpaceID string            `json:"server_space_id"`
 	Device        map[string]string `json:"device"`
-	Vaults        []struct {
-		ID   string `json:"vault_id"`
-		Keys []struct {
-			Epoch      string `json:"key_epoch"`
-			Membership string `json:"membership_version"`
-			Key        string `json:"key"`
-		} `json:"keys"`
-	} `json:"vaults"`
+	Vaults        []accessVault     `json:"vaults"`
+}
+
+// accessVault holds the keys of one Vault this terminal can open.
+type accessVault = struct {
+	ID   string      `json:"vault_id"`
+	Keys []accessKey `json:"keys"`
+}
+
+type accessKey = struct {
+	Epoch      string `json:"key_epoch"`
+	Membership string `json:"membership_version"`
+	Key        string `json:"key"`
 }
 
 func storedCloudAccount() (accountSession, error) {
@@ -284,7 +289,24 @@ func readVaultItems(ctx context.Context, session accountSession, includeDeleted 
 		authors[device.ID] = device.Key
 		own[device.ID] = true
 	}
+	// A Vault deleted or withdrawn since sign-in still has its key here; the
+	// server would refuse its records and with them every other Vault's.
+	var listed struct {
+		Vaults []struct {
+			ID string `json:"vault_id"`
+		} `json:"vaults"`
+	}
+	if err := cloudJSON(ctx, session, "GET", "/api/v1/vaults", nil, &listed); err != nil {
+		return result, err
+	}
+	present := map[string]bool{}
+	for _, vault := range listed.Vaults {
+		present[vault.ID] = true
+	}
 	for _, vault := range session.Access.Vaults {
+		if !present[vault.ID] {
+			continue
+		}
 		var vaultDevices struct {
 			Devices []struct {
 				ID  string `json:"device_id"`
@@ -341,7 +363,7 @@ func readVaultItems(ctx context.Context, session accountSession, includeDeleted 
 						result.items = append(result.items, entry)
 						continue
 					}
-					return result, errors.New("the terminal is missing a vault epoch key")
+					return result, fmt.Errorf("the terminal is missing a key epoch of Vault %s (its key was rotated); run `account login` again", vault.ID)
 				}
 				plain, err := decryptCloudPlaintext(session.Access, key, item.Envelope, authors[stringField(header, "device_id")])
 				clear(key)

@@ -22,6 +22,7 @@ type activeSession struct {
 type sessionPool struct {
 	mu      sync.Mutex
 	items   map[string]*activeSession
+	remote  map[string]*remoteSession
 	opening int
 	closed  bool
 	ctx     context.Context
@@ -34,7 +35,7 @@ type sessionPool struct {
 
 func newSessionPool() *sessionPool {
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &sessionPool{items: map[string]*activeSession{}, ctx: ctx, cancel: cancel, report: reportLocalSessions}
+	p := &sessionPool{remote: map[string]*remoteSession{}, items: map[string]*activeSession{}, ctx: ctx, cancel: cancel, report: reportLocalSessions}
 	p.wg.Add(1)
 	go func() {
 		defer p.wg.Done()
@@ -55,6 +56,7 @@ func newSessionPool() *sessionPool {
 func (p *sessionPool) reap() {
 	p.mu.Lock()
 	var stale []*sshcore.Session
+	var closed []*remoteSession
 	for id, s := range p.items {
 		ended := false
 		select {
@@ -67,7 +69,16 @@ func (p *sessionPool) reap() {
 			stale = append(stale, s.ssh)
 		}
 	}
+	for id, s := range p.remote {
+		if s.protocol == "ssh" && p.items[id] == nil || time.Since(s.lastUse) >= 10*time.Minute && s.protocol != "ssh" {
+			delete(p.remote, id)
+			closed = append(closed, s)
+		}
+	}
 	p.mu.Unlock()
+	for _, s := range closed {
+		s.close()
+	}
 	for _, s := range stale {
 		s.Close()
 	}
@@ -131,7 +142,15 @@ func (p *sessionPool) logout(id string) error {
 	p.mu.Lock()
 	s := p.items[id]
 	delete(p.items, id)
+	var remote *remoteSession
+	if s != nil {
+		remote = p.remote[id]
+		delete(p.remote, id)
+	}
 	p.mu.Unlock()
+	if remote != nil {
+		remote.close()
+	}
 	if s == nil {
 		return errors.New("SSH session is closed or unknown")
 	}
@@ -145,8 +164,13 @@ func (p *sessionPool) close() {
 	p.closed = true
 	p.cancel()
 	items := p.items
+	remote := p.remote
+	p.remote = map[string]*remoteSession{}
 	p.items = map[string]*activeSession{}
 	p.mu.Unlock()
+	for _, s := range remote {
+		s.close()
+	}
 	for _, s := range items {
 		s.ssh.Close()
 	}

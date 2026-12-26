@@ -15,7 +15,10 @@ const vaultToolsGuide = " With an Atermius account signed in, the saved hosts, g
 	"vault_list and vault_records read them (never a password or key), and host_*, group_*, credential_*, snippet_* and known_host_* change them for every device of the account. " +
 	"A saved host is one machine that can offer SSH, RDP, VNC and Telnet at its address, each with its own port and login: " +
 	"host_protocol_set adds or changes one, host_protocol_remove removes one, host_merge joins hosts with the same address. " +
-	"A delete moves the record to the recycle bin (recycle_bin_list, record_restore). Change or delete only what the user asked for."
+	"A delete moves the record to the recycle bin (recycle_bin_list, record_restore). " +
+	"Team Vaults: org_list, org_get and team_vault_status read organizations, teams and what still needs a person's confirmation; " +
+	"team_vault_create makes an empty Vault for an organization; host_copy_preview then host_copy copy chosen hosts with what they depend on. " +
+	"None of them grants anyone access: that stays with the user in an Atermius app. Change or delete only what the user asked for."
 
 // vaultWrites serializes the read-check-write of the Vault tools in this
 // process; the server refuses a write whose base another device replaced.
@@ -27,7 +30,10 @@ type vaultToolSpec struct {
 	required          []string
 	// write marks a tool that changes the Vault; destructive one that deletes.
 	write, destructive bool
-	run                func(ctx context.Context, state *vaultState, in fields) (map[string]any, error)
+	// light reads the Vault list only, so an organization question still
+	// answers when some Vault's records cannot be read.
+	light bool
+	run   func(ctx context.Context, state *vaultState, in fields) (map[string]any, error)
 }
 
 func registerVaultTools(srv *mcp.Server) {
@@ -128,8 +134,16 @@ func registerVaultTools(srv *mcp.Server) {
 							deleted++
 						}
 					}
-					vaults = append(vaults, map[string]any{"vault_id": id, "name": vault.Name, "role": vault.Role,
-						"status": vault.Status, "can_write": vault.CanWrite && vault.hasKey, "records": counts, "recycle_bin": deleted})
+					row := map[string]any{"vault_id": id, "name": vault.Name, "role": vault.Role,
+						"status": vault.Status, "can_write": vault.CanWrite && vault.hasKey, "has_key": vault.hasKey,
+						"records": counts, "recycle_bin": deleted}
+					if vault.OrgID != "" {
+						row["organization"] = map[string]any{"org_id": vault.OrgID, "name": vault.OrgName}
+					}
+					if !vault.hasKey {
+						row["next_step"] = missingKeyStep
+					}
+					vaults = append(vaults, row)
 				}
 				return map[string]any{"vaults": vaults}, nil
 			}},
@@ -316,6 +330,7 @@ func registerVaultTools(srv *mcp.Server) {
 				return state.restore(ctx, in)
 			}},
 	}
+	specs = append(specs, teamToolSpecs()...)
 	for _, spec := range specs {
 		call := tool(spec.name, spec.description, spec.properties, spec.required...)
 		if spec.write {
@@ -325,7 +340,11 @@ func registerVaultTools(srv *mcp.Server) {
 		mcp.AddTool(srv, call, func(ctx context.Context, _ *mcp.CallToolRequest, in map[string]any) (*mcp.CallToolResult, map[string]any, error) {
 			vaultWrites.Lock()
 			defer vaultWrites.Unlock()
-			state, err := loadVaultState(ctx)
+			load := loadVaultState
+			if spec.light {
+				load = loadVaultList
+			}
+			state, err := load(ctx)
 			if err != nil {
 				return nil, nil, err
 			}

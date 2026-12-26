@@ -29,6 +29,7 @@ const (
 )
 
 type FileCopy struct {
+	SCP            bool
 	Direction      CopyDirection
 	Source         string
 	Destination    string
@@ -277,6 +278,12 @@ func (t Target) CopyFile(ctx context.Context, root string, in FileCopy) (CopyRes
 
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(in.TimeoutSeconds)*time.Second)
 	defer cancel()
+	if in.SCP {
+		if local == nil || (in.Direction != Upload && in.Direction != Download) {
+			return CopyResult{}, errors.New("SCP requires an upload or download")
+		}
+		return t.scp(ctx, local, in)
+	}
 	client, closeChannel, err := t.openSFTP(ctx)
 	if err != nil {
 		return CopyResult{}, err

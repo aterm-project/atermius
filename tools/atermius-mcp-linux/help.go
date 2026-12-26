@@ -21,9 +21,16 @@ var helpGroups = []struct {
 }{
 	{key: "help", about: "Look up what this server can do.", names: []string{"help"}},
 	{key: "sessions", about: "Find a host, log in, check and close the SSH session. The other SSH and SFTP tools take the session_id that ssh_login returns.",
-		names: []string{"hosts_list", "host_get", "ssh_login", "ssh_logout", "ssh_check"}},
+		names: []string{"account_status", "hosts_list", "host_get", "ssh_login", "ssh_logout", "ssh_check"}},
+	{key: "interactive", about: "Open a saved Host with host_connect. Read or write its SSH or Telnet terminal, or capture and control its RDP or VNC desktop. Close the session when finished.", names: []string{"host_connect", "session_close", "sessions_list"}, prefixes: []string{"desktop_", "terminal_"}},
 	{key: "commands", about: "Run commands and read system state over an SSH session.", prefixes: []string{"ssh_"}},
-	{key: "files", about: "Read, write and move files over an SSH session.", prefixes: []string{"sftp_"}},
+	{key: "files", about: "Read, write and move files over an SSH session.", prefixes: []string{"sftp_", "scp_"}},
+	{key: "team", about: "Organizations, team Vaults and copying chosen hosts between Vaults. team_vault_create makes an empty Vault owned by " +
+		"this account and attaches it to an organization; no member can open it until the user grants a team or member and confirms their " +
+		"device in an Atermius app, which no tool does. host_copy_preview shows exactly which records host_copy would create (the chosen hosts, " +
+		"their jump hosts, groups, credentials and trusted host keys), what already exists and what conflicts; host_copy takes its plan_digest. " +
+		"Source records are never changed or removed. Running a copy again skips what it already copied.",
+		names: []string{"org_list", "org_get", "team_vault_create", "team_vault_status", "host_copy_preview", "host_copy"}},
 	{key: "vault", about: "Read and edit what the Atermius account saves for all its devices: hosts, groups, credentials, snippets, trusted host keys and the recycle bin.",
 		prefixes: []string{"vault_", "host_", "group_", "credential_", "snippet_", "known_host_", "recycle_bin_", "record_"}},
 	{key: "protocols", about: "A saved host is one machine. It can offer SSH, RDP, VNC and Telnet at its address at the same time, " +
@@ -212,7 +219,7 @@ func registerHelp(srv *mcp.Server, guide string) {
 	var listErr error
 	call := tool("help", "Describe this server's tools. Without topic: every tool by group with a one-line summary. "+
 		"With topic set to a tool name: its full description and parameters. With topic set to a group name "+
-		"(sessions, commands, files, vault, protocols): all tools of that group in full; protocols also explains hosts that offer several protocols.",
+		"(sessions, interactive, commands, files, team, vault, protocols): all tools of that group in full; protocols also explains hosts that offer several protocols.",
 		map[string]any{"topic": map[string]any{"type": "string", "maxLength": 64, "description": "A tool name or a group name. Omit for the overview."}})
 	mcp.AddTool(srv, call, func(_ context.Context, _ *mcp.CallToolRequest, in struct {
 		Topic string `json:"topic,omitempty"`
@@ -295,7 +302,7 @@ func helpCommand(args []string, out io.Writer) error {
 		return fmt.Errorf("help takes one topic\n%s", usage)
 	}
 	switch topic := args[0]; topic {
-	case "account", "remote-access", "bridge", "start", "http-config", "serve", "login", "logout", "mcp-config":
+	case "call", "account", "remote-access", "bridge", "start", "http-config", "serve", "login", "logout", "mcp-config":
 		return run([]string{topic, "--help"})
 	}
 	pool := newSessionPool()

@@ -21,6 +21,12 @@ while IFS=$'\t' read -r module directory; do
     done
 done < <(go list -mod=readonly -deps -f '{{with .Module}}{{if not .Main}}{{.Path}}{{"\t"}}{{.Dir}}{{end}}{{end}}' . | sort -u)
 for arch in amd64 arm64; do
+    rm -f "$bundle/libatermius_rdp.so" "$bundle/licenses"/FreeRDP-*
+    engine="${MCP_RDP_ENGINE_DIR:-dist/engines}/$arch"
+    if [[ -f "$engine/libatermius_rdp.so" ]]; then
+        cp "$engine/libatermius_rdp.so" "$bundle/"
+        cp "$engine/FreeRDP-LICENSE" "$engine/FreeRDP-CHANGES" "$bundle/licenses/"
+    fi
     GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -trimpath -ldflags='-s -w' -o "$bundle/$name" .
     archive="$name-$version-$arch.tar.gz"
     tar -C "$stage" -czf "$out/$archive" "$name"

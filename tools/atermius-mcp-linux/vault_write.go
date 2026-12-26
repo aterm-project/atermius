@@ -224,6 +224,10 @@ type vaultInfo struct {
 	CanWrite   bool
 	Epoch      string
 	Membership string
+	// OrgID and OrgName name the organization the Vault is attached to.
+	OrgID, OrgName string
+	// AdminVisible says instance administrators can read saved logins.
+	AdminVisible bool
 	// hasKey says this terminal holds the key of the active epoch.
 	hasKey bool
 }
@@ -294,6 +298,10 @@ func readVaultInfos(ctx context.Context, session accountSession) (map[string]vau
 			Epoch: fmt.Sprint(row["active_key_epoch"]), Membership: fmt.Sprint(row["membership_version"]),
 		}
 		info.CanWrite, _ = row["can_write"].(bool)
+		info.AdminVisible, _ = row["admin_visible"].(bool)
+		if organization, ok := row["organization"].(map[string]any); ok {
+			info.OrgID, info.OrgName = stringField(organization, "org_id"), stringField(organization, "name")
+		}
 		if key := session.Access.vaultKey(info.ID, info.Epoch, info.Membership); len(key) == 32 {
 			info.hasKey = true
 			if envelope, ok := row["name_envelope"].(map[string]any); ok {

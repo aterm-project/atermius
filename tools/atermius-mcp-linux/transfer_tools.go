@@ -97,6 +97,8 @@ func registerFileCopies(srv *mcp.Server, root string, fixed bool, sessionID map[
 		name, description string
 		direction         sshcore.CopyDirection
 	}{
+		{"scp_upload", "Upload one regular file from the local transfer root over the SCP protocol. Requires scp and GNU coreutils on the remote host.", sshcore.Upload},
+		{"scp_download", "Download one regular file from an absolute remote path to the local transfer root with SCP, without SFTP.", sshcore.Download},
 		{"sftp_copy", "Copy a regular file between two absolute paths on the selected remote host.", sshcore.CopyRemote},
 		{"sftp_upload", "Upload a regular file from the configured local transfer directory to an absolute path on the selected remote host.", sshcore.Upload},
 		{"sftp_download", "Download a regular file from an absolute remote path to the configured local transfer directory.", sshcore.Download},
@@ -123,7 +125,7 @@ func registerFileCopies(srv *mcp.Server, root string, fixed bool, sessionID map[
 				return nil, sshcore.CopyResult{}, err
 			}
 			result, err := s.target.CopyFile(ctx, root, sshcore.FileCopy{
-				Direction: spec.direction, Source: in.Source, Destination: in.Destination,
+				SCP: strings.HasPrefix(spec.name, "scp_"), Direction: spec.direction, Source: in.Source, Destination: in.Destination,
 				Overwrite: in.Overwrite, TimeoutSeconds: in.Timeout,
 			})
 			return nil, result, err

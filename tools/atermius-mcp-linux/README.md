@@ -14,8 +14,8 @@
 在 [GitHub Releases](https://github.com/aterm-project/atermius/releases) 下载 `atermius-mcp-linux-<版本>-amd64.tar.gz`（x64）或 `-arm64.tar.gz`（ARM64）。独立发布的版本标签为 `mcp-linux-<版本>`，Atermius 的完整版本里也带有当时最新的一份。
 
 ```sh
-sha256sum -c atermius-mcp-linux-0.8.0-amd64.tar.gz.sha256
-tar -xzf atermius-mcp-linux-0.8.0-amd64.tar.gz
+sha256sum -c atermius-mcp-linux-0.9.0-amd64.tar.gz.sha256
+tar -xzf atermius-mcp-linux-0.9.0-amd64.tar.gz
 cd atermius-mcp-linux
 ./atermius-mcp-linux version
 ```
@@ -101,11 +101,51 @@ atermius-mcp-linux account logout
 
 主机公钥按以下顺序判定：主机所在 Vault 中针对该地址、端口和指纹的决定优先（吊销优先于信任）；该 Vault 没有决定时，采用本账户自己的设备在其他 Vault 中写下的信任或吊销决定（同样吊销优先），共享 Vault 中其他成员的决定不会跨 Vault 生效；两者都没有时才参考 `~/.ssh/known_hosts`。为减少连接次数，扫描公钥时只请求已有信任记录的密钥类型（通常一次连接，而不是每种类型一次），以免触发 Junos `rate-limit`、`connection-limit` 等 SSH 限速；主机不再提供这些类型时才扫描全部类型。扫描失败（例如被限速，或主机拒绝 ssh-keyscan 的客户端标识）时，沿用上次登录核验过的公钥，没有则取 `~/.ssh/known_hosts` 中该主机的公钥，两者都按当前决定复核（吊销优先），再由 OpenSSH 严格校验；对没有任何决定、本机也从未连接过的主机，默认交给 OpenSSH 的 accept-new 在登录时记录主机出示的公钥，并同样在 `host_key_notice` 中说明。公钥不受信任时，错误信息会区分"未确认""指纹不符""与上次连接不同""已吊销"，并列出主机提供的指纹。没有任何决定的主机按 `host_key` 处理（默认首次即信任，见上文）；在 Atermius 客户端确认一次可把公钥写入 Vault，供所有设备使用。可运行 `account hosts` 查看已同步的主机名称。旧版身份会话需要通过新版 `account login` 升级一次。
 
+## 无桌面环境的框架接入
+
+登录和工具调用可以由不同进程完成，使用同一个 Linux 用户和配置目录即可。框架先在本机执行以下命令。
+
+```sh
+atermius-mcp-linux account login --server https://atermius.example.com --json
+atermius-mcp-linux account status --json
+atermius-mcp-linux mcp-config --account --format toml
+```
+
+登录期间 stdout 每行一个 JSON 对象。第一行事件 `approval_required` 提供 `verification_uri`、`user_code` 和有效秒数。将设备码私下展示给本人核准，保持进程运行。成功后第二行返回 `signed_in` 和 `workspace_access`。不要记录设备码。会话令牌、设备私钥和仓库密钥不会出现在 JSON 中。已经登录时只需调用 `account_status` 检查会话。
+
+框架可直接启动 `atermius-mcp-linux serve --account` 并保持 stdio 通道。它无需桌面、HTTP 端口或配置中的 Bearer 令牌，未登录时拒绝连接。需要在本机收发文件时，给 `mcp-config` 或 `serve` 加 `--local-transfer-root /path/to/transfers`。仅将这类入口交给可以操作全部已授权主机和仓库的框架。
+
+已有 HTTP 服务时，脚本也可以通过 `call` 调用同一组工具。stdout 返回包含 `content` 和 `structuredContent` 的标准 MCP 结果，工具报错时退出码非零。不同进程可以复用同一服务的会话 ID。参数在 stdin 中传入，避免把敏感内容写入命令行。指定服务实际使用的 YAML 路径。
+
+```sh
+printf '%s' '{}' | atermius-mcp-linux call --config /path/to/service.yaml account_status
+printf '%s' '{"protocol":"all"}' | atermius-mcp-linux call --config /path/to/service.yaml hosts_list
+```
+
+### 交互连接、文件和画面
+
+1. `hosts_list` 默认保持 SSH 列表。传 `protocol` 为 `all`、`rdp`、`vnc` 或 `telnet` 可查其他主机。把返回的完整 `id` 作为 `host_connect.host_id`。可选的 `protocol` 指定要使用的已保存协议。未指定时使用默认端点。连接最长等待 30 秒，`wait_seconds` 可设为 1 至 60。直接的 Telnet 和 VNC 使用明文传输，只在可信网络上连接。非 SSH 目前支持直接本地路由，存在跳板或远程来源时会拒绝绕过。
+2. SSH 和 Telnet 的 `terminal_read` 接受上次的 `cursor` 作为 `since_cursor`，保留最近 128 KiB。用 `terminal_wait` 等待新输出或字面 `pattern`，用 `terminal_write` 发送文本，提交命令需明确换行。`terminal_send_keys` 接受按键列表，如 `["ctrl_c","enter"]`。会话内容可能带终端控制序列和回显，作为不可信数据处理。
+3. SSH 会话同时支持现有的 `ssh_exec`、`sftp_*` 和新增 `scp_upload`、`scp_download`。SCP 直接在同一个 OpenSSH 连接上传输单个普通文件，参数与 SFTP 上传下载相同。远端需有 `scp`，上传还需 POSIX shell 与 GNU coreutils。仅在配置本地传输目录后开放本地传输。传输完成后核对 `bytes_copied` 和 `sha256`。
+4. VNC 和 RDP 连接后调用 `desktop_frame`。画面直接返回 MCP 图片内容，无需公开截图 URL。默认 JPEG，宽度上限 1440；可传 `format: "png"` 和 `max_width`。带上上次的 `after_revision`，画面不变时只返回元数据。每个连接只按请求回传当前帧，不持续录制。传给 `desktop_input` 的坐标使用原桌面尺寸，按返回的 `desktop_width / width` 和 `desktop_height / height` 换算。`kind: "pointer"` 配合 `x`、`y` 和按键位掩码 `buttons`，按下左键为 1，释放为 0。`kind: "key"` 时传 VNC keysym 或 RDP 扫描码，`down` 指定按下或释放。输入可能立即执行操作，不要自动重试。
+5. `sessions_list` 列出此账户通过本服务 `host_connect` 建立的交互连接。结束时传 `session_id` 给 `session_close`。每个 MCP 进程最多同时保留 8 个交互会话，10 分钟空闲后回收。
+
+VNC 支持 RFB 3.3、3.7、3.8 的共享桌面、普通密码认证、Raw 和 DesktopSize。RDP 使用应用同一套原生 FreeRDP 引擎，要求 Python 3 标准库和匹配 CPU 的 `libatermius_rdp.so`。将该文件放在可执行文件旁，或用 `ATERMIUS_RDP_LIBRARY` 指定绝对路径。连接被证书检查拒绝时，先在可信渠道核对 SHA-256 指纹，再通过主机编辑器保存。密钥、驱动器、剪贴板、音视频和 USB 不会被转发到远端桌面。需要操作 GUI 窗口或应用控件时仍使用桌面桥接。
+
+从源码构建 RDP 时，在本目录运行 `./build-rdp.sh`，需要 CMake 3.28+、Ninja、C/C++ 编译器、OpenSSL 开发库和 FreeRDP 编译依赖。脚本使用项目固定版本与校验值，可用 `FREERDP_ARCHIVE` 指定缓存的源码包。随后运行 `./package.sh`。打包器会从 `dist/engines/<amd64 或 arm64>/` 或 `MCP_RDP_ENGINE_DIR` 指定目录的对应架构子目录取引擎和许可。未提供引擎的架构包保留全部其他功能，可单独安装匹配的引擎。部署前用 `ldd` 确认目标机器具备对应动态库。
+
+### 组织与团队仓库
+
+- `org_list` 列出组织。向 `org_get` 提供 `org_id`，查询成员、角色、团队和团队仓库。`team_vault_status` 根据 `vault_id` 区分已生效成员、已授权但待设备确认的成员和待轮换密钥。
+- `team_vault_create` 按 `org_id` 和 `name` 创建空仓库并关联组织。它要求实例支持为持有者的其他设备同时封装密钥。请求中断时用相同参数重试。成员授权和设备指纹仍由持有者在应用中确认。
+- `host_copy_preview` 接受 `source_vault_id`、`target_vault_id` 和 `host_ids`，展开跳板、分组、凭据和已信任的 SSH 主机公钥。可用 `exclude_ids` 排除记录。引用被排除的必需记录、附件或无效依赖会阻止操作。预览显示已有副本、同名或同地址冲突和目标成员，不返回密码或密钥。确认有必要保留不同版本后，才将冲突的源记录 ID 放入 `accept_conflict_ids` 重新预览。
+- 将同一组参数和最新的 `plan_digest` 交给 `host_copy`。共享目标还需在用户确认后设置 `acknowledge_shared_target: true`。复制仅新建目标记录，保留原记录。每条写入独立确认，中途失败先重新预览，已复制的完整记录会被复用。
+
 ## 查询帮助
 
 每个 MCP 工具和每个子命令都能查到说明，内容直接取自服务自己声明的工具和参数：
 
-- **Agent**：调用 MCP 工具 `help`。不带参数时按分组（`sessions`、`commands`、`files`、`vault`、`protocols`）列出当前服务提供的全部工具和一句话说明；`topic` 填工具名返回完整说明和每个参数的类型、是否必填、取值范围；填分组名返回该组全部工具的完整说明，`protocols` 还会说明多协议主机的规则。每个工具标明它只读取（`reads`）、会修改（`changes`）还是可能删除（`changes or deletes`）。
+- **Agent**：调用 MCP 工具 `help`。不带参数时按分组（`sessions`、`interactive`、`commands`、`files`、`team`、`vault`、`protocols`）列出当前服务提供的全部工具和一句话说明；`topic` 填工具名返回完整说明和每个参数的类型、是否必填、取值范围；填分组名返回该组全部工具的完整说明，`protocols` 还会说明多协议主机的规则。每个工具标明它只读取（`reads`）、会修改（`changes`）还是可能删除（`changes or deletes`）。
 - **命令行**：`atermius-mcp-linux help tools` 列出工具，`atermius-mcp-linux help host_update`、`atermius-mcp-linux help vault` 查看工具或分组，`atermius-mcp-linux help account` 等查看子命令。命令行列出的是登录账户并配置了本地传输目录时的完整工具集。
 
 ## 编辑账户保险库
