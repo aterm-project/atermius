@@ -70,8 +70,15 @@ void main() {
           .icon!;
       expect(shown('rdp'), AtermiusIcons.remoteDesktop);
       expect(shown('vnc'), Icons.desktop_windows_outlined);
-      expect(shown('ssh'), Icons.dns_outlined);
-      expect(shown('telnet'), Icons.dns_outlined);
+      for (final protocol in ['ssh', 'telnet']) {
+        expect(
+          find.descendant(
+            of: find.byKey(ValueKey(protocol)),
+            matching: find.byKey(const ValueKey('host-unidentified-server')),
+          ),
+          findsOneWidget,
+        );
+      }
       // Still described as not identified: the protocol is not a guess at
       // the system.
       expect(
@@ -217,7 +224,10 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.descendant(of: bar, matching: find.byIcon(Icons.dns_outlined)),
+        find.descendant(
+          of: bar,
+          matching: find.byKey(const ValueKey('host-unidentified-server')),
+        ),
         findsNothing,
       );
     });

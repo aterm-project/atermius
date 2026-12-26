@@ -35,6 +35,25 @@ void main() {
     );
   });
 
+  test('the terminal and drive have separate silhouettes and real cutouts', () {
+    final face = parseSvgPath(unidentifiedHostMark.face)
+      ..fillType = ui.PathFillType.evenOdd;
+    final tray = parseSvgPath(unidentifiedHostMark.tray)
+      ..fillType = ui.PathFillType.evenOdd;
+    expect(face.contains(const Offset(4, 8)), isTrue);
+    expect(face.contains(const Offset(10, 8)), isFalse);
+    expect(face.contains(const Offset(15, 11)), isFalse);
+    expect(tray.contains(const Offset(5, 20)), isTrue);
+    expect(tray.contains(const Offset(16, 20)), isFalse);
+    expect(face.getBounds().bottom, lessThan(tray.getBounds().top));
+    for (final layer in [face, tray]) {
+      expect(
+        layer.getBounds().intersect(const Rect.fromLTWH(0, 0, 24, 24)),
+        layer.getBounds(),
+      );
+    }
+  });
+
   test('every outline parses and stays on the 24-unit canvas', () {
     expect(hostSystemMarks.length, greaterThanOrEqualTo(50));
     for (final entry in hostSystemMarks.entries) {

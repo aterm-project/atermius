@@ -4,6 +4,7 @@ import 'package:aterm_client/desktop/desktop_session.dart';
 import 'package:aterm_client/desktop/direct/connection.dart';
 import 'package:aterm_client/domain/host_operating_system.dart';
 import 'package:aterm_client/domain/models.dart';
+import 'package:aterm_client/ui/atermius_icons.dart';
 import 'package:aterm_client/ui/host_system_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,7 +98,7 @@ void main() {
         home: Scaffold(body: HostSystemIcon(host: host)),
       ),
     );
-    expect(find.byIcon(HostSystemIcon.unidentifiedIcon(host)), findsOneWidget);
+    expect(find.byIcon(AtermiusIcons.remoteDesktop), findsOneWidget);
     final known = host.copyWithDetectedOperatingSystem(
       HostOperatingSystem(
         family: HostOperatingSystemFamily.windows,
@@ -111,7 +112,7 @@ void main() {
         home: Scaffold(body: HostSystemIcon(host: known)),
       ),
     );
-    expect(find.byIcon(HostSystemIcon.unidentifiedIcon(host)), findsNothing);
+    expect(find.byIcon(AtermiusIcons.remoteDesktop), findsNothing);
     expect(find.byTooltip('Windows · 10.0.22631'), findsOneWidget);
   });
 }

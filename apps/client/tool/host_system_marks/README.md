@@ -1,11 +1,14 @@
 # Operating system marks
 
 Sources of `lib/ui/host_system_marks.g.dart`, the outlines `HostSystemIcon`
-paints for an identified system. Regenerate after any change here:
+paints for detected systems and unidentified terminal hosts. Regenerate after any change here:
 
     dart run tool/host_system_marks.dart
 
-- `*.svg`: single-path, 24-unit icons copied unchanged from
+- [unidentified.svg](unidentified.svg) is the original Atermius fallback.
+  Its two paths use even-odd cutouts for the prompt and drive slot. The
+  app supplies the colors at paint time.
+- The SVG files listed in `marks.json` are single-path, 24-unit icons copied unchanged from
   [Simple Icons](https://simpleicons.org) 13.21.0 (CC0 1.0). The file name is
   the mark name used in `hostSystemMarkAliases`.
 - `marks.json`: title, brand colour and source of each mark, from the same

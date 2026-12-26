@@ -8163,10 +8163,11 @@ class _HostCard extends StatelessWidget {
     final palette = context.palette;
     final groupName = group?.name;
     final tone = palette.hostTone(host);
-    final base = HostCardMetrics.cardFill(context);
+    final base =
+        CardTheme.of(context).color ?? HostCardMetrics.cardFill(context);
     final fill = cloudRunning || liveDevice != null
         ? palette.tinted(palette.hostBlue, base: base)
-        : base;
+        : null;
     final metrics = HostCardMetrics.of(context);
     final staleInventoryEntry =
         host.ansibleInventoryImport?.state == AnsibleInventoryEntryState.stale;
@@ -8361,7 +8362,7 @@ class _HostCard extends StatelessWidget {
                                     style: TextStyle(
                                       color: palette.groupForeground(
                                         group!.color,
-                                        fill,
+                                        fill ?? base,
                                       ),
                                       fontSize: metrics.metaTextSize,
                                     ),

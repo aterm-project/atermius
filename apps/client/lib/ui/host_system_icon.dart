@@ -8,15 +8,14 @@ import 'host_system_marks.g.dart';
 import 'svg_path.dart';
 import '../l10n/l10n.dart';
 
-/// The icon that stands for a Host: on the home page cards and on the
-/// workspace tabs of its sessions, so both always show the same picture.
+/// A host's system mark on its card and session tabs.
 ///
 /// A Host whose operating system was observed over an authenticated
 /// connection shows that system's local vector mark. Without an observation
 /// the address or name never predicts a system: a remote desktop Host shows
 /// its protocol's icon (an RDP Host until a Windows server states its version
-/// while authenticating, a VNC Host always), any other Host the ordinary
-/// server icon.
+/// while authenticating, a VNC Host always). Terminal hosts use the two-part
+/// server mark unless a session supplies its own glyph.
 class HostSystemIcon extends StatelessWidget {
   const HostSystemIcon({
     required this.host,
@@ -46,14 +45,27 @@ class HostSystemIcon extends StatelessWidget {
   final IconData? fallbackIcon;
   final Color? fallbackColor;
 
-  /// The icon of [host] when its operating system is not known.
-  static IconData unidentifiedIcon(HostRecord host) => host.protocol.isTerminal
-      ? Icons.dns_outlined
-      : hostProtocolIcon(host.protocol);
+  Widget _serverMark(AppPalette palette) {
+    final face = fallbackColor ?? palette.accentText;
+    // Telnet and saved amber host colors already have a warm face.
+    final warm = face.r > face.b && face.g > face.b;
+    final tray = warm
+        ? AppPalette.resolve(AppAccent.ocean, palette.brightness).accentText
+        : palette.isDark
+        ? AppPalette.dark.actionFill
+        : const Color(0xFFBF6900);
+    return CustomPaint(
+      key: const ValueKey('host-unidentified-server'),
+      size: Size.square(size),
+      painter: _TerminalHostMark(face, tray),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final system = host.detectedOperatingSystem;
+    final useServerMark =
+        system == null && fallbackIcon == null && host.protocol.isTerminal;
     final mark = hostSystemMarks[system?.markId];
     final original = mark != null
         ? Color(mark.color)
@@ -68,9 +80,11 @@ class HostSystemIcon extends StatelessWidget {
             size: Size.square(size),
             painter: _OutlineMark(system.markId!, mark.path, color),
           )
+        : useServerMark
+        ? _serverMark(context.palette)
         : system == null
         ? Icon(
-            fallbackIcon ?? unidentifiedIcon(host),
+            fallbackIcon ?? hostProtocolIcon(host.protocol),
             size: size,
             color: fallbackColor ?? color,
           )
@@ -86,6 +100,8 @@ class HostSystemIcon extends StatelessWidget {
             size: Size.square(size),
             painter: _SystemMark(system.family, color),
           );
+    // Keep both corner badges below the prompt, even on compact cards.
+    final badgeSize = size * (useServerMark ? .46 : .55);
     Widget badge(Key key, IconData icon) => DecoratedBox(
       key: key,
       decoration: BoxDecoration(
@@ -94,7 +110,7 @@ class HostSystemIcon extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.all(1),
-        child: Icon(icon, size: size * .55, color: context.palette.hostBlue),
+        child: Icon(icon, size: badgeSize, color: context.palette.hostBlue),
       ),
     );
     final picture = cloud || device != null
@@ -141,6 +157,31 @@ class HostSystemIcon extends StatelessWidget {
       child: Tooltip(message: label, child: picture),
     );
   }
+}
+
+/// The cutouts reveal the actual tile, including any host-specific tint.
+class _TerminalHostMark extends CustomPainter {
+  const _TerminalHostMark(this.face, this.tray);
+  final Color face, tray;
+
+  static final _face = parseSvgPath(unidentifiedHostMark.face)
+    ..fillType = PathFillType.evenOdd;
+  static final _tray = parseSvgPath(unidentifiedHostMark.tray)
+    ..fillType = PathFillType.evenOdd;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint();
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    canvas.drawPath(_face, paint..color = face);
+    canvas.drawPath(_tray, paint..color = tray);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_TerminalHostMark oldDelegate) =>
+      oldDelegate.face != face || oldDelegate.tray != tray;
 }
 
 /// Network device systems -> vendor colour. They share one router icon (no

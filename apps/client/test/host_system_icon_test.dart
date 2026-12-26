@@ -1,5 +1,6 @@
 import 'package:aterm_client/domain/host_operating_system.dart';
 import 'package:aterm_client/domain/models.dart';
+import 'package:aterm_client/ui/app_theme.dart';
 import 'package:aterm_client/ui/host_system_icon.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ void main() {
     address: 'windows.example',
     username: 'demo',
   );
+  final server = find.byKey(const ValueKey('host-unidentified-server'));
   testWidgets('cloud initiation adds a bottom-right badge to the host icon', (
     tester,
   ) async {
@@ -21,7 +23,7 @@ void main() {
     );
     final badge = find.byKey(const ValueKey('host-cloud-badge-host'));
     expect(badge, findsOneWidget);
-    expect(find.byIcon(Icons.dns_outlined), findsOneWidget);
+    expect(server, findsOneWidget);
     final position = tester.widget<Positioned>(
       find.ancestor(of: badge, matching: find.byType(Positioned)).first,
     );
@@ -47,13 +49,49 @@ void main() {
           home: Scaffold(body: HostSystemIcon(host: host)),
         ),
       );
-      expect(find.byIcon(Icons.dns_outlined), findsOneWidget);
+      expect(server, findsOneWidget);
       expect(
         find.byTooltip('Operating system not identified yet'),
         findsOneWidget,
       );
     },
   );
+  testWidgets('terminal mark respects size, both badges and custom overrides', (
+    tester,
+  ) async {
+    for (final size in [16.0, 20.0, 22.0, 26.0]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: Center(
+              child: HostSystemIcon(
+                host: host,
+                size: size,
+                cloud: true,
+                device: 'desktop',
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.getSize(server), Size.square(size));
+      for (final key in ['host-cloud-badge-host', 'host-device-badge-host']) {
+        final badge = tester.getRect(find.byKey(ValueKey(key)));
+        expect(badge.top, greaterThanOrEqualTo(tester.getCenter(server).dy));
+      }
+    }
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: HostSystemIcon(host: host, fallbackIcon: Icons.terminal),
+        ),
+      ),
+    );
+    expect(server, findsNothing);
+    expect(find.byIcon(Icons.terminal), findsOneWidget);
+  });
+
   testWidgets(
     'all observed families paint locally and expose actual version text',
     (tester) async {
@@ -75,6 +113,7 @@ void main() {
           find.byTooltip('Observed ${family.name} · 12.3'),
           findsOneWidget,
         );
+        expect(server, findsNothing);
         expect(tester.takeException(), isNull);
       }
     },
