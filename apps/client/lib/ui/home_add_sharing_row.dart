@@ -15,6 +15,7 @@ import 'app_density.dart';
 import 'app_theme.dart';
 import 'apple_hig.dart';
 import 'local_shell_menu.dart';
+import 'host_sort_menu.dart';
 import 'usb_serial_console_dialog.dart';
 import 'workspace_controls.dart';
 import 'app_motion.dart';
@@ -24,10 +25,47 @@ import 'app_motion.dart';
 /// last heartbeat is younger than this.
 const homeSharingPresenceTtl = Duration(seconds: 90);
 
-/// Home row directly below the search field: one primary Add menu (Hosts,
-/// local Shell, serial Console) on the left and the multi-user sharing status
-/// on the right. It only routes to existing flows supplied by the caller; it
-/// starts nothing itself and never contacts the server.
+/// The search field keeps the same element as the controls change layout.
+/// Files use this row without the Add menu.
+class HomeSearchRow extends StatelessWidget {
+  const HomeSearchRow({
+    required this.search,
+    this.add,
+    this.onMergeSameAddress,
+    super.key,
+  });
+
+  final Widget search;
+  final Widget Function(bool compact)? add;
+  final VoidCallback? onMergeSameAddress;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final scale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
+        1.0,
+        double.infinity,
+      );
+      final compact = width < 380 * scale;
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: compact ? 4 : 8,
+        children: [
+          Expanded(child: search),
+          HostSortMenu(
+            compact: width < 600 * scale,
+            onMergeSameAddress: onMergeSameAddress,
+          ),
+          if (add != null) add!(compact),
+        ],
+      );
+    },
+  );
+}
+
+/// Share the available width between search, the Add menu and the Vault
+/// controls. At phone widths the latter get their own row.
 class HomeAddSharingRow extends StatelessWidget {
   const HomeAddSharingRow({
     required this.idPrefix,
@@ -35,6 +73,9 @@ class HomeAddSharingRow extends StatelessWidget {
     required this.onLaunchShell,
     required this.onSerialConsole,
     required this.sharing,
+    required this.search,
+    this.onMergeSameAddress,
+    this.hasVaultPicker = false,
     this.canAddHosts = true,
     this.enabled = true,
     this.shellSupportedOverride,
@@ -53,6 +94,9 @@ class HomeAddSharingRow extends StatelessWidget {
   /// quick-connect route (`console COMn -b baud`, `console usb:… -b baud`).
   final FutureOr<void> Function(QuickConnectRequest request) onSerialConsole;
   final Widget sharing;
+  final Widget search;
+  final VoidCallback? onMergeSameAddress;
+  final bool hasVaultPicker;
 
   /// False for read-only Vaults: Host entries stay visible but disabled.
   final bool canAddHosts;
@@ -149,69 +193,100 @@ class HomeAddSharingRow extends StatelessWidget {
     ];
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _add(BuildContext context, bool compact) {
     final palette = context.palette;
     final platform = Theme.of(context).platform;
     final l10n = context.l10n;
     // Add is the primary action above the quieter group shortcuts.
     final buttonRadius = BorderRadius.circular(AppDensity.of(context).radiusMd);
     final addShape = appleSquircleBorder(buttonRadius, platform: platform);
-    final add = WorkspaceOverflowMenu(
+    return WorkspaceOverflowMenu(
       key: ValueKey('${idPrefix}_home_add'),
       tooltip: l10n.homeAddTooltip,
       actions: _actions(context),
       borderRadius: buttonRadius,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          minHeight: _controlHeight(platform),
-          minWidth: 88,
+          minHeight: kMinInteractiveDimension,
+          minWidth: compact ? 48 : 88,
         ),
         child: DecoratedBox(
           decoration: ShapeDecoration(
             color: palette.actionFill,
             shape: addShape,
           ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.add, size: 18, color: palette.onActionFill),
-                const SizedBox(width: 6),
-                Text(
-                  l10n.homeAddButton,
-                  style: TextStyle(
-                    color: palette.onActionFill,
-                    fontWeight: FontWeight.w600,
+          child: compact
+              ? Icon(Icons.add_rounded, size: 23, color: palette.onActionFill)
+              : Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.add, size: 18, color: palette.onActionFill),
+                      const SizedBox(width: 6),
+                      Text(
+                        l10n.homeAddButton,
+                        style: TextStyle(
+                          color: palette.onActionFill,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.arrow_drop_down,
+                        size: 18,
+                        color: palette.onActionFill,
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 2),
-                Icon(
-                  Icons.arrow_drop_down,
-                  size: 18,
-                  color: palette.onActionFill,
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );
-    // spaceBetween keeps Add on the left and sharing on the right while both
-    // fit; on narrow screens the sharing cluster wraps to its own line.
-    return SizedBox(
-      key: ValueKey('${idPrefix}_home_add_row'),
-      width: double.infinity,
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        runSpacing: 8,
-        children: [add, sharing],
-      ),
-    );
   }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      // Keep enough space for a usable query, even with the clear button.
+      final scale = (MediaQuery.textScalerOf(context).scale(14) / 14).clamp(
+        1.0,
+        double.infinity,
+      );
+      final primaryWidth = 112 + 210 * scale;
+      final stacked = width < primaryWidth + (hasVaultPicker ? 300 : 200);
+      return Flex(
+        key: ValueKey('${idPrefix}_home_add_row'),
+        direction: stacked ? Axis.vertical : Axis.horizontal,
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: stacked
+            ? CrossAxisAlignment.stretch
+            : CrossAxisAlignment.start,
+        spacing: stacked ? 8 : 12,
+        children: [
+          Flexible(
+            flex: stacked ? 0 : 1,
+            child: HomeSearchRow(
+              search: search,
+              onMergeSameAddress: onMergeSameAddress,
+              add: (compact) => _add(context, compact),
+            ),
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: stacked ? width : width - primaryWidth - 12,
+              minHeight: kMinInteractiveDimension,
+            ),
+            child: sharing,
+          ),
+        ],
+      );
+    },
+  );
 }
 
 Future<void> showHomeSerialConsoleUnavailable(BuildContext context) =>
@@ -844,8 +919,34 @@ class HomeSharingCluster extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     // The space actually given to the row (sidebars included), not the window.
-    builder: (context, constraints) =>
-        _build(context, maxVisible: constraints.maxWidth < 440 ? 3 : 5),
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      if (width < 140) {
+        final label = _status(context);
+        return IconButton(
+          key: ValueKey('${idPrefix}_home_sharing'),
+          tooltip: snapshot.mode == HomeSharingMode.local
+              ? context.l10n.homeSharingLocalTooltip
+              : '$label · ${context.l10n.homeSharingDetailsTooltip}',
+          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+          onPressed: onOpenDetails,
+          icon: Icon(
+            snapshot.mode == HomeSharingMode.local
+                ? Icons.person_outline
+                : Icons.people_alt_outlined,
+            size: 20,
+          ),
+        );
+      }
+      return _build(
+        context,
+        maxVisible: width < 210
+            ? 2
+            : width < 440
+            ? 3
+            : 5,
+      );
+    },
   );
 
   Widget _build(BuildContext context, {required int maxVisible}) {
@@ -871,10 +972,7 @@ class HomeSharingCluster extends StatelessWidget {
             : context.l10n.homeSharingDetailsTooltip,
         excludeFromSemantics: true,
         child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: palette.fill,
-            shape: clusterShape,
-          ),
+          decoration: ShapeDecoration(color: palette.fill, shape: clusterShape),
           child: InkWell(
             key: ValueKey('${idPrefix}_home_sharing'),
             customBorder: clusterShape,
@@ -927,7 +1025,9 @@ class HomeSharingCluster extends StatelessWidget {
                           tooltip: context.l10n.homeSharingMore(
                             hidden.length,
                             hidden
-                                .map((person) => _personTooltip(context, person))
+                                .map(
+                                  (person) => _personTooltip(context, person),
+                                )
                                 .join('\n'),
                           ),
                           text: '+${hidden.length}',

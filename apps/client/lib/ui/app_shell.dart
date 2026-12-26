@@ -8,7 +8,6 @@ import 'device_host_windows.dart';
 import '../domain/host_sort.dart';
 import 'app_notice.dart';
 import 'dialog_frames.dart';
-import 'host_sort_menu.dart';
 import 'home_vault_switch.dart';
 import 'terminal_context_menu.dart';
 import 'terminal_font_zoom.dart';
@@ -4755,7 +4754,7 @@ List<WorkspaceAction> _cloudAccountActions(
         if (app.canMixHomeVaults)
           WorkspaceAction(
             'cloud-vault-all',
-            'All',
+            currentL10n.all,
             Icons.layers_outlined,
             () => app.selectHomeVault(null),
             checked: all && app.homeFilter == VaultScopeFilter.all,
@@ -5239,7 +5238,6 @@ class _HostsPageState extends State<_HostsPage>
     final auth = app.authScopeToken;
     final active = app.activeVault;
     if (active == null) return const SizedBox.shrink();
-    final grouped = !widget.files && app.hasHomeTeams;
     final catalogs = mixed
         ? app.homeVaults.toList()
         : [
@@ -5422,54 +5420,35 @@ class _HostsPageState extends State<_HostsPage>
     final keyedCards = cardIndex.length == visible.length;
     int? findCard(Key key) =>
         key is ValueKey<String> ? cardIndex[key.value] : null;
-    // Everything above the cards is one box at the top of the scroll view; it
-    // stays mounted while scrolled away, so the search field keeps its text
-    // and focus.
+    final search = HostSearchField(
+      fieldKey: ValueKey(files ? 'cloud_files_search' : 'cloud_home_search'),
+      controller: _homeSearch,
+      captureTyping: true,
+      quickConnect: !files,
+      hintText: files ? context.l10n.filesSearchHint : null,
+      onChanged: (_) => setState(() {}),
+      onConnect: widget.onQuickConnect,
+      onSearchSubmitted: visible.isEmpty
+          ? null
+          : files
+          ? () => _chooseFiles(visible.first)
+          : () => connect(visible.first),
+    );
+    final merge = mergeGroups.isEmpty
+        ? null
+        : () => unawaited(_mergeHosts(context));
+    // A single sliver keeps search mounted when the header scrolls away.
     final header = SliverToBoxAdapter(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LayoutBuilder(
-            builder: (context, constraints) => Row(
-              children: [
-                Expanded(
-                  child: HostSearchField(
-                    fieldKey: ValueKey(
-                      files ? 'cloud_files_search' : 'cloud_home_search',
-                    ),
-                    controller: _homeSearch,
-                    captureTyping: true,
-                    quickConnect: !files,
-                    // The full hint is cut to "search hosts, or…" on a phone.
-                    hintText: constraints.maxWidth < 480
-                        ? context.l10n.hostSearchHintShort
-                        : files
-                        ? context.l10n.filesSearchHint
-                        : null,
-                    onChanged: (_) => setState(() {}),
-                    onConnect: widget.onQuickConnect,
-                    onSearchSubmitted: visible.isEmpty
-                        ? null
-                        : files
-                        ? () => _chooseFiles(visible.first)
-                        : () => connect(visible.first),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                if (!files && app.canMixHomeVaults && !grouped)
-                  HomeVaultSwitch(app: app, onSelect: _selectSource),
-                HostSortMenu(
-                  compact: constraints.maxWidth < 600,
-                  onMergeSameAddress: mergeGroups.isEmpty
-                      ? null
-                      : () => unawaited(_mergeHosts(context)),
-                ),
-              ],
-            ),
-          ),
-          if (!files) ...[
-            const SizedBox(height: 10),
+          if (files)
+            HomeSearchRow(search: search, onMergeSameAddress: merge)
+          else ...[
             HomeAddSharingRow(
+              search: search,
+              onMergeSameAddress: merge,
+              hasVaultPicker: app.canMixHomeVaults,
               idPrefix: 'cloud',
               canAddHosts: canAdd,
               onAddHost: (protocol) =>
@@ -5484,51 +5463,21 @@ class _HostsPageState extends State<_HostsPage>
                 }
               },
               onSerialConsole: widget.onQuickConnect,
-              sharing: Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                alignment: WrapAlignment.end,
-                children: [
-                  if (grouped)
-                    HomeVaultSwitch(app: app, onSelect: _selectSource),
-                  HomeOrganizations(
-                    key: ValueKey((app.authScopeToken, app.currentAccountId)),
-                    app: app,
-                  ),
-                  if (mixed)
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          key: const ValueKey('home_members'),
-                          tooltip: context.l10n.cloudAccessTabMembers,
-                          onPressed: () => _manageVaultMembers(context, app),
-                          icon: const Icon(Icons.people_alt_outlined, size: 20),
-                        ),
-                        Flexible(
-                          child: Text(
-                            context.l10n.countHosts(hosts.length),
-                            style: TextStyle(color: context.palette.muted),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: context.l10n.refresh,
-                          onPressed: app.homeVaultsLoading
-                              ? null
-                              : () => _refreshCatalog(),
-                          icon: const Icon(Icons.refresh_rounded, size: 18),
-                        ),
-                      ],
-                    )
-                  else
-                    CloudHomeSharingStatus(
-                      key: ValueKey('cloud-home-sharing-${app.currentVaultId}'),
-                      app: app,
-                      onOpenDetails: () =>
-                          unawaited(_manageVaultMembers(context, app)),
-                    ),
-                ],
+              sharing: HomeVaultControls(
+                app: app,
+                onSelect: _selectSource,
+                sharing: mixed
+                    ? HomeCatalogActions(
+                        count: hosts.length,
+                        onMembers: () => _manageVaultMembers(context, app),
+                        onRefresh: app.homeVaultsLoading ? null : _refreshCatalog,
+                      )
+                    : CloudHomeSharingStatus(
+                        key: ValueKey('cloud-home-sharing-${app.currentVaultId}'),
+                        app: app,
+                        onOpenDetails: () =>
+                            unawaited(_manageVaultMembers(context, app)),
+                      ),
               ),
             ),
             const SizedBox(height: 12),

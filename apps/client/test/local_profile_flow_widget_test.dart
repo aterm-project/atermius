@@ -397,7 +397,7 @@ void main() {
   );
 
   testWidgets(
-    'local Home Add row sits below search, routes RDP to the editor and is Local only',
+    'local Home Add sits beside search, routes RDP to the editor and is Local only',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -416,7 +416,7 @@ void main() {
       final search = find.byKey(const ValueKey('local_home_search'));
       final add = find.byKey(const ValueKey('local_home_add'));
       expect(add, findsOneWidget);
-      expect(tester.getTopLeft(add).dy, greaterThan(tester.getBottomLeft(search).dy));
+      expect(tester.getCenter(add).dy, closeTo(tester.getCenter(search).dy, 2));
       expect(tester.getRect(add).right, lessThanOrEqualTo(390));
       // No Vault in a local Profile: never other users or a shared state.
       expect(find.text(currentL10n.homeSharingLocalOnly), findsOneWidget);

@@ -5,6 +5,7 @@ import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/domain/connection_source.dart';
 import 'package:aterm_client/domain/host_sort.dart';
 import 'package:aterm_client/domain/models.dart';
+import 'package:aterm_client/l10n/l10n.dart';
 import 'package:aterm_client/platform/window_tab_transfer.dart';
 import 'package:aterm_client/ssh/cloud_ssh.dart';
 import 'package:aterm_client/storage/client_database.dart';
@@ -163,9 +164,17 @@ void main() {
     expect(homeTeamColors(ids.reversed), colors);
   });
 
-  for (final v in uiVariants.where(
-    (v) => v.language == 'zh' || v.name == 'phone_narrow_ru_large',
-  )) {
+  for (final v in [
+    ...uiVariants.where(
+      (v) => v.language == 'zh' || v.name == 'phone_narrow_ru_large',
+    ),
+    const UiVariant(
+      'wide_en',
+      Size(2000, 854),
+      TargetPlatform.linux,
+      language: 'en',
+    ),
+  ]) {
     testWidgets('All keeps equal IDs and groups separate ${v.name}', (
       tester,
     ) async {
@@ -184,7 +193,19 @@ void main() {
             find.byKey(const ValueKey('home_organizations')),
             findsOneWidget,
           );
-          expect(find.text('Ops'), findsOneWidget);
+          final compact = v.size.width < 600;
+          if (compact) {
+            expect(find.byTooltip(RegExp('Ops')), findsOneWidget);
+          } else {
+            expect(find.text('Ops'), findsOneWidget);
+          }
+          Future<void> scope(String name) async {
+            if (compact) await tap('home_vault_switch');
+            await tap(
+              compact && name == 'all' ? 'home_vault_all' : 'home_scope_$name',
+            );
+          }
+
           await tap('home_vault_switch');
           await tap('home_vault_all');
           if (v.name == 'desktop_dark_zh') {
@@ -209,22 +230,47 @@ void main() {
             await tester.binding.handlePopRoute();
             await tester.pumpAndSettle();
           }
-          await tap('home_scope_team');
+          await scope('team');
           expect(find.text('Zulu'), findsNothing);
           expect(find.text('Alpha'), findsOneWidget);
-          await tap('home_scope_personal');
+          await scope('personal');
           expect(find.text('Zulu'), findsOneWidget);
           expect(find.text('Alpha'), findsNothing);
-          await tap('home_scope_all');
+          await scope('all');
           expect(app.loaded, [team.id]);
           expect(app.currentVaultId, personal.id);
           expect(
             find.descendant(
               of: find.byType(HomeVaultSwitch),
-              matching: find.text('All'),
+              matching: find.text(
+                tester.element(find.byType(HomeVaultSwitch)).l10n.all,
+              ),
             ),
             findsOneWidget,
           );
+          final searchY = tester
+              .getCenter(find.byKey(const ValueKey('cloud_home_search')))
+              .dy;
+          final controlsY = tester
+              .getCenter(find.byKey(const ValueKey('home_vault_switch')))
+              .dy;
+          expect(
+            tester.getCenter(find.byKey(const ValueKey('cloud_home_add'))).dy,
+            closeTo(searchY, 2),
+          );
+          for (final name in [
+            'home_organizations',
+            'home_members',
+            'home_refresh',
+          ]) {
+            final control = find.byKey(ValueKey(name));
+            expect(tester.getCenter(control).dy, closeTo(controlsY, 2));
+          }
+          if (compact) {
+            expect(controlsY - searchY, inInclusiveRange(48, 75));
+          } else {
+            expect(controlsY, closeTo(searchY, 2));
+          }
           expect(find.byType(HomeVaultBadge), findsNWidgets(2));
           final badges = tester
               .widgetList<HomeVaultBadge>(find.byType(HomeVaultBadge))
@@ -264,6 +310,28 @@ void main() {
           final field = find.byKey(const ValueKey('cloud_home_search'));
           await tester.enterText(field, 'Operations');
           await tester.pumpAndSettle();
+          if (v.name == 'wide_en') {
+            final input = tester.element(field);
+            final editor = tester.widget<TextField>(field);
+            expect(editor.focusNode!.hasFocus, isTrue);
+            for (final width in [
+              1440.0,
+              1024.0,
+              800.0,
+              640.0,
+              390.0,
+              320.0,
+              2000.0,
+            ]) {
+              tester.view.physicalSize = Size(width, v.size.height);
+              await tester.pumpAndSettle();
+              expect(tester.element(field), same(input));
+              expect(editor.controller!.text, 'Operations');
+              expect(editor.focusNode!.hasFocus, isTrue);
+              expect(tester.takeException(), isNull);
+              expect(find.text('Alpha'), findsOneWidget);
+            }
+          }
           expect(find.text('Zulu'), findsNothing);
           expect(find.text('Alpha'), findsOneWidget);
           await tester.tap(find.text('Alpha'));
@@ -278,6 +346,10 @@ void main() {
           expect(find.byType(HomeVaultBadge), findsNothing);
           await tap('home_vault_switch');
           await tap('home_vault_all');
+          if (v.name == 'wide_en') {
+            await sort.select(HostSortOrder.recentRequested);
+            await tester.pumpAndSettle();
+          }
         },
       );
       // AppShell unregisters the desktop transfer listener on disposal.

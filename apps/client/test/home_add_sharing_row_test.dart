@@ -174,6 +174,7 @@ void main() {
       UsbSerialAccess? usb,
     }) => HomeAddSharingRow(
       idPrefix: 'test',
+      search: const SizedBox(height: 48),
       canAddHosts: canAdd,
       onAddHost: added.add,
       onLaunchShell: shells.add,
@@ -421,6 +422,7 @@ void main() {
         tester,
         row: HomeAddSharingRow(
           idPrefix: 'test',
+          search: const SizedBox(height: 48),
           onAddHost: added.add,
           onLaunchShell: shells.add,
           onSerialConsole: serial.add,
@@ -511,7 +513,7 @@ void main() {
 
   group('cloud Home integration', () {
     testWidgets(
-      'row sits below search; Telnet opens prefilled editor; scope guarded',
+      'phone Add sits beside search; Telnet opens prefilled editor; scope guarded',
       (tester) async {
         final db = ClientDatabase.forTesting(NativeDatabase.memory());
         final app = _HomeController(
@@ -534,8 +536,8 @@ void main() {
           final add = find.byKey(const ValueKey('cloud_home_add'));
           expect(add, findsOneWidget);
           expect(
-            tester.getTopLeft(add).dy,
-            greaterThan(tester.getBottomLeft(search).dy),
+            tester.getCenter(add).dy,
+            closeTo(tester.getCenter(search).dy, 2),
           );
           // Members are loaded once through the existing authenticated API.
           expect(app.memberRefreshCount, 1);

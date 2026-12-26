@@ -2,7 +2,6 @@ import 'workspace_chrome_surface.dart';
 import '../domain/host_sort.dart';
 import 'app_notice.dart';
 import 'dialog_frames.dart';
-import 'host_sort_menu.dart';
 import 'terminal_context_menu.dart';
 import 'terminal_font_zoom.dart';
 import 'app_menu.dart';
@@ -7261,59 +7260,46 @@ _showMessage(
           .toList(),
       scope: localHostSortScope(profile.record.profileId),
     );
+    final searchField = HostSearchField(
+      fieldKey: ValueKey(files ? 'local_files_search' : 'local_home_search'),
+      controller: search,
+      captureTyping: true,
+      active: _selectedTabId == 'hosts',
+      quickConnect: !files,
+      hintText: files ? context.l10n.filesSearchHint : null,
+      onChanged: (_) => setState(() {}),
+      onConnect: (request) => unawaited(_quickConnect(request)),
+      onSearchSubmitted: hosts.isEmpty
+          ? null
+          : files
+          ? () => unawaited(_chooseHostFiles(hosts.first))
+          : () => unawaited(_connectLocalHost(hosts.first)),
+    );
     return Column(
       // Hosts and Files do not share a search field or a scroll position.
       key: ValueKey(files ? 'local_files_page' : 'local_hosts_page'),
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-          child: LayoutBuilder(
-            builder: (context, constraints) => Row(
-              children: [
-                Expanded(
-                  child: HostSearchField(
-                    fieldKey: ValueKey(
-                      files ? 'local_files_search' : 'local_home_search',
-                    ),
-                    controller: search,
-                    captureTyping: true,
-                    active: _selectedTabId == 'hosts',
-                    quickConnect: !files,
-                    hintText: files ? context.l10n.filesSearchHint : null,
-                    onChanged: (_) => setState(() {}),
-                    onConnect: (request) => unawaited(_quickConnect(request)),
-                    onSearchSubmitted: hosts.isEmpty
-                        ? null
-                        : files
-                        ? () => unawaited(_chooseHostFiles(hosts.first))
-                        : () => unawaited(_connectLocalHost(hosts.first)),
+          child: files
+              ? HomeSearchRow(search: searchField)
+              : HomeAddSharingRow(
+                  search: searchField,
+                  idPrefix: 'local',
+                  enabled: !_busy,
+                  onAddHost: _addHost,
+                  onLaunchShell: (launch) => _openConsole(shell: launch),
+                  onSerialConsole: _quickConnect,
+                  // A local Profile has no Vault members or presence: show the
+                  // truthful local-only indicator, never other users.
+                  sharing: HomeSharingCluster(
+                    idPrefix: 'local',
+                    snapshot: const HomeSharingSnapshot.local(),
+                    onOpenDetails: () =>
+                        unawaited(showHomeLocalSharingDetails(context)),
                   ),
                 ),
-                const SizedBox(width: 8),
-                HostSortMenu(compact: constraints.maxWidth < 600),
-              ],
-            ),
-          ),
         ),
-        if (!files)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-            child: HomeAddSharingRow(
-              idPrefix: 'local',
-              enabled: !_busy,
-              onAddHost: _addHost,
-              onLaunchShell: (launch) => _openConsole(shell: launch),
-              onSerialConsole: _quickConnect,
-              // A local Profile has no Vault members or presence: show the
-              // truthful local-only indicator, never other users.
-              sharing: HomeSharingCluster(
-                idPrefix: 'local',
-                snapshot: const HomeSharingSnapshot.local(),
-                onOpenDetails: () =>
-                    unawaited(showHomeLocalSharingDetails(context)),
-              ),
-            ),
-          ),
         if (!files)
           WindowCombinationsStrip(
             key: ValueKey('local-combinations-${profile.record.profileId}'),

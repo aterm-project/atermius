@@ -62,9 +62,7 @@ Future<HostRecord?> chooseQuickConnectHost(
               AppleHaptics.selection(dialogContext);
               Navigator.pop(dialogContext, host);
             },
-            child: Text(
-              '${host.name}\n${endpoint(host)}',
-            ),
+            child: Text('${host.name}\n${endpoint(host)}'),
           ),
       ],
     ),
@@ -280,7 +278,11 @@ class _HostSearchFieldState extends State<HostSearchField> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _field(context, constraints.maxWidth),
+  );
+
+  Widget _field(BuildContext context, double width) {
     final controller = widget.controller;
     final enabled = widget.enabled;
     final onConnect = widget.onConnect;
@@ -296,7 +298,13 @@ class _HostSearchFieldState extends State<HostSearchField> {
       }
     }
     final command = request;
-    final hintText = widget.hintText ?? context.l10n.searchHostsOrTypeAnSsh;
+    final scaledWidth = width * 14 / MediaQuery.textScalerOf(context).scale(14);
+    final tight = widget.captureTyping && scaledWidth < 180;
+    final hintText = tight
+        ? context.l10n.search
+        : widget.captureTyping && scaledWidth < 480
+        ? context.l10n.hostSearchHintShort
+        : widget.hintText ?? context.l10n.searchHostsOrTypeAnSsh;
     if (isIosPhone(context)) {
       final c = IosColors.of(context);
       Widget iosField = buildIosSearchTextField(
@@ -314,9 +322,7 @@ class _HostSearchFieldState extends State<HostSearchField> {
                   : widget.onSearchSubmitted?.call(),
       );
       if (!widget.enabled) {
-        iosField = IgnorePointer(
-          child: Opacity(opacity: 0.5, child: iosField),
-        );
+        iosField = IgnorePointer(child: Opacity(opacity: 0.5, child: iosField));
       }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -436,11 +442,13 @@ class _HostSearchFieldState extends State<HostSearchField> {
                 horizontal: 12,
                 vertical: density.isCompact ? 10 : 12,
               ),
-              prefixIcon: Icon(
-                Icons.search,
-                size: 19,
-                color: _focused ? palette.accentText : palette.muted,
-              ),
+              prefixIcon: tight
+                  ? null
+                  : Icon(
+                      Icons.search,
+                      size: 19,
+                      color: _focused ? palette.accentText : palette.muted,
+                    ),
               prefixIconConstraints: const BoxConstraints(
                 minWidth: 38,
                 minHeight: 36,
@@ -480,7 +488,7 @@ class _HostSearchFieldState extends State<HostSearchField> {
                 }
               },
         decoration: InputDecoration(
-          prefixIcon: const Icon(Icons.search, size: 20),
+          prefixIcon: tight ? null : const Icon(Icons.search, size: 20),
           hintText: hintText,
           suffixIcon: !hasText
               ? null

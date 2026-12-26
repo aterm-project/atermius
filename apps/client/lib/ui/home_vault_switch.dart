@@ -47,7 +47,10 @@ Map<String, Color> homeTeamColors(Iterable<String> vaultIds) {
       // A golden-angle step separates nearby IDs even past the palette.
       // The hue arc wraps from blue through violet and red to gold.
       Color badge(double angle) => HSLColor.fromAHSL(
-        1, (195 + angle * 220 / 360) % 360, .58, .35,
+        1,
+        (195 + angle * 220 / 360) % 360,
+        .58,
+        .35,
       ).toColor();
       var angle = (hash % 360).toDouble();
       var color = badge(angle);
@@ -68,7 +71,7 @@ Map<String, Color> homeVaultColors(AppController app) => homeTeamColors(
 
 String vaultFilterLabel(AppLocalizations l10n, VaultScopeFilter value) =>
     switch (value) {
-      VaultScopeFilter.all => 'All',
+      VaultScopeFilter.all => l10n.all,
       VaultScopeFilter.personal => l10n.vaultScopePersonal,
       VaultScopeFilter.team => l10n.cloudAccessInitialTeam,
     };
@@ -115,10 +118,162 @@ class VaultScopeSwitch extends StatelessWidget {
   }
 }
 
+/// Keep a single target for scope and Vault selection when the three
+/// segments would crowd out the organization and member actions.
+class HomeVaultControls extends StatelessWidget {
+  const HomeVaultControls({
+    required this.app,
+    required this.onSelect,
+    required this.sharing,
+    super.key,
+  });
+
+  final AppController app;
+  final ValueChanged<String?> onSelect;
+  final Widget sharing;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      const target = kMinInteractiveDimension;
+      final gap = width < 360 ? 4.0 : 8.0;
+      final hasPicker = app.canMixHomeVaults;
+      // Reserve space for the organization, members and refresh targets
+      // before deciding whether to expose all three scope tabs.
+      final reserved = 3 * target + gap * 2;
+      final compact =
+          width < HomeVaultSwitch.expandedWidth + reserved || scale > 1.4;
+      final pickerWidth = !hasPicker
+          ? 0.0
+          : compact
+          ? (width - reserved).clamp(target, app.allHomeVaults ? 100.0 : 132.0)
+          : app.hasHomeTeams
+          ? HomeVaultSwitch.expandedWidth
+          : 200.0;
+      final orgWidth = (width - pickerWidth - 140 - gap * 2).clamp(
+        target,
+        235.0,
+      );
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        spacing: gap,
+        children: [
+          if (hasPicker)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: compact ? pickerWidth : 0,
+                maxWidth: pickerWidth,
+              ),
+              child: HomeVaultSwitch(
+                app: app,
+                onSelect: onSelect,
+                compact: compact,
+              ),
+            ),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: orgWidth),
+            child: HomeOrganizations(
+              key: ValueKey((app.authScopeToken, app.currentAccountId)),
+              app: app,
+              compact: orgWidth < 120 * scale,
+            ),
+          ),
+          Flexible(child: sharing),
+        ],
+      );
+    },
+  );
+}
+
+/// Make the whole count a target for the member directory. Keep Refresh
+/// separate even when there is only room for two icon buttons.
+class HomeCatalogActions extends StatelessWidget {
+  const HomeCatalogActions({
+    required this.count,
+    required this.onMembers,
+    required this.onRefresh,
+    super.key,
+  });
+
+  final int count;
+  final VoidCallback onMembers;
+  final VoidCallback? onRefresh;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final label = context.l10n.countHosts(count);
+      final width = constraints.maxWidth;
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Tooltip(
+              message: '${context.l10n.cloudAccessTabMembers} · $label',
+              child: Semantics(
+                button: true,
+                child: InkWell(
+                  key: const ValueKey('home_members'),
+                  onTap: onMembers,
+                  borderRadius: BorderRadius.circular(12),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.people_alt_outlined, size: 20),
+                        if (width >= 74 + 72 * scale) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              label,
+                              style: TextStyle(color: context.palette.muted),
+                              overflow: TextOverflow.ellipsis,
+                              maxLines: 1,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SizedBox.square(
+            dimension: 48,
+            child: IconButton(
+              key: const ValueKey('home_refresh'),
+              tooltip: context.l10n.refresh,
+              onPressed: onRefresh,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
 /// The shortcut by Home's sort menu and the workspace menu share one choice.
 class HomeVaultSwitch extends StatelessWidget {
-  const HomeVaultSwitch({required this.app, required this.onSelect, super.key});
+  const HomeVaultSwitch({
+    required this.app,
+    required this.onSelect,
+    this.compact = false,
+    super.key,
+  });
 
+  static const expandedWidth = 330.0;
+  final bool compact;
   final AppController app;
   final ValueChanged<String?> onSelect;
 
@@ -138,18 +293,37 @@ class HomeVaultSwitch extends StatelessWidget {
     Widget icon(String id) => colors[id] == null
         ? Icon(teamVaultIcon(app, id), size: 20)
         : _TeamMark(color: colors[id]!, size: 22);
-    final picker = PopupMenuButton<String>(
+    final currentLabel = mixed
+        ? vaultFilterLabel(context.l10n, app.homeFilter)
+        : label(app.activeVault!);
+    final picker = PopupMenuButton<Object>(
       key: const ValueKey('home_vault_switch'),
-      tooltip: mixed ? context.l10n.vaults : label(app.activeVault!),
+      tooltip: mixed ? '${context.l10n.vaults} · $currentLabel' : currentLabel,
       position: PopupMenuPosition.under,
-      onSelected: (value) => onSelect(value == 'all' ? null : value),
+      onSelected: (value) => switch (value) {
+        VaultScopeFilter.all => onSelect(null),
+        final VaultScopeFilter scope => app.filterHomeVaults(scope),
+        final String id => onSelect(id),
+        _ => throw StateError('Unknown Vault selection'),
+      },
       itemBuilder: (context) => [
         CheckedPopupMenuItem(
           key: const ValueKey('home_vault_all'),
-          value: 'all',
+          value: VaultScopeFilter.all,
           checked: all,
-          child: const Text('All'),
+          child: Text(context.l10n.all),
         ),
+        if (compact && grouped)
+          for (final scope in [
+            VaultScopeFilter.personal,
+            VaultScopeFilter.team,
+          ])
+            CheckedPopupMenuItem<Object>(
+              key: ValueKey('home_scope_${scope.name}'),
+              value: scope,
+              checked: mixed && app.homeFilter == scope,
+              child: Text(vaultFilterLabel(context.l10n, scope)),
+            ),
         const PopupMenuDivider(),
         for (final vault in app.vaults)
           CheckedPopupMenuItem(
@@ -167,47 +341,80 @@ class HomeVaultSwitch extends StatelessWidget {
       ],
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (mixed && grouped)
-              const Icon(Icons.folder_open_outlined, size: 20)
-            else if (all)
-              Text(
-                'All',
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: style.accentText,
+        child: compact
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  color: style.accentContainer,
+                  borderRadius: BorderRadius.circular(12),
                 ),
-              )
-            else ...[
-              icon(current),
-              if (!grouped && MediaQuery.sizeOf(context).width >= 760) ...[
-                const SizedBox(width: 6),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 140),
-                  child: Text(
-                    app.vaultOrganization(current)?.name ??
-                        app.currentVaultName,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 10, end: 6),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          mixed ? currentLabel : app.currentVaultName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: style.onAccentContainer,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.expand_more_rounded,
+                        size: 18,
+                        color: style.onAccentContainer,
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ],
-            Icon(Icons.expand_more_rounded, size: 16, color: style.muted),
-          ],
-        ),
+              )
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (mixed && grouped)
+                    const Icon(Icons.folder_open_outlined, size: 20)
+                  else if (all)
+                    Text(
+                      context.l10n.all,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: style.accentText,
+                      ),
+                    )
+                  else ...[
+                    icon(current),
+                    if (!grouped &&
+                        MediaQuery.sizeOf(context).width >= 760) ...[
+                      const SizedBox(width: 6),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 140),
+                        child: Text(
+                          app.vaultOrganization(current)?.name ??
+                              app.currentVaultName,
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                  Icon(Icons.expand_more_rounded, size: 16, color: style.muted),
+                ],
+              ),
       ),
     );
-    if (!grouped) return picker;
+    if (compact || !grouped) return picker;
     return SizedBox(
-      width: 330,
+      width: expandedWidth,
       child: Row(
         children: [
           Expanded(
@@ -284,7 +491,8 @@ class _TeamMark extends StatelessWidget {
 
 /// Membership in an organization is independent of grants to any one Vault.
 class HomeOrganizations extends StatefulWidget {
-  const HomeOrganizations({required this.app, super.key});
+  const HomeOrganizations({required this.app, this.compact = false, super.key});
+  final bool compact;
   final AppController app;
   @override
   State<HomeOrganizations> createState() => _HomeOrganizationsState();
@@ -338,8 +546,11 @@ class _HomeOrganizationsState extends State<HomeOrganizations> {
     final count = one ? _orgs?.firstOrNull?.count : names.length;
     final palette = context.palette;
     final l10n = context.l10n;
+    final label = one ? names.values.single : l10n.cloudAccessOrganizations;
     return Tooltip(
-      message: l10n.cloudAccessOrganizationsSubtitle,
+      message: widget.compact
+          ? '$label · ${l10n.cloudAccessOrganizationsSubtitle}'
+          : l10n.cloudAccessOrganizationsSubtitle,
       child: Material(
         color: palette.accentContainer,
         borderRadius: BorderRadius.circular(24),
@@ -356,48 +567,58 @@ class _HomeOrganizationsState extends State<HomeOrganizations> {
             if (mounted) unawaited(_load());
           },
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 48, maxWidth: 235),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.groups_rounded,
-                    size: 20,
-                    color: palette.onAccentContainer,
-                  ),
-                  const SizedBox(width: 7),
-                  Flexible(
-                    child: Text(
-                      one ? names.values.single : l10n.cloudAccessOrganizations,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: palette.onAccentContainer,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                  if (count != null) ...[
-                    const SizedBox(width: 8),
-                    Text(
-                      count.toString(),
-                      style: TextStyle(
-                        color: palette.onAccentContainer,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    size: 17,
-                    color: palette.onAccentContainer,
-                  ),
-                ],
-              ),
+            constraints: const BoxConstraints(
+              minHeight: 48,
+              minWidth: 48,
+              maxWidth: 235,
             ),
+            child: widget.compact
+                ? Icon(
+                    Icons.apartment_rounded,
+                    size: 21,
+                    color: palette.onAccentContainer,
+                  )
+                : Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.groups_rounded,
+                          size: 20,
+                          color: palette.onAccentContainer,
+                        ),
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: palette.onAccentContainer,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                        if (count != null) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            count.toString(),
+                            style: TextStyle(
+                              color: palette.onAccentContainer,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          size: 17,
+                          color: palette.onAccentContainer,
+                        ),
+                      ],
+                    ),
+                  ),
           ),
         ),
       ),
