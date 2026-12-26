@@ -948,7 +948,7 @@ class _AnsibleRefreshPreviewTile extends StatelessWidget {
               children: [
                 IosIconTile(
                   icon: blocked ? IosIcons.warning : IosIcons.hosts,
-                  color: blocked ? c.destructive : c.green,
+                  color: blocked ? c.destructive : c.online,
                 ),
                 const SizedBox(width: IosMetrics.iconTextGap),
                 Expanded(

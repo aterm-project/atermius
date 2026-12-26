@@ -29,14 +29,6 @@ void main() {
       expect(theme.extension<AppDensity>(), isNotNull);
     });
 
-    test('the emerald scheme keeps the historic dark theme', () {
-      final theme = buildAppTheme(accent: AppAccent.emerald);
-      expect(theme.scaffoldBackgroundColor, AppColors.background);
-      expect(theme.colorScheme.primary, AppColors.accent);
-      expect(theme.colorScheme.surface, AppColors.surface);
-      expect(theme.extension<AppPalette>(), same(AppPalette.dark));
-    });
-
     test('light theme: grey canvas, white blocks, readable text roles', () {
       final theme = buildAppTheme(brightness: Brightness.light);
       final p = theme.extension<AppPalette>()!;
@@ -86,16 +78,16 @@ void main() {
   });
 
   group('color schemes', () {
-    test('emerald is the historic palette, unchanged', () {
+    test('ocean supplies the base palette', () {
       expect(
-        AppPalette.resolve(AppAccent.emerald, Brightness.dark),
+        AppPalette.resolve(AppAccent.ocean, Brightness.dark),
         same(AppPalette.dark),
       );
       expect(
-        AppPalette.resolve(AppAccent.emerald, Brightness.light),
+        AppPalette.resolve(AppAccent.ocean, Brightness.light),
         same(AppPalette.light),
       );
-      expect(AppAccent.emerald.neutral(AppColors.line), AppColors.line);
+      expect(AppAccent.ocean.neutral(AppColors.line), AppColors.line);
     });
 
     for (final accent in AppAccent.values) {
@@ -106,6 +98,26 @@ void main() {
           expect(p, same(AppPalette.resolve(accent, brightness)));
           expect(theme.colorScheme.primary, p.accent);
           expect(theme.colorScheme.secondary, p.accentText);
+          expect(theme.colorScheme.tertiary, p.complement);
+          expect({
+            p.accentText,
+            p.complement,
+            p.tools,
+            p.activity,
+          }, hasLength(4));
+          for (final ink in [p.accentText, p.complement, p.tools, p.activity]) {
+            for (final bg in [p.surface, p.rail, p.background]) {
+              expect(_contrast(ink, bg), greaterThanOrEqualTo(4.5));
+            }
+            expect(
+              HSLColor.fromColor(ink).hue,
+              isNot(inInclusiveRange(70, 185)),
+            );
+          }
+          expect(
+            _contrast(p.complement, p.onAccentText),
+            greaterThanOrEqualTo(4.5),
+          );
           expect(theme.scaffoldBackgroundColor, p.background);
           for (final surface in [p.background, p.surface, p.surfaceRaised]) {
             for (final role in [p.text, p.muted, p.accentText, p.accentSoft]) {
@@ -141,7 +153,7 @@ void main() {
           AppPalette.resolve(accent, Brightness.dark).accent,
       };
       expect(accents, hasLength(AppAccent.values.length));
-      // Hue moves, lightness stays: every fill is about as bright as emerald.
+      // Hue moves, lightness stays: every fill is about as bright as ocean.
       final reference = AppColors.accent.computeLuminance();
       for (final color in accents) {
         expect(color.computeLuminance(), closeTo(reference, .06));
@@ -198,13 +210,11 @@ void main() {
         expect(restored.accent, AppAccent.violet);
         expect(restored.preference, AppThemePreference.system);
 
-        // An explicit emerald choice is written out, so it is kept (and older
-        // versions read it as emerald too).
-        await restored.setAccent(AppAccent.emerald);
-        expect(store.value, 'system:emerald');
-        final again = AppThemeController();
-        await again.load(store);
-        expect(again.accent, AppAccent.emerald);
+        // Retired schemes keep the user's brightness preference.
+        await restored.load(MemoryAppThemeStore('light:emerald'));
+        expect(restored.preference, AppThemePreference.light);
+        expect(restored.accent, AppAccent.ocean);
+        expect(AppAccent.values.map((a) => a.code), isNot(contains('emerald')));
       },
     );
 

@@ -1719,7 +1719,7 @@ class _TermiusTransferDialogState extends State<TermiusTransferDialog> {
             key: const ValueKey('termius_import_pick_csv'),
             leading: IosIconTile(
               icon: Icons.table_view_rounded,
-              color: c.green,
+              color: c.online,
             ),
             title: Text(l10n.r7ImportChooseCsv),
             accessory: IosRowAccessory.chevron,

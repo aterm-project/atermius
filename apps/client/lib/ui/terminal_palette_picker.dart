@@ -489,7 +489,7 @@ class _TerminalPaletteGalleryState extends State<TerminalPaletteGallery> {
             children: [
               IosIconTile(
                 icon: Icons.color_lens_rounded,
-                color: colors.green,
+                color: colors.purple,
                 size: 28,
               ),
               const SizedBox(width: 12),

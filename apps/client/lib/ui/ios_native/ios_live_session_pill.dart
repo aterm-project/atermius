@@ -12,7 +12,7 @@ import 'ios_tokens.dart';
 /// 与灵动岛 Live Activity **Tinted Liquid Glass 染色液态玻璃** 规范。
 ///
 /// - 高度 54pt（横屏紧凑 44pt），位于底部悬浮玻璃 TabBar 上方 8pt。
-/// - 翡翠/琥珀染色毛玻璃底 + 1.1pt 高光染色镜面描边 + 彩色环境辉光投影，与下方中性灰 TabBar 形成鲜明层次。
+/// - 海蓝/琥珀染色毛玻璃底 + 1.1pt 高光染色镜面描边 + 彩色环境辉光投影，与下方中性灰 TabBar 形成鲜明层次。
 /// - 点按主体：回到 [currentId] 对应的终端会话（不断连）。
 /// - 点按右侧 `+N / ⌃`、长按或上滑：展开会话切换 Sheet（[onShowSwitcher]）。
 class IosLiveSessionPill extends StatelessWidget {
@@ -50,9 +50,9 @@ class IosLiveSessionPill extends StatelessWidget {
         !active.isConnected &&
         (connectingIds.contains(active.id) || active.status == 'connecting');
 
-    // 状态主题强调色：在线翡翠绿 / 握手琥珀橙 / 断开品牌色。
+    // 状态主题强调色：在线蓝 / 握手琥珀橙 / 断开品牌色。
     final Color accent = active.isConnected
-        ? Color.lerp(c.tint, c.online, c.isDark ? 0.42 : 0.35)!
+        ? c.online
         : isConnecting
         ? c.warning
         : c.tint;
@@ -72,13 +72,13 @@ class IosLiveSessionPill extends StatelessWidget {
                 accent.withValues(alpha: 0.34),
                 isConnecting
                     ? const Color(0xDB22190B)
-                    : const Color(0xDB0B221E),
+                    : const Color(0xDB0D1D34),
               ),
               Color.alphaBlend(
                 accent.withValues(alpha: 0.18),
                 isConnecting
                     ? const Color(0xDB1C1610)
-                    : const Color(0xDB101C1B),
+                    : const Color(0xDB101B2A),
               ),
             ],
           )
@@ -96,7 +96,7 @@ class IosLiveSessionPill extends StatelessWidget {
                 accent.withValues(alpha: 0.10),
                 isConnecting
                     ? const Color(0xF0FBF7EF)
-                    : const Color(0xF0F4FBF9),
+                    : const Color(0xF0F4F8FF),
               ),
             ],
           );
@@ -105,11 +105,11 @@ class IosLiveSessionPill extends StatelessWidget {
     final Color highContrastFill = c.isDark
         ? Color.alphaBlend(
             accent.withValues(alpha: 0.36),
-            isConnecting ? const Color(0xFF211709) : const Color(0xFF0A1F1B),
+            isConnecting ? const Color(0xFF211709) : const Color(0xFF0A1A32),
           )
         : Color.alphaBlend(
             accent.withValues(alpha: 0.22),
-            isConnecting ? const Color(0xFFFFF8EC) : const Color(0xFFF0FAF7),
+            isConnecting ? const Color(0xFFFFF8EC) : const Color(0xFFF0F6FF),
           );
 
     final extraCount = live.length - 1;
@@ -213,7 +213,7 @@ class IosLiveSessionPill extends StatelessWidget {
                                         height: 1.18,
                                         color: c.isDark
                                             ? Colors.white
-                                            : const Color(0xFF071F1B),
+                                            : const Color(0xFF071D38),
                                       ),
                                     ),
                                   ),
@@ -241,7 +241,7 @@ class IosLiveSessionPill extends StatelessWidget {
                                         ? Colors.white.withValues(alpha: 0.78)
                                         : Color.alphaBlend(
                                             accent.withValues(alpha: 0.36),
-                                            const Color(0xBF122420),
+                                            const Color(0xBF122139),
                                           ),
                                   ),
                                 ),
@@ -345,7 +345,7 @@ class _LiveTerminalOrb extends StatelessWidget {
     final bottomColor = Color.lerp(accent, Colors.black, isDark ? 0.10 : 0.14)!;
     final onBadgeBrightness = ThemeData.estimateBrightnessForColor(accent);
     final glyphColor = onBadgeBrightness == Brightness.light
-        ? (isConnecting ? const Color(0xFF2B1500) : const Color(0xFF04261F))
+        ? (isConnecting ? const Color(0xFF2B1500) : const Color(0xFF082449))
         : Colors.white;
 
     return SizedBox.square(
@@ -464,8 +464,8 @@ class _LiveRadarBeaconState extends State<_LiveRadarBeacon>
         : (widget.isDark ? 0.46 : 0.38);
     final outerScale = widget.pulsing ? (0.90 + 0.22 * t) : 1.0;
     final coreBackdrop = widget.isDark
-        ? const Color(0xFF0A1E1A)
-        : const Color(0xFFF4FBF9);
+        ? const Color(0xFF0A1B34)
+        : const Color(0xFFF4F8FF);
 
     return SizedBox.square(
       dimension: 15,

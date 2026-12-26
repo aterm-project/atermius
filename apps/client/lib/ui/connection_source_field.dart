@@ -142,7 +142,7 @@ String connectionSourceStatusLabel(
 /// Colour of a status dot; null shows no dot.
 Color? connectionSourceStatusColor(ConnectionSourceStatus status) =>
     switch (status) {
-      ConnectionSourceStatus.online => const Color(0xFF34C759),
+      ConnectionSourceStatus.online => AppColors.online,
       ConnectionSourceStatus.offline ||
       ConnectionSourceStatus.locked => const Color(0xFF9E9E9E),
       _ => null,

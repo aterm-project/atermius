@@ -55,9 +55,13 @@ class HostSystemIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final system = host.detectedOperatingSystem;
     final mark = hostSystemMarks[system?.markId];
-    final color = mark != null
+    final original = mark != null
         ? Color(mark.color)
         : _systemColor(system, context.palette.accentText);
+    // Preserve each system outline, using the theme for green marks.
+    final color = original.g > original.r && original.g > original.b
+        ? context.palette.accentText
+        : original;
     final glyph = mark != null
         ? CustomPaint(
             key: ValueKey('host-system-mark-${system!.markId}'),
@@ -145,7 +149,7 @@ class HostSystemIcon extends StatelessWidget {
 /// (tool/host_system_marks.dart), so they read on light and dark surfaces.
 const _networkDevices = <HostOperatingSystemFamily, Color>{
   HostOperatingSystemFamily.cisco: Color(0xff25b0e4),
-  HostOperatingSystemFamily.juniper: Color(0xff87bf4b),
+  HostOperatingSystemFamily.juniper: Color(0xff6394e8),
   HostOperatingSystemFamily.arista: Color(0xffe42542),
 };
 

@@ -14398,10 +14398,6 @@
   "@themeAccentTitle": {
     "description": "Theme settings: color scheme and wallpaper color overlay."
   },
-  "themeAccentEmerald": "Emerald",
-  "@themeAccentEmerald": {
-    "description": "Theme settings: color scheme and wallpaper color overlay."
-  },
   "themeAccentOcean": "Ocean blue",
   "@themeAccentOcean": {
     "description": "Theme settings: color scheme and wallpaper color overlay."
@@ -17339,8 +17335,6 @@
   "hostsTransferWaiting": "Waiting",
   "hostsTransferRunning": "In progress",
   "hostsColorBlue": "Blue",
-  "hostsColorTeal": "Teal",
-  "hostsColorGreen": "Green",
   "hostsColorYellow": "Yellow",
   "hostsColorOrange": "Orange",
   "hostsColorPurple": "Purple",

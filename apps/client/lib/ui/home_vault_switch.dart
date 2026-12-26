@@ -18,15 +18,15 @@ import 'credential_visibility/credential_visibility_widgets.dart';
 Map<String, Color> homeTeamColors(Iterable<String> vaultIds) {
   const colors = [
     Color(0xff2364bf),
-    Color(0xff087968),
+    Color(0xff9b4050),
     Color(0xff9a3fa7),
     Color(0xffb14b12),
     Color(0xff5948bd),
     Color(0xffad325c),
     Color(0xff126e8c),
-    Color(0xff61721b),
+    Color(0xff885e04),
     Color(0xff895431),
-    Color(0xff397448),
+    Color(0xff6d488d),
     Color(0xffa83431),
     Color(0xff465984),
   ];
@@ -45,11 +45,15 @@ Map<String, Color> homeTeamColors(Iterable<String> vaultIds) {
       result[id] = colors[index];
     } else {
       // A golden-angle step separates nearby IDs even past the palette.
+      // The hue arc wraps from blue through violet and red to gold.
+      Color badge(double angle) => HSLColor.fromAHSL(
+        1, (195 + angle * 220 / 360) % 360, .58, .35,
+      ).toColor();
       var angle = (hash % 360).toDouble();
-      var color = HSLColor.fromAHSL(1, angle, .58, .35).toColor();
+      var color = badge(angle);
       for (var i = 0; i < 360 && used.contains(color); i++) {
         angle = (angle + 137.508) % 360;
-        color = HSLColor.fromAHSL(1, angle, .58, .35).toColor();
+        color = badge(angle);
       }
       result[id] = color;
     }

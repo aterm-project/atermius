@@ -596,7 +596,7 @@ class _KeychainPageState extends State<KeychainPage> {
             children: [
               IosListRow(
                 key: const ValueKey('keychain_known_hosts_row'),
-                leading: IosIconTile(icon: IosIcons.verified, color: c.green),
+                leading: IosIconTile(icon: IosIcons.verified, color: c.online),
                 title: Text(l10n.knownHost),
                 subtitle: Text(l10n.manageSshHostKeyTrust),
                 accessory: IosRowAccessory.chevron,

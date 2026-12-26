@@ -162,7 +162,12 @@ import 'browser_storage_status_card.dart';
 import 'host_attachments_dialog.dart';
 import 'host_editor_panel.dart';
 import 'home_sidebar.dart'
-    show HomeSidebarAction, HomeSidebarFrame, HomeSidebarLayout, HomeSidebarToggle;
+    show
+        HomeSidebarAction,
+        HomeSidebarFrame,
+        HomeSidebarLayout,
+        HomeSidebarToggle,
+        homeNavigationColor;
 import 'group_color_name.dart';
 import 'keychain_page.dart';
 import 'session_logs_page.dart';
@@ -4094,12 +4099,9 @@ class _SideNavigation extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: selected
-                              ? context.palette.lime.withValues(alpha: .16,
-                                        )
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(
-                                    itemRadius,
-                                  ),
+                              ? context.palette.navigationSelection
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(itemRadius),
                         ),
                         child: Row(
                           mainAxisAlignment: wide
@@ -4114,8 +4116,11 @@ class _SideNavigation extends StatelessWidget {
                                 item.icon,
                                 size: 19,
                                 color: selected
-                                    ? context.palette.lime
-                                    : context.palette.muted,
+                                    ? context.palette.accentText
+                                    : homeNavigationColor(
+                                        context.palette,
+                                        item.icon,
+                                      ),
                               ),
                             ),
                             if (wide) ...[
@@ -4132,7 +4137,7 @@ class _SideNavigation extends StatelessWidget {
                                     height: 1.15,
                                     color: selected
                                         ? context.palette.text
-                                        : context.palette.muted,
+                                        : context.palette.navigationLabel,
                                     fontWeight: selected
                                         ? FontWeight.w600
                                         : FontWeight.w400,
@@ -4416,7 +4421,7 @@ class _AdminConsoleNavRow extends StatelessWidget {
                   Icon(
                     Icons.admin_panel_settings_outlined,
                     size: 19,
-                    color: palette.muted,
+                    color: palette.complement,
                   ),
                   if (wide) ...[
                     const SizedBox(width: 12),
@@ -5251,14 +5256,14 @@ class _HostsPageState extends State<_HostsPage>
     final colors = mixed ? homeVaultColors(app) : const <String, Color>{};
     final source = Map<HostRecord, VaultDescriptor>.identity();
     final labels = <String, Map<String, String>>{};
-    final groupNames = <String, Map<String, String>>{};
+    final groupsByVault = <String, Map<String, GroupRecord>>{};
     final hostNames = <String, Map<String, String>>{};
     final scope = <String, String?>{};
     for (final catalog in catalogs) {
       final id = catalog.vault.id;
       scope[id] = app.hostSortScopeFor(id);
       labels[id] = hostSearchGroupLabels(catalog.groups);
-      groupNames[id] = {for (final g in catalog.groups) g.id: g.name};
+      groupsByVault[id] = {for (final g in catalog.groups) g.id: g};
       hostNames[id] = {for (final h in catalog.hosts) h.id: h.name};
       if (mixed) {
         for (final host in catalog.hosts) {
@@ -5605,9 +5610,7 @@ class _HostsPageState extends State<_HostsPage>
                   DecoratedBox(
                     key: ValueKey('cloud_group_tile_${group.id}'),
                     decoration: BoxDecoration(
-                      color: context.palette.blockFill(
-                        SurfaceScope.depthOf(context) + 1,
-                      ),
+                      color: context.palette.groupFill(group.color),
                       borderRadius: BorderRadius.circular(
                         AppDensity.of(context).radiusMd,
                       ),
@@ -5624,8 +5627,15 @@ class _HostsPageState extends State<_HostsPage>
                               key: ValueKey('cloud_group_connect_${group.id}'),
                               onPressed: () =>
                                   unawaited(widget.onOpenGroup(group)),
-                              icon: const Icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: context.palette.text,
+                              ),
+                              icon: Icon(
                                 Icons.folder_open_outlined,
+                                color: context.palette.groupForeground(
+                                  group.color,
+                                  context.palette.groupFill(group.color),
+                                ),
                                 size: 17,
                               ),
                               label: Text(
@@ -5749,7 +5759,7 @@ class _HostsPageState extends State<_HostsPage>
             compact: compact,
             foldFavorite: foldFavorite,
             canWrite: canEdit,
-            groupName: groupNames[vault.id]?[host.groupId],
+            group: groupsByVault[vault.id]?[host.groupId],
             groupReferenceIssue: current
                 ? hostGroupReferenceIssues[host.id]
                 : null,
@@ -7050,7 +7060,7 @@ class _GroupsPageState extends State<_GroupsPage> {
     return _GroupCard(
       key: ValueKey('server_group_${group.id}'),
       name: group.name,
-      color: _groupBadgeColor(context, group.color),
+      color: context.palette.groupSwatch(group.color),
       parentLabel: parentNeedsRepair || parent == null
           ? null
           : context.l10n.groupInsideParent(parent.name),
@@ -7119,14 +7129,6 @@ class _GroupsPageState extends State<_GroupsPage> {
       ),
     );
   }
-}
-
-/// The colour a Group is shown in: its own RGB colour, the accent for "no
-/// colour", and the host palette for small palette indexes (imported data).
-Color _groupBadgeColor(BuildContext context, int color) {
-  if (color <= 0) return context.palette.teal;
-  if (color < 0x10) return _hostColor(context, color);
-  return Color(0xFF000000 | (color & 0x00FFFFFF));
 }
 
 /// Lays the Group cards out in as many columns as fit; every card of a row
@@ -7700,16 +7702,6 @@ class _ServerGroupEditorDialog extends StatefulWidget {
 }
 
 class _ServerGroupEditorDialogState extends State<_ServerGroupEditorDialog> {
-  static const _palette = <int>[
-    0,
-    0x4FC3F7,
-    0x4DB6AC,
-    0x81C784,
-    0xFFD54F,
-    0xFF8A65,
-    0xBA68C8,
-  ];
-
   late final String _groupId = widget.existing?.id ?? _uuid.v4();
   late final TextEditingController _name = TextEditingController(
     text: widget.existing?.name ?? '',
@@ -7762,7 +7754,8 @@ class _ServerGroupEditorDialogState extends State<_ServerGroupEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = {..._palette, _color}.toList()..sort();
+    final displayColor = groupDisplayColor(_color);
+    final colors = {...groupColorOptions, displayColor};
     final groups = [...app.groups]
       ..sort(
         (left, right) =>
@@ -7844,7 +7837,7 @@ class _ServerGroupEditorDialogState extends State<_ServerGroupEditorDialog> {
                 borderRadius: dropdownRadius(context),
                 key: const ValueKey('server_group_color'),
                 isExpanded: true,
-                initialValue: _color,
+                initialValue: displayColor,
                 decoration: InputDecoration(labelText: context.l10n.color2),
                 items: [
                   for (final color in colors)
@@ -7971,7 +7964,7 @@ class _HostCard extends StatelessWidget {
     this.compact = false,
     this.foldFavorite = false,
     required this.canWrite,
-    required this.groupName,
+    required this.group,
     required this.groupReferenceIssue,
     required this.jumpHostName,
     required this.jumpHostRouteIssue,
@@ -8025,7 +8018,7 @@ class _HostCard extends StatelessWidget {
   /// A narrow touch card: the favorite is a menu entry and a mark by the name.
   final bool foldFavorite;
   final bool canWrite;
-  final String? groupName;
+  final GroupRecord? group;
   final String? groupReferenceIssue;
   final String? jumpHostName;
   final String? jumpHostRouteIssue;
@@ -8179,6 +8172,13 @@ class _HostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final issue = groupReferenceIssue ?? jumpHostRouteIssue;
+    final palette = context.palette;
+    final groupName = group?.name;
+    final tone = palette.hostTone(host);
+    final base = HostCardMetrics.cardFill(context);
+    final fill = cloudRunning || liveDevice != null
+        ? palette.tinted(palette.hostBlue, base: base)
+        : base;
     final metrics = HostCardMetrics.of(context);
     final staleInventoryEntry =
         host.ansibleInventoryImport?.state == AnsibleInventoryEntryState.stale;
@@ -8191,21 +8191,19 @@ class _HostCard extends StatelessWidget {
             jumpHostName != null ||
             staleInventoryEntry);
     final systemIcon = DecoratedBox(
-      decoration: BoxDecoration(
-        color: _hostColor(context, host.color).withValues(alpha: .12),
-        // Concentric with the card's corner.
-        borderRadius: BorderRadius.circular(
-          concentricRadius(
-            AppDensity.of(context).radiusLg,
-            compact ? 8 : HostCardMetrics.padding.left,
-            floor: AppDensity.of(context).radiusSm,
-          ),
+      decoration: HostCardMetrics.iconBadgeDecoration(
+        context,
+        tone,
+        radius: metrics.iconTileRadius(
+          context,
+          leading: compact ? 8 : HostCardMetrics.padding.left,
         ),
       ),
       child: Padding(
         padding: const EdgeInsets.all(HostCardMetrics.iconPadding),
         child: HostSystemIcon(
           host: host,
+          fallbackColor: tone,
           cloud: cloudRunning || cloudPreferred,
           device: sourceDevice ?? liveDevice,
           size: metrics.glyphSize,
@@ -8216,7 +8214,7 @@ class _HostCard extends StatelessWidget {
       container: true,
       identifier: 'ssh-host-${host.id}',
       label:
-          context.l10n.hostNameUsernameEndpointValuevalue(host.name, host.username, host.endpoint, groupName == null ? '' : '; ${context.l10n.groupGroupname('$groupName')}') +
+          context.l10n.hostNameUsernameEndpointValuevalue(host.name, host.username, host.endpoint, groupName == null ? '' : '; ${context.l10n.groupGroupname(groupName)}') +
           (liveDevice == null ? '' : '; ${context.l10n.hostWindowOnDevice(liveDevice!)}'),
       child: GestureDetector(
         onSecondaryTapDown: (event) => unawaited(
@@ -8231,12 +8229,7 @@ class _HostCard extends StatelessWidget {
           ),
         ),
         child: Card(
-          color: cloudRunning || liveDevice != null
-              ? context.palette.tinted(
-                  context.palette.hostBlue,
-                  base: HostCardMetrics.cardFill(context),
-                )
-              : null,
+          color: fill,
           clipBehavior: Clip.antiAlias,
           margin: EdgeInsets.zero,
           child: InkWell(
@@ -8272,6 +8265,7 @@ class _HostCard extends StatelessWidget {
                                     host.isFavorite) ...[
                                   Icon(
                                     Icons.star_rounded,
+                                    color: palette.orange,
                                     size: metrics.titleTextSize,
                                     semanticLabel: context.l10n.favorite,
                                   ),
@@ -8344,6 +8338,9 @@ class _HostCard extends StatelessWidget {
                             host.isFavorite
                                 ? Icons.star_rounded
                                 : Icons.star_border_rounded,
+                            color: host.isFavorite
+                                ? palette.orange
+                                : palette.muted,
                             size: 17,
                           ),
                         ),
@@ -8365,16 +8362,19 @@ class _HostCard extends StatelessWidget {
                               child: Semantics(
                                 key: ValueKey('host-group-tag-${host.id}'),
                                 identifier: 'ssh-host-group-${host.id}',
-                                label: context.l10n.groupGroupname('$groupName',
+                                label: context.l10n.groupGroupname(groupName,
                                 ),
                                 child: ExcludeSemantics(
                                   child: Text(
-                                    groupName!,
+                                    groupName,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     strutStyle: metrics.metaTextStrut,
                                     style: TextStyle(
-                                      color: context.palette.teal,
+                                      color: palette.groupForeground(
+                                        group!.color,
+                                        fill,
+                                      ),
                                       fontSize: metrics.metaTextSize,
                                     ),
                                   ),
@@ -30246,13 +30246,6 @@ String _topBarSyncLabel(String status, int pendingCount) {
   }
   return _statusLabel(status);
 }
-
-Color _hostColor(BuildContext context, int color) => switch (color % 4) {
-  0 => context.palette.lime,
-  1 => context.palette.teal,
-  2 => context.palette.hostBlue,
-  _ => context.palette.orange,
-};
 
 class _PublicFingerprint extends StatefulWidget {
   const _PublicFingerprint({

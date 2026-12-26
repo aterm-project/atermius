@@ -79,11 +79,11 @@ void main() {
     );
   });
 
-  test('app theme uses the emerald-teal emphasis with legible on-colors', () {
-    final scheme = buildAppTheme(accent: AppAccent.emerald).colorScheme;
-    expect(scheme.primary.toARGB32(), 0xFF0F7B6C);
-    expect(scheme.secondary.toARGB32(), 0xFF4FD8C4);
-    expect(AppColors.accentText.toARGB32(), 0xFF4FD8C4);
+  test('app theme uses the ocean emphasis with legible on-colors', () {
+    final scheme = buildAppTheme(accent: AppAccent.ocean).colorScheme;
+    expect(scheme.primary.toARGB32(), 0xFF326CAA);
+    expect(scheme.secondary.toARGB32(), 0xFF90C2FF);
+    expect(AppColors.accentText.toARGB32(), 0xFF90C2FF);
     double contrast(Color a, Color b) {
       final la = a.computeLuminance(), lb = b.computeLuminance();
       return (math.max(la, lb) + .05) / (math.min(la, lb) + .05);

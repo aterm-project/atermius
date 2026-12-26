@@ -1311,7 +1311,7 @@ class _IosSessionLogRow extends StatelessWidget {
     final l10n = context.l10n;
     final (IconData icon, Color tileColor) = switch (entry.status) {
       SessionLogStatus.connecting => (Icons.sync_rounded, c.orange),
-      SessionLogStatus.connected => (Icons.link_rounded, c.green),
+      SessionLogStatus.connected => (Icons.link_rounded, c.online),
       SessionLogStatus.failed => (IosIcons.warning, c.red),
       SessionLogStatus.closed => (Icons.link_off_rounded, c.gray),
     };

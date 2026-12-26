@@ -78,7 +78,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('server_group_color')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Teal').last);
+      expect(find.text('Teal'), findsNothing);
+      expect(find.text('Green'), findsNothing);
+      await tester.tap(find.text('Purple').last);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('server_group_save')));
       await tester.pumpAndSettle();
@@ -86,7 +88,7 @@ void main() {
       final edited = app.groups.singleWhere((group) => group.id == child.id);
       expect(edited.name, 'Production fleet');
       expect(edited.parentId, isNull);
-      expect(edited.color, 0x4DB6AC);
+      expect(edited.color, 0xBA68C8);
       expect(
         tester
             .widget<Icon>(
@@ -96,7 +98,7 @@ void main() {
               ),
             )
             .color,
-        const Color(0xFF4DB6AC),
+        const Color(0xFFBA68C8),
       );
       expect(find.textContaining('Inside Engineering'), findsNothing);
 

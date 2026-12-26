@@ -15425,9 +15425,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get themeAccentTitle => '配色';
 
   @override
-  String get themeAccentEmerald => '翡翠绿';
-
-  @override
   String get themeAccentOcean => '海洋蓝';
 
   @override
@@ -19752,12 +19749,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hostsColorBlue => '蓝色';
-
-  @override
-  String get hostsColorTeal => '青色';
-
-  @override
-  String get hostsColorGreen => '绿色';
 
   @override
   String get hostsColorYellow => '黄色';

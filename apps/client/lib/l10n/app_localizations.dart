@@ -27512,12 +27512,6 @@ abstract class AppLocalizations {
   /// Theme settings: color scheme and wallpaper color overlay.
   ///
   /// In en, this message translates to:
-  /// **'Emerald'**
-  String get themeAccentEmerald;
-
-  /// Theme settings: color scheme and wallpaper color overlay.
-  ///
-  /// In en, this message translates to:
   /// **'Ocean blue'**
   String get themeAccentOcean;
 
@@ -34807,18 +34801,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Blue'**
   String get hostsColorBlue;
-
-  /// No description provided for @hostsColorTeal.
-  ///
-  /// In en, this message translates to:
-  /// **'Teal'**
-  String get hostsColorTeal;
-
-  /// No description provided for @hostsColorGreen.
-  ///
-  /// In en, this message translates to:
-  /// **'Green'**
-  String get hostsColorGreen;
 
   /// No description provided for @hostsColorYellow.
   ///

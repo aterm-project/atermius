@@ -69,7 +69,7 @@ class IosWorkspaceData {
   /// 分组（local 由 `LocalGroupRecord.group` 映射）。
   final List<GroupRecord> groups;
 
-  /// 有活跃会话的主机 → 行内显示在线绿点。
+  /// 有活跃会话的主机 → 行内显示在线状态点。
   final Set<String> liveHostIds;
   final List<IosSnippetItem> snippets;
   final bool busy;

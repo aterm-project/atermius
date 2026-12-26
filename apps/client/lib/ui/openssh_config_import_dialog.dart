@@ -668,7 +668,7 @@ class _HostPreviewTile extends StatelessWidget {
           children: [
             IosIconTile(
               icon: importable ? IosIcons.hosts : IosIcons.warning,
-              color: importable ? c.green : c.destructive,
+              color: importable ? c.online : c.destructive,
             ),
             const SizedBox(width: IosMetrics.iconTextGap),
             Expanded(

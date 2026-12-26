@@ -1100,7 +1100,7 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
           separatorIndent: IosListSection.indentForIcon(),
           children: [
             IosListRow(
-              leading: IosIconTile(icon: IosIcons.verified, color: c.green),
+              leading: IosIconTile(icon: IosIcons.verified, color: c.online),
               title: Text(l10n.manageSshHostKeyTrust),
               enabled: !_busy,
               accessory: IosRowAccessory.chevron,
@@ -1253,16 +1253,6 @@ class _IosLocalGroupEditorSheet extends StatefulWidget {
 }
 
 class _IosLocalGroupEditorSheetState extends State<_IosLocalGroupEditorSheet> {
-  static const _palette = <int>[
-    0,
-    0x4FC3F7,
-    0x4DB6AC,
-    0x81C784,
-    0xFFD54F,
-    0xFF8A65,
-    0xBA68C8,
-  ];
-
   final _uuid = const Uuid();
   late final TextEditingController _name = TextEditingController(
     text: widget.existing?.name ?? '',
@@ -1327,7 +1317,8 @@ class _IosLocalGroupEditorSheetState extends State<_IosLocalGroupEditorSheet> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final c = IosColors.of(context);
-    final colors = {..._palette, _color}.toList()..sort();
+    final displayColor = groupDisplayColor(_color);
+    final colors = {...groupColorOptions, displayColor};
     final parents =
         widget.groups.where((group) => !_wouldCreateCycle(group.id)).toList()
           ..sort(
@@ -1399,7 +1390,7 @@ class _IosLocalGroupEditorSheetState extends State<_IosLocalGroupEditorSheet> {
             IosPickerRow<int>(
               rowKey: const ValueKey('local_group_color'),
               label: l10n.color,
-              value: _color,
+              value: displayColor,
               options: [
                 for (final color in colors)
                   IosPickerOption(
@@ -2102,7 +2093,7 @@ class _IosLocalKnownHostsSheetState extends State<_IosLocalKnownHostsSheet> {
                           ? IosIcons.verified
                           : Icons.gpp_bad_rounded,
                       color: record.state == KnownHostState.trusted
-                          ? c.green
+                          ? c.online
                           : c.gray,
                     ),
                     title: Text(displayEndpoint(record.host, record.port)),

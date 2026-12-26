@@ -133,10 +133,21 @@ void _versionBrowserEntrypoints(
   }
   mainScript.copySync('${root.path}/$mainName');
   File('${root.path}/$bootstrapName').writeAsStringSync(versionedBootstrap);
-  final indexHtml = index.readAsStringSync().replaceFirst(
+  var indexHtml = index.readAsStringSync().replaceFirst(
     'src="flutter_bootstrap.js"',
     'src="$bootstrapName"',
   );
+  // The first paint must use the same palette as the Flutter bundle, even
+  // when the CDN still has a previous theme script at the stable URL.
+  final theme = File('${root.path}/startup-theme.js');
+  if (theme.existsSync()) {
+    final themeName = 'startup-theme.$buildId.js';
+    theme.copySync('${root.path}/$themeName');
+    indexHtml = indexHtml.replaceFirst(
+      'src="startup-theme.js"',
+      'src="$themeName"',
+    );
+  }
   index.writeAsStringSync(indexHtml);
   // Older workers fall back to a cached index on client routes. Their fetch
   // handler treats an explicit HTML file as a regular network resource.

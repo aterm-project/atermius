@@ -294,6 +294,19 @@ IconData homeDestinationIcon(HomeDestination destination) =>
       HomeDestination.settings => Icons.settings_outlined,
     };
 
+/// Local and cloud navigation share these glyphs, even in the icon-only rail.
+Color homeNavigationColor(AppPalette palette, IconData icon) => switch (icon) {
+  Icons.folder_open_outlined ||
+  Icons.folder_copy_outlined ||
+  Icons.key_outlined => palette.complement,
+  Icons.hub_outlined ||
+  Icons.code_rounded ||
+  Icons.view_quilt_outlined => palette.tools,
+  Icons.receipt_long_outlined || Icons.history_rounded => palette.activity,
+  Icons.dns_outlined || Icons.devices_outlined => palette.accentText,
+  _ => palette.muted,
+};
+
 String homeDestinationLabel(
   AppLocalizations l10n,
   HomeDestination destination,
@@ -497,11 +510,16 @@ class _HomeSidebarItem extends StatelessWidget {
     final platform = Theme.of(context).platform;
     final apple = isAppleContext(context);
     final palette = context.palette;
-    final color = selected ? palette.accentText : palette.muted;
     final iconWidget = Badge(
       isLabelVisible: badge > 0,
       label: Text('$badge'),
-      child: Icon(icon, size: 18, color: color),
+      child: Icon(
+        icon,
+        size: 18,
+        color: selected
+            ? palette.accentText
+            : homeNavigationColor(palette, icon),
+      ),
     );
     final Widget content = switch (layout) {
       HomeSidebarLayout.labelled => Row(
@@ -517,7 +535,7 @@ class _HomeSidebarItem extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 height: 1.15,
-                color: selected ? palette.text : palette.muted,
+                color: selected ? palette.text : palette.navigationLabel,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               ),
             ),
@@ -536,7 +554,10 @@ class _HomeSidebarItem extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 10, color: color),
+              style: TextStyle(
+                fontSize: 10,
+                color: selected ? palette.text : palette.navigationLabel,
+              ),
             ),
           ),
         ],
@@ -548,9 +569,7 @@ class _HomeSidebarItem extends StatelessWidget {
     final pillShape = appleSquircleBorder(itemRadius, platform: platform);
     final hitShape = appleSquircleBorder(itemRadius, platform: platform);
     final pillColor = selected
-        ? (palette.isDark
-              ? palette.accent.withValues(alpha: apple ? 0.24 : 0.22)
-              : palette.accentContainer.withValues(alpha: apple ? 0.82 : 0.75))
+        ? palette.navigationSelection
         : Colors.transparent;
     final tile = Padding(
       padding: EdgeInsets.symmetric(horizontal: rowInset, vertical: 1.5),

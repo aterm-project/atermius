@@ -64,7 +64,7 @@ class WorkspaceTab {
 
   /// The tab's connection waits on the user (an SSH host key review shown in
   /// its own pane). The tab is not selected for it; the dot where a connected
-  /// tab shows green turns yellow instead.
+  /// tab shows in blue turns yellow instead.
   final bool needsAttention;
   final String? status;
   final bool isFile, canDetach, canOpenFiles;
@@ -174,7 +174,7 @@ Widget _mcpUiTab(WorkspaceTab tab, Widget child) => tab.isHome
       );
 
 /// The dot of a connected tab.
-const workspaceTabConnectedColor = Color(0xFF34C759);
+const workspaceTabConnectedColor = AppColors.online;
 
 /// The same dot while the tab's connection waits on the user.
 const workspaceTabAttentionColor = Color(0xFFFFCC00);

@@ -12,6 +12,7 @@ import '../../domain/models.dart';
 import '../../domain/quick_connect.dart';
 import '../../l10n/l10n.dart';
 import '../file_engine_choice.dart';
+import '../group_color_name.dart';
 import '../host_search_palette.dart' show hostSearchGroupLabels;
 import '../host_system_icon.dart';
 import '../multi_protocol_dialogs.dart';
@@ -32,15 +33,15 @@ import 'ios_workspace_scope.dart';
 Color resolveIosGroupColor(IosColors c, int rawColor) {
   if (rawColor <= 0) return c.blue;
   // 兼容小索引号（如 demo 数据 1..7）与 24 位 RGB 颜色值。
-  return switch (rawColor) {
-    1 => c.green,
+  return switch (groupDisplayColor(rawColor)) {
+    1 => c.blue,
     2 => c.orange,
     3 => c.purple,
     4 => c.pink,
     5 => c.indigo,
     6 => c.teal,
     7 => c.yellow,
-    _ => Color(0xFF000000 | (rawColor & 0x00FFFFFF)),
+    final rgb => Color(0xFF000000 | (rgb & 0x00FFFFFF)),
   };
 }
 
@@ -697,7 +698,7 @@ class IosGroupFolderRow extends StatelessWidget {
 
 /// Wi-Fi 设置范式主机行：
 /// - 60pt 行高，36pt 连续曲率 OS 图标块，17pt 主机名 + 13pt mono `user@host:port`
-/// - 活跃会话显示 8pt 在线绿点
+/// - 活跃会话显示 8pt 在线状态点
 /// - 点按行 = 直接连接；右侧 `ⓘ` = 打开编辑 Sheet；不显示 `›`
 /// - 左滑 删除/编辑，右滑 SFTP，长按 `CupertinoContextMenu`
 /// - 保留 `ValueKey('local_host_${host.id}')`

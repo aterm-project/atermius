@@ -59,7 +59,7 @@ class _ICloudSyncSettingsCardState extends State<ICloudSyncSettingsCard> {
     if (ios) {
       final c = IosColors.of(context);
       return switch (state) {
-        ICloudAccountState.available => c.green,
+        ICloudAccountState.available => c.online,
         ICloudAccountState.syncing => c.tint,
         ICloudAccountState.entitlementMissing ||
         ICloudAccountState.noAccount => c.warning,

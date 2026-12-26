@@ -308,7 +308,7 @@ List<BoxShadow> appFloatingShadow(AppPalette palette) => [
   ),
 ];
 
-/// Faint accent glows painted on the window canvas so glass above it has
+/// A primary and a secondary glow on the window canvas so glass above it has
 /// color to refract even without a wallpaper. A wallpaper, when shown, is
 /// left exactly as the person chose it.
 ///
@@ -333,6 +333,7 @@ class AmbientCanvas extends StatelessWidget {
     }
     final palette = context.palette;
     final dark = palette.isDark;
+    final secondary = palette.complement;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -343,9 +344,9 @@ class AmbientCanvas extends StatelessWidget {
                 center: const Alignment(-0.85, -0.9),
                 radius: 1.2,
                 colors: [
-                  palette.accent.withValues(alpha: dark ? .16 : .08),
-                  palette.accentText.withValues(alpha: dark ? .05 : .03),
-                  Colors.transparent,
+                  palette.accent.withValues(alpha: dark ? .24 : .12),
+                  palette.accent.withValues(alpha: dark ? .09 : .05),
+                  palette.accent.withValues(alpha: 0),
                 ],
                 stops: const [0, .45, 1],
               ),
@@ -356,9 +357,11 @@ class AmbientCanvas extends StatelessWidget {
                   center: const Alignment(0.9, 0.85),
                   radius: 1.1,
                   colors: [
-                    palette.info.withValues(alpha: dark ? .09 : .05),
-                    Colors.transparent,
+                    secondary.withValues(alpha: dark ? .085 : .075),
+                    palette.tools.withValues(alpha: dark ? .055 : .035),
+                    palette.tools.withValues(alpha: 0),
                   ],
+                  stops: const [0, .55, 1],
                 ),
               ),
               child: const SizedBox.expand(),

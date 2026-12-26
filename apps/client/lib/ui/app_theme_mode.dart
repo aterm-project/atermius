@@ -45,7 +45,6 @@ AppThemePreference parseAppThemePreference(String? value) {
 /// Display name of a color scheme.
 String appAccentLabel(AppLocalizations l10n, AppAccent accent) =>
     switch (accent) {
-      AppAccent.emerald => l10n.themeAccentEmerald,
       AppAccent.ocean => l10n.themeAccentOcean,
       AppAccent.violet => l10n.themeAccentViolet,
       AppAccent.rose => l10n.themeAccentRose,
@@ -54,7 +53,7 @@ String appAccentLabel(AppLocalizations l10n, AppAccent accent) =>
     };
 
 /// The stored record is `<theme>:<scheme>`. A record with the theme code alone
-/// (written by versions whose default scheme was emerald) or none at all means
+/// or an unrecognized or retired scheme resolves to
 /// [defaultAppAccent], so every platform starts on the same scheme. The scheme
 /// is always written out, so an explicit choice survives a later change of
 /// the default.
@@ -499,8 +498,42 @@ class _ThemeOption extends StatelessWidget {
   }
 }
 
-/// One color scheme: a swatch in that scheme's own accent (for the theme now
-/// shown) and its name.
+/// A primary swatch with its companion color, matching the two tones used
+/// on the canvas. Keep the check entirely on the primary fill.
+class _AccentSwatch extends StatelessWidget {
+  const _AccentSwatch({required this.scheme, required this.selected});
+
+  final AppPalette scheme;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 28,
+    height: 20,
+    child: Stack(
+      alignment: Alignment.centerLeft,
+      children: [
+        Positioned(
+          right: 0,
+          child: CircleAvatar(radius: 7, backgroundColor: scheme.complement),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: scheme.accent,
+          ),
+          child: SizedBox.square(
+            dimension: 20,
+            child: selected
+                ? Icon(Icons.check_rounded, size: 14, color: scheme.onAccent)
+                : null,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _AccentOption extends StatelessWidget {
   const _AccentOption({
     required this.accent,
@@ -540,17 +573,7 @@ class _AccentOption extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 20,
-                  height: 20,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.accent,
-                  ),
-                  child: selected
-                      ? Icon(Icons.check, size: 14, color: scheme.onAccent)
-                      : null,
-                ),
+                _AccentSwatch(scheme: scheme, selected: selected),
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
@@ -615,17 +638,7 @@ class _IosAccentOption extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: scheme.accent,
-                  ),
-                  child: selected
-                      ? Icon(Icons.check_rounded, size: 13, color: scheme.onAccent)
-                      : null,
-                ),
+                _AccentSwatch(scheme: scheme, selected: selected),
                 const SizedBox(width: 7),
                 Flexible(
                   child: Text(

@@ -22,7 +22,7 @@ import 'ios_tokens.dart';
 ///
 /// - 高 `44 + safeTop`，**不遮盖终端行**（作为 detail Column 首项）。
 /// - 左：`‹ 主机`（仅收起返回列表，不断连）。
-/// - 中：主机备注 + 6pt 在线绿点，多会话时带 `⌄`；点按展开 `IosSessionSwitcherSheet`，
+/// - 中：主机备注 + 6pt 在线状态点，多会话时带 `⌄`；点按展开 `IosSessionSwitcherSheet`，
 ///   左右横滑快速切换上/下一个会话。
 /// - 右：SFTP（传输中显示 2pt 进度环）+ `…` 玻璃胶囊按钮 → `IosPullDownMenu`；
 ///   断开 / 关闭会话走 `CupertinoActionSheet` 二次确认。
@@ -88,7 +88,7 @@ class IosSessionBar extends StatelessWidget {
   final Map<String, String> sessionSubtitles;
   final WorkspacePreviewBuilder? previewBuilder;
 
-  /// 当前活跃 SSH 会话的链路健康状态（用于实时显示绿/琥珀/红状态点与延迟微标）。
+  /// 当前活跃 SSH 会话的链路健康状态（用于实时显示蓝/琥珀/红状态点与延迟微标）。
   final SshConnectionHealth? activeHealth;
 
   /// 手动立即探活当前连接（展示于 `…` 下拉菜单中）。
@@ -407,7 +407,7 @@ class _SessionTitleSwitcherState extends State<_SessionTitleSwitcher> {
     required double maxWidth,
   }) {
     // A connection that waits on the user (a host key review in its pane)
-    // shows yellow where a connected session shows green.
+    // shows yellow where a connected session shows blue.
     final dotColor = current.needsAttention
         ? workspaceTabAttentionColor
         : !current.isConnected

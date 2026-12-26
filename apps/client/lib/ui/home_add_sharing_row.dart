@@ -151,10 +151,10 @@ class HomeAddSharingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final palette = context.palette;
     final platform = Theme.of(context).platform;
     final l10n = context.l10n;
-    // Standalone controls: tonal fills with the control radius, no outline.
+    // Add is the primary action above the quieter group shortcuts.
     final buttonRadius = BorderRadius.circular(AppDensity.of(context).radiusMd);
     final addShape = appleSquircleBorder(buttonRadius, platform: platform);
     final add = WorkspaceOverflowMenu(
@@ -169,7 +169,7 @@ class HomeAddSharingRow extends StatelessWidget {
         ),
         child: DecoratedBox(
           decoration: ShapeDecoration(
-            color: scheme.primaryContainer,
+            color: palette.accentText,
             shape: addShape,
           ),
           child: Padding(
@@ -177,12 +177,12 @@ class HomeAddSharingRow extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.add, size: 18, color: scheme.onPrimaryContainer),
+                Icon(Icons.add, size: 18, color: palette.onAccentText),
                 const SizedBox(width: 6),
                 Text(
                   l10n.homeAddButton,
                   style: TextStyle(
-                    color: scheme.onPrimaryContainer,
+                    color: palette.onAccentText,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -190,7 +190,7 @@ class HomeAddSharingRow extends StatelessWidget {
                 Icon(
                   Icons.arrow_drop_down,
                   size: 18,
-                  color: scheme.onPrimaryContainer,
+                  color: palette.onAccentText,
                 ),
               ],
             ),

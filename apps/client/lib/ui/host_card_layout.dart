@@ -3,10 +3,54 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
+import '../domain/models.dart';
 import 'app_density.dart';
 import 'app_theme.dart';
 import 'apple_hig.dart';
+import 'group_color_name.dart';
 import 'surfaces.dart';
+
+extension HostCardColors on AppPalette {
+  /// Preserve saved host colors. Otherwise distinguish protocols even before
+  /// a connection has identified the operating system.
+  Color hostTone(HostRecord host) => host.color != 0
+      ? _indexedTone(host.color)
+      : switch (host.protocol) {
+          HostProtocol.ssh => accentText,
+          HostProtocol.rdp => tools,
+          HostProtocol.vnc => activity,
+          HostProtocol.telnet => complement,
+        };
+
+  Color _indexedTone(int index) => switch (index % 4) {
+    0 => accentText,
+    1 => accentSoft,
+    2 => hostBlue,
+    _ => orange,
+  };
+
+  Color groupSwatch(int color) {
+    if (color <= 0) return complement;
+    if (color < 0x10) return _indexedTone(color);
+    return Color(0xFF000000 | (groupDisplayColor(color) & 0x00FFFFFF));
+  }
+
+  Color groupFill(int color) =>
+      tinted(groupSwatch(color), strength: isDark ? .13 : .18);
+
+  /// Imported swatches can be any RGB color. Only adjust the foreground,
+  /// leaving the saved swatch intact for the group badge and tinted fill.
+  Color groupForeground(int color, Color background) {
+    final swatch = groupSwatch(color);
+    final base = background.computeLuminance() + .05;
+    for (var i = 0; i < 10; i++) {
+      final ink = i == 0 ? swatch : Color.lerp(swatch, text, i / 10)!;
+      final luminance = ink.computeLuminance() + .05;
+      if ((isDark ? luminance / base : base / luminance) >= 4.5) return ink;
+    }
+    return text;
+  }
+}
 
 /// Shared density rules for Home host cards (cloud and local profile).
 ///

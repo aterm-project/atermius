@@ -7347,7 +7347,19 @@ _showMessage(
                         children: [
                           ActionChip(
                             key: ValueKey('local_host_group_${group.id}'),
-                            avatar: const Icon(Icons.folder_outlined, size: 16),
+                            backgroundColor: context.palette.groupFill(
+                              group.color,
+                            ),
+                            avatar: Icon(
+                              Icons.folder_outlined,
+                              size: 16,
+                              color: _busy || kIsWeb
+                                  ? null
+                                  : context.palette.groupForeground(
+                                      group.color,
+                                      context.palette.groupFill(group.color),
+                                    ),
+                            ),
                             label: Text(group.name),
                             onPressed: _busy || kIsWeb
                                 ? null
@@ -7551,6 +7563,7 @@ _showMessage(
     // An outline-free block on the canvas; hover/press lift its fill. The
     // icon tile's corner is concentric with the card's.
     final cardShape = HostCardMetrics.cardShape(context);
+    final tone = palette.hostTone(host);
     final cardPadding = HostCardMetrics.padding.copyWith(right: 4);
     final subtitle = HostCardText(
       '${host.username}@${host.endpoint}',
@@ -7616,23 +7629,21 @@ _showMessage(
               key: ValueKey('local_host_header_${host.id}'),
               children: [
                 DecoratedBox(
-                  decoration: ShapeDecoration(
-                    color: palette.accent.withValues(alpha: .16),
-                    shape: appleSquircleBorder(
-                      BorderRadius.circular(
-                        metrics.iconTileRadius(
-                          context,
-                          leading: cardPadding.left,
-                        ),
-                      ),
-                      platform: Theme.of(context).platform,
+                  decoration: HostCardMetrics.iconBadgeDecoration(
+                    context,
+                    tone,
+                    radius: metrics.iconTileRadius(
+                      context,
+                      leading: cardPadding.left,
                     ),
                   ),
                   child: Padding(
                     padding: const EdgeInsets.all(HostCardMetrics.iconPadding),
                     child: HostSystemIcon(
                       host: host,
-                      size: metrics.glyphSize),
+                      fallbackColor: tone,
+                      size: metrics.glyphSize,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -8477,7 +8488,7 @@ _showMessage(
                         radius: AppDensity.of(context).isCompact ? 16 : 18,
                         backgroundColor: group.color == 0
                             ? context.palette.surfaceRaised
-                            : Color(0xFF000000 | group.color),
+                            : context.palette.groupSwatch(group.color),
                         child: Icon(
                           Icons.folder_outlined,
                           size: AppDensity.of(context).iconMd,
@@ -8929,16 +8940,6 @@ class _LocalGroupEditorDialog extends StatefulWidget {
 }
 
 class _LocalGroupEditorDialogState extends State<_LocalGroupEditorDialog> {
-  static const _palette = <int>[
-    0,
-    0x4FC3F7,
-    0x4DB6AC,
-    0x81C784,
-    0xFFD54F,
-    0xFF8A65,
-    0xBA68C8,
-  ];
-
   final _uuid = const Uuid();
   late final TextEditingController _name = TextEditingController(
     text: widget.existing?.name ?? '',
@@ -8995,7 +8996,8 @@ class _LocalGroupEditorDialogState extends State<_LocalGroupEditorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = {..._palette, _color}.toList()..sort();
+    final displayColor = groupDisplayColor(_color);
+    final colors = {...groupColorOptions, displayColor};
     final parents =
         widget.groups.where((group) => !_wouldCreateCycle(group.id)).toList()
           ..sort(
@@ -9083,7 +9085,7 @@ class _LocalGroupEditorDialogState extends State<_LocalGroupEditorDialog> {
             DropdownButtonFormField<int>(
               borderRadius: dropdownRadius(context),
               key: const ValueKey('local_group_color'),
-              initialValue: _color,
+              initialValue: displayColor,
               decoration: InputDecoration(labelText: context.l10n.color),
               items: [
                 for (final color in colors)

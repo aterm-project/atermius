@@ -16254,9 +16254,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get themeAccentTitle => '配色';
 
   @override
-  String get themeAccentEmerald => 'エメラルド';
-
-  @override
   String get themeAccentOcean => 'オーシャンブルー';
 
   @override
@@ -20655,12 +20652,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get hostsColorBlue => '青';
-
-  @override
-  String get hostsColorTeal => '青緑';
-
-  @override
-  String get hostsColorGreen => '緑';
 
   @override
   String get hostsColorYellow => '黄';

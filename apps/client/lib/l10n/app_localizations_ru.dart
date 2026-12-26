@@ -17320,9 +17320,6 @@ class AppLocalizationsRu extends AppLocalizations {
   String get themeAccentTitle => 'Цветовая схема';
 
   @override
-  String get themeAccentEmerald => 'Изумруд';
-
-  @override
   String get themeAccentOcean => 'Океан';
 
   @override
@@ -21996,12 +21993,6 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get hostsColorBlue => 'Синий';
-
-  @override
-  String get hostsColorTeal => 'Бирюзовый';
-
-  @override
-  String get hostsColorGreen => 'Зелёный';
 
   @override
   String get hostsColorYellow => 'Жёлтый';

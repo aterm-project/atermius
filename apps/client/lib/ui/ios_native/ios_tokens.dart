@@ -4,7 +4,7 @@ import '../app_theme.dart';
 
 /// iOS 系统语义色（仅 iOS Phone 模式使用），按当前 Theme 亮度解析。
 ///
-/// 数值对齐 UIKit 动态系统色；`tint` 复用品牌翡翠 `palette.accentText`。
+/// 以 UIKit 动态系统色为基础，`tint` 复用 `palette.accentText`。
 @immutable
 class IosColors {
   const IosColors._({
@@ -23,7 +23,6 @@ class IosColors {
     required this.online,
     required this.warning,
     required this.blue,
-    required this.green,
     required this.indigo,
     required this.orange,
     required this.pink,
@@ -31,7 +30,6 @@ class IosColors {
     required this.red,
     required this.teal,
     required this.cyan,
-    required this.mint,
     required this.yellow,
     required this.gray,
     required this.glassFill,
@@ -68,7 +66,6 @@ class IosColors {
 
   // 系统彩色（设置图标块等）。
   final Color blue;
-  final Color green;
   final Color indigo;
   final Color orange;
   final Color pink;
@@ -76,7 +73,6 @@ class IosColors {
   final Color red;
   final Color teal;
   final Color cyan;
-  final Color mint;
   final Color yellow;
   final Color gray;
 
@@ -107,21 +103,19 @@ class IosColors {
     tertiaryLabel: Color(0x4DEBEBF5),
     separator: Color(0xFF38383A),
     fill: Color(0x3D767680),
-    tint: Color(0xFF4FD8C4),
-    onTint: Color(0xFF062924),
+    tint: AppColors.accentText,
+    onTint: AppColors.onAccentText,
     destructive: Color(0xFFFF453A),
-    online: Color(0xFF30D158),
+    online: Color(0xFF73B9FF),
     warning: Color(0xFFFF9F0A),
     blue: Color(0xFF0A84FF),
-    green: Color(0xFF30D158),
     indigo: Color(0xFF5E5CE6),
     orange: Color(0xFFFF9F0A),
     pink: Color(0xFFFF375F),
     purple: Color(0xFFBF5AF2),
     red: Color(0xFFFF453A),
-    teal: Color(0xFF40C8E0),
+    teal: Color(0xFF549CF1),
     cyan: Color(0xFF64D2FF),
-    mint: Color(0xFF63E6E2),
     yellow: Color(0xFFFFD60A),
     gray: Color(0xFF8E8E93),
     glassFill: Color(0x8C1C1C1E),
@@ -143,21 +137,19 @@ class IosColors {
     tertiaryLabel: Color(0x4D3C3C43),
     separator: Color(0xFFC6C6C8),
     fill: Color(0x1F767680),
-    tint: Color(0xFF0C7A6C),
+    tint: Color(0xFF2C5E94),
     onTint: Color(0xFFFFFFFF),
     destructive: Color(0xFFFF3B30),
-    online: Color(0xFF34C759),
+    online: Color(0xFF165EAD),
     warning: Color(0xFFFF9500),
     blue: Color(0xFF007AFF),
-    green: Color(0xFF34C759),
     indigo: Color(0xFF5856D6),
     orange: Color(0xFFFF9500),
     pink: Color(0xFFFF2D55),
     purple: Color(0xFFAF52DE),
     red: Color(0xFFFF3B30),
-    teal: Color(0xFF30B0C7),
+    teal: Color(0xFF3479CD),
     cyan: Color(0xFF32ADE6),
-    mint: Color(0xFF00C7BE),
     yellow: Color(0xFFFFCC00),
     gray: Color(0xFF8E8E93),
     glassFill: Color(0xB8FFFFFF),
@@ -196,7 +188,6 @@ class IosColors {
           online: online,
           warning: warning,
           blue: blue,
-          green: green,
           indigo: indigo,
           orange: orange,
           pink: pink,
@@ -204,7 +195,6 @@ class IosColors {
           red: red,
           teal: teal,
           cyan: cyan,
-          mint: mint,
           yellow: yellow,
           gray: gray,
           glassFill: glassFill,

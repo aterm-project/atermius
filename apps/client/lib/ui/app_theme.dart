@@ -10,30 +10,31 @@ import 'visual_platform.dart';
 import 'whole_words.dart';
 
 abstract final class AppColors {
-  static const background = Color(0xFF0B0F10);
-  static const surface = Color(0xFF12191C);
-  static const surfaceRaised = Color(0xFF182226);
-  static const surfaceSoft = Color(0xFF1F2C31);
-  static const line = Color(0xFF28383E);
-  static const text = Color(0xFFECF3F2);
-  static const muted = Color(0xFF98AAA7);
+  static const background = Color(0xFF0C0E11);
+  static const surface = Color(0xFF19212B);
+  static const surfaceRaised = Color(0xFF222C38);
+  static const surfaceSoft = Color(0xFF2C3745);
+  static const line = Color(0xFF3C4958);
+  static const text = Color(0xFFEEF2F6);
+  static const muted = Color(0xFF9DA7B2);
 
-  /// Obsidian-Emerald app emphasis. `accent` fills large controls (filled
+  /// Ocean app emphasis. `accent` fills large controls (filled
   /// buttons, switches, selection borders) and always pairs with [onAccent];
-  /// emerald-teal text and small glyphs on dark surfaces use [accentText] for
+  /// blue text and small glyphs on dark surfaces use [accentText] for
   /// legible WCAG AA+ contrast. Terminal text colors are owned by
   /// `terminal_color_theme.dart` and are deliberately not derived from these
   /// values.
-  static const accent = Color(0xFF0F7B6C);
+  static const accent = Color(0xFF326CAA);
   static const onAccent = Color(0xFFFFFFFF);
-  static const accentContainer = Color(0xFF133B36);
-  static const onAccentContainer = Color(0xFFD2F7EE);
-  static const accentText = Color(0xFF4FD8C4);
-  static const onAccentText = Color(0xFF062924);
-  static const accentSoft = Color(0xFF8BE8D9);
-  // Compatibility names for existing surfaces share the emerald emphasis.
+  static const accentContainer = Color(0xFF1F3450);
+  static const onAccentContainer = Color(0xFFE1EFFF);
+  static const accentText = Color(0xFF90C2FF);
+  static const onAccentText = Color(0xFF10243A);
+  static const accentSoft = Color(0xFFB7D7FF);
+  // Compatibility names for existing surfaces share the ocean emphasis.
   static const lime = accentText;
   static const teal = accentSoft;
+  static const online = Color(0xFF3594F6);
   static const orange = Color(0xFFFFB55E);
   static const red = Color(0xFFFF7379);
 }
@@ -41,20 +42,15 @@ abstract final class AppColors {
 /// App color scheme: the accent and the tint of the neutral surfaces that go
 /// with it. [code] is the stable persisted value; never rename it.
 ///
-/// [emerald] is the historic Obsidian-Emerald palette, stored as constants.
-/// Every other scheme is that palette moved in OKLCH: the accent family is
-/// rotated by [hueShift] degrees and its chroma scaled by [accentChroma];
-/// tinted neutrals take the accent's hue and [neutralChroma]. Lightness is
-/// kept, so each scheme has the contrast of the emerald one (text roles stay
-/// WCAG AA). Status colors (info, warning, error) are the same in all schemes.
-/// The scheme of an install that never picked one is [defaultAppAccent].
+/// [ocean] provides the base shades. The remaining schemes rotate its
+/// accents in OKLCH, and tint the surfaces with the same hue. Status colors
+/// stay independent of the accent.
 enum AppAccent {
-  emerald('emerald', 0, 1, 1),
-  ocean('ocean', 72, 1.25, 1),
-  violet('violet', 118, 1.3, 1),
-  rose('rose', 178, 1.25, 1),
-  amber('amber', -105, 1.15, 1),
-  graphite('graphite', 72, .12, .5);
+  ocean('ocean', 0, 1, 1),
+  violet('violet', 46, 1.25, 1),
+  rose('rose', 106, 1.4, 1),
+  amber('amber', -177, 1.4, 1),
+  graphite('graphite', 0, .15, .5);
 
   const AppAccent(
     this.code,
@@ -76,17 +72,17 @@ enum AppAccent {
     return defaultAppAccent;
   }
 
-  /// A neutral chrome color of the emerald palette in this scheme.
+  /// A neutral chrome color of the ocean palette in this scheme.
   Color neutral(Color color) =>
-      this == emerald ? color : _retint(color, this, accent: false);
+      this == ocean ? color : _retint(color, this, accent: false);
 }
 
 /// Color scheme used on every platform until the user picks another one.
 const defaultAppAccent = AppAccent.ocean;
 
-/// OKLCH hue of the emerald accent; tinted neutrals of the other schemes sit
+/// OKLCH hue of the ocean accent; tinted neutrals of the other schemes sit
 /// on the rotated accent hue.
-const _emeraldHue = 180.0;
+const _oceanHue = 252.0;
 
 double _srgbToLinear(double c) =>
     c <= .04045 ? c / 12.92 : math.pow((c + .055) / 1.055, 2.4).toDouble();
@@ -133,7 +129,7 @@ Color _retint(Color color, AppAccent scheme, {required bool accent}) {
       (accent ? scheme.accentChroma : scheme.neutralChroma);
   final hue = accent
       ? math.atan2(kb, ka) * 180 / math.pi + scheme.hueShift
-      : _emeraldHue + scheme.hueShift;
+      : _oceanHue + scheme.hueShift;
   var rgb = _oklchToLinear(lightness, chroma, hue);
   if (!_inGamut(rgb)) {
     var low = 0.0, high = chroma;
@@ -161,15 +157,14 @@ Color _retint(Color color, AppAccent scheme, {required bool accent}) {
 /// Context-scoped UI chrome palette.
 ///
 /// Installed by [buildAppTheme] as a [ThemeExtension]; read it with
-/// `context.palette`. [AppPalette.dark] carries exactly the historic
-/// [AppColors] (emerald) values; every scheme, the default [defaultAppAccent]
-/// included, is derived from it by [AppPalette.resolve]. Terminal text,
-/// ANSI and custom terminal palettes, and remote-desktop framebuffers are
-/// deliberately not derived from this palette.
+/// `context.palette`. [AppPalette.dark] carries the
+/// [AppColors] ocean values. [AppPalette.resolve] derives the other schemes.
+/// Terminal text, ANSI and custom terminal palettes, and remote desktop
+/// framebuffers are independent of this palette.
 @immutable
 class AppPalette extends ThemeExtension<AppPalette> {
   const AppPalette({
-    this.scheme = AppAccent.emerald,
+    this.scheme = AppAccent.ocean,
     required this.brightness,
     required this.background,
     required this.surface,
@@ -246,6 +241,35 @@ class AppPalette extends ThemeExtension<AppPalette> {
   Color get lime => accentText;
   Color get teal => accentSoft;
 
+  /// Pair cool schemes with gold, warm ones with blue. Keep the other
+  /// category colors distinct from both the primary and its counterpart.
+  Color get complement => switch (scheme) {
+    AppAccent.rose || AppAccent.amber => _detail(AppAccent.ocean),
+    AppAccent.ocean ||
+    AppAccent.violet ||
+    AppAccent.graphite => _detail(AppAccent.amber),
+  };
+
+  Color get tools =>
+      _detail(scheme == AppAccent.violet ? AppAccent.ocean : AppAccent.violet);
+
+  Color get activity =>
+      _detail(scheme == AppAccent.rose ? AppAccent.amber : AppAccent.rose);
+
+  Color _detail(AppAccent hue) {
+    final color = resolve(hue, brightness).accentText;
+    return scheme == AppAccent.graphite
+        ? Color.lerp(color, accentText, .55)!
+        : color;
+  }
+
+  /// Slightly stronger than metadata over translucent navigation glass.
+  Color get navigationLabel => Color.lerp(muted, text, .28)!;
+
+  /// The same selection across the workspace and settings navigation.
+  Color get navigationSelection =>
+      accentText.withValues(alpha: isDark ? .21 : .14);
+
   /// Solid fill of a control that is off (switch track, unfilled slider):
   /// 3:1 against every block depth and against the white thumb on it.
   Color get controlOff => Color.lerp(muted, surface, isDark ? .3 : .08)!;
@@ -285,11 +309,11 @@ class AppPalette extends ThemeExtension<AppPalette> {
     surface: AppColors.surface,
     surfaceRaised: AppColors.surfaceRaised,
     surfaceSoft: AppColors.surfaceSoft,
-    rail: Color(0xFF151D20),
+    rail: Color(0xFF17202A),
     line: AppColors.line,
     text: AppColors.text,
     muted: AppColors.muted,
-    hint: Color(0xFF93A6A3),
+    hint: Color(0xFF98A3AF),
     accent: AppColors.accent,
     onAccent: AppColors.onAccent,
     accentContainer: AppColors.accentContainer,
@@ -304,33 +328,33 @@ class AppPalette extends ThemeExtension<AppPalette> {
     errorContainer: Color(0xFF4F2224),
     onErrorContainer: Color(0xFFFFFFFF),
     warningContainer: Color(0xFF332919),
-    codeBackground: Color(0xFF0A0E0F),
-    codeText: Color(0xFFC9DCD9),
-    tooltipBackground: Color(0xFF1C272B),
+    codeBackground: Color(0xFF0B0D10),
+    codeText: Color(0xFFCED9E5),
+    tooltipBackground: Color(0xFF1F262D),
     tooltipText: Color(0xFFFFFFFF),
   );
 
   /// Porcelain-grey canvas with white blocks on it, dark readable text and the
-  /// emerald-teal app accent. Text-role colors meet WCAG AA (>= 4.5:1) on the
+  /// blue app accent. Text-role colors meet WCAG AA (>= 4.5:1) on the
   /// canvas and on every block level.
   static const light = AppPalette(
     brightness: Brightness.light,
-    background: Color(0xFFEFF3F2),
+    background: Color(0xFFF0F2F5),
     surface: Color(0xFFFFFFFF),
-    surfaceRaised: Color(0xFFF3F7F6),
-    surfaceSoft: Color(0xFFE6EFED),
-    rail: Color(0xFFFAFCFB),
-    line: Color(0xFFD6E2DF),
-    text: Color(0xFF14211F),
-    muted: Color(0xFF516360),
-    hint: Color(0xFF566866),
+    surfaceRaised: Color(0xFFF0F4F8),
+    surfaceSoft: Color(0xFFE4EBF3),
+    rail: Color(0xFFF7FBFF),
+    line: Color(0xFFD9E0E8),
+    text: Color(0xFF181F27),
+    muted: Color(0xFF56606B),
+    hint: Color(0xFF596370),
     accent: AppColors.accent,
     onAccent: AppColors.onAccent,
-    accentContainer: Color(0xFFD4F5EC),
-    onAccentContainer: Color(0xFF0A3D35),
-    accentText: Color(0xFF0C6B5E),
+    accentContainer: Color(0xFFDFEFFF),
+    onAccentContainer: Color(0xFF183655),
+    accentText: Color(0xFF2C5E94),
     onAccentText: Color(0xFFFFFFFF),
-    accentSoft: Color(0xFF137A6B),
+    accentSoft: Color(0xFF326CA8),
     info: Color(0xFF0E6496),
     hostBlue: Color(0xFF2864B8),
     orange: Color(0xFF9E4B00),
@@ -338,18 +362,18 @@ class AppPalette extends ThemeExtension<AppPalette> {
     errorContainer: Color(0xFFFDE8EA),
     onErrorContainer: Color(0xFF75151E),
     warningContainer: Color(0xFFFFF4E0),
-    codeBackground: Color(0xFFF3F7F6),
-    codeText: Color(0xFF1E302D),
-    tooltipBackground: Color(0xFF1A2524),
+    codeBackground: Color(0xFFF4F6F9),
+    codeText: Color(0xFF232D38),
+    tooltipBackground: Color(0xFF1D232A),
     tooltipText: Color(0xFFFFFFFF),
   );
 
   static final _schemes = <(AppAccent, Brightness), AppPalette>{};
 
-  /// The palette of [accent] for [brightness]; the constants for emerald.
+  /// The palette of [accent] for [brightness]; the constants for ocean.
   static AppPalette resolve(AppAccent accent, Brightness brightness) {
     final base = brightness == Brightness.dark ? dark : light;
-    if (accent == AppAccent.emerald) return base;
+    if (accent == AppAccent.ocean) return base;
     return _schemes[(accent, brightness)] ??= base._in(accent);
   }
 
@@ -572,7 +596,7 @@ ThemeData buildAppTheme({
             onSecondary: p.onAccentText,
             secondaryContainer: p.accentContainer,
             onSecondaryContainer: p.onAccentContainer,
-            tertiary: p.accentSoft,
+            tertiary: p.complement,
             onTertiary: p.onAccentText,
             inversePrimary: p.accentText,
             surfaceTint: Colors.transparent,
@@ -588,7 +612,7 @@ ThemeData buildAppTheme({
             onSecondary: p.onAccentText,
             secondaryContainer: p.accentContainer,
             onSecondaryContainer: p.onAccentContainer,
-            tertiary: p.accentSoft,
+            tertiary: p.complement,
             onTertiary: p.onAccentText,
             inversePrimary: AppPalette.resolve(
               accent,
@@ -603,7 +627,7 @@ ThemeData buildAppTheme({
             surfaceContainer: p.surface,
             surfaceContainerHigh: p.surfaceRaised,
             surfaceContainerHighest: p.surfaceSoft,
-            outline: accent.neutral(const Color(0xFF809490)),
+            outline: accent.neutral(const Color(0xFF8492A3)),
             outlineVariant: p.line,
             inverseSurface: p.tooltipBackground,
             onInverseSurface: p.tooltipText,

@@ -59,6 +59,17 @@ class SettingsSection {
 
   /// iOS Phone 一级行标题使用破坏性红色样式。
   final bool iosDestructive;
+
+  Color iconColor(AppPalette palette) => switch (id) {
+    'sync' || 'data' || 'vaults' || 'updates' => palette.complement,
+    'terminal' || 'mcp' || 'shortcuts' => palette.tools,
+    'security' || 'trust' || 'device-login' || 'remote-access' =>
+      palette.complement,
+    'appearance' || 'notifications' => palette.activity,
+    'workspace' || 'connections' || 'remote-desktop' || 'account' =>
+      palette.accentText,
+    _ => palette.muted,
+  };
 }
 
 /// Categories are built on first visit. Visited forms keep their drafts and
@@ -457,10 +468,8 @@ class _SettingsScaffoldState extends State<SettingsScaffold> {
                                   'settings_category_${section.id}',
                                 ),
                                 selected: section.id == _selectedId,
-                                selectedColor: palette.lime,
-                                selectedTileColor: palette.lime.withValues(
-                                  alpha: palette.isDark ? 0.14 : 0.11,
-                                ),
+                                selectedColor: palette.text,
+                                selectedTileColor: palette.navigationSelection,
                                 shape: appleSquircleBorder(
                                   BorderRadius.circular(rowRadius),
                                   platform: platform,
@@ -469,10 +478,14 @@ class _SettingsScaffoldState extends State<SettingsScaffold> {
                                     ? _SettingsCategoryIconBadge(
                                         icon: section.icon,
                                         selected: section.id == _selectedId,
+                                        tone: section.iconColor(palette),
                                       )
                                     : Icon(
                                         section.icon,
                                         size: density.iconMd,
+                                        color: section.id == _selectedId
+                                            ? palette.accentText
+                                            : section.iconColor(palette),
                                       ),
                                 minLeadingWidth: apple ? 28 : density.iconMd,
                                 horizontalTitleGap: apple
@@ -488,7 +501,7 @@ class _SettingsScaffoldState extends State<SettingsScaffold> {
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight:
-                                        apple && section.id == _selectedId
+                                        section.id == _selectedId
                                         ? FontWeight.w600
                                         : null,
                                   ),
@@ -518,20 +531,18 @@ class _SettingsCategoryIconBadge extends StatelessWidget {
   const _SettingsCategoryIconBadge({
     required this.icon,
     required this.selected,
+    this.tone,
   });
 
   final IconData icon;
   final bool selected;
+  final Color? tone;
 
   @override
   Widget build(BuildContext context) {
     final palette = _settingsPaletteOf(context);
-    final fillColor = palette.isDark
-        ? palette.accent.withValues(alpha: selected ? 0.32 : 0.18)
-        : palette.accentContainer.withValues(alpha: selected ? 0.95 : 0.60);
-    final iconColor = palette.isDark
-        ? palette.lime.withValues(alpha: selected ? 1.0 : 0.88)
-        : palette.accentText;
+    final iconColor = selected ? palette.accentText : tone ?? palette.muted;
+    final fillColor = iconColor.withValues(alpha: palette.isDark ? .14 : .09);
     return Center(
       widthFactor: 1,
       heightFactor: 1,
