@@ -5,6 +5,7 @@ import '../domain/sftp_transfer.dart';
 
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:clock/clock.dart';
 import 'package:crypto/crypto.dart';
@@ -12,6 +13,8 @@ import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:xterm/xterm.dart';
 
+import '../desktop/desktop_frame_feed.dart';
+import '../desktop/desktop_session.dart';
 import '../domain/models.dart';
 import '../sftp/dart_sftp_text_file_system.dart';
 import '../sftp/sftp_text_editor_service.dart';
@@ -26,6 +29,7 @@ import 'mcp_terminal_text.dart';
 import 'mcp_ui.dart';
 import 'mcp_workspace.dart';
 
+part 'mcp_tools_desktop.dart';
 part 'mcp_tools_prompts.dart';
 part 'mcp_tools_ui.dart';
 
@@ -145,6 +149,19 @@ class McpToolDefinition {
         return null;
       case 'boolean':
         return value is bool ? null : 'must be true or false';
+      case 'object':
+        if (value is! Map) return 'must be an object';
+        final fields = schema['properties'] as Map;
+        for (final name in schema['required'] as List) {
+          if (!value.containsKey(name)) return 'requires $name';
+        }
+        for (final entry in value.entries) {
+          final field = fields[entry.key] as Map?;
+          if (field == null) return 'has an unknown field';
+          final problem = _problem(field, entry.value);
+          if (problem != null) return '${entry.key} $problem';
+        }
+        return null;
       case 'array':
         if (value is! List) return 'must be an array';
         final most = schema['maxItems'] as int;
@@ -565,6 +582,7 @@ const mcpTools = [
     destructive: false,
     title: 'Show a message to the user',
   ),
+  ...mcpDesktopTools,
   ...mcpPromptTools,
   ...mcpUiTools,
 ];
@@ -614,10 +632,10 @@ const _accessRevoked = McpToolException(
   'Access to this machine was changed in Atermius while the request was running. Its outcome may be unknown; inspect the application before retrying.',
 );
 
-/// Minimum access for a tool acting on one machine. Derived from the same
-/// [McpToolDefinition.mutating] flag that drives the advertised annotations.
+/// Existing read-only grants did not include remote screens. Require a
+/// read-write grant for pixels even though capture has no side effects.
 McpAccessMode mcpRequiredAccess(String tool) =>
-    mcpTools.firstWhere((t) => t.name == tool).mutating
+    tool == 'desktop_frame' || mcpTools.firstWhere((t) => t.name == tool).mutating
     ? McpAccessMode.readWrite
     : McpAccessMode.readOnly;
 
@@ -1123,6 +1141,9 @@ class McpToolRunner {
     void Function() checkSession,
   ) async {
     switch (name) {
+      case 'desktop_frame':
+      case 'desktop_act':
+        return _desktopCall(name, args, session, context, checkSession);
       case 'session_focus':
         McpActivity.show(session, name);
         session.focus();

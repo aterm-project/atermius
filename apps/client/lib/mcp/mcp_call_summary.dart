@@ -54,6 +54,10 @@ String summarizeArguments(
   Map<String, dynamic> arguments, {
   int max = mcpSummaryLength,
 }) {
+  if (tool == 'desktop_act') {
+    final steps = arguments['steps'] as List;
+    return printableSummary(steps.map((s) => (s as Map)['type']).join(' → '), max: max);
+  }
   if (_interfaceSummary(tool, arguments) case final summary?) {
     return printableSummary(summary, max: max);
   }
@@ -117,6 +121,7 @@ String? _outcome(String tool, Map<String, Object?> output) {
   if (_interfaceResult(tool, output) case final result?) {
     return printableSummary(result, max: 120);
   }
+  if (output['completed_steps'] case final int steps) return _count(steps, 'step');
   if (output['timed_out'] == true) return 'timed out';
   if (output['cancelled'] == true) return 'cancelled';
   if (output['exit_signal'] case final String signal when signal.isNotEmpty) {

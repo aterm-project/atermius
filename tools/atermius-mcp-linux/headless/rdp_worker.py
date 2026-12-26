@@ -67,6 +67,11 @@ def run():
                 break
             request = json.loads(line)
             kind = request['kind']
+            if request.get('expected_width'):
+                frame(handle, info)
+                if (info[0], info[1]) != (request['expected_width'], request['expected_height']):
+                    reply(error='RDP desktop size changed')
+                    continue
             if kind == 'frame':
                 pixels = frame(handle, info)
                 deadline = time.monotonic() + 4

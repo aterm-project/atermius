@@ -40,6 +40,7 @@ McpWorkspace appMcpWorkspace(
           isAlive: () => !tab.closed && app.terminalTabs.contains(tab),
           terminal: tab.desktop == null ? tab.terminal : null,
           connection: tab.connection,
+          desktop: tab.desktop,
           notice: tab.desktop?.showNotice,
           isFocused: () =>
               app.activeTerminalTabId == tab.id &&

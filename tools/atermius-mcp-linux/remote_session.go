@@ -24,6 +24,7 @@ type remoteSession struct {
 	terminal             *headless.Terminal
 	desktop              headless.Desktop
 	frameMu              sync.Mutex
+	view                 desktopView // guarded by frameMu
 }
 
 func (s *remoteSession) close() {

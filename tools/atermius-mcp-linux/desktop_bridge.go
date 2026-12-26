@@ -27,7 +27,7 @@ const (
 	desktopMCPPath    = "/desktop/mcp"
 	defaultDesktopURL = "http://127.0.0.1:8765/mcp"
 	desktopInputLimit = 1 << 20
-	desktopReplyLimit = 8 << 20
+	desktopReplyLimit = 9 << 20 // 6 MiB frame in base64 plus the JSON envelope
 )
 
 type desktopConfig struct {

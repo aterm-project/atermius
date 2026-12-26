@@ -352,6 +352,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
             isAlive: () => !session._closed && _sessions.contains(session),
             terminal: session.desktop == null ? session.terminal : null,
             connection: session.connection,
+            desktop: session.desktop,
             notice: session.desktop?.showNotice,
             isFocused: () => _selectedTabId == session.id,
             prompt: () =>

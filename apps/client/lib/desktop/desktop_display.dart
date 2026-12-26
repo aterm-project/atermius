@@ -23,6 +23,10 @@ class DesktopDisplay extends ChangeNotifier {
   bool _decodingCursor = false;
   ui.Offset pointer = ui.Offset.zero;
   bool closed = false;
+
+  /// Counts complete remote updates, excluding local cursor and overlay changes.
+  int _frameRevision = 0;
+  int get frameRevision => _frameRevision;
   int? _textureId;
   int? get textureId => _textureId;
 
@@ -172,6 +176,7 @@ class DesktopDisplay extends ChangeNotifier {
       image.dispose();
       return;
     }
+    _frameRevision++;
     if (full) {
       // Decoded pixels already own a raster image. Keep it, without
       // recording and rasterizing another full-screen copy.
@@ -455,6 +460,7 @@ class DesktopDisplay extends ChangeNotifier {
       case 'dispose':
         if (n(1) != 0) layers.remove(n(1))?.dispose();
       case 'sync':
+        _frameRevision++;
         for (final l in layers.values) {
           l.snapshot();
         }

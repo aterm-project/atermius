@@ -12,6 +12,8 @@ import (
 )
 
 type Input struct {
+	Width   int    `json:"expected_width,omitempty"`
+	Height  int    `json:"expected_height,omitempty"`
 	Kind    string `json:"kind"`
 	X       int    `json:"x"`
 	Y       int    `json:"y"`

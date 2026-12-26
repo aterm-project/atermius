@@ -48,7 +48,7 @@ func TestHeadlessToolScope(t *testing.T) {
 		for _, tool := range list {
 			names[tool.Name] = true
 		}
-		for _, name := range []string{"host_connect", "desktop_frame", "desktop_input", "terminal_read", "terminal_write", "session_close", "account_status", "org_get", "team_vault_status", "host_copy_preview", "host_copy"} {
+		for _, name := range []string{"host_connect", "desktop_frame", "desktop_input", "desktop_act", "terminal_read", "terminal_write", "session_close", "account_status", "org_get", "team_vault_status", "host_copy_preview", "host_copy"} {
 			if names[name] != account {
 				t.Errorf("unexpected tool %s in account=%v", name, account)
 			}

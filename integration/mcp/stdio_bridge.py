@@ -13,7 +13,7 @@ import urllib.parse
 import urllib.request
 
 MAX_LINE = 512 * 1024
-MAX_RESPONSE = 2 * 1024 * 1024
+MAX_RESPONSE = 9 * 1024 * 1024  # A 6 MiB frame after base64 plus JSON.
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):

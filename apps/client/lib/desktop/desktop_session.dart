@@ -409,6 +409,11 @@ class DesktopSession extends ChangeNotifier {
   /// The protocol of [_reconnectHostId] this session uses: a multi-protocol
   /// Host's later revision is taken as its view for this protocol.
   HostProtocol? _reconnectProtocol;
+  /// Direct and gateway connections to a saved endpoint, excluding guest
+  /// shares and mirrors whose input belongs to a different controller.
+  bool ownsEndpoint(String? hostId, HostProtocol? protocol) =>
+      hostId != null && hostId == _reconnectHostId && protocol == _reconnectProtocol;
+
   final bool Function()? reconnectAllowed;
 
   /// Desktop recovery is manual; the owner records the user's request here.
@@ -1433,7 +1438,14 @@ class DesktopSession extends ChangeNotifier {
         );
   }
 
+  /// Detect another source taking control between two remote input events.
+  int _inputRevision = 0;
+  int get inputRevision => _inputRevision;
+
   void send(List<Object> values) {
+    if (const {'key', 'mouse', 'wheel', 'touch'}.contains(values.first)) {
+      _inputRevision++;
+    }
     if (_direct != null) {
       if (_closed) return;
       if (values case ['size', final int width, final int height, ...]

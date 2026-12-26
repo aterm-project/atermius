@@ -1,6 +1,7 @@
 import 'package:xterm/xterm.dart';
 
 import '../console/local_console.dart';
+import '../desktop/desktop_session.dart';
 import '../domain/models.dart';
 import '../ssh/ssh_service.dart';
 import 'mcp_access_policy.dart';
@@ -61,6 +62,7 @@ class McpSession {
     required this.input,
     this.hostId,
     this.terminal,
+    this.desktop,
     this.connection,
     this.notice,
     this.isFocused,
@@ -75,6 +77,7 @@ class McpSession {
   final Future<void> Function() close;
   final void Function(String) input;
   final Terminal? terminal;
+  final DesktopSession? desktop;
   final SshConnection? connection;
 
   /// Shows a short notice in a session without a terminal (a remote
@@ -298,6 +301,8 @@ class McpCallContext {
   final List<void Function()> _guards = [];
   bool _cancelled = false;
   McpToolException? _reason;
+  /// Output attached only to MCP content. Kept out of structured results and activity.
+  String? pngBase64;
   bool get cancelled => _cancelled;
   void check() {
     if (_cancelled) {
