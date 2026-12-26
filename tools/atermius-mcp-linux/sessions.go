@@ -12,22 +12,26 @@ import (
 )
 
 type activeSession struct {
-	ssh      *sshcore.Session
-	settings settings
-	lastUse  time.Time
+	ssh        *sshcore.Session
+	settings   settings
+	lastUse    time.Time
+	activeRuns int
+	autoKey    string
 	// syncID and started describe the session to Session Sync.
 	syncID  string
 	started time.Time
 }
 type sessionPool struct {
-	mu      sync.Mutex
-	items   map[string]*activeSession
-	remote  map[string]*remoteSession
-	opening int
-	closed  bool
-	ctx     context.Context
-	cancel  context.CancelFunc
-	wg      sync.WaitGroup
+	mu         sync.Mutex
+	items      map[string]*activeSession
+	remote     map[string]*remoteSession
+	runs       map[string]*commandRun
+	connecting map[string]*pendingLogin
+	opening    int
+	closed     bool
+	ctx        context.Context
+	cancel     context.CancelFunc
+	wg         sync.WaitGroup
 	// report publishes the open sessions for Session Sync (nil: off).
 	report   func([]syncedSession)
 	reportMu sync.Mutex
@@ -35,7 +39,11 @@ type sessionPool struct {
 
 func newSessionPool() *sessionPool {
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &sessionPool{remote: map[string]*remoteSession{}, items: map[string]*activeSession{}, ctx: ctx, cancel: cancel, report: reportLocalSessions}
+	p := &sessionPool{
+		runs: map[string]*commandRun{}, connecting: map[string]*pendingLogin{},
+		remote: map[string]*remoteSession{}, items: map[string]*activeSession{},
+		ctx: ctx, cancel: cancel, report: reportLocalSessions,
+	}
 	p.wg.Add(1)
 	go func() {
 		defer p.wg.Done()
@@ -55,6 +63,7 @@ func newSessionPool() *sessionPool {
 
 func (p *sessionPool) reap() {
 	p.mu.Lock()
+	p.pruneRunsLocked()
 	var stale []*sshcore.Session
 	var closed []*remoteSession
 	for id, s := range p.items {
@@ -64,7 +73,7 @@ func (p *sessionPool) reap() {
 			ended = true
 		default:
 		}
-		if ended || time.Since(s.lastUse) >= 10*time.Minute {
+		if ended || s.activeRuns == 0 && time.Since(s.lastUse) >= 10*time.Minute {
 			delete(p.items, id)
 			stale = append(stale, s.ssh)
 		}

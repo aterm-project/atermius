@@ -122,6 +122,7 @@ def run(binary, root):
         send("notifications/initialized", {}, notification=True)
         tools = {tool["name"]: tool for tool in send("tools/list", {})["tools"]}
         assert set(tools) == {"help", "hosts_list", "ssh_login", "ssh_logout", "host_get", "ssh_check", "ssh_exec",
+                              "ssh_run", "ssh_run_output", "ssh_run_kill", "ssh_run_many", "sftp_patch_text", "sftp_sync_directory",
                               "ssh_system_overview", "ssh_process_snapshot", "ssh_service_logs",
                               "sftp_upload", "sftp_download", "sftp_copy", "sftp_list", "sftp_stat",
                               "sftp_read_text", "sftp_write_text", "sftp_mkdir", "sftp_rename", "sftp_remove"}

@@ -97,7 +97,7 @@ func TestAgentDiscoveryWithoutLogSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Tools) != 17 {
+	if len(list.Tools) != 23 {
 		t.Fatalf("unexpected tools: %v", list.Tools)
 	}
 	for _, tool := range list.Tools {

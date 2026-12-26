@@ -311,6 +311,20 @@ JSON 输出使用 `mcpServers`，TOML 输出使用 `mcp_servers`。省略输出�
 
 使用位置参数时，把选项放在目标主机之前。密码、密钥口令或 MFA 由交互式 OpenSSH 读取。配置只记录连接参数和文件路径。退出 CLI shell 后，认证连接默认保留至空闲 10 分钟，MCP 调用可复用它。连接到期后，密钥或 ssh-agent 可重新认证。需要交互认证的账户应再次运行相同连接参数的 `login`。使用相同连接参数的 `logout` 可立即关闭复用连接。
 
+## 一次调用运行命令
+
+`ssh_run` 和桌面、手机客户端的参数相同。账户模式下可给保存的主机名称、地址或完整 ID，重名请用 `hosts_list` 给出的完整 ID。配置了 YAML 主机时只能用其中的别名。已有会话也可以仅传 `session_id` 代替 `host`。凭据由服务读取，不需要把密码写进命令。
+
+```json
+{"host":"web-1","command":"cat; printf 'done' >&2","stdin":"input","wait_seconds":5,"timeout_seconds":600}
+```
+
+- 每次返回本次读取的 `stdout`、`stderr`、按到达顺序合并的 `output` 和 `running`。结束后看 `exit_code`，超时或取消分别看 `timed_out` 和 `cancelled`。OpenSSH 连接异常和远端主动退出 255 都可能产生退出码 255，结果会标记 `failed`。非零退出也会保留输出。
+- `wait_seconds` 只控制等待（0–100，首次默认 30，续读默认 15），`timeout_seconds` 控制命令总时限（1–3600，默认 120）。未完成时用返回的 `run_id` 调用 `ssh_run_output`，或用 `ssh_run_kill` 关闭这个命令的通道。远端脱离通道的进程可能继续运行。先确认结果再决定是否重试。
+- `max_output_chars` 为 1000–200000，默认 30000。超出时省略中段，`omitted_chars` 记录合并输出省略的字符数。每次读取推进位置，过久未读（缓存上限 1 MiB 或 32768 块）会报告 `missed_chars`。单命令累计超过 16 MiB 就停止并标记 `output_limit_reached`。
+- 最多 16 个运行中的命令，保留最近 32 个已完成结果至多 10 分钟。自动连接按目标、凭据和信任策略复用，执行期间不会空闲回收。空闲 10 分钟后释放。显式 `ssh_login` 的连接单独隔离。结束会话或退出服务前先读完输出。
+- `ssh_run_many` 把 `host` 换为 `hosts` 数组（1–8 项），例如 `{"hosts":["web-1","web-2"],"command":"uptime"}`。逐项检查 `results`，顺序和输入相同。重复引用同一个账户主机时只执行第一项，不会在其他主机失败时回滚或自动重试。
+
 ## Agent 工具
 
 | MCP 工具 | 功能和参数 |
@@ -318,7 +332,9 @@ JSON 输出使用 `mcpServers`，TOML 输出使用 `mcp_servers`。省略输出�
 | `help` | 列出当前服务的全部工具；`topic` 填工具名或分组名查看参数，见「查询帮助」 |
 | `hosts_list` | 列出可以登录的主机；登录账户时 `details` 给出每个主机的地址、默认协议和全部协议 |
 | `ssh_login` / `ssh_logout` | 登录主机并得到 `session_id`，用完后关闭 |
-| `ssh_exec` | 在已登录的主机上执行一条 Shell 命令 |
+| `ssh_run` / `ssh_run_many` | 在指定主机上启动一条命令，自动连接并复用同一目标的连接 |
+| `ssh_run_output` / `ssh_run_kill` | 读取剩余输出或终止指定命令的 SSH 通道 |
+| `ssh_exec` | 在已有会话上执行短命令。兼容旧版的 `output`（仅标准输出）和错误标志，另返回 `stdout`、`stderr` 和退出状态 |
 | `host_get` | 查看配置的主机、显式指定的用户名和端口，以及可用日志源 |
 | `ssh_check` | 实际建立或复用 SSH 会话，检查认证是否成功 |
 | `ssh_system_overview` | 读取 Linux 主机名、系统、内核、架构、在线 CPU、运行时间、负载、总内存和根分区可用空间 |
@@ -329,11 +345,13 @@ JSON 输出使用 `mcpServers`，TOML 输出使用 `mcp_servers`。省略输出�
 | `sftp_copy` | 在当前 SSH 主机内复制文件 |
 | `sftp_list` / `sftp_stat` | 分页列目录或查看路径属性 |
 | `sftp_read_text` / `sftp_write_text` | 读取 UTF-8 与 SHA-256，或独占创建、按摘要核对后替换文件，文本上限 64 KiB |
+| `sftp_patch_text` | 给出 `session_id`、绝对 `path`、前一次读取的 `expected_sha256`、唯一字面片段 `old_text` 及替换文本 `new_text` |
+| `sftp_sync_directory` | 给出 `session_id`、已有绝对目录 `path` 及 1–32 项 `files` 清单。每项为相对路径 `path` 与 UTF-8 `text`（每个文件最多 64 KiB）。默认预览，应用时传 `dry_run:false` 并为各替换项提供预览返回的 `sha256` 作为 `expected_sha256`。自动创建子目录，不跟随符号链接，不删除其他文件。逐个提交，中断后先预览确认 |
 | `sftp_mkdir` / `sftp_rename` / `sftp_remove` | 创建目录、移动路径、删除单个文件或空目录 |
 
 读写账户 Vault 的工具（`vault_*`、`host_*`、`group_*`、`credential_*`、`snippet_*`、`known_host_*`、`recycle_bin_list`、`record_restore`）见「编辑账户保险库」，多协议主机见其中的「一个地址多种协议」。
 
-SSH 工具接受 `timeout_seconds`（1–30，默认 15），以结构化数据返回结果。调用失败时返回 MCP 工具错误。一个返回最多采集 64 KiB 远程标准输出；日志和进程结果带有 `truncated` 字段。stdio 模式由 agent 启动配置中的 `serve` 命令，旧版单主机调用仍可省略 `session_id`。[MCP 工具协议](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
+SSH 诊断工具接受 `timeout_seconds`（1–30，默认 15），以结构化数据返回结果。诊断调用失败时返回 MCP 工具错误。诊断最多采集 64 KiB 远程标准输出；日志和进程结果带有 `truncated` 字段。stdio 模式由 agent 启动配置中的 `serve` 命令，旧版单主机调用仍可省略 `session_id`。[MCP 工具协议](https://modelcontextprotocol.io/specification/2025-11-25/server/tools)
 
 ## 让 agent 复制文件
 

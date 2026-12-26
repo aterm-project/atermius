@@ -473,10 +473,13 @@ func (records cloudRecords) target(ctx context.Context, hostName string, policy 
 	return records.targetFor(ctx, hostName, policy, "")
 }
 
-func (records cloudRecords) targetFor(ctx context.Context, hostName string, policy hostKeyPolicy, expect string) (settings, string, error) {
+func (records cloudRecords) sshHostKey(hostName string) (string, error) {
+	if stringField(records[hostName], "type") == "host" {
+		return hostName, nil
+	}
 	var matches []string
 	for key, record := range records {
-		if stringField(record, "type") == "host" && (stringField(record, "name") == hostName ||
+		if stringField(record, "type") == "host" && (strings.EqualFold(stringField(record, "name"), hostName) || strings.EqualFold(stringField(record, "address"), hostName) ||
 			key == hostName || stringField(record, "name")+" ["+key+"]" == hostName) {
 			matches = append(matches, key)
 		}
@@ -496,12 +499,19 @@ func (records cloudRecords) targetFor(ctx context.Context, hostName string, poli
 	}
 	switch len(matches) {
 	case 0:
-		return settings{}, "", errors.New("unknown account host")
+		return "", errors.New("unknown account host")
 	case 1:
 	default:
-		return settings{}, "", errors.New("host name is ambiguous; use its record ID")
+		return "", errors.New("host name is ambiguous; use its record ID")
 	}
-	key := matches[0]
+	return matches[0], nil
+}
+
+func (records cloudRecords) targetFor(ctx context.Context, hostName string, policy hostKeyPolicy, expect string) (settings, string, error) {
+	key, err := records.sshHostKey(hostName)
+	if err != nil {
+		return settings{}, "", err
+	}
 	scope := strings.SplitN(key, "/", 2)[0] + "/"
 	// A multi-protocol Host logs in with its SSH protocol whatever its
 	// default: that endpoint's port, user and login.

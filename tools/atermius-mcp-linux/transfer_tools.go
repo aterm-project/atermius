@@ -52,6 +52,11 @@ type sftpFileArgs struct {
 
 func registerSFTPFileTools(srv *mcp.Server, scoped func(string, string, map[string]any, ...string) *mcp.Tool, resolve func(string) (settings, error)) {
 	remotePath := map[string]any{"type": "string", "minLength": 1, "maxLength": 4096}
+	text := map[string]any{"type": "string", "maxLength": sshcore.SFTPTextLimit}
+	digest := map[string]any{"type": "string", "minLength": 64, "maxLength": 64}
+	files := map[string]any{"type": "array", "minItems": 1, "maxItems": 32, "items": map[string]any{
+		"type": "object", "properties": map[string]any{"path": remotePath, "text": text, "expected_sha256": digest}, "additionalProperties": false, "required": []string{"path", "text"},
+	}}
 	for _, spec := range []struct {
 		name, description string
 		properties        map[string]any
@@ -66,6 +71,12 @@ func registerSFTPFileTools(srv *mcp.Server, scoped func(string, string, map[stri
 			"mode":            map[string]any{"type": "string", "enum": []string{"create", "replace"}},
 			"expected_sha256": map[string]any{"type": "string", "minLength": 64, "maxLength": 64},
 		}, []string{"path", "text", "mode"}, true},
+		{"sftp_patch_text", "Replace exactly one literal old_text with new_text in a UTF-8 file after checking the SHA-256 from sftp_read_text. Both versions must fit in 64 KiB.", map[string]any{
+			"path": remotePath, "old_text": map[string]any{"type": "string", "minLength": 1, "maxLength": sshcore.SFTPTextLimit}, "new_text": text, "expected_sha256": digest,
+		}, []string{"path", "old_text", "new_text", "expected_sha256"}, true},
+		{"sftp_sync_directory", "Preview files (relative path, text) under an existing absolute directory. Set dry_run=false and supply expected_sha256 from the preview for each replacement to apply. Creates missing subdirectories. No deletion. Per-file commits, preview again after interruptions.", map[string]any{
+			"path": remotePath, "files": files, "dry_run": map[string]any{"type": "boolean", "default": true},
+		}, []string{"path", "files"}, true},
 		{"sftp_mkdir", "Create one remote directory. Its parent must exist.", map[string]any{"path": remotePath}, []string{"path"}, true},
 		{"sftp_rename", "Move one remote path without replacing the destination.", map[string]any{"from": remotePath, "to": remotePath}, []string{"from", "to"}, true},
 		{"sftp_remove", "Remove one remote file or empty directory. A symbolic link is removed itself.", map[string]any{

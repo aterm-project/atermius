@@ -21,15 +21,19 @@ import (
 const SFTPTextLimit = 64 << 10
 
 type SFTPFileRequest struct {
-	Path           string `json:"path,omitempty"`
-	From           string `json:"from,omitempty"`
-	To             string `json:"to,omitempty"`
-	Text           string `json:"text,omitempty"`
-	Mode           string `json:"mode,omitempty"`
-	ExpectedSHA256 string `json:"expected_sha256,omitempty"`
-	Type           string `json:"type,omitempty"`
-	Offset         int    `json:"offset,omitempty"`
-	Limit          int    `json:"limit,omitempty"`
+	OldText        string     `json:"old_text,omitempty"`
+	NewText        string     `json:"new_text,omitempty"`
+	Files          []SyncFile `json:"files,omitempty"`
+	DryRun         *bool      `json:"dry_run,omitempty"`
+	Path           string     `json:"path,omitempty"`
+	From           string     `json:"from,omitempty"`
+	To             string     `json:"to,omitempty"`
+	Text           string     `json:"text,omitempty"`
+	Mode           string     `json:"mode,omitempty"`
+	ExpectedSHA256 string     `json:"expected_sha256,omitempty"`
+	Type           string     `json:"type,omitempty"`
+	Offset         int        `json:"offset,omitempty"`
+	Limit          int        `json:"limit,omitempty"`
 }
 
 type SFTPFileError struct {
@@ -92,6 +96,22 @@ func (t Target) sftpFile(ctx context.Context, c *sftp.Client, operation string, 
 			return nil, err
 		}
 		return map[string]any{"path": in.Path, "text": strings.TrimPrefix(string(data), "\ufeff"), "sha256": fmt.Sprintf("%x", sha256.Sum256(data)), "bytes": len(data)}, nil
+	case "sftp_patch_text":
+		data, _, err := readSFTPText(c, in.Path)
+		if err != nil {
+			return nil, err
+		}
+		if !strings.EqualFold(in.ExpectedSHA256, fmt.Sprintf("%x", sha256.Sum256(data))) {
+			return nil, sftpFileError("file_changed", "Read the current file before patching.")
+		}
+		in.Text, err = patchText(string(data), in.OldText, in.NewText)
+		if err != nil {
+			return nil, err
+		}
+		in.Mode = "replace"
+		return t.sftpWriteText(ctx, c, in)
+	case "sftp_sync_directory":
+		return t.syncDirectory(ctx, c, in)
 	case "sftp_write_text":
 		return t.sftpWriteText(ctx, c, in)
 	case "sftp_mkdir":
