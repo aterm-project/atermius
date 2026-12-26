@@ -2815,6 +2815,7 @@
   "offlineFirstSync": "Синхронизация с приоритетом офлайн",
   "onlyYourUnlockedDevicesCanRead": "Сохранённые данные могут читать только ваши разблокированные устройства.",
   "pasteApprovalJson": "Вставьте JSON одобрения",
+  "vaultScopePersonal": "Личные",
   "personalVault": "Личный сейф",
   "previouslyTrustedFingerprintSha256": "Ранее доверенный отпечаток · SHA-256",
   "recoverAccount": "Восстановить учётную запись",

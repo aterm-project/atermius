@@ -9608,6 +9608,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get pasteApprovalJson => '粘贴批准 JSON';
 
   @override
+  String get vaultScopePersonal => '个人';
+
+  @override
   String get personalVault => '个人保险库';
 
   @override

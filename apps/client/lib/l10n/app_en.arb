@@ -8017,6 +8017,8 @@
   "@onlyYourUnlockedDevicesCanRead": {},
   "pasteApprovalJson": "Paste approval JSON",
   "@pasteApprovalJson": {},
+  "vaultScopePersonal": "Personal",
+  "@vaultScopePersonal": {},
   "personalVault": "Personal vault",
   "@personalVault": {},
   "previouslyTrustedFingerprintSha256": "Previously trusted fingerprint · SHA-256",

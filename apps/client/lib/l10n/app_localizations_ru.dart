@@ -10925,6 +10925,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get pasteApprovalJson => 'Вставьте JSON одобрения';
 
   @override
+  String get vaultScopePersonal => 'Личные';
+
+  @override
   String get personalVault => 'Личный сейф';
 
   @override

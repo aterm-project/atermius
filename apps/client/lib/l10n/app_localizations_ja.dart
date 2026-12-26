@@ -10221,6 +10221,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get pasteApprovalJson => '承認 JSON を貼り付け';
 
   @override
+  String get vaultScopePersonal => '個人';
+
+  @override
   String get personalVault => '個人用保管庫';
 
   @override

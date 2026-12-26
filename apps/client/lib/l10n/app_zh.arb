@@ -2815,6 +2815,7 @@
   "offlineFirstSync": "离线优先同步",
   "onlyYourUnlockedDevicesCanRead": "只有你已解锁的设备才能读取已保存的数据。",
   "pasteApprovalJson": "粘贴批准 JSON",
+  "vaultScopePersonal": "个人",
   "personalVault": "个人保险库",
   "previouslyTrustedFingerprintSha256": "之前信任的指纹 · SHA-256",
   "recoverAccount": "恢复账户",

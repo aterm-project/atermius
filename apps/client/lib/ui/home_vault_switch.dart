@@ -8,6 +8,7 @@ import 'cloud_access/organizations_page.dart';
 import '../app_controller.dart';
 import '../l10n/l10n.dart';
 import 'app_theme.dart';
+import 'settings_controls.dart';
 import 'cloud_access/team_vaults.dart';
 import 'credential_visibility/credential_visibility_widgets.dart';
 
@@ -61,6 +62,55 @@ Map<String, Color> homeVaultColors(AppController app) => homeTeamColors(
   app.vaults.where((v) => app.vaultOrganization(v.id) != null).map((v) => v.id),
 );
 
+String vaultFilterLabel(AppLocalizations l10n, VaultScopeFilter value) =>
+    switch (value) {
+      VaultScopeFilter.all => 'All',
+      VaultScopeFilter.personal => l10n.vaultScopePersonal,
+      VaultScopeFilter.team => l10n.cloudAccessInitialTeam,
+    };
+
+class VaultScopeSwitch extends StatelessWidget {
+  const VaultScopeSwitch({
+    required this.prefix,
+    required this.value,
+    required this.onChanged,
+    super.key,
+  });
+
+  final String prefix;
+  final VaultScopeFilter? value;
+  final ValueChanged<VaultScopeFilter> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        textTheme: theme.textTheme.copyWith(
+          labelLarge: theme.textTheme.labelLarge?.copyWith(fontSize: 15),
+        ),
+      ),
+      child: SettingsSegments<VaultScopeFilter>(
+        value: value,
+        options: [
+          for (final filter in VaultScopeFilter.values)
+            (
+              value: filter,
+              label: vaultFilterLabel(context.l10n, filter),
+              key: ValueKey('${prefix}_scope_${filter.name}'),
+              icon: switch (filter) {
+                VaultScopeFilter.all => Icons.layers_outlined,
+                VaultScopeFilter.personal => Icons.person_outline_rounded,
+                VaultScopeFilter.team => Icons.groups_rounded,
+              },
+            ),
+        ],
+        onChanged: onChanged,
+      ),
+    );
+  }
+}
+
 /// The shortcut by Home's sort menu and the workspace menu share one choice.
 class HomeVaultSwitch extends StatelessWidget {
   const HomeVaultSwitch({required this.app, required this.onSelect, super.key});
@@ -70,7 +120,9 @@ class HomeVaultSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final all = app.allHomeVaults;
+    final mixed = app.allHomeVaults;
+    final all = mixed && app.homeFilter == VaultScopeFilter.all;
+    final grouped = app.hasHomeTeams;
     final current = app.currentVaultId;
     String label(VaultDescriptor vault) => credentialVisibilityVaultMenuLabel(
       context.l10n,
@@ -82,9 +134,9 @@ class HomeVaultSwitch extends StatelessWidget {
     Widget icon(String id) => colors[id] == null
         ? Icon(teamVaultIcon(app, id), size: 20)
         : _TeamMark(color: colors[id]!, size: 22);
-    return PopupMenuButton<String>(
+    final picker = PopupMenuButton<String>(
       key: const ValueKey('home_vault_switch'),
-      tooltip: all ? 'All' : label(app.activeVault!),
+      tooltip: mixed ? context.l10n.vaults : label(app.activeVault!),
       position: PopupMenuPosition.under,
       onSelected: (value) => onSelect(value == 'all' ? null : value),
       itemBuilder: (context) => [
@@ -99,7 +151,7 @@ class HomeVaultSwitch extends StatelessWidget {
           CheckedPopupMenuItem(
             key: ValueKey('home_vault_${vault.id}'),
             value: vault.id,
-            checked: !all && vault.id == current,
+            checked: !mixed && vault.id == current,
             child: Row(
               children: [
                 icon(vault.id),
@@ -115,7 +167,9 @@ class HomeVaultSwitch extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            if (all)
+            if (mixed && grouped)
+              const Icon(Icons.folder_open_outlined, size: 20)
+            else if (all)
               Text(
                 'All',
                 style: TextStyle(
@@ -125,7 +179,7 @@ class HomeVaultSwitch extends StatelessWidget {
               )
             else ...[
               icon(current),
-              if (MediaQuery.sizeOf(context).width >= 760) ...[
+              if (!grouped && MediaQuery.sizeOf(context).width >= 760) ...[
                 const SizedBox(width: 6),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 140),
@@ -145,6 +199,22 @@ class HomeVaultSwitch extends StatelessWidget {
             Icon(Icons.expand_more_rounded, size: 16, color: style.muted),
           ],
         ),
+      ),
+    );
+    if (!grouped) return picker;
+    return SizedBox(
+      width: 330,
+      child: Row(
+        children: [
+          Expanded(
+            child: VaultScopeSwitch(
+              prefix: 'home',
+              value: mixed ? app.homeFilter : null,
+              onChanged: app.filterHomeVaults,
+            ),
+          ),
+          picker,
+        ],
       ),
     );
   }
@@ -287,7 +357,7 @@ class _HomeOrganizationsState extends State<HomeOrganizations> {
             if (mounted) unawaited(_load());
           },
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 40, maxWidth: 235),
+            constraints: const BoxConstraints(minHeight: 48, maxWidth: 235),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Row(

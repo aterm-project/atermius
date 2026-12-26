@@ -254,7 +254,7 @@ class _OrganizationsPageState extends State<OrganizationsPage> {
                           subtitle: Text(
                             l10n.cloudAccessJoinSummary(
                               '${inspected!['invited_by']}',
-                              _orgRole(context, '${inspected!['role']}'),
+                              organizationRoleLabel(context, '${inspected!['role']}'),
                             ),
                           ),
                         ),
@@ -319,7 +319,7 @@ class _OrganizationsPageState extends State<OrganizationsPage> {
                     leading: const Icon(Icons.apartment_outlined),
                     title: Text('${org['name']}'),
                     subtitle: Text(
-                      '${_orgRole(context, '${org['role']}')} · ${l10n.offboardMemberCount(org['member_count'] as int)}',
+                      '${organizationRoleLabel(context, '${org['role']}')} · ${l10n.offboardMemberCount(org['member_count'] as int)}',
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () async {
@@ -343,7 +343,7 @@ class _OrganizationsPageState extends State<OrganizationsPage> {
   }
 }
 
-String _orgRole(BuildContext context, String role) => switch (role) {
+String organizationRoleLabel(BuildContext context, String role) => switch (role) {
   'owner' => context.l10n.cloudAccessOrgRoleOwner,
   'admin' => context.l10n.cloudAccessOrgRoleAdmin,
   'editor' => context.l10n.orgMemberEditor,
@@ -892,7 +892,7 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         title: Text('${member['username']}'),
-                        subtitle: Text(_orgRole(context, '${member['role']}')),
+                        subtitle: Text(organizationRoleLabel(context, '${member['role']}')),
                         trailing: Wrap(
                           spacing: 4,
                           children: [
@@ -917,7 +917,7 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                                   ])
                                     PopupMenuItem(
                                       value: role,
-                                      child: Text(_orgRole(context, role)),
+                                      child: Text(organizationRoleLabel(context, role)),
                                     ),
                                   if (o['role'] == 'owner' && member['role'] != 'owner') ...[
                                     const PopupMenuDivider(),
@@ -1066,7 +1066,7 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                           dense: true,
                           contentPadding: EdgeInsets.zero,
                           title: Text(
-                            '${invite['intended_username'] ?? l10n.cloudAccessAnyAccount} · ${_orgRole(context, '${invite['role']}')}',
+                            '${invite['intended_username'] ?? l10n.cloudAccessAnyAccount} · ${organizationRoleLabel(context, '${invite['role']}')}',
                           ),
                           subtitle: Text(
                             '${_invitationStatus(context, '${invite['status']}')} · ${l10n.cloudAccessValidUntil(cloudAccessShortTime(context, invite['expires_at'] as String?))}',

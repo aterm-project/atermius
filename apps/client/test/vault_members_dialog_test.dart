@@ -1,5 +1,8 @@
 import 'support/settings_navigation.dart';
+import 'ui_review/support.dart';
 
+import 'package:aterm_client/ui/cloud_access/member_directory.dart';
+import 'package:aterm_client/ui/surfaces.dart';
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/storage/client_database.dart';
@@ -21,6 +24,100 @@ const _ownerDeviceId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final variant in uiVariants.where(
+    (v) =>
+        v.name == 'desktop_dark_zh' ||
+        v.name == 'phone_light_zh' ||
+        v.name == 'phone_narrow_ru_large',
+  )) {
+    testWidgets('member directory fits ${variant.name}', (tester) async {
+      await loadUiFonts();
+      final (controller, database) = await _createController();
+      try {
+        _enableDirectory(controller);
+        await controller.selectHomeVault(null);
+        final issues = await reviewUi(
+          tester,
+          name: 'member_directory',
+          variant: variant,
+          home: () => AppShell(controller: controller),
+          act: () async {
+            final button = find.byKey(const ValueKey('home_members'));
+            await tester.ensureVisible(button);
+            await tester.pumpAndSettle();
+            await tester.tap(button);
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('members_scope_team')),
+              findsOneWidget,
+            );
+          },
+        );
+        expect(issues.where((e) => e.startsWith('EXCEPTION')), isEmpty);
+      } finally {
+        controller.dispose();
+        await database.close();
+      }
+    });
+  }
+
+  testWidgets(
+    'All, Personal and Team keep organization roles outside the Vault ACL',
+    (tester) async {
+      final (controller, database) = await _createController();
+      final api = _enableDirectory(controller);
+      try {
+        await _openMembers(tester, controller);
+        final owner = find.byKey(const ValueKey('vault-member-$_ownerId'));
+        final editor = find.byKey(
+          const ValueKey('organization-member-org-$_editorId'),
+        );
+        expect(owner, findsOneWidget);
+        expect(editor, findsOneWidget);
+        expect(find.textContaining('Example Org · 2'), findsOneWidget);
+        expect(
+          find.textContaining('Waiting for the recipient'),
+          findsOneWidget,
+        );
+        expect(find.byType(MemberCard), findsNWidgets(3));
+        expect(
+          find.descendant(of: owner, matching: find.byType(AppBlock)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: editor, matching: find.byType(OutlinedButton)),
+          findsNothing,
+        );
+        expect(find.text('Revoke access'), findsNothing);
+        Future<void> choose(String scope) async {
+          await tester.tap(find.byKey(ValueKey('members_scope_$scope')));
+          await tester.pumpAndSettle();
+        }
+
+        await choose('personal');
+        expect(editor, findsNothing);
+        expect(owner, findsOneWidget);
+        await choose('team');
+        expect(owner, findsNothing);
+        expect(editor, findsOneWidget);
+        expect(find.textContaining('Editor · Team Ops'), findsOneWidget);
+        api.waiting = false;
+        await tester.tap(find.byIcon(Icons.refresh_rounded).last);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Waiting for the recipient'), findsNothing);
+        await choose('all');
+        expect(editor, findsOneWidget);
+        expect(owner, findsOneWidget);
+        expect(controller.currentVaultId, _vaultId);
+        expect(controller.vaultMembers, hasLength(1));
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        controller.dispose();
+        await database.close();
+      }
+    },
+  );
 
   testWidgets('the owner sees who is a manager and may change it', (
     tester,
@@ -674,6 +771,22 @@ Future<void> _scrollMembersToTop(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+_DirectoryApi _enableDirectory(_MemberController controller) {
+  final api = _DirectoryApi();
+  controller
+    ..api = api
+    ..instance = const InstanceInfo(
+      instanceId: _vaultId,
+      serverSpaceId: _vaultId,
+      generation: _vaultId,
+      protocolVersion: 1,
+      setupRequired: false,
+      capabilities: ['organizations', 'organizations_v2'],
+    )
+    ..rows = [controller.rows.first];
+  return api;
+}
+
 Future<void> _openMembers(
   WidgetTester tester,
   _MemberController controller,
@@ -813,7 +926,25 @@ class _MemberController extends AppController {
   List<VaultPresenceDevice> presenceAfterListRefresh = const [];
 
   @override
-  List<VaultDescriptor> get vaults => const [_descriptor];
+  List<VaultDescriptor> get vaults => api is! _DirectoryApi
+      ? const [_descriptor]
+      : const [
+          _descriptor,
+          VaultDescriptor(
+            id: 'team',
+            role: 'owner',
+            activeKeyEpoch: '1',
+            membershipVersion: '1',
+          ),
+        ];
+
+  @override
+  ({String id, String name})? vaultOrganization(String vaultId) =>
+      vaultId == 'team' ? (id: 'org', name: 'Example Org') : null;
+
+  @override
+  String vaultNameFor(String vaultId) =>
+      vaultId == 'team' ? 'Shared' : 'Operations';
 
   @override
   String get currentVaultName => 'Operations';
@@ -887,4 +1018,53 @@ class _MemberController extends AppController {
 
   @override
   String friendlyError(Object error) => error.toString();
+}
+
+class _DirectoryApi extends ApiClient {
+  _DirectoryApi() : super(baseUrl: 'https://example.test');
+
+  bool waiting = true;
+
+  @override
+  Future<Map<String, dynamic>> get(
+    String path, {
+    Map<String, String>? query,
+    bool authenticated = true,
+  }) async => switch (path) {
+    '/api/v1/orgs' => {
+      'organizations': [
+        {'name': 'Example Org', 'org_id': 'org', 'member_count': 2},
+      ],
+    },
+    '/api/v1/orgs/org' => {
+      'name': 'Example Org',
+      'members': [
+        {
+          'user_id': _ownerId,
+          'username': 'owner@example.test',
+          'role': 'owner',
+        },
+        {
+          'user_id': _editorId,
+          'username': 'editor@example.test',
+          'role': 'editor',
+        },
+      ],
+      'teams': [
+        {
+          'name': 'Ops',
+          'member_user_ids': [_editorId],
+        },
+      ],
+      'vaults': [
+        {'vault_id': 'team'},
+      ],
+    },
+    '/api/v1/vaults/team/key-distribution' => {
+      'pending_additions': [
+        if (waiting) {'user_id': _editorId, 'status': 'waiting_for_device'},
+      ],
+    },
+    _ => throw StateError('Unexpected directory request: $path'),
+  };
 }

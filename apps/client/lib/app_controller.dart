@@ -1080,6 +1080,8 @@ class PasswordVaultKeyUnavailableException implements Exception {
   String toString() => currentL10n.passwordVaultKeyNotSyncedYet;
 }
 
+enum VaultScopeFilter { all, personal, team }
+
 typedef HomeVaultHosts = ({
   VaultDescriptor vault,
   List<HostRecord> hosts,
@@ -7449,13 +7451,43 @@ class AppController extends ChangeNotifier {
   /// the only source for edits, credentials, jump routes and connections.
   Object? _homeAccount;
   bool _homeSourceChosen = false;
+  VaultScopeFilter _homeFilter = VaultScopeFilter.all;
+
+  bool get hasHomeTeams =>
+      canMixHomeVaults &&
+      vaults.any(
+        (v) => v.status == 'active' && vaultOrganization(v.id) != null,
+      );
+
+  VaultScopeFilter get homeFilter =>
+      allHomeVaults && hasHomeTeams ? _homeFilter : VaultScopeFilter.all;
+
+  bool homeIncludesVault(String id) => switch (homeFilter) {
+    VaultScopeFilter.all => true,
+    VaultScopeFilter.personal => vaultOrganization(id) == null,
+    VaultScopeFilter.team => vaultOrganization(id) != null,
+  };
+
+  // Filtering reuses the unlocked catalog. It must never switch the active
+  // repository, cancel another Vault's sync, or change write permissions.
+  void filterHomeVaults(VaultScopeFilter filter) {
+    if (!canMixHomeVaults ||
+        workspaceLocked ||
+        stage != ClientStage.workspace) {
+      return;
+    }
+    _homeSourceChosen = true;
+    _homeAccount = (authScopeToken, currentAccountId);
+    _homeFilter = filter;
+    showWorkspacePage(WorkspacePage.hosts);
+  }
 
   void _defaultHomeSource() {
-    if (!_homeSourceChosen && canMixHomeVaults &&
-        vaults.any((v) => v.status == 'active' && vaultOrganization(v.id) != null)) {
+    if (!_homeSourceChosen && hasHomeTeams) {
       _homeAccount = (authScopeToken, currentAccountId);
     }
   }
+
   bool get canMixHomeVaults =>
       vaults.where((v) => v.status == 'active').take(2).length == 2;
   bool get allHomeVaults =>
@@ -7466,6 +7498,9 @@ class AppController extends ChangeNotifier {
   int _homeRequest = 0;
   Object? _homeRefreshScope;
   bool homeVaultsLoading = false;
+  final _loadingHomeVaults = <String>{};
+  bool get visibleHomeVaultsLoading =>
+      homeVaultsLoading && _loadingHomeVaults.any(homeIncludesVault);
   final _homeCatalog = <String, HomeVaultHosts>{};
   final homeVaultFailures = <String>{};
 
@@ -7473,6 +7508,7 @@ class AppController extends ChangeNotifier {
     if (!allHomeVaults) return;
     for (final vault in vaults) {
       if (vault.id == currentVaultId || vault.status != 'active') continue;
+      if (!homeIncludesVault(vault.id)) continue;
       final catalog = _homeCatalog[vault.id];
       if (catalog != null && identical(catalog.vault, vault)) yield catalog;
     }
@@ -7480,7 +7516,9 @@ class AppController extends ChangeNotifier {
 
   Iterable<HomeVaultHosts> get homeVaults sync* {
     final active = activeVault;
-    if (active != null && (!allHomeVaults || active.status == 'active')) {
+    if (active != null &&
+        (!allHomeVaults ||
+            (active.status == 'active' && homeIncludesVault(active.id)))) {
       yield (
         vault: active,
         hosts: hosts,
@@ -7499,13 +7537,18 @@ class AppController extends ChangeNotifier {
     HostRecord displayed,
   ) async {
     final account = _homeAccount;
-    if (!allHomeVaults || !vaults.contains(vault)) return null;
+    if (!allHomeVaults ||
+        !vaults.contains(vault) ||
+        !homeIncludesVault(vault.id)) {
+      return null;
+    }
     if (currentVaultId != vault.id) {
       final token = await selectVaultForOperation(vault.id);
       if (token == null || token != vaultSelectionToken) return null;
     }
     if (!allHomeVaults ||
         account != _homeAccount ||
+        !homeIncludesVault(vault.id) ||
         currentVaultId != vault.id ||
         activeVault?.status != 'active') {
       return null;
@@ -7518,18 +7561,20 @@ class AppController extends ChangeNotifier {
   }
 
   void _clearHomeVaults() {
+    _homeFilter = VaultScopeFilter.all;
     _homeSourceChosen = false;
     _homeRefreshScope = null;
     _homeAccount = null;
     _homeRequest++;
     homeVaultsLoading = false;
+    _loadingHomeVaults.clear();
     homeVaultFailures.clear();
     _homeCatalog.clear();
   }
 
   Future<void> selectHomeVault(String? vaultId) async {
     if (vaultId == null && allHomeVaults) {
-      showWorkspacePage(WorkspacePage.hosts);
+      filterHomeVaults(VaultScopeFilter.all);
       return;
     }
     _clearHomeVaults();
@@ -7568,7 +7613,6 @@ class AppController extends ChangeNotifier {
     );
     homeVaultFailures.clear();
     homeVaultsLoading = true;
-    notifyListeners();
     // A large personal import can take several minutes to catch up. Start
     // organization Vaults first, with at most two independent readers. Keep
     // the display order independent of which reader finishes first.
@@ -7580,6 +7624,10 @@ class AppController extends ChangeNotifier {
               (vaultOrganization(vault.id) != null) == team)
             vault,
     ];
+    _loadingHomeVaults
+      ..clear()
+      ..addAll(pending.map((vault) => vault.id));
+    notifyListeners();
     var index = 0;
     Future<void> readNext() async {
       while (current() && index < pending.length) {
@@ -7596,6 +7644,7 @@ class AppController extends ChangeNotifier {
           _homeCatalog.remove(vault.id);
           homeVaultFailures.add(vault.id);
         }
+        _loadingHomeVaults.remove(vault.id);
         notifyListeners();
       }
     }
@@ -7605,6 +7654,7 @@ class AppController extends ChangeNotifier {
     } finally {
       if (request == _homeRequest && !_controllerDisposed) {
         _homeRefreshScope = null;
+        _loadingHomeVaults.clear();
         homeVaultsLoading = false;
         notifyListeners();
       }

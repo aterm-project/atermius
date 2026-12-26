@@ -10920,6 +10920,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pasteApprovalJson => 'Paste approval JSON';
 
   @override
+  String get vaultScopePersonal => 'Personal';
+
+  @override
   String get personalVault => 'Personal vault';
 
   @override

@@ -209,6 +209,13 @@ void main() {
             await tester.binding.handlePopRoute();
             await tester.pumpAndSettle();
           }
+          await tap('home_scope_team');
+          expect(find.text('Zulu'), findsNothing);
+          expect(find.text('Alpha'), findsOneWidget);
+          await tap('home_scope_personal');
+          expect(find.text('Zulu'), findsOneWidget);
+          expect(find.text('Alpha'), findsNothing);
+          await tap('home_scope_all');
           expect(app.loaded, [team.id]);
           expect(app.currentVaultId, personal.id);
           expect(
@@ -309,6 +316,11 @@ void main() {
       expect(app.loaded, [team.id, imported.id]);
       expect(app.otherHomeVaults.single.vault.id, team.id);
       expect(app.homeVaultsLoading, isTrue);
+      app.filterHomeVaults(VaultScopeFilter.team);
+      expect(app.visibleHomeVaultsLoading, isFalse);
+      expect(app.homeVaults.single.vault.id, team.id);
+      app.filterHomeVaults(VaultScopeFilter.all);
+      expect(app.visibleHomeVaultsLoading, isTrue);
       app.personalGate!.complete();
       await loading;
       expect(app.homeVaults.map((item) => item.vault.id), [
@@ -319,6 +331,21 @@ void main() {
       expect(app.homeVaultsLoading, isFalse);
     },
   );
+
+  test('scope changes reuse the catalog and exclude stale actions', () async {
+    await app.selectHomeVault(null);
+    await app.refreshHomeVaults();
+    app.filterHomeVaults(VaultScopeFilter.personal);
+    expect(app.homeVaults.single.vault.id, personal.id);
+    expect(await app.resolveHomeHost(team, teamHost), isNull);
+    app.filterHomeVaults(VaultScopeFilter.team);
+    expect(app.homeVaults.single.vault.id, team.id);
+    expect(await app.resolveHomeHost(personal, privateHost), isNull);
+    expect(app.currentVaultId, personal.id);
+    await app.selectHomeVault(null);
+    expect(app.homeVaults, hasLength(2));
+    expect(app.loaded, [team.id]);
+  });
 
   test('automatic sync does not supersede the same pending catalog', () async {
     app.gate = Completer<void>();

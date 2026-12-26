@@ -2815,6 +2815,7 @@
   "offlineFirstSync": "オフラインファーストの同期",
   "onlyYourUnlockedDevicesCanRead": "保存されたデータを読み取れるのは、ロックを解除したあなたのデバイスだけです。",
   "pasteApprovalJson": "承認 JSON を貼り付け",
+  "vaultScopePersonal": "個人",
   "personalVault": "個人用保管庫",
   "previouslyTrustedFingerprintSha256": "以前に信頼したフィンガープリント · SHA-256",
   "recoverAccount": "アカウントを復旧",

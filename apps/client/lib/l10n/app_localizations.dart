@@ -17130,6 +17130,12 @@ abstract class AppLocalizations {
   /// **'Paste approval JSON'**
   String get pasteApprovalJson;
 
+  /// No description provided for @vaultScopePersonal.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal'**
+  String get vaultScopePersonal;
+
   /// No description provided for @personalVault.
   ///
   /// In en, this message translates to:

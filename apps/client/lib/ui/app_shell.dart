@@ -17,6 +17,7 @@ import '../terminal/terminal_size_follow.dart';
 import 'cloud_access/cloud_access_common.dart';
 import 'cloud_access/credential_replacement_panel.dart';
 import 'cloud_access/vault_managers_dialog.dart';
+import 'cloud_access/member_directory.dart';
 import 'cloud_access/organizations_page.dart' show CloudAccessAccountCard;
 import 'cloud_access/share_host_dialog.dart' show showCloudShareDialog;
 import 'cloud_access/team_vaults.dart';
@@ -2692,7 +2693,9 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
           return;
         }
       }
-      final matches = quickConnectHostViews(command, app.hosts);
+      final matches = app.page == WorkspacePage.hosts && app.allHomeVaults
+          ? const <HostRecord>[]
+          : quickConnectHostViews(command, app.hosts);
       if (matches.isNotEmpty) {
         final host = await chooseQuickConnectHost(context, matches);
         if (host != null &&
@@ -2702,6 +2705,7 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
           _startTerminalTab(host);
         return;
       }
+      if (!await _chooseHomeWriteVault(context, app) || !mounted) return;
       if (app.activeVault?.canWrite != true) throw StateError(context.l10n.hostsCantBeAddedInThe);
       final vaultId = app.activeVault?.id, accountId = app.session?.accountId;
       HostRecord? saved;
@@ -2746,7 +2750,9 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
         host.username.isEmpty
             ? host.endpoint
             : '${host.username}@${host.endpoint}',
-      app.page == WorkspacePage.hosts && app.allHomeVaults ? 'All' : app.currentVaultName,
+      app.page == WorkspacePage.hosts && app.allHomeVaults
+          ? vaultFilterLabel(context.l10n, app.homeFilter)
+          : app.currentVaultName,
       '${_statusLabel(app.syncDisplayStatus)} · ${context.l10n.pendingCountShort(app.pendingCount)}',
     ].join(' · ');
     return ListenableBuilder(
@@ -4007,9 +4013,9 @@ class _SideNavigation extends StatelessWidget {
                     ),
                     Text(
                       context.l10n.countHosts(
-                        app.hosts.length + (app.page == WorkspacePage.hosts
-                            ? app.otherHomeVaults.fold<int>(0, (n, v) => n + v.hosts.length)
-                            : 0),
+                        app.page == WorkspacePage.hosts && app.allHomeVaults
+                            ? app.homeVaults.fold<int>(0, (n, v) => n + v.hosts.length)
+                            : app.hosts.length,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -4733,7 +4739,7 @@ List<WorkspaceAction> _cloudAccountActions(
     WorkspaceAction.submenu(
       'workspace_menu_vaults',
       all
-          ? 'All'
+          ? vaultFilterLabel(currentL10n, app.homeFilter)
           : active == null
           ? currentL10n.vaults
           : currentL10n.vaultVaultname(teamVaultDisplayName(app, active.id)),
@@ -4749,7 +4755,7 @@ List<WorkspaceAction> _cloudAccountActions(
             'All',
             Icons.layers_outlined,
             () => app.selectHomeVault(null),
-            checked: all,
+            checked: all && app.homeFilter == VaultScopeFilter.all,
           ),
         for (final vault in app.vaults) vaultAction(vault.id),
         for (final pending in app.pendingVaultAccess)
@@ -5145,17 +5151,20 @@ class _HostsPageState extends State<_HostsPage>
     });
   }
 
+  Future<void> _refreshCatalog() async {
+    try {
+      final auth = app.authScopeToken;
+      await _runSyncFromUi(app);
+      if (!mounted || !app.allHomeVaults || app.authScopeToken != auth) return;
+      await app.refreshHomeVaults(manual: true);
+    } catch (error) {
+      if (mounted) _snack(context, app.friendlyError(error), error: true);
+    }
+  }
+
   Future<void> _selectSource(String? vaultId) async {
     try {
-      if (vaultId == null && app.allHomeVaults) {
-        final auth = app.authScopeToken;
-        await _runSyncFromUi(app);
-        if (!mounted || !app.allHomeVaults || app.authScopeToken != auth)
-          return;
-        await app.refreshHomeVaults(manual: true);
-      } else {
-        await app.selectHomeVault(vaultId);
-      }
+      await app.selectHomeVault(vaultId);
     } catch (error) {
       if (mounted) _snack(context, app.friendlyError(error), error: true);
     }
@@ -5227,6 +5236,7 @@ class _HostsPageState extends State<_HostsPage>
     final auth = app.authScopeToken;
     final active = app.activeVault;
     if (active == null) return const SizedBox.shrink();
+    final grouped = !widget.files && app.hasHomeTeams;
     final catalogs = mixed
         ? app.homeVaults.toList()
         : [
@@ -5318,9 +5328,12 @@ class _HostsPageState extends State<_HostsPage>
       ...joinable.keys,
     };
     final canWrite = active.canWrite;
+    final canAdd = mixed && app.homeFilter != VaultScopeFilter.all
+        ? app.vaults.any((v) => v.canWrite && v.status == 'active' && app.homeIncludesVault(v.id))
+        : canWrite;
     final jumpHostRouteIssues = app.jumpHostRouteIssues;
     final hostGroupReferenceIssues = app.hostGroupReferenceIssues;
-    final hostsNeedingGroupRepair = files
+    final hostsNeedingGroupRepair = files || (mixed && !app.homeIncludesVault(active.id))
         ? const <HostRecord>[]
         : app.hostsNeedingGroupRepair;
     final query = _homeSearch.text.trim().toLowerCase();
@@ -5440,7 +5453,7 @@ class _HostsPageState extends State<_HostsPage>
                   ),
                 ),
                 const SizedBox(width: 8),
-                if (!files && app.canMixHomeVaults)
+                if (!files && app.canMixHomeVaults && !grouped)
                   HomeVaultSwitch(app: app, onSelect: _selectSource),
                 HostSortMenu(
                   compact: constraints.maxWidth < 600,
@@ -5455,7 +5468,7 @@ class _HostsPageState extends State<_HostsPage>
             const SizedBox(height: 10),
             HomeAddSharingRow(
               idPrefix: 'cloud',
-              canAddHosts: canWrite,
+              canAddHosts: canAdd,
               onAddHost: (protocol) =>
                   _showCloudHostEditor(context, app, initialProtocol: protocol),
               onLaunchShell: (launch) async {
@@ -5474,6 +5487,8 @@ class _HostsPageState extends State<_HostsPage>
                 crossAxisAlignment: WrapCrossAlignment.center,
                 alignment: WrapAlignment.end,
                 children: [
+                  if (grouped)
+                    HomeVaultSwitch(app: app, onSelect: _selectSource),
                   HomeOrganizations(
                     key: ValueKey((app.authScopeToken, app.currentAccountId)),
                     app: app,
@@ -5482,15 +5497,23 @@ class _HostsPageState extends State<_HostsPage>
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          context.l10n.countHosts(hosts.length),
-                          style: TextStyle(color: context.palette.muted),
+                        IconButton(
+                          key: const ValueKey('home_members'),
+                          tooltip: context.l10n.cloudAccessTabMembers,
+                          onPressed: () => _manageVaultMembers(context, app),
+                          icon: const Icon(Icons.people_alt_outlined, size: 20),
+                        ),
+                        Flexible(
+                          child: Text(
+                            context.l10n.countHosts(hosts.length),
+                            style: TextStyle(color: context.palette.muted),
+                          ),
                         ),
                         IconButton(
                           tooltip: context.l10n.refresh,
                           onPressed: app.homeVaultsLoading
                               ? null
-                              : () => _selectSource(null),
+                              : () => _refreshCatalog(),
                           icon: const Icon(Icons.refresh_rounded, size: 18),
                         ),
                       ],
@@ -5506,11 +5529,11 @@ class _HostsPageState extends State<_HostsPage>
               ),
             ),
             const SizedBox(height: 12),
-            if (mixed && app.homeVaultsLoading)
+            if (mixed && app.visibleHomeVaultsLoading)
               const LinearProgressIndicator(minHeight: 2),
-            if (mixed && app.homeVaultFailures.isNotEmpty)
+            if (mixed && app.homeVaultFailures.any(app.homeIncludesVault))
               Text(
-                '${context.l10n.requestFailed} · ${app.homeVaultFailures.map(app.vaultNameFor).join(', ')}',
+                '${context.l10n.requestFailed} · ${app.homeVaultFailures.where(app.homeIncludesVault).map(app.vaultNameFor).join(', ')}',
                 style: TextStyle(color: context.palette.orange),
               ),
             if (!mixed)
@@ -5658,7 +5681,7 @@ class _HostsPageState extends State<_HostsPage>
                 label: Text(context.l10n.hosts),
               ),
             )
-          else if (visible.isEmpty && !(mixed && app.homeVaultsLoading))
+          else if (visible.isEmpty && !(mixed && app.visibleHomeVaultsLoading))
             _EmptyState(
               icon: Icons.dns_outlined,
               title: hosts.isEmpty
@@ -5666,7 +5689,7 @@ class _HostsPageState extends State<_HostsPage>
                   : context.l10n.noMatchingHosts2,
               action: hosts.isEmpty
                   ? FilledButton.icon(
-                      onPressed: canWrite ? () => _editHost(context) : null,
+                      onPressed: canAdd ? () => _editHost(context) : null,
                       icon: const Icon(Icons.add),
                       label: Text(context.l10n.addYourFirstHost),
                     )
@@ -29200,6 +29223,9 @@ class _VaultMembersDialog extends StatefulWidget {
 }
 
 class _VaultMembersDialogState extends State<_VaultMembersDialog> {
+  VaultScopeFilter _filter = VaultScopeFilter.all;
+  late final _auth = app.authScopeToken;
+  int _revision = 0;
   String? _busyUserId;
   String? _error;
   Timer? _presenceRefreshTimer;
@@ -29292,7 +29318,9 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
 
   String _presenceLine(String userId) {
     if (app.vaultPresenceLoading) return context.l10n.checkingOnlineDevices;
-    if (app.vaultPresenceError != null) return context.l10n.onlineStatusUnavailable;
+    if (app.vaultPresenceError != null) {
+      return context.l10n.onlineStatusUnavailable;
+    }
     final devices = app.vaultPresenceDevices
         .where((item) => item.userId == userId)
         .toList(growable: false);
@@ -29307,7 +29335,10 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
   }
 
   Future<void> _refreshMembers() async {
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _revision++;
+    });
     try {
       await app.refreshVaultMembers();
     } catch (error) {
@@ -29395,7 +29426,10 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
           Icons.person_remove_alt_1_outlined,
           color: context.palette.orange,
         ),
-        title: Text(pending ? context.l10n.revokeInvitation2 : context.l10n.revokeMemberAccess,
+        title: Text(
+          pending
+              ? context.l10n.revokeInvitation2
+              : context.l10n.revokeMemberAccess,
         ),
         content: SizedBox(
           width: appDialogWidth(context, 480),
@@ -29412,7 +29446,8 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
             child: Text(context.l10n.keepAccess),
           ),
           FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: context.palette.orange,
+            style: FilledButton.styleFrom(
+              backgroundColor: context.palette.orange,
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
             icon: const Icon(Icons.person_remove_alt_1_outlined),
@@ -29456,7 +29491,8 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
             child: Text(context.l10n.keepCurrentOwner),
           ),
           FilledButton.icon(
-            style: FilledButton.styleFrom(backgroundColor: context.palette.orange,
+            style: FilledButton.styleFrom(
+              backgroundColor: context.palette.orange,
             ),
             onPressed: () => Navigator.pop(dialogContext, true),
             icon: const Icon(Icons.swap_horiz_rounded),
@@ -29541,6 +29577,16 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
   @override
   Widget build(BuildContext context) {
     final vault = app.activeVault;
+    if (_auth != app.authScopeToken || app.workspaceLocked) {
+      return const SizedBox.shrink();
+    }
+    final directory =
+        app.api != null && CloudAccessService(app).organizationsAvailable;
+    final team = app.vaultOrganization(app.currentVaultId) != null;
+    final showActive =
+        !directory ||
+        _filter == VaultScopeFilter.all ||
+        team == (_filter == VaultScopeFilter.team);
     final canManageMembers = app.canManageVaultMembers(vault);
     final owns = vault?.role == 'owner';
     final managers = vault != null && app.vaultManagersAvailable;
@@ -29561,15 +29607,54 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
         context.l10n.onlineDeviceStatusCouldNotBe('${app.vaultPresenceError}'),
       if (members.isEmpty) '',
     ];
+    final before = [
+      if (directory && showActive)
+        MemberHeading(
+          title: app.currentVaultName,
+          team: team,
+          subtitle: team ? context.l10n.teamVaultsHeading : null,
+        ),
+      if (showActive)
+        for (final notice in notices)
+          if (notice.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Text(
+                context.l10n.noMembersWereReturned,
+                textAlign: TextAlign.center,
+              ),
+            )
+          else
+            _MessageBoxLikeWarning(text: notice),
+    ];
+    final after = <Widget>[
+      if (directory && _filter != VaultScopeFilter.personal)
+        OrganizationMembers(key: ValueKey(('org', _revision)), app: app),
+      if (directory && _filter != VaultScopeFilter.team)
+        for (final other in app.vaults)
+          if (other.id != app.currentVaultId &&
+              other.status == 'active' &&
+              app.vaultOrganization(other.id) == null)
+            OtherVaultMembers(
+              key: ValueKey((other.id, _revision)),
+              app: app,
+              vaultId: other.id,
+            ),
+    ];
+    final count = showActive ? members.length : 0;
+    if (!showActive && after.isEmpty) {
+      after.add(Text(context.l10n.noVaultsFound));
+    }
     return AlertDialog(
       title: Row(
         children: [
           Expanded(
             child: Text(
-              context.l10n.membersCurrentvaultname(app.currentVaultName),
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+              directory
+                  ? context.l10n.cloudAccessTabMembers
+                  : context.l10n.membersCurrentvaultname(app.currentVaultName),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w600),
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
             ),
@@ -29587,203 +29672,177 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
         width: appDialogWidth(context, 580),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 520),
-          child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: notices.length + members.length,
-                        separatorBuilder: (_, index) => index < notices.length
-                            ? const SizedBox(height: 10)
-                            : const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          if (index < notices.length) {
-                            return notices[index].isEmpty
-                                ? Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 24,
-                                    ),
-                                    child: Text(
-                                      context.l10n.noMembersWereReturned,
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  )
-                                : _MessageBoxLikeWarning(text: notices[index]);
-                          }
-                          final member = members[index - notices.length];
-                          final userId = member['user_id']! as String;
-                          final role = member['role']! as String;
-                          final state = member['state']! as String;
-                          final isOwner = role == 'owner';
-                          final isActive = state == 'active';
-                          final isManager =
-                              managers &&
-                              app.isVaultManager(vault.id, userId);
-                          // A manager looks after editors and viewers who
-                          // are not managers, and never themselves.
-                          final actionable =
-                              owns ||
-                              (!isManager && userId != app.currentAccountId);
-                          final invitationDetail = _invitationDetail(member);
-                          final busy =
-                              _busyUserId == userId || app.vaultMembershipBusy;
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                ListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  title: Text(_label(member)),
-                                  subtitle: Text(
-                                    [
-                                      '${_vaultRoleLabel(context, role)} · ${_memberStateLabel(member)}',
-                                      if (isManager)
-                                        context.l10n.vaultManagerBadge,
-                                      if (invitationDetail != null)
-                                        invitationDetail,
-                                      if (isActive) _presenceLine(userId),
-                                    ].join('\n'),
-                                    style: TextStyle(
-                                      color: context.palette.muted,
-                                      height: 1.4,
-                                    ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (directory) ...[
+                VaultScopeSwitch(
+                  prefix: 'members',
+                  value: _filter,
+                  onChanged: (filter) => setState(() => _filter = filter),
+                ),
+                const SizedBox(height: 12),
+              ],
+              Flexible(
+                child: ListView.separated(
+                  key: ValueKey(_filter),
+                  shrinkWrap: true,
+                  itemCount: before.length + count + after.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (context, index) {
+                    if (index < before.length) return before[index];
+                    final offset = index - before.length;
+                    if (offset >= count) return after[offset - count];
+                    final member = members[offset];
+                    final userId = member['user_id']! as String;
+                    final role = member['role']! as String;
+                    final state = member['state']! as String;
+                    final isOwner = role == 'owner';
+                    final isActive = state == 'active';
+                    final isManager =
+                        managers && app.isVaultManager(vault.id, userId);
+                    // A manager looks after editors and viewers who
+                    // are not managers, and never themselves.
+                    final actionable =
+                        owns || (!isManager && userId != app.currentAccountId);
+                    final invitationDetail = _invitationDetail(member);
+                    final busy =
+                        _busyUserId == userId || app.vaultMembershipBusy;
+                    return MemberCard(
+                      key: ValueKey('vault-member-$userId'),
+                      name: _label(member),
+                      subtitle: [
+                        '${_vaultRoleLabel(context, role)} · ${_memberStateLabel(member)}',
+                        if (isManager) context.l10n.vaultManagerBadge,
+                        ?invitationDetail,
+                        if (isActive) _presenceLine(userId),
+                      ].join('\n'),
+                      actions: [
+                        if (canManageMembers && actionable && !isOwner)
+                          const SizedBox(height: 8),
+                        if (canManageMembers &&
+                            actionable &&
+                            !isOwner &&
+                            state != 'revoked')
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            alignment: WrapAlignment.end,
+                            children: [
+                              if (isActive)
+                                OutlinedButton.icon(
+                                  onPressed:
+                                      busy ||
+                                          _membershipChangeBlocked ||
+                                          vault?.canWrite != true
+                                      ? null
+                                      : () => _setRole(
+                                          member,
+                                          role == 'editor'
+                                              ? 'viewer'
+                                              : 'editor',
+                                        ),
+                                  icon: const Icon(Icons.swap_horiz),
+                                  label: Text(
+                                    role == 'editor'
+                                        ? context.l10n.makeViewer
+                                        : context.l10n.makeEditor,
                                   ),
                                 ),
-                                if (canManageMembers &&
-                                    actionable &&
-                                    !isOwner &&
-                                    state != 'revoked')
-                                  Wrap(
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    alignment: WrapAlignment.end,
-                                    children: [
-                                      if (isActive)
-                                        OutlinedButton.icon(
-                                          onPressed:
-                                              busy ||
-                                                  _membershipChangeBlocked ||
-                                                  vault?.canWrite != true
-                                              ? null
-                                              : () => _setRole(
-                                                  member,
-                                                  role == 'editor'
-                                                      ? 'viewer'
-                                                      : 'editor',
-                                                ),
-                                          icon: const Icon(Icons.swap_horiz),
-                                          label: Text(
-                                            role == 'editor'
-                                                ? context.l10n.makeViewer
-                                                : context.l10n.makeEditor,
-                                          ),
-                                        ),
-                                      if (owns &&
-                                          managers &&
-                                          isActive &&
-                                          role == 'editor')
-                                        OutlinedButton.icon(
-                                          key: ValueKey(
-                                            'vault-manager-toggle-$userId',
-                                          ),
-                                          onPressed:
-                                              busy || _membershipChangeBlocked
-                                              ? null
-                                              : () => _setManager(
-                                                  member,
-                                                  !isManager,
-                                                ),
-                                          icon: const Icon(
-                                            Icons.manage_accounts_outlined,
-                                          ),
-                                          label: Text(
-                                            isManager
-                                                ? context
-                                                      .l10n
-                                                      .vaultManagerRemove
-                                                : context.l10n.vaultManagerMake,
-                                          ),
-                                        ),
-                                      if (owns &&
-                                          isActive &&
-                                          const {
-                                            'editor',
-                                            'viewer',
-                                          }.contains(role))
-                                        OutlinedButton.icon(
-                                          onPressed:
-                                              busy ||
-                                                  _membershipChangeBlocked ||
-                                                  vault?.canWrite != true
-                                              ? null
-                                              : () =>
-                                                    _transferOwnership(member),
-                                          style: OutlinedButton.styleFrom(
-                                            foregroundColor: context.palette.orange,
-                                          ),
-                                          icon: const Icon(
-                                            Icons.admin_panel_settings_outlined,
-                                          ),
-                                          label: Text(
-                                            context.l10n.transferOwnership,
-                                          ),
-                                        ),
-                                      OutlinedButton.icon(
-                                        onPressed:
-                                            busy ||
-                                                _membershipChangeBlocked ||
-                                                vault?.canWrite != true
-                                            ? null
-                                            : () => _revoke(member),
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: context.palette.orange,
-                                        ),
-                                        icon: const Icon(
-                                          Icons.person_remove_alt_1_outlined,
-                                        ),
-                                        label: Text(
-                                          isActive
-                                              ? context.l10n.revokeAccess
-                                              : context.l10n.revokeInvitation,
-                                        ),
-                                      ),
-                                    ],
+                              if (owns &&
+                                  managers &&
+                                  isActive &&
+                                  role == 'editor')
+                                OutlinedButton.icon(
+                                  key: ValueKey('vault-manager-toggle-$userId'),
+                                  onPressed: busy || _membershipChangeBlocked
+                                      ? null
+                                      : () => _setManager(member, !isManager),
+                                  icon: const Icon(
+                                    Icons.manage_accounts_outlined,
                                   ),
-                                if (canManageMembers &&
-                                    actionable &&
-                                    !isOwner &&
-                                    state == 'revoked')
-                                  Align(
-                                    alignment: AlignmentDirectional.centerEnd,
-                                    child: TextButton(
-                                      key: ValueKey(
-                                        'vault-replace-credentials-$userId',
-                                      ),
-                                      onPressed: () => unawaited(
-                                        showCredentialReplacementPanel(
-                                          context,
-                                          app: app,
-                                          userId: userId,
-                                          username: _label(member),
-                                          knownVaultIds: {vault!.id},
-                                        ),
-                                      ),
-                                      child: Text(
-                                        context.l10n.credReplaceAction,
-                                      ),
-                                    ),
+                                  label: Text(
+                                    isManager
+                                        ? context.l10n.vaultManagerRemove
+                                        : context.l10n.vaultManagerMake,
                                   ),
-                                if (_busyUserId == userId) ...[
-                                  const SizedBox(height: 8),
-                                  const LinearProgressIndicator(),
-                                ],
-                              ],
+                                ),
+                              if (owns &&
+                                  isActive &&
+                                  const {'editor', 'viewer'}.contains(role))
+                                OutlinedButton.icon(
+                                  onPressed:
+                                      busy ||
+                                          _membershipChangeBlocked ||
+                                          vault?.canWrite != true
+                                      ? null
+                                      : () => _transferOwnership(member),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: context.palette.orange,
+                                  ),
+                                  icon: const Icon(
+                                    Icons.admin_panel_settings_outlined,
+                                  ),
+                                  label: Text(context.l10n.transferOwnership),
+                                ),
+                              OutlinedButton.icon(
+                                onPressed:
+                                    busy ||
+                                        _membershipChangeBlocked ||
+                                        vault?.canWrite != true
+                                    ? null
+                                    : () => _revoke(member),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: context.palette.orange,
+                                ),
+                                icon: const Icon(
+                                  Icons.person_remove_alt_1_outlined,
+                                ),
+                                label: Text(
+                                  isActive
+                                      ? context.l10n.revokeAccess
+                                      : context.l10n.revokeInvitation,
+                                ),
+                              ),
+                            ],
+                          ),
+                        if (canManageMembers &&
+                            actionable &&
+                            !isOwner &&
+                            state == 'revoked')
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: TextButton(
+                              key: ValueKey(
+                                'vault-replace-credentials-$userId',
+                              ),
+                              onPressed: () => unawaited(
+                                showCredentialReplacementPanel(
+                                  context,
+                                  app: app,
+                                  userId: userId,
+                                  username: _label(member),
+                                  knownVaultIds: {vault!.id},
+                                ),
+                              ),
+                              child: Text(context.l10n.credReplaceAction),
                             ),
-                          );
-                        },
-                      ),
+                          ),
+                        if (_busyUserId == userId) ...[
+                          const SizedBox(height: 8),
+                          const LinearProgressIndicator(),
+                        ],
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
       actions: [
-        if (_canTakeOver && app.isActingVaultManager(vault))
+        if (showActive && _canTakeOver && app.isActingVaultManager(vault))
           FilledButton(
             key: const ValueKey('vault-takeover'),
             onPressed: _membershipChangeBlocked ? null : _takeOver,
@@ -29798,7 +29857,6 @@ class _VaultMembersDialogState extends State<_VaultMembersDialog> {
       ],
     );
   }
-
 }
 
 Future<void> _acceptVaultInvitation(
@@ -30391,6 +30449,73 @@ Future<void> mergeCloudHosts(
   }
 }
 
+/// A filter never moves credentials. When the editor would otherwise open
+/// on a hidden Vault, choose a writable destination before loading its data.
+Future<bool> _chooseHomeWriteVault(
+  BuildContext context,
+  AppController app,
+) async {
+  if (app.page != WorkspacePage.hosts ||
+      app.homeFilter == VaultScopeFilter.all ||
+      (app.homeIncludesVault(app.currentVaultId) &&
+          app.activeVault?.canWrite == true)) {
+    return true;
+  }
+  final auth = app.authScopeToken;
+  final filter = app.homeFilter;
+  final options = app.vaults
+      .where(
+        (v) =>
+            v.canWrite && v.status == 'active' && app.homeIncludesVault(v.id),
+      )
+      .toList();
+  if (options.isEmpty) {
+    _snack(context, context.l10n.hostsCantBeAddedInThe, error: true);
+    return false;
+  }
+  final target = await showAppDialog<String>(
+    context: context,
+    builder: (context) => SimpleDialog(
+      title: Text(context.l10n.teamVaultSaveTo),
+      children: [
+        for (final vault in options)
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, vault.id),
+            child: Text(
+              credentialVisibilityVaultMenuLabel(
+                context.l10n,
+                vault,
+                teamVaultDisplayName(app, vault.id),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+  bool current() =>
+      context.mounted &&
+      app.authScopeToken == auth &&
+      app.homeFilter == filter &&
+      app.page == WorkspacePage.hosts;
+  if (target == null || !current() || !app.homeIncludesVault(target)) {
+    return false;
+  }
+  try {
+    final token = await app.selectVaultForOperation(target);
+    return current() &&
+        token != null &&
+        token == app.vaultSelectionToken &&
+        app.currentVaultId == target &&
+        app.activeVault?.canWrite == true &&
+        app.homeIncludesVault(target);
+  } catch (error) {
+    if (context.mounted && current()) {
+      _snack(context, app.friendlyError(error), error: true);
+    }
+    return false;
+  }
+}
+
 /// Returns whether the Host was saved. [existing] may be a view of one of
 /// its protocols: the editor opens on that protocol and the whole Host is
 /// saved. A new Host whose address is already saved can instead add its
@@ -30406,6 +30531,12 @@ Future<bool> _showCloudHostEditor(
   bool chooseVault = true,
   void Function(HostRecord saved)? onSaved,
 }) async {
+  if (existing == null &&
+      chooseVault &&
+      app.homeFilter != VaultScopeFilter.all &&
+      (!await _chooseHomeWriteVault(context, app) || !context.mounted)) {
+    return false;
+  }
   // Exact scope the editor (its groups/hosts/keychain/permissions) belongs to.
   final vaultId = app.activeVault?.id, accountId = app.session?.accountId;
   final api = app.api, selectionGeneration = app.vaultSelectionGeneration;
