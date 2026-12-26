@@ -1099,20 +1099,17 @@ class _TouchKeybarState extends State<TouchKeybar> with WidgetsBindingObserver {
                   ),
               ],
             )
-          : _maybeHorizontalEdgeFade(
-              enabled: iosPhone,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final (spec, width) in _wholeKeys(
-                      specs,
-                      row == 0 && fixed ? firstWidth : width,
-                    ))
-                      SizedBox(width: width, child: spec.child),
-                  ],
-                ),
+          : SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (spec, width) in _wholeKeys(
+                    specs,
+                    row == 0 && fixed ? firstWidth : width,
+                  ))
+                    SizedBox(width: width, child: spec.child),
+                ],
               ),
             );
       if (row == 0 && fixed) {
@@ -1145,33 +1142,6 @@ class _TouchKeybarState extends State<TouchKeybar> with WidgetsBindingObserver {
     }
     final stretch = shown > 0 ? extent / shown : 1.0;
     return [for (final spec in specs) (spec, spec.width * stretch)];
-  }
-
-  static Widget _maybeHorizontalEdgeFade({
-    required bool enabled,
-    required Widget child,
-  }) {
-    if (!enabled) return child;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final totalWidth = constraints.maxWidth;
-        if (!totalWidth.isFinite || totalWidth <= 32) return child;
-        final stop = (12.0 / totalWidth).clamp(0.01, 0.15);
-        return ShaderMask(
-          blendMode: BlendMode.dstIn,
-          shaderCallback: (rect) => LinearGradient(
-            colors: const [
-              Color(0x00FFFFFF),
-              Color(0xFFFFFFFF),
-              Color(0xFFFFFFFF),
-              Color(0x00FFFFFF),
-            ],
-            stops: [0.0, stop, 1.0 - stop, 1.0],
-          ).createShader(rect),
-          child: child,
-        );
-      },
-    );
   }
 
   static Widget _label(String text, {TextDecoration? decoration}) => FittedBox(

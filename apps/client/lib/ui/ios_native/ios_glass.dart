@@ -22,10 +22,7 @@ ImageFilter iosGlassFilter({double sigma = 24}) => ImageFilter.compose(
 bool iosGlassEnabled(BuildContext context) =>
     !(MediaQuery.maybeHighContrastOf(context) ?? false);
 
-/// 通用 Liquid Glass 表面：任意 [shape] 裁剪 + 背景模糊 + 镜面渐变填充 + 柔和投影。
-///
-/// 无描边：玻璃边缘只靠渐变填充顶部的镜面微光与投影区分，不画 rim 线。
-///
+/// 按 [shape] 裁剪，使用均匀的半透明填充、背景模糊和柔和投影。
 /// 自动接入最近的 [BackdropGroup]（导航栏与 TabBar 共享一次背景采样）。
 class IosGlassSurface extends StatelessWidget {
   const IosGlassSurface({
@@ -34,7 +31,6 @@ class IosGlassSurface extends StatelessWidget {
     this.shape = const StadiumBorder(),
     this.sigma = 24,
     this.fill,
-    this.gradient,
     this.highContrastFill,
     this.shadow = true,
     this.shadows,
@@ -45,9 +41,6 @@ class IosGlassSurface extends StatelessWidget {
   final OutlinedBorder shape;
   final double sigma;
   final Color? fill;
-
-  /// 自定义玻璃层渐变填充（如 Tinted Liquid Glass 染色液态玻璃）；未指定时使用 [fill] 叠加镜面微光。
-  final Gradient? gradient;
 
   /// 高对比无障碍模式下的实色回退填充。
   final Color? highContrastFill;
@@ -68,25 +61,8 @@ class IosGlassSurface extends StatelessWidget {
     final decorated = DecoratedBox(
       decoration: ShapeDecoration(
         shape: shape,
-        gradient: glass
-            ? (gradient ??
-                  LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color.alphaBlend(
-                        Colors.white.withValues(alpha: c.isDark ? 0.08 : 0.20),
-                        effectiveFill,
-                      ),
-                      Color.alphaBlend(
-                        Colors.white.withValues(alpha: c.isDark ? 0.04 : 0.0),
-                        effectiveFill,
-                      ),
-                    ],
-                  ))
-            : null,
         color: glass
-            ? null
+            ? effectiveFill
             : (highContrastFill ??
                   (c.isDark
                       ? const Color(0xFF1C1C1E)
@@ -133,7 +109,6 @@ class IosGlassCapsule extends StatelessWidget {
     this.padding,
     this.sigma = 24,
     this.fill,
-    this.gradient,
     this.highContrastFill,
     this.shadow = true,
     this.shadows,
@@ -144,7 +119,6 @@ class IosGlassCapsule extends StatelessWidget {
   final EdgeInsetsGeometry? padding;
   final double sigma;
   final Color? fill;
-  final Gradient? gradient;
   final Color? highContrastFill;
   final bool shadow;
   final List<BoxShadow>? shadows;
@@ -153,7 +127,6 @@ class IosGlassCapsule extends StatelessWidget {
   Widget build(BuildContext context) => IosGlassSurface(
     sigma: sigma,
     fill: fill,
-    gradient: gradient,
     highContrastFill: highContrastFill,
     shadow: shadow,
     shadows: shadows,

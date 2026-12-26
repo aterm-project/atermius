@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('retired group colors display consistently in every picker', () {
-    for (final old in [0x81C784, 0x4DB6AC, 0x00FF00]) {
+    for (final old in [0x81C784, 0x4DB6AC, 0x00FF00, 0x4FC3F7]) {
       final display = groupDisplayColor(old);
       expect(groupColorOptions, isNot(contains(old)));
       expect(groupColorOptions, contains(display));

@@ -16254,7 +16254,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get themeAccentTitle => '配色';
 
   @override
-  String get themeAccentOcean => 'オーシャンブルー';
+  String get themeAccentOcean => 'インディゴ';
 
   @override
   String get themeAccentViolet => 'バイオレット';

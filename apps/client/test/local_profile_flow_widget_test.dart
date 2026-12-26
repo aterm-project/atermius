@@ -1194,7 +1194,7 @@ void main() {
       var groups = await activeRepository!.listGroups();
       expect(groups, hasLength(1));
       expect(groups.single.group.name, rootName);
-      expect(groups.single.group.color, 0x4FC3F7);
+      expect(groups.single.group.color, 0x5846C8);
       final root = groups.single;
       expect(root.defaultCredentialId, defaultCredential.id);
 

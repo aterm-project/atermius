@@ -27512,7 +27512,7 @@ abstract class AppLocalizations {
   /// Theme settings: color scheme and wallpaper color overlay.
   ///
   /// In en, this message translates to:
-  /// **'Ocean blue'**
+  /// **'Indigo'**
   String get themeAccentOcean;
 
   /// Theme settings: color scheme and wallpaper color overlay.

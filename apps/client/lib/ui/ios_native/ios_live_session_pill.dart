@@ -12,7 +12,7 @@ import 'ios_tokens.dart';
 /// 与灵动岛 Live Activity **Tinted Liquid Glass 染色液态玻璃** 规范。
 ///
 /// - 高度 54pt（横屏紧凑 44pt），位于底部悬浮玻璃 TabBar 上方 8pt。
-/// - 海蓝/琥珀染色毛玻璃底 + 1.1pt 高光染色镜面描边 + 彩色环境辉光投影，与下方中性灰 TabBar 形成鲜明层次。
+/// - 使用单色半透明填充区分会话状态。
 /// - 点按主体：回到 [currentId] 对应的终端会话（不断连）。
 /// - 点按右侧 `+N / ⌃`、长按或上滑：展开会话切换 Sheet（[onShowSwitcher]）。
 class IosLiveSessionPill extends StatelessWidget {
@@ -50,7 +50,7 @@ class IosLiveSessionPill extends StatelessWidget {
         !active.isConnected &&
         (connectingIds.contains(active.id) || active.status == 'connecting');
 
-    // 状态主题强调色：在线蓝 / 握手琥珀橙 / 断开品牌色。
+    // 状态主题强调色：在线紫 / 握手琥珀橙 / 断开品牌色。
     final Color accent = active.isConnected
         ? c.online
         : isConnecting
@@ -62,55 +62,10 @@ class IosLiveSessionPill extends StatelessWidget {
         ? Color.lerp(c.warning, const Color(0xFF8F4900), 0.38)!
         : accent;
 
-    // 染色毛玻璃渐变底色（不再复用中性暗灰 c.glassFill）。
-    final Gradient glassGradient = c.isDark
-        ? LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color.alphaBlend(
-                accent.withValues(alpha: 0.34),
-                isConnecting
-                    ? const Color(0xDB22190B)
-                    : const Color(0xDB0D1D34),
-              ),
-              Color.alphaBlend(
-                accent.withValues(alpha: 0.18),
-                isConnecting
-                    ? const Color(0xDB1C1610)
-                    : const Color(0xDB101B2A),
-              ),
-            ],
-          )
-        : LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color.alphaBlend(
-                accent.withValues(alpha: 0.20),
-                isConnecting
-                    ? const Color(0xF0FFFDF9)
-                    : const Color(0xF0FFFFFF),
-              ),
-              Color.alphaBlend(
-                accent.withValues(alpha: 0.10),
-                isConnecting
-                    ? const Color(0xF0FBF7EF)
-                    : const Color(0xF0F4F8FF),
-              ),
-            ],
-          );
-
-    // 高对比无障碍模式同样采用清晰的染色实底。
-    final Color highContrastFill = c.isDark
-        ? Color.alphaBlend(
-            accent.withValues(alpha: 0.36),
-            isConnecting ? const Color(0xFF211709) : const Color(0xFF0A1A32),
-          )
-        : Color.alphaBlend(
-            accent.withValues(alpha: 0.22),
-            isConnecting ? const Color(0xFFFFF8EC) : const Color(0xFFF0F6FF),
-          );
+    final fill = Color.alphaBlend(
+      accent.withValues(alpha: c.isDark ? .16 : .08),
+      c.cell,
+    );
 
     final extraCount = live.length - 1;
     final subtitle = subtitles[active.id] ?? active.status;
@@ -144,8 +99,8 @@ class IosLiveSessionPill extends StatelessWidget {
           child: IosGlassCapsule(
             height: pillHeight,
             sigma: 28,
-            gradient: glassGradient,
-            highContrastFill: highContrastFill,
+            fill: fill.withValues(alpha: .92),
+            highContrastFill: fill,
             shadows: [
               BoxShadow(
                 color: accent.withValues(alpha: c.isDark ? 0.32 : 0.20),
@@ -319,7 +274,7 @@ class IosLiveSessionPill extends StatelessWidget {
   }
 }
 
-/// 左侧实色渐变圆形终端徽章 + 右下角双圈状态光环信标。
+/// 左侧实色圆形终端徽章 + 右下角双圈状态光环信标。
 class _LiveTerminalOrb extends StatelessWidget {
   const _LiveTerminalOrb({
     required this.size,
@@ -341,8 +296,6 @@ class _LiveTerminalOrb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final topColor = Color.lerp(accent, Colors.white, isDark ? 0.18 : 0.12)!;
-    final bottomColor = Color.lerp(accent, Colors.black, isDark ? 0.10 : 0.14)!;
     final onBadgeBrightness = ThemeData.estimateBrightnessForColor(accent);
     final glyphColor = onBadgeBrightness == Brightness.light
         ? (isConnecting ? const Color(0xFF2B1500) : const Color(0xFF082449))
@@ -357,11 +310,7 @@ class _LiveTerminalOrb extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [topColor, bottomColor],
-                ),
+                color: accent,
                 boxShadow: [
                   BoxShadow(
                     color: accent.withValues(alpha: isDark ? 0.42 : 0.28),

@@ -169,7 +169,7 @@ class HomeAddSharingRow extends StatelessWidget {
         ),
         child: DecoratedBox(
           decoration: ShapeDecoration(
-            color: palette.accentText,
+            color: palette.actionFill,
             shape: addShape,
           ),
           child: Padding(
@@ -177,12 +177,12 @@ class HomeAddSharingRow extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.add, size: 18, color: palette.onAccentText),
+                Icon(Icons.add, size: 18, color: palette.onActionFill),
                 const SizedBox(width: 6),
                 Text(
                   l10n.homeAddButton,
                   style: TextStyle(
-                    color: palette.onAccentText,
+                    color: palette.onActionFill,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -190,7 +190,7 @@ class HomeAddSharingRow extends StatelessWidget {
                 Icon(
                   Icons.arrow_drop_down,
                   size: 18,
-                  color: palette.onAccentText,
+                  color: palette.onActionFill,
                 ),
               ],
             ),

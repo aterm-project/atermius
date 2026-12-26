@@ -549,17 +549,6 @@ class _ThrowPainter extends CustomPainter {
     if (ripple != null && rippleStrength > 0) {
       // Where the tab left: rings that widen and fade for as long as the
       // other window is starting.
-      canvas.drawCircle(
-        path.exit,
-        46,
-        Paint()
-          ..shader = RadialGradient(
-            colors: [
-              color.withValues(alpha: .20 * rippleStrength),
-              color.withValues(alpha: 0),
-            ],
-          ).createShader(Rect.fromCircle(center: path.exit, radius: 46)),
-      );
       for (final shift in const [0.0, .5]) {
         final phase = (ripple + shift) % 1;
         canvas.drawCircle(

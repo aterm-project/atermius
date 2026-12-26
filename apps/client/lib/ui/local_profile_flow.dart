@@ -127,7 +127,6 @@ import '../import/termius_keychain_bridge.dart';
 import 'termius_transfer_dialog.dart';
 import 'app_theme.dart';
 import 'apple_hig.dart';
-import 'surfaces.dart';
 import 'home_sidebar.dart';
 import 'host_editor_panel.dart';
 import 'multi_protocol_dialogs.dart';
@@ -7004,7 +7003,7 @@ _showMessage(
     if (active == null) return body;
     if (isIosPhone(context)) return _iosHomeShell(context, active);
     final termius = _termiusTransferAction();
-    return AmbientCanvas(
+    return SizedBox.expand(
       child: LayoutBuilder(
         builder: (context, constraints) => HomeSidebarFrame(
           layout: homeSidebarLayoutFor(constraints.maxWidth),

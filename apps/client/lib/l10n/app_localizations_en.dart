@@ -17290,7 +17290,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get themeAccentTitle => 'Color scheme';
 
   @override
-  String get themeAccentOcean => 'Ocean blue';
+  String get themeAccentOcean => 'Indigo';
 
   @override
   String get themeAccentViolet => 'Violet';

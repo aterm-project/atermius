@@ -3047,9 +3047,7 @@ _snack(context, context.l10n.theCurrentWindowLayoutForThis);
 
       final currentPage = workspacePage(null);
       final scaffold = Scaffold(
-        // Faint accent glows on the canvas give the glass bars something
-        // to refract (skipped under a wallpaper).
-        body: AmbientCanvas(
+        body: SizedBox.expand(
           child: WallpaperStatusBar(
           backgroundColor: chromeSurface.backgroundColor,
           terminalBackground: chromeSurface.terminalBackground,
@@ -3953,12 +3951,12 @@ class _SideNavigation extends StatelessWidget {
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
-                    color: context.palette.lime,
+                    color: context.palette.actionFill,
                     borderRadius: BorderRadius.circular(density.radiusMd),
                   ),
                   child: Icon(
                     Icons.terminal_rounded,
-                    color: context.palette.onAccentText,
+                    color: context.palette.onActionFill,
                     size: 22,
                   ),
                 ),
@@ -4099,7 +4097,7 @@ class _SideNavigation extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: selected
-                              ? context.palette.navigationSelection
+                              ? context.palette.accent
                               : Colors.transparent,
                           borderRadius: BorderRadius.circular(itemRadius),
                         ),
@@ -4116,7 +4114,7 @@ class _SideNavigation extends StatelessWidget {
                                 item.icon,
                                 size: 19,
                                 color: selected
-                                    ? context.palette.accentText
+                                    ? context.palette.onAccent
                                     : homeNavigationColor(
                                         context.palette,
                                         item.icon,
@@ -4136,7 +4134,7 @@ class _SideNavigation extends StatelessWidget {
                                     fontSize: 13,
                                     height: 1.15,
                                     color: selected
-                                        ? context.palette.text
+                                        ? context.palette.onAccent
                                         : context.palette.navigationLabel,
                                     fontWeight: selected
                                         ? FontWeight.w600
@@ -7342,17 +7340,7 @@ class _GroupCard extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Ink(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color.alphaBlend(color.withValues(alpha: .12), fillColor),
-                  fillColor,
-                ],
-                stops: const [0, .6],
-              ),
-            ),
+            color: color.withValues(alpha: .06),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(14, 14, 6, 12),
               child: Column(

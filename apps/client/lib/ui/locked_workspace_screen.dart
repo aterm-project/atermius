@@ -240,7 +240,7 @@ class _LockedWorkspaceScreenState extends State<LockedWorkspaceScreen> {
     );
 
     return Scaffold(
-      body: AmbientCanvas(
+      body: SizedBox.expand(
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) => SingleChildScrollView(

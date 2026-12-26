@@ -15425,7 +15425,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get themeAccentTitle => '配色';
 
   @override
-  String get themeAccentOcean => '海洋蓝';
+  String get themeAccentOcean => '靛蓝';
 
   @override
   String get themeAccentViolet => '暮光紫';

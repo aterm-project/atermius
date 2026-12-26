@@ -17320,7 +17320,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get themeAccentTitle => 'Цветовая схема';
 
   @override
-  String get themeAccentOcean => 'Океан';
+  String get themeAccentOcean => 'Индиго';
 
   @override
   String get themeAccentViolet => 'Фиалка';

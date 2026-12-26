@@ -47,24 +47,11 @@ class AuthFlow extends StatefulWidget {
 
   final AppController controller;
 
-  /// The main window paints the same glow behind the caption and mode menu.
-  static BoxDecoration? background(BuildContext context) {
-    if (wallpaperWindowActive(context)) return null;
-    final palette = context.palette;
-    final glow = palette.isDark
-        ? const Color(0xFF193061).withValues(alpha: .34)
-        : palette.accentContainer.withValues(alpha: .6);
-    return BoxDecoration(
-      gradient: RadialGradient(
-        center: const Alignment(-0.72, -0.7),
-        radius: 1.1,
-        colors: [
-          Color.alphaBlend(glow, palette.background),
-          palette.background,
-        ],
-      ),
-    );
-  }
+  /// The sign-in form and the window caption share a solid canvas.
+  static BoxDecoration? background(BuildContext context) =>
+      wallpaperWindowActive(context)
+      ? null
+      : BoxDecoration(color: context.palette.background);
 
   /// Overrides browser detection for the insecure-connection option, whose
   /// wording and abilities differ in a browser.

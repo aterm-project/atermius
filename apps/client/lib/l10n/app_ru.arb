@@ -4627,7 +4627,7 @@
   "cvDatabaseEncryptionGuide": "Порядок действий, резервная копия ключа и ограничения: {path}",
   "cvDatabaseEncryptedAtRest": "База данных зашифрована на диске (SQLCipher)",
   "themeAccentTitle": "Цветовая схема",
-  "themeAccentOcean": "Океан",
+  "themeAccentOcean": "Индиго",
   "themeAccentViolet": "Фиалка",
   "themeAccentRose": "Роза",
   "themeAccentAmber": "Янтарь",

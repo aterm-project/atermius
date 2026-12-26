@@ -468,8 +468,8 @@ class _SettingsScaffoldState extends State<SettingsScaffold> {
                                   'settings_category_${section.id}',
                                 ),
                                 selected: section.id == _selectedId,
-                                selectedColor: palette.text,
-                                selectedTileColor: palette.navigationSelection,
+                                selectedColor: palette.onAccent,
+                                selectedTileColor: palette.accent,
                                 shape: appleSquircleBorder(
                                   BorderRadius.circular(rowRadius),
                                   platform: platform,
@@ -484,7 +484,7 @@ class _SettingsScaffoldState extends State<SettingsScaffold> {
                                         section.icon,
                                         size: density.iconMd,
                                         color: section.id == _selectedId
-                                            ? palette.accentText
+                                            ? palette.onAccent
                                             : section.iconColor(palette),
                                       ),
                                 minLeadingWidth: apple ? 28 : density.iconMd,
@@ -541,7 +541,7 @@ class _SettingsCategoryIconBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = _settingsPaletteOf(context);
-    final iconColor = selected ? palette.accentText : tone ?? palette.muted;
+    final iconColor = selected ? palette.onAccent : tone ?? palette.muted;
     final fillColor = iconColor.withValues(alpha: palette.isDark ? .14 : .09);
     return Center(
       widthFactor: 1,

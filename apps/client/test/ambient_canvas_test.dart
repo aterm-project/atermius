@@ -1,6 +1,5 @@
-// The canvas glow is switched off under a whole-window wallpaper. That must
-// only empty the glow layer: what is shown above it (the whole workspace
-// body) keeps its State when the wallpaper is set, removed or re-laid out.
+// Check that the window stays flat and keeps the workspace mounted as
+// wallpaper and accessibility settings change.
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -63,31 +62,10 @@ Future<void> _setMode(
   WallpaperLayoutMode mode,
 ) => _step(tester, () async => wallpaper.setMode(mode));
 
-class _Probe extends StatefulWidget {
-  const _Probe();
-  @override
-  State<_Probe> createState() => _ProbeState();
-}
-
-class _ProbeState extends State<_Probe> {
-  @override
-  Widget build(BuildContext context) => const SizedBox.expand();
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Finder glow() => find.descendant(
-    of: find.byType(AmbientCanvas),
-    matching: find.byWidgetPredicate(
-      (widget) =>
-          widget is DecoratedBox &&
-          widget.decoration is BoxDecoration &&
-          (widget.decoration as BoxDecoration).gradient is RadialGradient,
-    ),
-  );
-
-  testWidgets('the canvas glow comes and goes without re-parenting its child', (
+  testWidgets('navigation uses a single fill with and without wallpaper', (
     tester,
   ) async {
     final wallpaper = await _wallpaper(tester);
@@ -105,37 +83,36 @@ void main() {
             );
           },
         ),
-        home: const Scaffold(body: AmbientCanvas(child: _Probe())),
+        home: const Scaffold(body: GlassSurface(child: SizedBox.expand())),
       ),
     );
-    final state = tester.state(find.byType(_Probe));
-    final size = tester.getSize(find.byType(_Probe));
-    expect(size, tester.getSize(find.byType(Scaffold)));
-    expect(glow(), findsNWidgets(2));
-
-    Future<void> expectKept({required bool glowing}) async {
+    Future<void> expectFlat() async {
       await tester.pumpAndSettle();
-      expect(tester.state(find.byType(_Probe)), same(state));
-      expect(tester.getSize(find.byType(_Probe)), size);
-      expect(glow(), glowing ? findsNWidgets(2) : findsNothing);
+      final surface = find.byType(GlassSurface);
+      final box = find
+          .descendant(of: surface, matching: find.byType(DecoratedBox))
+          .first;
+      final decoration =
+          tester.widget<DecoratedBox>(box).decoration as BoxDecoration;
+      expect(decoration.gradient, isNull);
+      expect(decoration.color!.a, highContrast ? 1 : lessThan(1));
     }
 
-    // Choosing an image: the wallpaper takes the place of the glow.
+    await expectFlat();
     await _setImage(tester, wallpaper);
-    await expectKept(glowing: false);
-    // "Follow splits" leaves the window canvas without an image again.
+    await expectFlat();
     await _setMode(tester, wallpaper, WallpaperLayoutMode.panes);
-    await expectKept(glowing: true);
+    await expectFlat();
     await _setMode(tester, wallpaper, WallpaperLayoutMode.window);
-    await expectKept(glowing: false);
+    await expectFlat();
     await _step(tester, wallpaper.reset);
-    await expectKept(glowing: true);
+    await expectFlat();
 
-    // High contrast drops the glow as well.
+    // High contrast makes the same fill opaque.
     rebuild(() => highContrast = true);
-    await expectKept(glowing: false);
+    await expectFlat();
     rebuild(() => highContrast = false);
-    await expectKept(glowing: true);
+    await expectFlat();
     await _step(tester, () => wallpaper.debugIdle);
   });
 
@@ -177,6 +154,15 @@ void main() {
       Future<void> expectKept() async {
         await tester.pumpAndSettle();
         expect(appearance, findsOneWidget);
+        expect(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is DecoratedBox &&
+                widget.decoration is BoxDecoration &&
+                (widget.decoration as BoxDecoration).gradient != null,
+          ),
+          findsNothing,
+        );
         expect(tester.element(appearance), same(page));
         expect(tester.state(find.byType(SettingsScaffold)), same(state));
       }

@@ -4627,7 +4627,7 @@
   "cvDatabaseEncryptionGuide": "手順・鍵のバックアップ・制限：{path}",
   "cvDatabaseEncryptedAtRest": "データベースは保存時に暗号化されています（SQLCipher）",
   "themeAccentTitle": "配色",
-  "themeAccentOcean": "オーシャンブルー",
+  "themeAccentOcean": "インディゴ",
   "themeAccentViolet": "バイオレット",
   "themeAccentRose": "ローズ",
   "themeAccentAmber": "アンバー",

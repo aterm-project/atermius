@@ -236,16 +236,7 @@ class StatusHero extends StatelessWidget {
         return DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: radius,
-            color: fill,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Color.alphaBlend(tone.withValues(alpha: .16), fill),
-                fill,
-              ],
-              stops: const [0, .75],
-            ),
+            color: palette.tinted(tone, base: fill, strength: .06),
           ),
           child: Padding(
             padding: EdgeInsets.all(narrow ? 16 : 22),

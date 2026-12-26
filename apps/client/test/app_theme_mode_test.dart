@@ -99,6 +99,22 @@ void main() {
           expect(theme.colorScheme.primary, p.accent);
           expect(theme.colorScheme.secondary, p.accentText);
           expect(theme.colorScheme.tertiary, p.complement);
+          expect(
+            _contrast(p.actionFill, p.onActionFill),
+            greaterThanOrEqualTo(4.5),
+          );
+          for (final ink in [
+            p.accentText,
+            p.accentSoft,
+            p.info,
+            p.hostBlue,
+            p.actionFill,
+          ]) {
+            expect(
+              HSLColor.fromColor(ink).hue,
+              isNot(inInclusiveRange(185, 230)),
+            );
+          }
           expect({
             p.accentText,
             p.complement,

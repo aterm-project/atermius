@@ -4627,7 +4627,7 @@
   "cvDatabaseEncryptionGuide": "操作步骤、密钥备份与限制见：{path}",
   "cvDatabaseEncryptedAtRest": "数据库已静态加密（SQLCipher）",
   "themeAccentTitle": "配色",
-  "themeAccentOcean": "海洋蓝",
+  "themeAccentOcean": "靛蓝",
   "themeAccentViolet": "暮光紫",
   "themeAccentRose": "玫瑰红",
   "themeAccentAmber": "琥珀橙",

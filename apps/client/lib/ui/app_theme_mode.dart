@@ -515,7 +515,7 @@ class _AccentSwatch extends StatelessWidget {
       children: [
         Positioned(
           right: 0,
-          child: CircleAvatar(radius: 7, backgroundColor: scheme.complement),
+          child: CircleAvatar(radius: 7, backgroundColor: scheme.actionFill),
         ),
         DecoratedBox(
           decoration: BoxDecoration(

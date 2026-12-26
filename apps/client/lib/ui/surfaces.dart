@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'app_density.dart';
 import 'app_theme.dart';
 import 'apple_hig.dart';
-import 'wallpaper.dart' show wallpaperWindowActive;
 
 // Atermius surface system (2026-11-26).
 //
@@ -173,9 +172,8 @@ ImageFilter appGlassFilter({double sigma = 26}) => ImageFilter.compose(
 );
 
 /// Translucent blurred surface for the navigation layer (bars, sidebars,
-/// floating panels). No outline: the edge is a light sheen across the top of
-/// the fill and, when [elevated], a soft shadow. With glass off (high
-/// contrast) it is a plain opaque block of [tint].
+/// floating panels). One even fill over the blur, with a soft shadow for
+/// [elevated] panels. High contrast uses the opaque [tint].
 class GlassSurface extends StatelessWidget {
   const GlassSurface({
     super.key,
@@ -223,22 +221,7 @@ class GlassSurface extends StatelessWidget {
     final rounded = borderRadius != BorderRadius.zero;
     final decoration = BoxDecoration(
       borderRadius: rounded ? borderRadius : null,
-      color: glass ? null : base,
-      gradient: glass
-          ? LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color.alphaBlend(
-                  Colors.white.withValues(alpha: dark ? .075 : .32),
-                  base.withValues(alpha: base.a * alpha),
-                ),
-                base.withValues(alpha: base.a * alpha),
-                base.withValues(alpha: base.a * math.min(1, alpha + .04)),
-              ],
-              stops: const [0, .42, 1],
-            )
-          : null,
+      color: glass ? base.withValues(alpha: base.a * alpha) : base,
     );
     body = DecoratedBox(decoration: decoration, child: body);
     if (glass) {
@@ -307,72 +290,6 @@ List<BoxShadow> appFloatingShadow(AppPalette palette) => [
     offset: const Offset(0, 1),
   ),
 ];
-
-/// A primary and a secondary glow on the window canvas so glass above it has
-/// color to refract even without a wallpaper. A wallpaper, when shown, is
-/// left exactly as the person chose it.
-///
-/// The slot structure is fixed: the glow layer is emptied, never removed, so
-/// setting or removing the wallpaper (or a contrast change) keeps the State
-/// of everything under [child].
-class AmbientCanvas extends StatelessWidget {
-  const AmbientCanvas({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!shouldUseGlass(context) || wallpaperWindowActive(context)) {
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          const IgnorePointer(child: SizedBox.expand()),
-          child,
-        ],
-      );
-    }
-    final palette = context.palette;
-    final dark = palette.isDark;
-    final secondary = palette.complement;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        IgnorePointer(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: RadialGradient(
-                center: const Alignment(-0.85, -0.9),
-                radius: 1.2,
-                colors: [
-                  palette.accent.withValues(alpha: dark ? .24 : .12),
-                  palette.accent.withValues(alpha: dark ? .09 : .05),
-                  palette.accent.withValues(alpha: 0),
-                ],
-                stops: const [0, .45, 1],
-              ),
-            ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0.9, 0.85),
-                  radius: 1.1,
-                  colors: [
-                    secondary.withValues(alpha: dark ? .085 : .075),
-                    palette.tools.withValues(alpha: dark ? .055 : .035),
-                    palette.tools.withValues(alpha: 0),
-                  ],
-                  stops: const [0, .55, 1],
-                ),
-              ),
-              child: const SizedBox.expand(),
-            ),
-          ),
-        ),
-        child,
-      ],
-    );
-  }
-}
 
 /// Rounded block shape: a continuous squircle on Apple platforms, circular
 /// corners elsewhere.

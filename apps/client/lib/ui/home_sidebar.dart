@@ -517,7 +517,7 @@ class _HomeSidebarItem extends StatelessWidget {
         icon,
         size: 18,
         color: selected
-            ? palette.accentText
+            ? palette.onAccent
             : homeNavigationColor(palette, icon),
       ),
     );
@@ -535,7 +535,7 @@ class _HomeSidebarItem extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13,
                 height: 1.15,
-                color: selected ? palette.text : palette.navigationLabel,
+                color: selected ? palette.onAccent : palette.navigationLabel,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               ),
             ),
@@ -556,7 +556,7 @@ class _HomeSidebarItem extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 10,
-                color: selected ? palette.text : palette.navigationLabel,
+                color: selected ? palette.onAccent : palette.navigationLabel,
               ),
             ),
           ),
@@ -569,7 +569,7 @@ class _HomeSidebarItem extends StatelessWidget {
     final pillShape = appleSquircleBorder(itemRadius, platform: platform);
     final hitShape = appleSquircleBorder(itemRadius, platform: platform);
     final pillColor = selected
-        ? palette.navigationSelection
+        ? palette.accent
         : Colors.transparent;
     final tile = Padding(
       padding: EdgeInsets.symmetric(horizontal: rowInset, vertical: 1.5),

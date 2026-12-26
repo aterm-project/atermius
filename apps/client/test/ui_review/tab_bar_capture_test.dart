@@ -193,7 +193,7 @@ Widget _shell({
             ),
           )
         : Scaffold(
-      body: AmbientCanvas(
+      body: SizedBox.expand(
         child: Column(
           children: [
             WorkspaceTabBar(

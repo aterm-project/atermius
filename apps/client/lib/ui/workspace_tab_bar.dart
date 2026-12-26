@@ -64,7 +64,7 @@ class WorkspaceTab {
 
   /// The tab's connection waits on the user (an SSH host key review shown in
   /// its own pane). The tab is not selected for it; the dot where a connected
-  /// tab shows in blue turns yellow instead.
+  /// tab shows in indigo turns yellow instead.
   final bool needsAttention;
   final String? status;
   final bool isFile, canDetach, canOpenFiles;
