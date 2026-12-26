@@ -7,6 +7,7 @@ import '../../cloud/cloud_access_service.dart';
 import '../../l10n/l10n.dart';
 import '../app_theme.dart';
 import 'cloud_access_common.dart';
+import 'organization_dialog.dart';
 
 class OrganizationActivityPage extends StatefulWidget {
   const OrganizationActivityPage({
@@ -72,9 +73,11 @@ class _OrganizationActivityPageState extends State<OrganizationActivityPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final muted = TextStyle(color: context.palette.muted, fontSize: 12);
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.orgManageActivity)),
+    return OrganizationDialog(
+      title: l10n.orgManageActivity,
+      icon: Icons.history_rounded,
       body: ListView(
+        shrinkWrap: true,
         padding: const EdgeInsets.all(16),
         children: [
           if (loaded && events.isEmpty)
@@ -97,8 +100,7 @@ class _OrganizationActivityPageState extends State<OrganizationActivityPage> {
                     context,
                     event['occurred_at'] as String?,
                   ),
-                  if (event['role'] != null)
-                    _role(context, '${event['role']}'),
+                  if (event['role'] != null) _role(context, '${event['role']}'),
                   // The sentence of a grant names who, not which Vault.
                   if ('${event['action']}'.startsWith('org.grant_') &&
                       event['vault_id'] != null)

@@ -126,7 +126,7 @@ void _screen(
                 tester,
                 app,
                 service,
-                opener ?? tester.element(find.byType(Scaffold).first),
+                opener ?? tester.element(find.byType(Material).first),
               ),
       );
       app.api!.close();

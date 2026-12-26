@@ -4,6 +4,8 @@ import 'dart:async';
 import 'package:aterm_client/cloud/cloud_access_service.dart';
 import 'package:aterm_client/domain/vault_managers.dart';
 import 'package:aterm_client/l10n/l10n.dart';
+import 'package:aterm_client/ui/app_shell.dart';
+import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/ui/cloud_access/credential_replacement_panel.dart';
 import 'package:aterm_client/domain/credential_replacement.dart';
 import 'package:aterm_client/domain/models.dart';
@@ -65,7 +67,7 @@ void _screen(
                 tester,
                 app,
                 service,
-                opener ?? tester.element(find.byType(Scaffold).first),
+                opener ?? tester.element(find.byType(Material).first),
               ),
       );
       app.api!.close();
@@ -120,6 +122,19 @@ void main() {
   Widget detail(CloudAccessService s) =>
       OrganizationDetailPage(service: s, orgId: orgId);
   _screen('org', page: detail);
+  _screen(
+    'org_from_home',
+    page: (service) {
+      service.app.page = WorkspacePage.hosts;
+      return AppShell(controller: service.app);
+    },
+    act: (tester, app, service, context) async {
+      await tapShown(tester, find.byKey(const ValueKey('home_organizations')));
+      expect(find.byType(OrganizationDetailPage), findsOneWidget);
+      expect(find.byKey(const ValueKey('organization-dialog')), findsOneWidget);
+      expect(find.byType(AppShell), findsOneWidget);
+    },
+  );
   _screen('org_2', page: detail, act: (t, a, s, c) => _scroll(t, 600));
   _screen('org_3', page: detail, act: (t, a, s, c) => _scroll(t, 3000));
   _screen(

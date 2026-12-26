@@ -17,6 +17,7 @@ import '../app_notice.dart';
 import '../app_theme.dart';
 import 'cloud_access_common.dart';
 import 'organization_activity.dart';
+import 'organization_dialog.dart';
 import 'organization_todo.dart';
 import 'team_vaults.dart';
 import '../app_motion.dart';
@@ -31,6 +32,47 @@ String? parseOrgJoinToken(String input) {
       ? text.substring(orgJoinFragmentPrefix.length)
       : text;
   return RegExp(r'^[A-Za-z0-9_-]{43}$').hasMatch(token) ? token : null;
+}
+
+/// An entry with a known organization opens its management dialog directly.
+Future<void> showOrganizationsDialog(
+  BuildContext context, {
+  required CloudAccessService service,
+  String? orgId,
+}) => showAppDialog<void>(
+  context: context,
+  builder: (context) {
+    // The page State also opens forms, so install the opaque dialog theme
+    // above it for invitation, rename and confirmation dialogs.
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        dialogTheme: theme.dialogTheme.copyWith(
+          backgroundColor: context.palette.surface,
+        ),
+      ),
+      child: orgId == null
+          ? OrganizationsPage(service: service)
+          : OrganizationDetailPage(service: service, orgId: orgId),
+    );
+  },
+);
+
+/// Keep the small set of sections mounted when scrolling. In particular,
+/// returning to the top must not restart the pending-tasks request.
+class _OrganizationSections extends StatelessWidget {
+  const _OrganizationSections({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: children,
+    ),
+  );
 }
 
 class OrganizationsPage extends StatefulWidget {
@@ -191,17 +233,17 @@ class _OrganizationsPageState extends State<OrganizationsPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.cloudAccessOrganizations)),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+    return OrganizationDialog(
+      title: l10n.cloudAccessOrganizations,
+      icon: Icons.apartment_rounded,
+      body: _OrganizationSections(
         children: [
           if (notice != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
                 notice!,
-                style: TextStyle(color: context.palette.accent),
+                style: TextStyle(color: context.palette.accentText),
               ),
             ),
           if (error != null)
@@ -209,7 +251,8 @@ class _OrganizationsPageState extends State<OrganizationsPage> {
               padding: const EdgeInsets.only(top: 8),
               child: Text(error!, style: TextStyle(color: context.palette.red)),
             ),
-          CloudAccessSection(
+          OrganizationSection(
+            icon: Icons.link_rounded,
             title: l10n.cloudAccessJoinOrganization,
             children: [
               // Side by side, the field is too narrow for its label on a
@@ -254,7 +297,10 @@ class _OrganizationsPageState extends State<OrganizationsPage> {
                           subtitle: Text(
                             l10n.cloudAccessJoinSummary(
                               '${inspected!['invited_by']}',
-                              organizationRoleLabel(context, '${inspected!['role']}'),
+                              organizationRoleLabel(
+                                context,
+                                '${inspected!['role']}',
+                              ),
                             ),
                           ),
                         ),
@@ -274,7 +320,9 @@ class _OrganizationsPageState extends State<OrganizationsPage> {
                 ),
             ],
           ),
-          CloudAccessSection(
+          OrganizationSection(
+            icon: Icons.key_outlined,
+            tone: context.palette.complement,
             title: l10n.cloudAccessSharedVaultKeys,
             children: [
               Align(
@@ -287,7 +335,9 @@ class _OrganizationsPageState extends State<OrganizationsPage> {
               ),
             ],
           ),
-          CloudAccessSection(
+          OrganizationSection(
+            icon: Icons.domain_outlined,
+            tone: context.palette.tools,
             title: l10n.cloudAccessYourOrganizations,
             trailing: canCreate
                 ? FilledButton.icon(
@@ -323,14 +373,12 @@ class _OrganizationsPageState extends State<OrganizationsPage> {
                     ),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => OrganizationDetailPage(
-                            service: service,
-                            orgId: org['org_id'] as String,
-                          ),
-                        ),
+                      await showOrganizationsDialog(
+                        context,
+                        service: service,
+                        orgId: org['org_id'] as String,
                       );
+                      if (!mounted) return;
                       await _load();
                     },
                   ),
@@ -343,12 +391,13 @@ class _OrganizationsPageState extends State<OrganizationsPage> {
   }
 }
 
-String organizationRoleLabel(BuildContext context, String role) => switch (role) {
-  'owner' => context.l10n.cloudAccessOrgRoleOwner,
-  'admin' => context.l10n.cloudAccessOrgRoleAdmin,
-  'editor' => context.l10n.orgMemberEditor,
-  _ => context.l10n.cloudAccessOrgRoleMember,
-};
+String organizationRoleLabel(BuildContext context, String role) =>
+    switch (role) {
+      'owner' => context.l10n.cloudAccessOrgRoleOwner,
+      'admin' => context.l10n.cloudAccessOrgRoleAdmin,
+      'editor' => context.l10n.orgMemberEditor,
+      _ => context.l10n.cloudAccessOrgRoleMember,
+    };
 
 String _invitationStatus(BuildContext context, String status) =>
     switch (status) {
@@ -415,10 +464,7 @@ class _NameDialogState extends State<_NameDialog> {
         onPressed: () => Navigator.pop(context),
         child: Text(context.l10n.cloudAccessCancel),
       ),
-      FilledButton(
-        onPressed: _save,
-        child: Text(context.l10n.cloudAccessSave),
-      ),
+      FilledButton(onPressed: _save, child: Text(context.l10n.cloudAccessSave)),
     ],
   );
 }
@@ -637,8 +683,11 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                     value: 'member',
                     child: Text(l10n.cloudAccessOrgRoleMember),
                   ),
-                  if (org?['organization_roles_v1']==true)
-                    DropdownMenuItem(value:'editor',child:Text(l10n.orgMemberEditor)),
+                  if (org?['organization_roles_v1'] == true)
+                    DropdownMenuItem(
+                      value: 'editor',
+                      child: Text(l10n.orgMemberEditor),
+                    ),
                   DropdownMenuItem(
                     value: 'admin',
                     child: Text(l10n.cloudAccessOrgRoleAdmin),
@@ -766,42 +815,37 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
     final l10n = context.l10n;
     final o = org;
     final myId = service.app.account?.accountId;
-    // A phone's bar cuts a long name, so there it heads the page instead.
-    final narrow = MediaQuery.sizeOf(context).width < 600;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          o == null || narrow ? l10n.cloudAccessOrganizations : '${o['name']}',
-        ),
-        actions: [
-          if (manager)
-            PopupMenuButton<String>(
-              key: const ValueKey('org-actions'),
-              tooltip: l10n.orgManageActions,
-              icon: Icon(appMoreIcon(context)),
-              onSelected: (value) =>
-                  value == 'rename' ? _renameOrg() : _deleteOrg(),
-              itemBuilder: (context) => [
+    return OrganizationDialog(
+      title: o == null ? l10n.cloudAccessOrganizations : '${o['name']}',
+      icon: Icons.apartment_rounded,
+      actions: [
+        if (manager)
+          PopupMenuButton<String>(
+            key: const ValueKey('org-actions'),
+            tooltip: l10n.orgManageActions,
+            icon: Icon(appMoreIcon(context)),
+            onSelected: (value) =>
+                value == 'rename' ? _renameOrg() : _deleteOrg(),
+            itemBuilder: (context) => [
+              PopupMenuItem(value: 'rename', child: Text(l10n.orgManageRename)),
+              if (o?['role'] == 'owner')
                 PopupMenuItem(
-                  value: 'rename',
-                  child: Text(l10n.orgManageRename),
-                ),
-                if (o?['role'] == 'owner')
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: Text(
-                      l10n.orgManageDeleteOrg,
-                      style: TextStyle(color: context.palette.red),
-                    ),
+                  value: 'delete',
+                  child: Text(
+                    l10n.orgManageDeleteOrg,
+                    style: TextStyle(color: context.palette.red),
                   ),
-              ],
-            ),
-        ],
-      ),
+                ),
+            ],
+          ),
+      ],
       body: o == null
-          ? Center(
+          ? SingleChildScrollView(
               child: error == null
-                  ? const CircularProgressIndicator()
+                  ? const SizedBox(
+                      height: 180,
+                      child: Center(child: CircularProgressIndicator()),
+                    )
                   : Padding(
                       padding: const EdgeInsets.all(16),
                       child: Column(
@@ -821,18 +865,8 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                       ),
                     ),
             )
-          : ListView(
-              padding: const EdgeInsets.all(16),
+          : _OrganizationSections(
               children: [
-                if (narrow)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Text(
-                      '${o['name']}',
-                      key: const ValueKey('org-name'),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
                 if (error != null)
                   Text(error!, style: TextStyle(color: context.palette.red)),
                 if (manager && service.app.instanceRolesAvailable)
@@ -843,6 +877,7 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                   ),
                 if (joinLink != null)
                   Card(
+                    margin: const EdgeInsets.only(bottom: 12),
                     child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: Column(
@@ -877,7 +912,8 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                       ),
                     ),
                   ),
-                CloudAccessSection(
+                OrganizationSection(
+                  icon: Icons.people_outline_rounded,
                   title: l10n.cloudAccessMembers,
                   trailing: manager
                       ? FilledButton.icon(
@@ -891,12 +927,39 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                       ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
+                        leading: MediaQuery.sizeOf(context).width < 480
+                            ? null
+                            : ExcludeSemantics(
+                                child: CircleAvatar(
+                                  radius: 16,
+                                  backgroundColor:
+                                      context.palette.accentContainer,
+                                  foregroundColor:
+                                      context.palette.onAccentContainer,
+                                  child: Text(
+                                    '${member['username']}'.characters
+                                        .take(1)
+                                        .toString()
+                                        .toUpperCase(),
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
                         title: Text('${member['username']}'),
-                        subtitle: Text(organizationRoleLabel(context, '${member['role']}')),
+                        subtitle: Text(
+                          organizationRoleLabel(context, '${member['role']}'),
+                          style: TextStyle(color: context.palette.muted),
+                        ),
                         trailing: Wrap(
                           spacing: 4,
                           children: [
-                            if (manager && member['user_id'] != myId && (member['role']!='owner'||o['role']=='owner'))
+                            if (manager &&
+                                member['user_id'] != myId &&
+                                (member['role'] != 'owner' ||
+                                    o['role'] == 'owner'))
                               PopupMenuButton<String>(
                                 tooltip: l10n.cloudAccessRole,
                                 icon: Icon(appMoreIcon(context)),
@@ -912,14 +975,18 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                                 itemBuilder: (context) => [
                                   for (final role in [
                                     'member',
-                                    if (o['organization_roles_v1']==true) 'editor',
+                                    if (o['organization_roles_v1'] == true)
+                                      'editor',
                                     'admin',
                                   ])
                                     PopupMenuItem(
                                       value: role,
-                                      child: Text(organizationRoleLabel(context, role)),
+                                      child: Text(
+                                        organizationRoleLabel(context, role),
+                                      ),
                                     ),
-                                  if (o['role'] == 'owner' && member['role'] != 'owner') ...[
+                                  if (o['role'] == 'owner' &&
+                                      member['role'] != 'owner') ...[
                                     const PopupMenuDivider(),
                                     PopupMenuItem(
                                       value: 'owner',
@@ -933,7 +1000,9 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                                       value: 'offboard',
                                       child: Text(
                                         l10n.offboardAction,
-                                        style: TextStyle(color: context.palette.red),
+                                        style: TextStyle(
+                                          color: context.palette.red,
+                                        ),
                                       ),
                                     ),
                                 ],
@@ -974,7 +1043,9 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                       ),
                   ],
                 ),
-                CloudAccessSection(
+                OrganizationSection(
+                  icon: Icons.groups_outlined,
+                  tone: context.palette.tools,
                   title: l10n.cloudAccessTeams,
                   trailing: manager
                       ? TextButton.icon(
@@ -1035,7 +1106,9 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                                     value: 'delete',
                                     child: Text(
                                       l10n.orgManageDelete,
-                                      style: TextStyle(color: context.palette.red),
+                                      style: TextStyle(
+                                        color: context.palette.red,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -1049,11 +1122,16 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                   orgId: widget.orgId,
                   manager: manager,
                   attached: (o['vaults'] as List? ?? const []).cast<Map>(),
-                  onOpened: () =>
-                      Navigator.of(context).popUntil((route) => route.isFirst),
+                  onOpened: () {
+                    if (mounted) {
+                      Navigator.of(context).popUntil((route) => route.isFirst);
+                    }
+                  },
                 ),
                 if (manager)
-                  CloudAccessSection(
+                  OrganizationSection(
+                    icon: Icons.mail_outline_rounded,
+                    tone: context.palette.activity,
                     title: l10n.cloudAccessInvitations,
                     children: [
                       if (invitations.isEmpty)
@@ -1086,21 +1164,23 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                     ],
                   ),
                 if (manager && service.organizationsV2Available)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 14),
+                  Card(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    clipBehavior: Clip.antiAlias,
                     child: ListTile(
                       key: const ValueKey('org-activity'),
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.history, size: 18),
+                      leading: Icon(
+                        Icons.history,
+                        size: 19,
+                        color: context.palette.activity,
+                      ),
                       title: Text(l10n.orgManageActivity),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => OrganizationActivityPage(
-                            service: service,
-                            orgId: widget.orgId,
-                          ),
+                      onTap: () => showAppDialog<void>(
+                        context: context,
+                        builder: (_) => OrganizationActivityPage(
+                          service: service,
+                          orgId: widget.orgId,
                         ),
                       ),
                     ),
@@ -1136,11 +1216,7 @@ class CloudAccessAccountCard extends StatelessWidget {
         ),
         trailing: const Icon(Icons.chevron_right),
         onTap: service.organizationsAvailable
-            ? () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => OrganizationsPage(service: service),
-                ),
-              )
+            ? () => showOrganizationsDialog(context, service: service)
             : null,
       ),
     );

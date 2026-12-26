@@ -348,15 +348,10 @@ class _HomeOrganizationsState extends State<HomeOrganizations> {
           borderRadius: BorderRadius.circular(24),
           onTap: () async {
             final service = CloudAccessService(app);
-            await Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => one
-                    ? OrganizationDetailPage(
-                        service: service,
-                        orgId: names.keys.single,
-                      )
-                    : OrganizationsPage(service: service),
-              ),
+            await showOrganizationsDialog(
+              context,
+              service: service,
+              orgId: one ? names.keys.single : null,
             );
             if (mounted) unawaited(_load());
           },

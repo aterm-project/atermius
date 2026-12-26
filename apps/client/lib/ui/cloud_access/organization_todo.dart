@@ -8,7 +8,7 @@ import '../../cloud/cloud_access_service.dart';
 import '../../l10n/l10n.dart';
 import '../admin_reauth.dart';
 import '../app_theme.dart';
-import 'cloud_access_common.dart';
+import 'organization_dialog.dart';
 import 'team_vaults.dart' show showVaultAccessDialog;
 import 'vault_managers_dialog.dart';
 
@@ -103,9 +103,11 @@ class _OrganizationTodoSectionState extends State<OrganizationTodoSection> {
     final l10n = context.l10n;
     final palette = context.palette;
     if (_items.isEmpty && _error == null) return const SizedBox.shrink();
-    return CloudAccessSection(
+    return OrganizationSection(
       key: const ValueKey('org-todo'),
       title: l10n.offboardTodoTitle,
+      icon: Icons.task_alt_rounded,
+      tone: palette.complement,
       children: [
         if (_error case final error?)
           Text(
@@ -114,9 +116,8 @@ class _OrganizationTodoSectionState extends State<OrganizationTodoSection> {
           ),
         if (_items.isNotEmpty)
           LayoutBuilder(
-            builder: (context, constraints) => constraints.maxWidth < 600
-                ? _list(context)
-                : _table(context),
+            builder: (context, constraints) =>
+                constraints.maxWidth < 600 ? _list(context) : _table(context),
           ),
       ],
     );
@@ -133,7 +134,10 @@ class _OrganizationTodoSectionState extends State<OrganizationTodoSection> {
   /// Four columns leave a few letters each on a phone.
   Widget _list(BuildContext context) {
     final l10n = context.l10n;
-    final muted = TextStyle(fontSize: 12, color: context.palette.muted);
+    final muted = TextStyle(
+      fontSize: 12,
+      color: context.palette.navigationLabel,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -165,14 +169,13 @@ class _OrganizationTodoSectionState extends State<OrganizationTodoSection> {
 
   Widget _table(BuildContext context) {
     final l10n = context.l10n;
-    final muted = TextStyle(fontSize: 12, color: context.palette.muted);
+    final muted = TextStyle(
+      fontSize: 12,
+      color: context.palette.navigationLabel,
+    );
+    final showPeople = _items.any((item) => _people(l10n, item).isNotEmpty);
     return Table(
-      columnWidths: const {
-        0: FlexColumnWidth(3),
-        1: FlexColumnWidth(3),
-        2: FlexColumnWidth(3),
-        3: IntrinsicColumnWidth(),
-      },
+      columnWidths: {(showPeople ? 3 : 2): const IntrinsicColumnWidth()},
       defaultVerticalAlignment: TableCellVerticalAlignment.middle,
       children: [
         TableRow(
@@ -180,7 +183,7 @@ class _OrganizationTodoSectionState extends State<OrganizationTodoSection> {
             for (final title in [
               l10n.offboardTodoColumnIssue,
               l10n.offboardTodoColumnVault,
-              l10n.offboardTodoColumnPeople,
+              if (showPeople) l10n.offboardTodoColumnPeople,
               '',
             ])
               _cell(Text(title, style: muted)),
@@ -208,7 +211,7 @@ class _OrganizationTodoSectionState extends State<OrganizationTodoSection> {
                   ],
                 ),
               ),
-              _cell(Text(_people(l10n, item), style: muted)),
+              if (showPeople) _cell(Text(_people(l10n, item), style: muted)),
               _actions(context, item),
             ],
           ),
@@ -261,8 +264,6 @@ class _OrganizationTodoSectionState extends State<OrganizationTodoSection> {
     );
   }
 
-  Widget _cell(Widget child) => Padding(
-    padding: const EdgeInsets.fromLTRB(0, 5, 10, 5),
-    child: child,
-  );
+  Widget _cell(Widget child) =>
+      Padding(padding: const EdgeInsets.fromLTRB(0, 5, 10, 5), child: child);
 }

@@ -218,11 +218,10 @@ class _OrganizationGroupState extends State<_OrganizationGroup> {
   }
 
   Future<void> _open() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            OrganizationDetailPage(service: widget.service, orgId: widget.id),
-      ),
+    await showOrganizationsDialog(
+      context,
+      service: widget.service,
+      orgId: widget.id,
     );
     if (current) setState(() => detail = _load());
   }

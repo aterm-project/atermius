@@ -8,10 +8,12 @@ import 'package:aterm_client/l10n/l10n.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
 import 'package:aterm_client/ui/app_theme.dart';
+import 'package:aterm_client/ui/cloud_access/organization_dialog.dart';
 import 'package:aterm_client/ui/cloud_access/organizations_page.dart';
 import 'package:aterm_client/ui/cloud_access/share_host_dialog.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -191,9 +193,8 @@ void main() {
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => page(service)),
-              ),
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute<void>(builder: (_) => page(service))),
               child: const Text('open'),
             ),
           ),
@@ -224,6 +225,75 @@ void main() {
     await tap(tester, find.byKey(const ValueKey('org-team-actions-$_team')));
     await tap(tester, find.text(label).last);
   }
+
+  testWidgets('organization dialogs keep their opener and use opaque fills', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      _Server(),
+      (service) => Scaffold(body: CloudAccessAccountCard(service: service)),
+      size: const Size(1440, 900),
+    );
+    final opener = find.byType(CloudAccessAccountCard);
+    final original = tester.element(opener);
+    await tap(tester, opener);
+    final list = find.byType(OrganizationsPage);
+    expect(list, findsOneWidget);
+    expect(tester.element(opener), same(original));
+    await tap(tester, find.text('Operations'));
+    final detail = find.byType(OrganizationDetailPage);
+    final dialog = find.descendant(of: detail, matching: find.byType(Dialog));
+    expect(ModalRoute.of(tester.element(detail))!.opaque, isFalse);
+    final frame = tester.widget<Dialog>(dialog);
+    expect(frame.backgroundColor!.a, 1);
+    expect((frame.shape! as OutlinedBorder).side, BorderSide.none);
+    final title = find.descendant(
+      of: detail,
+      matching: find.text('Operations'),
+    );
+    final panel = find
+        .ancestor(of: title, matching: find.byType(Material))
+        .last;
+    final rect = tester.getRect(panel);
+    expect(rect.width, lessThanOrEqualTo(840));
+    expect(rect.center, const Offset(720, 450));
+    final sections = find.descendant(
+      of: detail,
+      matching: find.byType(OrganizationSection),
+    );
+    expect(sections, findsWidgets);
+    for (final section in sections.evaluate()) {
+      final material = tester.widget<Material>(
+        find
+            .descendant(
+              of: find.byWidget(section.widget),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(material.color!.a, 1);
+      expect(material.color, isNot(frame.backgroundColor));
+      expect((material.shape! as OutlinedBorder).side, BorderSide.none);
+    }
+    final close = find.descendant(
+      of: detail,
+      matching: find.byType(CloseButton),
+    );
+    final location = tester.getCenter(close);
+    await tap(tester, find.byKey(const ValueKey('org-activity')));
+    expect(tester.getCenter(close), location);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(detail, findsOneWidget);
+    await tap(tester, close);
+    expect(detail, findsNothing);
+    expect(list, findsOneWidget);
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pumpAndSettle();
+    expect(list, findsNothing);
+    expect(tester.element(opener), same(original));
+  });
 
   testWidgets('team deletion asks first and cancelling sends nothing', (
     tester,
@@ -318,10 +388,7 @@ void main() {
     await open(tester, _Server()..role = 'member', detail);
     expect(find.text('On call'), findsOneWidget);
     expect(find.byKey(const ValueKey('org-actions')), findsNothing);
-    expect(
-      find.byKey(const ValueKey('org-team-actions-$_team')),
-      findsNothing,
-    );
+    expect(find.byKey(const ValueKey('org-team-actions-$_team')), findsNothing);
     expect(find.byKey(const ValueKey('org-activity')), findsNothing);
     expect(find.text(l10n.cloudAccessInvitations), findsNothing);
   });
@@ -329,10 +396,7 @@ void main() {
   testWidgets('activity is hidden without the capability', (tester) async {
     await open(tester, _Server(), detail, v2: false);
     expect(find.byKey(const ValueKey('org-activity')), findsNothing);
-    expect(
-      find.textContaining(l10n.orgManageStatusAccepted),
-      findsOneWidget,
-    );
+    expect(find.textContaining(l10n.orgManageStatusAccepted), findsOneWidget);
   });
 
   testWidgets('activity lists events and loads older ones', (tester) async {
@@ -418,7 +482,11 @@ void main() {
   testWidgets('add grant is disabled when nobody is left', (tester) async {
     final server = _Server()
       ..grants = [
-        for (final (type, id) in [('team', _team), ('user', _bea), ('user', _cy)])
+        for (final (type, id) in [
+          ('team', _team),
+          ('user', _bea),
+          ('user', _cy),
+        ])
           {'principal_type': type, 'principal_id': id, 'role': 'viewer'},
       ];
     await open(tester, server, panel);

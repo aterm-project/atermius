@@ -19,6 +19,7 @@ import '../app_notice.dart';
 import '../app_theme.dart';
 import '../credential_visibility/credential_visibility_widgets.dart';
 import 'cloud_access_common.dart';
+import 'organization_dialog.dart';
 import 'share_host_dialog.dart' show VaultGrantsPanel;
 import '../app_motion.dart';
 
@@ -865,8 +866,10 @@ class OrganizationTeamVaultsSection extends StatelessWidget {
             for (final item in attached)
               if(!vaults.any((v)=>v.id==item['vault_id']) && !pending.any((v)=>v.vaultId==item['vault_id']))item,
         ];
-        return CloudAccessSection(
+        return OrganizationSection(
           title: l10n.teamVaultsHeading,
+          icon: Icons.folder_shared_outlined,
+          tone: context.palette.complement,
           trailing: manager
               ? TextButton.icon(
                   key: const ValueKey('org-team-vault-new'),

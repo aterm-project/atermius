@@ -1378,11 +1378,7 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
           Align(
             alignment: Alignment.centerRight,
             child: TextButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => OrganizationsPage(service: service),
-                ),
-              ),
+              onPressed: () => showOrganizationsDialog(context, service: service),
               child: Text(l10n.cloudAccessManageOrganizations),
             ),
           ),
