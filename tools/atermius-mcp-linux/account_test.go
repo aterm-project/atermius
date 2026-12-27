@@ -113,3 +113,13 @@ func TestAccountCommandsCompleteDeviceLogin(t *testing.T) {
 		t.Fatal("logout must remove the cached credential and revoke the server session")
 	}
 }
+
+func TestHostedSubscriptionDenialIsActionable(t *testing.T) {
+	err := (accountResponse{status: http.StatusForbidden, errorCode: "BASIC_REQUIRED"}).policyError()
+	if err == nil || !strings.Contains(err.Error(), "Basic") {
+		t.Fatal("missing hosted upgrade message")
+	}
+	if err = (accountResponse{status: http.StatusOK}).policyError(); err != nil {
+		t.Fatal(err)
+	}
+}

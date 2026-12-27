@@ -1,3 +1,5 @@
+import { Entitlements, Packs } from "./nodes";
+import type { Form } from "./ui";
 import { afterDiscount } from "./amount.mjs";
 import React, { useState } from "react";
 import {
@@ -251,10 +253,23 @@ export function Member({
       <section className="hero">
         <div>
           <small>当前套餐</small>
-          <h1>{p.plan || "基础账户"}</h1>
+          <h1>{p.subscription?.name || p.plan || "基础账户"}</h1>
           <p>
             保险库上限 {p.limit} 个 · Web 中继并发 {p.connections} 路　
-            {p.ends ? "订阅至 " + fmt(p.ends) : "暂无付费订阅"}
+            {(p.subscription?.until ?? p.ends)
+              ? "订阅至 " + fmt(p.subscription?.until ?? p.ends)
+              : "暂无付费订阅"}
+            {p.subscription && (
+              <>
+                <br />
+                Headless 节点 {p.subscription.used} / {p.subscription.nodes} 台
+                {p.subscription.seat
+                  ? " · 团队成员"
+                  : p.subscription.team
+                    ? " · 含 3 个席位"
+                    : ""}
+              </>
+            )}
           </p>
         </div>
         <button className="primary" onClick={() => go("store")}>
@@ -337,14 +352,18 @@ export function Posts({ rows }: { rows: Row[] }) {
 }
 export function Pricing({
   me,
-  rows,
+  rows: allRows,
+  open,
   buy,
 }: {
   me: Me;
   rows: Row[];
+  open: (form: Form) => void;
   buy: (r: Row) => void;
 }) {
   const profile = me.profile;
+  const rows = allRows.filter((r) => !r.extra_nodes);
+  const ent = profile.subscription;
   const [period, setPeriod] = useState("30");
   const categories: [string, string][] = [
     ["30", "月付 · 30 天"],
@@ -361,15 +380,20 @@ export function Pricing({
     : options[0]?.[0];
   const visible = rows.filter((row) => key(row) === current);
   const paidPrice = (r: Row) => afterDiscount(r.price, profile.discount);
-  const baseline = profile.settings.base_connections || profile.connection_cap;
+  const baseline = ent
+    ? 0
+    : profile.settings.base_connections || profile.connection_cap;
   return (
     <>
       <section className="card store-summary">
         <div>
-          <h2>基础版 · {money(0)}</h2>
+          <h2>
+            {ent ? "Free" : "基础版"} · {money(0)}
+          </h2>
           <p className="muted">
-            每个账户可加入 {profile.base} 个保险库，支持 {baseline} 路 Web
-            中继并发。
+            {ent
+              ? "个人加密同步 · 本地 SSH、CLI 和独立 MCP 免费"
+              : profile.base + " 个保险库 · " + baseline + " 路 Web 中继"}
           </p>
         </div>
         {options.length > 1 && (
@@ -395,7 +419,9 @@ export function Pricing({
             const name = r.family
               ? r.name.replace(/ · (30|365) 天$/, "")
               : r.name;
-            const renewed = profile.plan === r.name;
+            const renewed = ent
+              ? !ent.seat && ent.tier === r.tier
+              : profile.plan === r.name;
             return (
               <section
                 className={
@@ -423,6 +449,7 @@ export function Pricing({
                       : "按账户计费"}
                 </div>
                 <p className="pre">{r.description}</p>
+                {ent && <Entitlements tier={r.tier} />}
                 <p>
                   <ShieldCheck size={16} /> 可加入{" "}
                   {Math.max(profile.base, r.vaults)} 个保险库
@@ -445,11 +472,19 @@ export function Pricing({
           </section>
         )}
       </div>
+      <Packs
+        rows={allRows.filter((r) => r.extra_nodes > 0)}
+        me={me}
+        open={open}
+      />
       <section className="card store-notes">
         <h2>购买说明</h2>
         <p>
-          所有金额均为
-          USD。套餐按单个账户生效，不含额外团队席位。不同档位的有效期各自计算，重叠期间分别取最高额度。
+          所有金额均为 USD。
+          {ent
+            ? "Business 含持有人及另外 2 名成员，共享 20 台节点。云资源需单独申请，由运营方确认费用和可用性。"
+            : "套餐按单个账户生效。"}
+          不同档位的有效期各自计算，重叠期间按最高权益生效。
         </p>
         <p>
           到期后恢复基础额度，已有保险库不会被删除。Web

@@ -15,4 +15,7 @@ dart run tool/web_cache_manifest.dart build/web
 mkdir -p build/web/business
 cp -R "$root"/apps/business/dist/. build/web/business/
 test -s build/web/business/index.html
+# The CLI and its checksums are ordinary public downloads. Cloud access is
+# checked by the server during authorization, not by the installer.
+bash "$root/tools/atermius-mcp-linux/package.sh" "$root/apps/client/build/web/business/linux"
 printf 'Set ATERMIUS_BUSINESS_WEB_DIR=%s\n' "$PWD/build/web"

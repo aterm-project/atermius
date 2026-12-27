@@ -43,7 +43,12 @@ type ControlError struct {
 	CurrentSeq *int64
 }
 
-func (e *ControlError) Error() string { return "control request refused: " + e.Code }
+func (e *ControlError) Error() string {
+	if e.Code == "HEADLESS_NODE_LIMIT" {
+		return "the node is paused or all Headless slots are in use; manage nodes in the user center, then restart remote-access"
+	}
+	return "control request refused: " + e.Code
+}
 
 type controlSession struct {
 	ws      *websocket.Conn

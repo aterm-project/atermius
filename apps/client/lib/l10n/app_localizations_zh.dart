@@ -20122,4 +20122,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get businessAccount => '用户中心 · 套餐、订单与邀请';
+
+  @override
+  String get tierBasicRequired => '此在线功能需要 Basic 或更高套餐，请在用户中心选购。';
+
+  @override
+  String get tierProRequired => '云端 SSH 需要 Pro 或 Business 套餐。';
+
+  @override
+  String get tierBusinessRequired => '团队协作需要 Business 席位。';
+
+  @override
+  String get tierNodeLimit => '节点已暂停或超出额度，请在用户中心管理节点。';
 }

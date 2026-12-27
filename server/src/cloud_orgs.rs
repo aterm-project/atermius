@@ -392,7 +392,9 @@ pub async fn list_orgs(State(state): State<AppState>, headers: HeaderMap) -> Res
     .await
     .map_err(ApiError::internal)?;
     tx.commit().await.map_err(ApiError::internal)?;
-    let can_create = state.cloud.config.org_creation_any || is_instance_admin(&state, &user).await?;
+    let can_create = if crate::business::access::enabled(&state) {
+        crate::business::access::require(&state, &user.user_id, crate::business::access::BUSINESS).await.is_ok()
+    } else { state.cloud.config.org_creation_any || is_instance_admin(&state, &user).await? };
     Ok(Json(json!({
         "can_create": can_create,
         "organizations": rows.iter().map(|row| json!({
@@ -420,7 +422,7 @@ pub async fn create_org(
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     require_ready(&state)?;
     let user = crate::current_user(&state, &headers).await?;
-    if !state.cloud.config.org_creation_any && !is_instance_admin(&state, &user).await? {
+    if !crate::business::access::enabled(&state) && !state.cloud.config.org_creation_any && !is_instance_admin(&state, &user).await? {
         return Err(ApiError::forbidden(
             "ORG_CREATION_RESTRICTED",
             "only instance administrators can create organizations on this server",

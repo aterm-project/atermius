@@ -84,6 +84,9 @@ pub(crate) fn advertised(state: &AppState, credential_visibility: bool) -> Vec<&
     if !state.pg_sync_only {
         if state.online_enabled {
             c.push("online_center_v1");
+            if crate::business::access::enabled(state) {
+                c.push("business_entitlements_v1");
+            }
             if state.config.web_dir.as_ref().is_some_and(|d| d.join("business/index.html").is_file()) {
                 c.push("business_portal_v1");
             }

@@ -134,6 +134,14 @@ mixin WorkspaceMessages on AdminSession {
           return currentL10n.theServerSyncCursorExpiredA;
         case 'RATE_LIMITED':
           return currentL10n.tooManyRequestsTryAgainLater;
+        case 'BASIC_REQUIRED':
+          return currentL10n.tierBasicRequired;
+        case 'PRO_REQUIRED':
+          return currentL10n.tierProRequired;
+        case 'BUSINESS_REQUIRED':
+          return currentL10n.tierBusinessRequired;
+        case 'HEADLESS_NODE_LIMIT':
+          return currentL10n.tierNodeLimit;
         case 'CLI_DEVICE_LOGIN_DISABLED':
           return currentL10n.instanceSecurityDeviceCodeDisabled;
         case 'NETWORK_BLOCKED':

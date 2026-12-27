@@ -4,6 +4,8 @@ services:
   server:
     environment:
       ATERMIUS_ONLINE_ENABLED: "true"
+      # Explicit hosted opt-in. Keep self-managed deployments unmetered.
+      ATERMIUS_BUSINESS_SUBSCRIPTIONS: "${ATERMIUS_BUSINESS_SUBSCRIPTIONS:-false}"
       # Set to usd-v1 only when provisioning an empty USD catalog.
       ATERMIUS_BUSINESS_CATALOG: "${ATERMIUS_BUSINESS_CATALOG:-}"
       ATERMIUS_WEB_DIR: /app/web

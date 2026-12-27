@@ -22395,4 +22395,18 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get businessAccount => 'Личный кабинет · Тарифы, заказы и приглашения';
+
+  @override
+  String get tierBasicRequired =>
+      'Для этой функции нужен тариф Basic или выше.';
+
+  @override
+  String get tierProRequired => 'Для облачного SSH нужен Pro или Business.';
+
+  @override
+  String get tierBusinessRequired =>
+      'Для совместной работы нужно место Business.';
+
+  @override
+  String get tierNodeLimit => 'Узел приостановлен или превышен лимит.';
 }

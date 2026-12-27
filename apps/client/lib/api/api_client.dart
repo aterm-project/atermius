@@ -115,6 +115,36 @@ class InstanceInfo {
   /// (`private` | `admin_visible`), present only with that capability.
   final String? credentialVisibilityDefault;
 
+  /// Mirror the hosted account policy for feature discovery. The server
+  /// independently checks access when authorizing a new connection.
+  InstanceInfo forSubscription(int tier) {
+    if (tier >= 3 || !capabilities.contains('business_entitlements_v1')) {
+      return this;
+    }
+    final excluded = {
+      if (tier < 1) ...{
+        'remote_access', 'remote_access_server_desktop', 'relay', 'server_desktop',
+      },
+      if (tier < 2) 'cloud_ssh',
+      'cloud_ssh_join_v1', 'terminal_join_v1', 'host_activity_v1',
+      'terminal_collaboration', 'share_links', 'share_gateway_ssh',
+      'share_gateway_rdp', 'share_gateway_vnc',
+    };
+    return InstanceInfo(
+      instanceId: instanceId,
+      serverSpaceId: serverSpaceId,
+      generation: generation,
+      protocolVersion: protocolVersion,
+      setupRequired: setupRequired,
+      capabilities: capabilities.where((c) => !excluded.contains(c)).toList(),
+      restoreRetentionDays: restoreRetentionDays,
+      limits: limits,
+      signingPublicKey: signingPublicKey,
+      signingKeyTransitions: signingKeyTransitions,
+      credentialVisibilityDefault: credentialVisibilityDefault,
+    );
+  }
+
   /// How many versions the server keeps per record, when it says so. Older
   /// servers omit it.
   int? get recordHistoryLimit {

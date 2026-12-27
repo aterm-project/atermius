@@ -5969,5 +5969,9 @@
   "registrationEnterCode": "Введите код приглашения.",
   "registrationInvalidBootstrap": "Одноразовый код настройки не принят. Скопируйте его целиком и повторите попытку.",
   "registrationInvalidInvite": "Проверьте код приглашения и имя пользователя. Если код истёк или уже использован, запросите новый.",
-  "businessAccount": "Личный кабинет · Тарифы, заказы и приглашения"
+  "businessAccount": "Личный кабинет · Тарифы, заказы и приглашения",
+  "tierBasicRequired": "Для этой функции нужен тариф Basic или выше.",
+  "tierProRequired": "Для облачного SSH нужен Pro или Business.",
+  "tierBusinessRequired": "Для совместной работы нужно место Business.",
+  "tierNodeLimit": "Узел приостановлен или превышен лимит."
 }

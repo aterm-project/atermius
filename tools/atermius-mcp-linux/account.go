@@ -70,6 +70,8 @@ type accountResponse struct {
 
 func (r accountResponse) policyError() error {
 	switch r.errorCode {
+	case "BASIC_REQUIRED":
+		return errors.New("this hosted account needs Basic or higher for Headless access; local SSH and MCP remain available")
 	case "CLI_DEVICE_LOGIN_DISABLED":
 		return errors.New("device-code sign-in is disabled on this Atermius server")
 	case "NETWORK_BLOCKED":

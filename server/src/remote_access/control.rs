@@ -371,6 +371,10 @@ async fn admit(
     if user_status != "active" || device_status != "active" {
         return Err(CloseReason::FORBIDDEN);
     }
+    if crate::business::access::enabled(state) {
+        let rights=crate::business::access::get(&mut tx,&principal.user_id).await.map_err(|_|CloseReason::FORBIDDEN)?;
+        rights.require(crate::business::access::BASIC).map_err(|_|CloseReason::FORBIDDEN)?;
+    }
     let stored_name: Option<String> = row.try_get("device_name").map_err(internal)?;
     let stored_platform: Option<String> = row.try_get("platform").map_err(internal)?;
     let advert_json: Option<String> = row.try_get("advert_json").map_err(internal)?;
@@ -806,6 +810,8 @@ async fn advertise(context: &LoopContext, id: &str, frame: AdvertiseFrame) -> Re
             json!({"type": "error", "id": id, "code": "STALE_ADVERT", "current_seq": current_seq}),
         ),
         Ok(PersistOutcome::DeviceInactive) => Reply::Close(CloseReason::FORBIDDEN),
+        Err(e) if e.body.code=="HEADLESS_NODE_LIMIT"=>error(id,"HEADLESS_NODE_LIMIT"),
+        Err(e) if e.body.code=="BASIC_REQUIRED"=>Reply::Close(CloseReason::FORBIDDEN),
         Err(_) => error(id, "INTERNAL"),
     }
 }

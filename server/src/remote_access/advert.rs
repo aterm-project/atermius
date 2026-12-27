@@ -266,6 +266,9 @@ pub(crate) async fn persist(
         }
         None => None,
     };
+    if crate::business::access::enabled(state) {
+        crate::business::access::advertise(&mut tx,user_id,device_id,verified.advert.remote_access).await?;
+    }
     let written = sqlx::query(
         "INSERT INTO remote_access_devices(device_id,user_id,advert_json,advert_signature,advert_seq,remote_access_enabled,last_online_at,updated_at) \
          VALUES(?,?,?,?,?,?,?,?) \

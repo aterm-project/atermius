@@ -5969,5 +5969,9 @@
   "registrationEnterCode": "请输入邀请码。",
   "registrationInvalidBootstrap": "引导令牌无效。请完整复制一次性引导令牌后重试。",
   "registrationInvalidInvite": "请检查邀请码和用户名。如果邀请码已过期或已使用，请索取新码。",
-  "businessAccount": "用户中心 · 套餐、订单与邀请"
+  "businessAccount": "用户中心 · 套餐、订单与邀请",
+  "tierBasicRequired": "此在线功能需要 Basic 或更高套餐，请在用户中心选购。",
+  "tierProRequired": "云端 SSH 需要 Pro 或 Business 套餐。",
+  "tierBusinessRequired": "团队协作需要 Business 席位。",
+  "tierNodeLimit": "节点已暂停或超出额度，请在用户中心管理节点。"
 }

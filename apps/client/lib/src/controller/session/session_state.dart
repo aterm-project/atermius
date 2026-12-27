@@ -58,7 +58,25 @@ mixin SessionState on AdminSession {
   @override
   ApiClient? api;
 
-  InstanceInfo? instance;
+  InstanceInfo? _serverInstance;
+  InstanceInfo? _effectiveInstance;
+  int? _appliedTier;
+
+  InstanceInfo? get instance {
+    final raw = _serverInstance;
+    final tier = _account?.policy['business_tier'];
+    if (raw == null || tier is! int) return raw;
+    if (_appliedTier != tier || _effectiveInstance == null) {
+      _appliedTier = tier;
+      _effectiveInstance = raw.forSubscription(tier);
+    }
+    return _effectiveInstance;
+  }
+
+  set instance(InstanceInfo? value) {
+    _serverInstance = value;
+    _effectiveInstance = null;
+  }
 
   AuthSession? _session;
 

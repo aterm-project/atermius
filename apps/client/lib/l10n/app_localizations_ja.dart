@@ -21035,4 +21035,16 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get businessAccount => 'ユーザーセンター・プラン、注文と招待';
+
+  @override
+  String get tierBasicRequired => 'この機能には Basic 以上のプランが必要です。';
+
+  @override
+  String get tierProRequired => 'クラウド SSH には Pro 以上が必要です。';
+
+  @override
+  String get tierBusinessRequired => 'チームでの共同作業には Business シートが必要です。';
+
+  @override
+  String get tierNodeLimit => 'ノードが停止中または上限に達しました。';
 }

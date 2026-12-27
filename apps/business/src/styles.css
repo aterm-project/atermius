@@ -1202,3 +1202,51 @@ dialog footer {
     min-height: 0;
   }
 }
+.packs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(205px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.packs > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+}
+.packs svg {
+  color: var(--blue);
+}
+.packs span,
+.packs button {
+  grid-column: span 2;
+}
+.packs span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.cli {
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--bg);
+  font:
+    12px/1.85 ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.badge.online,
+.badge.success {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.badge.over,
+.badge.paused,
+.badge.requested,
+.badge.invited {
+  color: var(--amber);
+  background: var(--amber-bg);
+}

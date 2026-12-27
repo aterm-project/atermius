@@ -580,3 +580,380 @@ async fn usd_entitlements_renew_across_terms_and_revert_on_refund() {
     assert_eq!(relay_limit(&w.state, &a.user_id).await.unwrap(), 8);
     assert_eq!(get(&w, &a, "me").await["profile"]["limit"], 5);
 }
+
+async fn metered() -> (World, Account, Account, Account) {
+    let (mut w, r, a, b) = world().await;
+    w.state.subscriptions = true;
+    w.state.vault_limits.max_vaults_per_user = 1;
+    std::sync::Arc::make_mut(&mut w.state.config).relay_max_connections_per_user = 64;
+    let mut tx = w.state.db.begin().await.unwrap();
+    catalog::initialize(&mut tx).await.unwrap();
+    access::install(&mut tx).await.unwrap();
+    access::install(&mut tx).await.unwrap();
+    tx.commit().await.unwrap();
+    (w, r, a, b)
+}
+async fn grant(w: &World, r: &Account, a: &Account, sku: &str) -> String {
+    ok(w, r, json!({"action":"grant","plan":sku,"user":a.user_id})).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+async fn enroll_cli(w: &World, owner: &Account) -> (String, String) {
+    let device = Uuid::new_v4().to_string();
+    let login = Uuid::new_v4().to_string();
+    let token = format!("atcli_{}", auth::random_token());
+    sqlx::query("INSERT INTO devices(device_id,user_id,name,signing_public_key,encryption_public_key,created_at)
+ SELECT ?,user_id,'Linux node',?,encryption_public_key,created_at FROM devices WHERE device_id=?")
+ .bind(&device).bind(auth::random_token()).bind(&owner.device_id).execute(&w.state.db).await.unwrap();
+    sqlx::query("INSERT INTO cli_device_logins(login_id,generation,device_name,requested_at,expires_at,next_poll_at,user_id,approver_device_id,cli_device_id,credential_version)
+ VALUES(?,?,'Linux node',unixepoch(),unixepoch()+3600,0,?,?,?,1)").bind(&login).bind(&w.state.instance.generation).bind(&owner.user_id).bind(&owner.device_id).bind(&device).execute(&w.state.db).await.unwrap();
+    sqlx::query(
+        "UPDATE cli_device_logins SET token_hash=?,signed_in_at=unixepoch() WHERE login_id=?",
+    )
+    .bind(crate::sha256_hex(token.as_bytes()))
+    .bind(login)
+    .execute(&w.state.db)
+    .await
+    .unwrap();
+    (device, token)
+}
+async fn reserve_node(w: &World, owner: &Account, device: &str) -> Result<()> {
+    let mut tx = w.state.db.begin_with("BEGIN IMMEDIATE").await.map_err(db)?;
+    access::advertise(&mut tx, &owner.user_id, device, true).await?;
+    tx.commit().await.map_err(db)
+}
+#[tokio::test]
+async fn free_basic_pro_and_team_http_gates_are_independent_of_admin() {
+    let (w, r, a, _) = metered().await;
+    let plans = get(&w, &a, "view/plans").await;
+    assert_eq!(plans["items"].as_array().unwrap().len(), 9);
+    let me = get(&w, &a, "me").await;
+    assert_eq!(me["profile"]["subscription"]["name"], "Free");
+    assert_eq!(me["profile"]["connections"], 0);
+    for (path, code) in [
+        ("auth/cli-device/inspect", "BASIC_REQUIRED"),
+        ("remote/control-tickets", "BASIC_REQUIRED"),
+        ("relay/tickets", "BASIC_REQUIRED"),
+        ("vaults/v/cloud-ssh", "PRO_REQUIRED"),
+        ("vaults/v/cloud-ssh/probe", "PRO_REQUIRED"),
+        ("vaults/v/terminal-sessions", "BUSINESS_REQUIRED"),
+        ("vaults/v/invitations", "BUSINESS_REQUIRED"),
+        ("orgs", "BUSINESS_REQUIRED"),
+    ] {
+        let (status, v) = w
+            .bearer(
+                &a,
+                Method::POST,
+                &format!("/api/v1/{path}"),
+                Some(json!({"user_code":"AAAA-BBBB"})),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path} {v}");
+        assert_eq!(v["error"]["code"], code, "{path} {v}");
+    }
+    assert_eq!(
+        act(&w, &a, json!({"action":"plan","plan":"headless-1"}))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    grant(&w, &r, &a, "usd-pro-30").await;
+    assert_eq!(
+        get(&w, &a, "me").await["profile"]["subscription"]["name"],
+        "Basic"
+    );
+    let (status, _) = w
+        .bearer(
+            &a,
+            Method::POST,
+            "/api/v1/vaults/v/cloud-ssh",
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    grant(&w, &r, &a, "usd-team-30").await;
+    let ent = get(&w, &a, "me").await;
+    assert_eq!(ent["profile"]["subscription"]["nodes"], 5);
+    assert!(ent["role"].is_null());
+    assert_eq!(
+        w.bearer(
+            &a,
+            Method::POST,
+            "/api/v1/orgs",
+            Some(json!({"name":"work"}))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    ok(
+        &w,
+        &a,
+        json!({"action":"resource_request","name":"Tools","kind":"vm","region":"Tokyo"}),
+    )
+    .await;
+    let resources = get(&w, &a, "view/resources").await;
+    assert_eq!(resources["items"][0]["state"], "requested");
+    let rid = &resources["items"][0]["id"];
+    ok(&w,&r,json!({"action":"resource_decide","id":rid,"state":"active","endpoint":"ssh://jump.example.org:22"})).await;
+    assert_eq!(
+        get(&w, &a, "view/resources").await["items"][0]["state"],
+        "active"
+    );
+}
+#[tokio::test]
+async fn concurrent_slots_reconnect_pause_addon_and_expiry() {
+    let (w, r, a, b) = metered().await;
+    let base = grant(&w, &r, &a, "usd-pro-30").await;
+    let (one, one_token) = enroll_cli(&w, &a).await;
+    let (two, _) = enroll_cli(&w, &a).await;
+    let (a1, a2) = tokio::join!(reserve_node(&w, &a, &one), reserve_node(&w, &a, &two));
+    assert_ne!(a1.is_ok(), a2.is_ok(), "{a1:?} {a2:?}");
+    let (selected, blocked) = if a1.is_ok() {
+        (&one, &two)
+    } else {
+        (&two, &one)
+    };
+    reserve_node(&w, &a, selected).await.unwrap();
+    assert!(access::target(&w.state, &a.user_id, blocked).await.is_err());
+    assert_eq!(
+        get(&w, &a, "view/nodes").await["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        act(&w, &b, json!({"action":"node_pause","id":selected}))
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    ok(&w, &a, json!({"action":"node_pause","id":selected})).await;
+    assert!(reserve_node(&w, &a, selected).await.is_err());
+    reserve_node(&w, &a, blocked).await.unwrap();
+    assert_eq!(
+        act(&w, &a, json!({"action":"node_resume","id":selected}))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    let pack = grant(&w, &r, &a, "headless-1").await;
+    ok(&w, &a, json!({"action":"node_resume","id":selected})).await;
+    let ent = get(&w, &a, "me").await;
+    assert_eq!(ent["profile"]["subscription"]["used"], 2);
+    assert_eq!(ent["profile"]["subscription"]["nodes"], 2);
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::AUTHORIZATION,
+        format!("Bearer {one_token}").parse().unwrap(),
+    );
+    assert!(auth::authenticate(&w.state, &headers).await.is_ok());
+    for id in [pack, base] {
+        ok(&w, &r, json!({"action":"refund","id":id,"note":"undo"})).await;
+    }
+    assert_eq!(
+        auth::authenticate(&w.state, &headers)
+            .await
+            .unwrap_err()
+            .body
+            .code,
+        "BASIC_REQUIRED"
+    );
+    assert!(
+        access::target(&w.state, &a.user_id, selected)
+            .await
+            .is_err()
+    );
+    ok(&w, &a, json!({"action":"node_revoke","id":selected})).await;
+    assert_eq!(
+        get(&w, &a, "view/nodes").await["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+#[tokio::test]
+async fn seats_require_consent_share_quota_and_remove_access() {
+    let (w, r, a, b) = metered().await;
+    let c = w.account("charlie").await;
+    let d = w.account("dave").await;
+    grant(&w, &r, &a, "usd-business-30").await;
+    for user in ["bob", "charlie"] {
+        ok(&w, &a, json!({"action":"seat_invite","username":user})).await;
+    }
+    assert_eq!(
+        act(&w, &a, json!({"action":"seat_invite","username":"dave"}))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        get(&w, &b, "me").await["profile"]["subscription"]["tier"],
+        0
+    );
+    ok(&w, &b, json!({"action":"seat_accept","id":a.user_id})).await;
+    let me = get(&w, &b, "me").await;
+    assert_eq!(me["profile"]["subscription"]["nodes"], 20);
+    assert_eq!(me["profile"]["connections"], 64);
+    assert_eq!(me["profile"]["limit"], 200);
+    assert!(me["role"].is_null());
+    let (dev, _) = enroll_cli(&w, &a).await;
+    reserve_node(&w, &a, &dev).await.unwrap();
+    assert_eq!(get(&w, &b, "view/nodes").await["items"], json!([]));
+    ok(
+        &w,
+        &a,
+        json!({"action":"node_share","id":dev,"endpoint":"ssh://office.example.org:22"}),
+    )
+    .await;
+    assert_eq!(get(&w, &b, "view/nodes").await["items"][0]["id"], dev);
+    assert_eq!(get(&w, &c, "view/nodes").await["items"], json!([]));
+    assert_eq!(get(&w, &d, "view/seats").await["items"], json!([]));
+    ok(&w, &a, json!({"action":"seat_remove","id":b.user_id})).await;
+    assert_eq!(
+        get(&w, &b, "me").await["profile"]["subscription"]["tier"],
+        0
+    );
+    assert_eq!(get(&w, &b, "view/nodes").await["items"], json!([]));
+}
+
+#[tokio::test]
+async fn hosted_tools_have_narrow_scope_and_expire_with_the_plan() {
+    let (w, r, a, b) = metered().await;
+    let issue = json!({"action":"token_issue","label":"read-only","days":30});
+    assert_eq!(act(&w, &a, issue.clone()).await.0, StatusCode::FORBIDDEN);
+    let grant = grant(&w, &r, &a, "usd-team-30").await;
+    let (node, _) = enroll_cli(&w, &a).await;
+    reserve_node(&w, &a, &node).await.unwrap();
+    ok(&w, &a, json!({"action":"check_set","id":node,"minutes":5})).await;
+    agents::tick(&w.state).await.unwrap();
+    assert_eq!(
+        get(&w, &a, "view/checks").await["items"][0]["state"],
+        "offline"
+    );
+    assert_eq!(get(&w, &b, "view/checks").await["items"], json!([]));
+    let response = ok(&w, &a, issue).await;
+    let token = response["code"].as_str().unwrap();
+    assert!(!get(&w, &a, "view/tokens").await.to_string().contains(token));
+    let mut h = HeaderMap::new();
+    h.insert(
+        header::AUTHORIZATION,
+        format!("Bearer {token}").parse().unwrap(),
+    );
+    assert_eq!(
+        w.call(Method::GET, "/api/v1/me", h.clone(), None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let rpc = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nodes_list","arguments":{}}});
+    let (status, _, reply) = w
+        .call(
+            Method::POST,
+            "/api/v1/business/mcp",
+            h.clone(),
+            Some(rpc.clone()),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{reply}");
+    assert!(
+        reply["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Linux node")
+    );
+    assert_eq!(
+        get(&w, &a, "view/events").await["items"][0]["action"],
+        "nodes_list"
+    );
+    ok(
+        &w,
+        &r,
+        json!({"action":"refund","id":grant,"note":"cancel"}),
+    )
+    .await;
+    assert_eq!(
+        w.call(Method::POST, "/api/v1/business/mcp", h, Some(rpc))
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
+async fn plan_expiry_is_rechecked_before_redeeming_a_cli_login() {
+    let (w, r, a, _) = metered().await;
+    let sale = grant(&w, &r, &a, "usd-pro-30").await;
+    let secret = auth::random_token();
+    sqlx::query("INSERT INTO cli_device_logins(login_id,generation,device_code_hash,device_name,requested_at,expires_at,next_poll_at,user_id)
+   VALUES(?,?,?,'host',unixepoch(),unixepoch()+120,0,?)")
+   .bind(id()).bind(&w.state.instance.generation).bind(crate::sha256_hex(secret.as_bytes())).bind(&a.user_id).execute(&w.state.db).await.unwrap();
+    sqlx::query("UPDATE biz_orders SET ends=unixepoch() WHERE id=?")
+        .bind(sale)
+        .execute(&w.state.db)
+        .await
+        .unwrap();
+    let (status, _, body) = w
+        .call(
+            Method::POST,
+            "/api/v1/auth/cli-device/poll",
+            HeaderMap::new(),
+            Some(json!({"device_code":secret})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(body["error"]["code"], "BASIC_REQUIRED");
+}
+
+#[tokio::test]
+async fn sponsored_agent_requires_approval_and_never_lists_private_nodes() {
+    let (w, r, a, b) = metered().await;
+    grant(&w, &r, &a, "usd-business-30").await;
+    ok(&w, &a, json!({"action":"seat_invite","username":"bob"})).await;
+    ok(&w, &b, json!({"action":"seat_accept","id":a.user_id})).await;
+    let (dev, _) = enroll_cli(&w, &a).await;
+    reserve_node(&w, &a, &dev).await.unwrap();
+    let issued = ok(
+        &w,
+        &b,
+        json!({"action":"token_issue","label":"team key","days":10,"team":true}),
+    )
+    .await;
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        header::AUTHORIZATION,
+        format!("Bearer {}", issued["code"].as_str().unwrap())
+            .parse()
+            .unwrap(),
+    );
+    let rpc = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"nodes_list"}});
+    let call = || {
+        w.call(
+            Method::POST,
+            "/api/v1/business/mcp",
+            headers.clone(),
+            Some(rpc.clone()),
+        )
+    };
+    assert_eq!(call().await.0, StatusCode::UNAUTHORIZED);
+    let key = get(&w, &a, "view/tokens").await["items"][0]["id"].clone();
+    assert!(
+        !act(&w, &b, json!({"action":"token_approve","id":key}))
+            .await
+            .0
+            .is_success()
+    );
+    ok(&w, &a, json!({"action":"token_approve","id":key})).await;
+    assert_eq!(call().await.2["result"]["content"][0]["text"], "[]");
+    ok(
+        &w,
+        &a,
+        json!({"action":"node_share","id":dev,"endpoint":"ssh://node.example.org"}),
+    )
+    .await;
+    let records = call().await.2.to_string();
+    assert!(records.contains("Linux node") && !records.contains("node.example.org"));
+    ok(&w, &a, json!({"action":"seat_remove","id":b.user_id})).await;
+    assert_eq!(call().await.0, StatusCode::UNAUTHORIZED);
+}

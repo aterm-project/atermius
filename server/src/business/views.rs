@@ -1,7 +1,7 @@
 use super::*;
 use sqlx::{Column, TypeInfo, ValueRef, sqlite::SqliteRow};
 
-fn json_row(row: &SqliteRow) -> Result<Value> {
+pub(super) fn json_row(row: &SqliteRow) -> Result<Value> {
     let mut record = json!({});
     for col in row.columns() {
         let i = col.ordinal();
@@ -31,9 +31,9 @@ pub(super) async fn profile(
  (SELECT COUNT(*) FROM biz_referrals WHERE owner=?1) AS invited,
  (SELECT COUNT(*) FROM biz_tickets WHERE user_id=?1 AND state!='closed') AS tickets,
  (SELECT COUNT(*) FROM biz_orders WHERE user_id=?1 AND state IN ('pending','submitted')) AS unpaid,
- (SELECT title FROM biz_orders WHERE user_id=?1 AND state='paid' AND starts<=unixepoch() AND ends>unixepoch() ORDER BY vaults DESC,ends DESC LIMIT 1) AS plan,
+ (SELECT title FROM biz_orders WHERE extra_nodes=0 AND user_id=?1 AND state='paid' AND starts<=unixepoch() AND ends>unixepoch() ORDER BY vaults DESC,ends DESC LIMIT 1) AS plan,
  (SELECT MAX(ends) FROM biz_orders WHERE user_id=?1 AND state='paid' AND COALESCE(family,plan)=
- (SELECT COALESCE(family,plan) FROM biz_orders WHERE user_id=?1 AND state='paid' AND starts<=unixepoch() AND ends>unixepoch() ORDER BY vaults DESC,ends DESC LIMIT 1)) AS ends,
+ (SELECT COALESCE(family,plan) FROM biz_orders WHERE extra_nodes=0 AND user_id=?1 AND state='paid' AND starts<=unixepoch() AND ends>unixepoch() ORDER BY vaults DESC,ends DESC LIMIT 1)) AS ends,
  (SELECT name FROM biz_groups g JOIN biz_profiles p ON g.id=p.group_id WHERE p.user_id=?1) AS team,
  (SELECT discount FROM biz_groups g JOIN biz_profiles p ON g.id=p.group_id WHERE p.user_id=?1) AS discount,
  (SELECT state FROM biz_advertisers WHERE user_id=?1) AS advertiser,
@@ -92,24 +92,35 @@ pub(super) async fn list(
     if f.offset > 1_000_000 || f.search.len() > 320 || f.kind.len() > 40 || f.thread.len() > 64 {
         return Err(invalid("筛选条件过长"));
     }
+    if matches!(
+        page.as_str(),
+        "nodes" | "resources" | "seats" | "tokens" | "checks" | "events"
+    ) {
+        if !access::enabled(&state) {
+            return Err(ApiError::not_found());
+        }
+        return Ok(Json(
+            nodes::listing(&state, &mut tx, &actor.user_id, &page, f.admin, f.offset).await?,
+        ));
+    }
     if page == "overview" && f.admin {
         return Ok(Json(summary(&mut tx).await?));
     }
     // All SQL fragments are internal constants. Bind the viewer and scope even
     // for pages with no search terms, and always paginate after authorization.
     let source=match page.as_str(){
- "users" if f.admin=>"SELECT u.user_id AS id,u.username,u.email,u.status AS state,u.created_at AS registered,p.memo,p.group_id,g.name AS team,
+ "users" if f.admin=>"SELECT u.user_id AS id,u.username,u.email,(SELECT tier FROM biz_access WHERE user_id=u.user_id) AS tier,u.status AS state,u.created_at AS registered,p.memo,p.group_id,g.name AS team,
  (SELECT COUNT(*) FROM devices WHERE user_id=u.user_id AND status='active') AS devices,
  (SELECT COUNT(*) FROM sessions WHERE user_id=u.user_id AND revoked_at IS NULL AND unixepoch(access_expires_at)>unixepoch()) AS sessions,
  (SELECT COALESCE(SUM(amount),0) FROM biz_ledger WHERE user_id=u.user_id AND pocket='balance') AS balance,
- (SELECT title FROM biz_orders WHERE user_id=u.user_id AND state='paid' AND starts<=unixepoch() AND ends>unixepoch() ORDER BY vaults DESC,ends DESC LIMIT 1) AS plan,
+ (SELECT title FROM biz_orders WHERE extra_nodes=0 AND user_id=u.user_id AND state='paid' AND starts<=unixepoch() AND ends>unixepoch() ORDER BY vaults DESC,ends DESC LIMIT 1) AS plan,
  (SELECT MAX(ends) FROM biz_orders WHERE user_id=u.user_id AND state='paid' AND COALESCE(family,plan)=
- (SELECT COALESCE(family,plan) FROM biz_orders WHERE user_id=u.user_id AND state='paid' AND starts<=unixepoch() AND ends>unixepoch() ORDER BY vaults DESC,ends DESC LIMIT 1)) AS ends
+ (SELECT COALESCE(family,plan) FROM biz_orders WHERE extra_nodes=0 AND user_id=u.user_id AND state='paid' AND starts<=unixepoch() AND ends>unixepoch() ORDER BY vaults DESC,ends DESC LIMIT 1)) AS ends
  FROM users u LEFT JOIN biz_profiles p ON u.user_id=p.user_id LEFT JOIN biz_groups g ON g.id=p.group_id ORDER BY u.created_at DESC",
  "groups" if f.admin=>"SELECT g.*,(SELECT COUNT(*) FROM biz_profiles p WHERE p.group_id=g.id) AS members FROM biz_groups g ORDER BY name",
- "plans"=>"SELECT * FROM biz_plans WHERE (?2 OR active=1) ORDER BY price,id",
+ "plans"=>"SELECT * FROM biz_plans WHERE (?2 OR active=1) AND (?4='' OR (?4='pack' AND extra_nodes>0) OR (?4='tier' AND extra_nodes=0)) ORDER BY extra_nodes,price,id",
  "codes" if f.admin=>"SELECT id,kind,label,value,remaining,expires,active,created FROM biz_codes WHERE kind=?4 ORDER BY created DESC,id",
- "orders"=>"SELECT o.id,o.user_id,u.username,o.title,o.plan,o.kind,o.price,o.amount,o.channel,o.state,o.days,o.vaults,o.connections,o.family,o.currency,o.note,o.ref,o.created,o.paid,o.starts,o.ends,o.refunded
+ "orders"=>"SELECT o.id,o.user_id,u.username,o.title,o.plan,o.kind,o.price,o.amount,o.channel,o.state,o.days,o.vaults,o.connections,o.tier,o.extra_nodes,o.family,o.currency,o.note,o.ref,o.created,o.paid,o.starts,o.ends,o.refunded
  FROM biz_orders o LEFT JOIN users u ON u.user_id=o.user_id WHERE (?2 OR o.user_id=?1) AND (?4='' OR o.kind=?4) ORDER BY o.created DESC,o.rowid DESC",
  "ledger"=>"SELECT l.*,u.username FROM biz_ledger l LEFT JOIN users u ON u.user_id=l.user_id WHERE (?2 OR l.user_id=?1) AND (?4='' OR l.kind=?4 OR l.pocket=?4) ORDER BY l.id DESC",
  "wallets" if f.admin=>"SELECT u.user_id AS id,u.username,COALESCE(SUM(l.amount) FILTER(WHERE pocket='balance'),0) AS balance,COALESCE(SUM(l.amount) FILTER(WHERE pocket='earnings'),0) AS earnings,COUNT(l.id) AS entries FROM users u LEFT JOIN biz_ledger l ON l.user_id=u.user_id GROUP BY u.user_id ORDER BY entries DESC,u.username",

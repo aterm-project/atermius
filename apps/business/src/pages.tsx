@@ -1,3 +1,4 @@
+import { Managed, managed, levels } from "./nodes";
 import { afterDiscount } from "./amount.mjs";
 import { adForm, Terms, landings } from "./terms";
 import { useState, useEffect, type ReactNode } from "react";
@@ -307,7 +308,16 @@ export function Page({
       message,
       danger,
       extra,
-      run: (values, request) => act(action, { ...props, ...values }, request),
+      run: (values, request) =>
+        act(
+          action,
+          {
+            ...props,
+            ...values,
+            ...(values.tier ? { tier: Number(values.tier) } : {}),
+          },
+          request,
+        ),
     });
   }
   function invite() {
@@ -376,12 +386,40 @@ export function Page({
         api("admin/online/settings", "PUT", { ...v, revision: c.revision }),
     });
   }
-  function planForm(r?: Row) {
+  function planForm(r?: Row, pack = false) {
+    if (pack || r?.extra_nodes) {
+      doAct(
+        r ? "编辑节点包" : "新建节点包",
+        "plan_save",
+        { id: r?.id, tier: 0, extra_nodes: r?.extra_nodes },
+        [
+          field("name", "商品名称", "text", r?.name),
+          field("price", "售价（USD）", "money", toMoney(r?.price)),
+          field("days", "有效天数", "int", r?.days ?? 30),
+          ...(!r
+            ? [field("extra_nodes", "增加节点数（1–200）", "int", 1)]
+            : []),
+          field("description", "说明", "memo", r?.description, true),
+          bool("active", "立即上架", r ? r.active === 1 : false),
+        ],
+        "仅付费主账户可加购。已售商品的节点数量与有效期不会改变。",
+      );
+      return;
+    }
     doAct(
       r ? "编辑套餐" : "新建套餐",
       "plan_save",
-      { id: r?.id },
+      { id: r?.id, tier: r?.tier },
       [
+        ...(!r && profile.subscription
+          ? [
+              select("tier", "权益档位", [
+                ["1", "Basic · 1 台"],
+                ["2", "Pro · 5 台"],
+                ["3", "Business · 20 台，3 人"],
+              ]),
+            ]
+          : []),
         field("name", "套餐名称", "text", r?.name),
         field("description", "权益说明", "memo", r?.description, true),
         field("price", "售价（USD）", "money", toMoney(r?.price)),
@@ -517,19 +555,21 @@ export function Page({
               ["订单号", r.id],
               ["用户", r.username],
               ["金额", money(r.amount)],
-              ...(r.kind === "recharge"
-                ? []
-                : [
-                    ["保险库上限", String(r.vaults)],
-                    [
-                      "Web 中继并发",
-                      String(
-                        r.connections ||
-                          s.base_connections ||
-                          profile.connection_cap,
-                      ),
-                    ],
-                  ]),
+              ...(r.extra_nodes
+                ? [["增加节点", String(r.extra_nodes)]]
+                : r.kind === "recharge"
+                  ? []
+                  : [
+                      ["保险库上限", String(r.vaults)],
+                      [
+                        "Web 中继并发",
+                        String(
+                          r.connections ||
+                            s.base_connections ||
+                            profile.connection_cap,
+                        ),
+                      ],
+                    ]),
               ["支付渠道", label(r.channel)],
               ["凭证 / 流水号", r.ref],
               ["起始时间", fmt(r.starts)],
@@ -701,6 +741,9 @@ export function Page({
         idCol,
         status,
         ["team", "分组"],
+        ...(profile.subscription
+          ? [["tier", "权益档位", (r: Row) => levels[r.tier] || "—"] as Col]
+          : []),
         ["plan", "当前套餐"],
         when("ends", "订阅到期"),
         price("balance", "余额"),
@@ -809,12 +852,28 @@ export function Page({
       break;
     case "plans":
       add("新建套餐", () => planForm());
+      if (profile.subscription)
+        add("新建节点包", () => planForm(undefined, true), false);
       columns = [
         ["name", "名称"],
+        ...(profile.subscription
+          ? [
+              [
+                "tier",
+                "权益",
+                (r: Row) =>
+                  r.extra_nodes ? "节点 +" + r.extra_nodes : levels[r.tier],
+              ] as Col,
+            ]
+          : []),
         price("price", "售价"),
         ["days", "有效天数"],
-        ["vaults", "保险库上限"],
-        ["connections", "Web 中继并发"],
+        ["vaults", "保险库上限", (r) => (r.extra_nodes ? "—" : r.vaults)],
+        [
+          "connections",
+          "Web 中继并发",
+          (r) => (r.extra_nodes ? "—" : r.connections),
+        ],
         statusOn,
         ["description", "权益说明"],
       ];
@@ -1369,9 +1428,23 @@ export function Page({
         posts={rows.filter((r) => r.kind === "ad" || r.kind === "notice")}
       />
     );
+  if (managed.includes(page))
+    return (
+      <Managed
+        page={page}
+        rows={rows}
+        me={me}
+        admin={admin}
+        open={open}
+        offset={offset}
+        jump={jump}
+        more={!!data.more}
+      />
+    );
   if (page === "store")
     return (
       <Pricing
+        open={open}
         rows={rows}
         me={me}
         buy={(r) =>

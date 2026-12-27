@@ -153,7 +153,9 @@ async fn ensure_user_vault_capacity_tx(
     user_id: &str,
 ) -> Result<(), ApiError> {
     let mut limit = state.vault_limits.max_vaults_per_user;
-    if state.online_enabled {
+    if crate::business::access::enabled(state) {
+        limit = limit.max(crate::business::access::get(tx,user_id).await?.vaults);
+    } else if state.online_enabled {
         limit = crate::business::vault_limit(tx, user_id, limit).await?;
     }
     if active_vault_membership_count_tx(tx, user_id).await? >= limit {

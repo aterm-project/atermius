@@ -35491,6 +35491,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'User center · Plans, orders and invitations'**
   String get businessAccount;
+
+  /// No description provided for @tierBasicRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'This hosted feature needs Basic or higher. Open the user center to choose a plan.'**
+  String get tierBasicRequired;
+
+  /// No description provided for @tierProRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud SSH needs Pro or Business.'**
+  String get tierProRequired;
+
+  /// No description provided for @tierBusinessRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Team collaboration needs a Business seat.'**
+  String get tierBusinessRequired;
+
+  /// No description provided for @tierNodeLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'This node is paused or over quota. Check your nodes in the user center.'**
+  String get tierNodeLimit;
 }
 
 class _AppLocalizationsDelegate

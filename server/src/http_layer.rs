@@ -161,7 +161,7 @@ pub(super) async fn spa_fallback(
     };
     let page = uri.path().trim_end_matches('/');
     let portal = page == "/admin" || page == "/user" || page.starts_with("/user/") ||
-        matches!(page.strip_prefix("/admin/"), Some("users" | "online" | "orders" | "plans" | "finance" | "coupons" | "gifts" | "wallets" | "withdrawals" | "aff" | "links" | "advertisers" | "content" | "tickets" | "settings" | "audit-log" | "groups" | "payments" | "rewards" | "reports"));
+        matches!(page.strip_prefix("/admin/"), Some("nodes" | "resources" | "users" | "online" | "orders" | "plans" | "finance" | "coupons" | "gifts" | "wallets" | "withdrawals" | "aff" | "links" | "advertisers" | "content" | "tickets" | "settings" | "audit-log" | "groups" | "payments" | "rewards" | "reports"));
     if portal && state.online_enabled && uri.query()!=Some("workspace=1")
         && let Ok(index)=tokio::fs::read(root.join("business/index.html")).await {
         return axum::response::Html(index).into_response();

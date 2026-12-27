@@ -22298,4 +22298,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get businessAccount => 'User center · Plans, orders and invitations';
+
+  @override
+  String get tierBasicRequired =>
+      'This hosted feature needs Basic or higher. Open the user center to choose a plan.';
+
+  @override
+  String get tierProRequired => 'Cloud SSH needs Pro or Business.';
+
+  @override
+  String get tierBusinessRequired =>
+      'Team collaboration needs a Business seat.';
+
+  @override
+  String get tierNodeLimit =>
+      'This node is paused or over quota. Check your nodes in the user center.';
 }

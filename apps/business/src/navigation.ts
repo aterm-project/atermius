@@ -1,5 +1,10 @@
 import {
   LayoutDashboard,
+  Server,
+  Cloud,
+  Timer,
+  KeyRound,
+  BookUser,
   Users,
   TicketPercent,
   Gift,
@@ -41,6 +46,8 @@ export const adminNav: Group[] = [
     "用户与服务",
     [
       ["users", "用户管理", Users],
+      ["nodes", "节点管理", Server],
+      ["resources", "云资源交付", Cloud],
       ["groups", "用户分组", ContactRound],
       ["online", "邀请管理", Send],
       ["tickets", "客服工单", LifeBuoy],
@@ -89,6 +96,17 @@ export const memberNav: Group[] = [
     ],
   ],
   [
+    "节点与云端",
+    [
+      ["nodes", "Headless 节点", Server],
+      ["seats", "团队席位", BookUser],
+      ["resources", "云资源", Cloud],
+      ["checks", "定时巡检", Timer],
+      ["tokens", "云端 MCP", KeyRound],
+      ["events", "运行日志", Activity],
+    ],
+  ],
+  [
     "推广合作",
     [
       ["aff", "AFF 推广", Link2],
@@ -109,6 +127,14 @@ export const memberNav: Group[] = [
   ],
 ];
 export const badges: Record<string, string> = {
+  paused: "已暂停",
+  over: "超额",
+  online: "在线",
+  offline: "离线",
+  standby: "未就绪",
+  success: "成功",
+  invited: "待接受",
+  requested: "待交付",
   active: "正常",
   disabled: "已停用",
   deleting: "删除中",
@@ -134,6 +160,24 @@ export const badges: Record<string, string> = {
   enabled: "启用中",
 };
 export const labels: Record<string, string> = {
+  node_pause: "暂停节点",
+  node_resume: "恢复节点",
+  node_share: "共享 SSH 入口",
+  node_unshare: "取消共享",
+  node_revoke: "解绑节点",
+  admin_node_pause: "管理端暂停节点",
+  seat_invite: "分配席位",
+  seat_accept: "接受席位",
+  seat_remove: "解除席位",
+  resource_request: "申请云资源",
+  resource_cancel: "取消申请",
+  resource_decide: "审核云资源",
+  check_set: "设置巡检",
+  check_remove: "移除巡检",
+  check_now: "安排巡检",
+  token_issue: "生成 MCP 令牌",
+  token_remove: "撤销 MCP 令牌",
+  token_approve: "批准 MCP 令牌",
   plan: "套餐",
   recharge: "充值",
   grant: "人工开通",

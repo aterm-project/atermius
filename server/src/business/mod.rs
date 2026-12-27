@@ -13,9 +13,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{Row, Sqlite, Transaction};
 use uuid::Uuid;
+pub(crate) mod access;
 mod actions;
 mod advertising;
+mod agents;
 mod catalog;
+mod nodes;
 mod orders;
 mod payments;
 #[cfg(test)]
@@ -48,10 +51,18 @@ fn check(changed: sqlx::sqlite::SqliteQueryResult) -> Result<()> {
 }
 
 pub(crate) async fn start(state: AppState) -> Result<()> {
-    if std::env::var("ATERMIUS_BUSINESS_CATALOG").as_deref() == Ok("usd-v1") {
+    if access::enabled(&state)
+        || std::env::var("ATERMIUS_BUSINESS_CATALOG").as_deref() == Ok("usd-v1")
+    {
         let mut tx = state.db.begin().await.map_err(db)?;
         catalog::initialize(&mut tx).await?;
+        if access::enabled(&state) {
+            access::install(&mut tx).await?;
+        }
         tx.commit().await.map_err(db)?;
+    }
+    if access::enabled(&state) {
+        agents::start(state.clone());
     }
     payments::start(state);
     Ok(())
@@ -63,7 +74,16 @@ pub(crate) async fn relay_limit(state: &AppState, user: &str) -> Result<usize> {
         return Ok(ceiling);
     }
     let mut tx = state.db.begin().await.map_err(db)?;
-    let limit = catalog::connection_limit(&mut tx, user, ceiling).await?;
+    let limit = if access::enabled(state) {
+        let a = access::get(&mut tx, user).await?;
+        if a.tier == 0 {
+            0
+        } else {
+            ceiling.min(a.connections as usize)
+        }
+    } else {
+        catalog::connection_limit(&mut tx, user, ceiling).await?
+    };
     tx.commit().await.map_err(db)?;
     Ok(limit)
 }
@@ -71,6 +91,7 @@ pub(crate) fn routes(router: Router<AppState>) -> Router<AppState> {
     router
         .route("/api/v1/business/session", post(connect).delete(disconnect))
         .route("/api/v1/business/me", get(me))
+        .route("/api/v1/business/mcp", post(agents::mcp))
         .route("/api/v1/business/view/{page}", get(views::list))
         .route("/api/v1/business/act", post(actions::run))
         .route("/api/v1/business/checkout/{id}", post(payments::checkout))
@@ -212,6 +233,12 @@ async fn me(State(state): State<AppState>, mut headers: HeaderMap) -> Result<Jso
         state.config.relay_max_connections_per_user,
     )
     .await?;
+    if access::enabled(&state) {
+        let ent = access::profile(&state, &mut tx, &user.user_id).await?;
+        data["profile"]["limit"] = ent["vaults"].clone();
+        data["profile"]["connections"] = ent["connections"].clone();
+        data["profile"]["subscription"] = ent;
+    }
     tx.commit().await.map_err(db)?;
     Ok(Json(data))
 }

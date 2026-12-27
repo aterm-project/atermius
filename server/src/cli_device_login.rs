@@ -293,6 +293,7 @@ async fn inspect(
     let peer =
         crate::device_activity::client_ip(peer.ip(), &headers, &state.device_trusted_proxies);
     charge(&state, AuthOperation::CliDeviceReview, &user.user_id, peer).await?;
+    crate::business::access::require(&state,&user.user_id,crate::business::access::BASIC).await?;
     let review = db!(
         state,
         query_as::<LoginReview>,
@@ -317,6 +318,7 @@ async fn approve(
     let peer =
         crate::device_activity::client_ip(peer.ip(), &headers, &state.device_trusted_proxies);
     charge(&state, AuthOperation::CliDeviceReview, &user.user_id, peer).await?;
+    crate::business::access::require(&state,&user.user_id,crate::business::access::BASIC).await?;
     if request.enrollment.is_some() || request.cli_bundle.is_some() {
         approve_device_access(&state, &user, &request).await?;
         return Ok(StatusCode::NO_CONTENT);
@@ -421,6 +423,9 @@ async fn approve_device_access(
             .await
             .map_err(ApiError::internal)?;
         crate::require_active_session_device_tx(&mut tx, user).await?;
+        if crate::business::access::enabled(state) {
+            crate::business::access::get(&mut tx,&user.user_id).await?.require(crate::business::access::BASIC)?;
+        }
         let name: String = sqlx::query_scalar(select)
             .bind(&id)
             .bind(&code_hash)
@@ -495,6 +500,9 @@ async fn poll(
         return Ok((StatusCode::ACCEPTED, Json(json!({"status": "pending"}))));
     }
 
+    if let Some(uid)=approved.as_deref(){
+        crate::business::access::require(&state,uid,crate::business::access::BASIC).await?;
+    }
     let token = format!("{TOKEN_PREFIX}{}", auth::random_token());
     let now = Utc::now().timestamp();
     let account = db!(
@@ -571,6 +579,7 @@ async fn status(
         Utc::now().timestamp(),
     )?
     .ok_or_else(ApiError::unauthorized)?;
+    crate::business::access::require(&state,&account.account_id,crate::business::access::BASIC).await?;
     Ok(Json(account))
 }
 

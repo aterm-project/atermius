@@ -277,6 +277,7 @@ pub struct AppState {
     pub(crate) pg_auth_rate_limits: Option<pg_rate_limit::PgAuthRateLimitRepository>,
     pub(crate) pg_sync_only: bool,
     pub(crate) online_enabled: bool,
+    pub(crate) subscriptions: bool,
     pub(crate) maintenance_repository: Arc<dyn maintenance_repository::MaintenanceRepository>,
     pub instance: Arc<InstanceInfo>,
     pub signing_key: Arc<SigningKey>,
@@ -585,6 +586,7 @@ pub(crate) async fn open_state_with_restore_policy(
         remote_links,
         sync_repository,
         pg_sync_only: pg_sync_pool.is_some(),
+        subscriptions: std::env::var("ATERMIUS_BUSINESS_SUBSCRIPTIONS").as_deref() == Ok("true"),
         online_enabled: pg_sync_pool.is_none()
             && std::env::var("ATERMIUS_ONLINE_ENABLED").as_deref() == Ok("true"),
         pg_sync_auth,
@@ -1275,6 +1277,9 @@ pub async fn router(state: AppState) -> Router {
                 "/api/v1/admin/sync-policy",
                 get(sync_policy::get_admin_policy).put(sync_policy::update_admin_policy),
             );
+    }
+    if business::access::enabled(&state) {
+        app = app.route_layer(middleware::from_fn_with_state(state.clone(), business::access::gate));
     }
     let mut app = app.with_state::<()>(state.clone());
     app = app.layer(RequestBodyLimitLayer::new(state.config.max_request_bytes));

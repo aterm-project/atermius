@@ -17,6 +17,7 @@ import {
 import { adminNav, memberNav, type Group } from "./navigation";
 import { api, identity, ApiError, type Row, type Me } from "./api";
 import { Brand, Gate, Modal, money, type Form } from "./ui";
+import { managed } from "./nodes";
 import { Page, Secret } from "./pages";
 import "./styles.css";
 
@@ -114,8 +115,18 @@ function App() {
     popup(undefined);
   }
   const full = !admin || me?.role === "root";
-  const groups: Group[] = full
+  const menus: Group[] = me?.profile.subscription
     ? all
+    : all
+        .map(
+          ([key, items]): Group => [
+            key,
+            items.filter((i) => !managed.includes(i[0])),
+          ],
+        )
+        .filter((g) => g[1].length);
+  const groups: Group[] = full
+    ? menus
     : [
         [
           "管理",

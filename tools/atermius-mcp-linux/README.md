@@ -9,13 +9,22 @@
 - 一台机器只存一个主机：同一地址可以同时提供 SSH、RDP、VNC 和 Telnet，每种协议有自己的端口和登录方式。agent 能看到每个主机提供哪些协议，给主机加减协议，或把同一地址的多个主机合并成一个。
 - 用 `help` 工具查到每个工具的说明和参数。
 
+## 使用商业站的 Headless 节点
+
+仅启用商业订阅的实例会检查以下权益。下载、独立 OpenSSH、本机 HTTP MCP 和 stdio MCP 不需要云账户或付费。自建实例默认沿用自己的登录和设备策略。
+
+- 云账户登录和跨设备访问从 Basic 开始。设备码由已登录的客户端核准，无需把主密码交给命令行工具。
+- 执行 `remote-access run` 并成功发布远程访问后，才占用一个节点名额。Basic、Pro、Business 分别为 1、5、20 台。重复连接同一设备不会重复计费，离线保留名额，已过期或撤销的设备不占用名额。
+- 在商业站用户中心的「Headless 节点」暂停、恢复或解绑。暂停后可释放名额，恢复后在设备上重启远程访问。解绑同时撤销 CLI 授权，之后需重新登录。无需清空本地密钥。
+- 商业站托管的云端 MCP 是单独的只读接口，令牌不能用作本机 SSH 或账户凭据。切勿把登录令牌、PIN 或私钥放进节点名称或共享地址。
+
 ## 下载
 
 在 [GitHub Releases](https://github.com/aterm-project/atermius/releases) 下载 `atermius-mcp-linux-<版本>-amd64.tar.gz`（x64）或 `-arm64.tar.gz`（ARM64）。版本号沿用其他客户端的 `YYYYMMDD.序号`，独立发布的标签为 `mcp-linux-<版本>`，Atermius 的完整版本里也带有当时最新的一份。
 
 ```sh
-sha256sum -c atermius-mcp-linux-20261226.2-amd64.tar.gz.sha256
-tar -xzf atermius-mcp-linux-20261226.2-amd64.tar.gz
+sha256sum -c atermius-mcp-linux-20261227.1-amd64.tar.gz.sha256
+tar -xzf atermius-mcp-linux-20261227.1-amd64.tar.gz
 cd atermius-mcp-linux
 ./atermius-mcp-linux version
 ```

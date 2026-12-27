@@ -144,6 +144,7 @@ pub(crate) async fn create_link(
     let user = crate::current_user(&state, &headers).await?;
     let request: LinkRequest = serde_json::from_slice(&body).map_err(|_| invalid_request())?;
     parse_uuid(&request.target_device_id)?;
+    crate::business::access::target(&state,&user.user_id,&request.target_device_id).await?;
     let request_id = parse_uuid(&request.request_id)?;
     let target_instance_id = optional_instance(request.target_instance_id)?;
     let requester_instance_id = optional_instance(request.requester_instance_id)?;
@@ -317,6 +318,7 @@ pub(crate) async fn create_desktop_ticket(
     let mut request: DesktopTicketRequest =
         serde_json::from_slice(&body).map_err(|_| invalid_request())?;
     parse_uuid(&request.target_device_id)?;
+    crate::business::access::target(&state,&user.user_id,&request.target_device_id).await?;
     let request_id = parse_uuid(&request.request_id)?;
     let target_instance_id = optional_instance(request.target_instance_id.take())?;
     if !is_ticket(&request.server_grant) || !matches!(request.protocol.as_str(), "rdp" | "vnc") {

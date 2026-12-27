@@ -52,6 +52,8 @@ pub(super) async fn create(tx: &mut Tx<'_>, actor: &str, op: &str, v: &Value) ->
     let mut coupon = None;
     let mut family: Option<String> = None;
     let mut connections: i64 = 0;
+    let mut tier = 0i64;
+    let mut packs = 0i64;
     let (title, plan, price, mut amount, days, vaults) = if op == "recharge" {
         if !payments::available()
             && !sqlx::query_scalar::<_, bool>(
@@ -74,6 +76,15 @@ pub(super) async fn create(tx: &mut Tx<'_>, actor: &str, op: &str, v: &Value) ->
             .map_err(db)?
             .ok_or_else(ApiError::not_found)?;
         family = row.get("family");
+        tier = row.get("tier");
+        packs = row.get("extra_nodes");
+        if packs > 0 {
+            let access = access::get(tx, uid).await?;
+            access.require(access::BASIC)?;
+            if access.payer != uid {
+                return Err(invalid("请由 Business 订阅持有人加购节点"));
+            }
+        }
         connections = row.get("connections");
         let price: i64 = row.get("price");
         let rebate:Option<i64>=sqlx::query_scalar("SELECT discount FROM biz_groups g JOIN biz_profiles p ON g.id=p.group_id WHERE p.user_id=?").bind(uid).fetch_optional(&mut **tx).await.map_err(db)?;
@@ -134,10 +145,10 @@ pub(super) async fn create(tx: &mut Tx<'_>, actor: &str, op: &str, v: &Value) ->
             until = Some(joined + plan.term_days * 86400);
         }
     }
-    sqlx::query("INSERT INTO biz_orders(id,user_id,kind,plan,title,price,amount,days,vaults,code_id,state,created,affiliate,source,fee_bps,hold_days,note,repeat_bps,commission_until,family,connections)
- VALUES(?,?,?,?,?,?,?,?,?,?,'pending',?,NULLIF(?,''),NULLIF(?,''),?,?,?,?,?,?,?)")
+    sqlx::query("INSERT INTO biz_orders(id,user_id,kind,plan,title,price,amount,days,vaults,code_id,state,created,affiliate,source,fee_bps,hold_days,note,repeat_bps,commission_until,family,connections,tier,extra_nodes)
+ VALUES(?,?,?,?,?,?,?,?,?,?,'pending',?,NULLIF(?,''),NULLIF(?,''),?,?,?,?,?,?,?,?,?)")
  .bind(&key).bind(uid).bind(op).bind(plan).bind(&title).bind(price).bind(amount).bind(days).bind(vaults).bind(coupon)
- .bind(now()).bind(owner).bind(source).bind(rate).bind(hold).bind(optional(v,"note",240)?).bind(repeat).bind(until).bind(family).bind(connections).execute(&mut **tx).await.map_err(db)?;
+ .bind(now()).bind(owner).bind(source).bind(rate).bind(hold).bind(optional(v,"note",240)?).bind(repeat).bind(until).bind(family).bind(connections).bind(tier).bind(packs).execute(&mut **tx).await.map_err(db)?;
     if amount == 0 {
         settle(tx, &key, if op == "grant" { "grant" } else { "coupon" }, "").await?;
     }
@@ -191,6 +202,16 @@ pub(super) async fn settle(
     let (start, end) = if kind == "recharge" {
         post_entry(tx, uid, "balance", amount, "recharge", key, "充值到账").await?;
         (None, None)
+    } else if row.get::<i64, _>("extra_nodes") > 0 {
+        let access = access::get(tx, uid).await?;
+        access.require(access::BASIC)?;
+        if access.payer != uid {
+            return Err(invalid("团队席位不能单独购买节点包"));
+        }
+        (
+            Some(instant),
+            Some(instant + row.get::<i64, _>("days") * 86400),
+        )
     } else {
         let last: Option<i64> = sqlx::query_scalar(
             "SELECT MAX(ends) FROM biz_orders WHERE user_id=? AND COALESCE(family,plan)=? AND state='paid'",
@@ -216,13 +237,13 @@ pub(super) async fn settle(
         .map_err(db)?;
         if !enabled || row.get::<Option<i64>,_>("commission_until").is_some_and(|until|instant>=until){
             rate=0;
-        }else if sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT 1 FROM biz_orders WHERE user_id=? AND kind='plan' AND amount>0 AND paid IS NOT NULL AND id!=?)")
+        }else if sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT 1 FROM biz_orders WHERE user_id=? AND kind='plan' AND extra_nodes=0 AND amount>0 AND paid IS NOT NULL AND id!=?)")
             .bind(uid).bind(key).fetch_one(&mut **tx).await.map_err(db)?{
             rate=row.get::<Option<i64>,_>("repeat_bps").unwrap_or(rate);
         }
     }
     let reward = amount * rate / 10000;
-    if kind == "plan" && reward > 0 {
+    if kind == "plan" && reward > 0 && row.get::<i64, _>("extra_nodes") == 0 {
         sqlx::query("INSERT INTO biz_rewards(id,user_id,source,kind,ref,amount,release_at,state,created) VALUES(?,?,?,'order',?,?,?,'pending',?)")
    .bind(id()).bind(row.get::<&str,_>("affiliate")).bind(row.get::<&str,_>("source")).bind(key)
    .bind(reward).bind(instant+row.get::<i64,_>("hold_days")*86400).bind(instant).execute(&mut **tx).await.map_err(db)?;
@@ -289,7 +310,8 @@ pub(super) async fn refund(tx: &mut Tx<'_>, key: &str, note: &str, stripe: bool)
         .map_err(db)?,
     )?;
     // Preserve the remaining duration on later renewals, without a gap.
-    if let Some(end) = row.get::<Option<i64>, _>("ends")
+    if row.get::<i64, _>("extra_nodes") == 0
+        && let Some(end) = row.get::<Option<i64>, _>("ends")
         && end > now()
     {
         let shift = end - now().max(row.get::<i64, _>("starts"));

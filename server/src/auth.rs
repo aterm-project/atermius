@@ -2134,6 +2134,9 @@ pub(crate) async fn authenticate(
     {
         return Err(ApiError::unauthorized());
     }
+    if token.starts_with("atcli_") {
+        crate::business::access::require(state,&row.user_id,1).await?;
+    }
     let user = AuthUser {
         user_id: row.user_id,
         device_id: row.device_id,
@@ -2289,6 +2292,11 @@ pub async fn me(
         crate::credential_visibility::me_policy(&state, &user.user_id).await?;
     let mut policy = json!({"registration_open":state.config.registration_open,"instance_admin":instance_admin,"credential_visibility":credential_visibility});
     crate::instance_roles::add_me_policy(&state, &user.user_id, &mut policy).await?;
+    if crate::business::access::enabled(&state) {
+        let mut tx=state.db.begin().await.map_err(ApiError::internal)?;
+        policy["business_tier"]=json!(crate::business::access::get(&mut tx,&user.user_id).await?.tier);
+        tx.commit().await.map_err(ApiError::internal)?;
+    }
     Ok(Json(
         json!({"account_id":user.user_id,"username":username,"email":email,"device_id":user.device_id,"account_key_envelope":serde_json::from_str::<Value>(&account_key_envelope).unwrap_or(Value::Null),"account_key_envelope_version":version,"recovery_status":recovery_status,"policy":policy}),
     ))

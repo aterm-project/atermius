@@ -17476,5 +17476,9 @@
   "registrationEnterCode": "Enter an invitation code.",
   "registrationInvalidBootstrap": "The one-time setup token was rejected. Copy the full token and try again.",
   "registrationInvalidInvite": "Check the invitation code and username. If the code has expired or was used, ask for a new one.",
-  "businessAccount": "User center · Plans, orders and invitations"
+  "businessAccount": "User center · Plans, orders and invitations",
+  "tierBasicRequired": "This hosted feature needs Basic or higher. Open the user center to choose a plan.",
+  "tierProRequired": "Cloud SSH needs Pro or Business.",
+  "tierBusinessRequired": "Team collaboration needs a Business seat.",
+  "tierNodeLimit": "This node is paused or over quota. Check your nodes in the user center."
 }

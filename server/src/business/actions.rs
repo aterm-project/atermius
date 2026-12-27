@@ -35,24 +35,26 @@ pub(super) async fn active(tx: &mut Tx<'_>, uid: &str) -> Result<()> {
     Ok(())
 }
 fn member(op: &str) -> bool {
-    matches!(
-        op,
-        "plan"
-            | "recharge"
-            | "cancel"
-            | "submit"
-            | "wallet"
-            | "transfer"
-            | "collect"
-            | "withdraw"
-            | "redeem"
-            | "apply"
-            | "new_link"
-            | "toggle_link"
-            | "ticket"
-            | "reply"
-            | "close"
-    )
+    agents::command(op)
+        || nodes::member(op)
+        || matches!(
+            op,
+            "plan"
+                | "recharge"
+                | "cancel"
+                | "submit"
+                | "wallet"
+                | "transfer"
+                | "collect"
+                | "withdraw"
+                | "redeem"
+                | "apply"
+                | "new_link"
+                | "toggle_link"
+                | "ticket"
+                | "reply"
+                | "close"
+        )
 }
 
 pub(super) async fn run(
@@ -111,12 +113,25 @@ pub(super) async fn run(
     if start.rows_affected() != 1 {
         return Err(conflict("该请求已经处理，请刷新查看结果"));
     }
+    let mut disconnect = None;
     let mut result = json!({"ok":true});
     let fresh = id();
     let entity = if key.is_empty() { fresh.as_str() } else { key };
     let note = optional(&v, "note", 240)?;
     let enabled = v["active"].as_bool().unwrap_or(false);
     match op {
+        op if agents::command(op) => {
+            if !access::enabled(&state) {
+                return Err(ApiError::not_found());
+            }
+            result = agents::change(&mut tx, uid, op, key, &fresh, &v).await?;
+        }
+        op if nodes::member(op) || matches!(op, "admin_node_pause" | "resource_decide") => {
+            if !access::enabled(&state) {
+                return Err(ApiError::not_found());
+            }
+            disconnect = nodes::change(&mut tx, uid, op, key, &fresh, &v).await?;
+        }
         "plan" | "recharge" | "grant" => result = orders::create(&mut tx, uid, op, &v).await?,
         "cancel" | "admin_cancel" => {
             orders::cancel(&mut tx, key, (op == "cancel").then_some(uid), false).await?
@@ -146,8 +161,35 @@ pub(super) async fn run(
             let name = text(&v, "name", 60)?;
             let price = number(&v, "price", 1, 100_000_000)?;
             let days = number(&v, "days", 1, 3650)?;
-            let vaults = number(&v, "vaults", state.vault_limits.max_vaults_per_user, 4096)?;
-            let connections = if v.get("connections").is_some() {
+            let tier = if access::enabled(&state) {
+                number(&v, "tier", 0, 3)?
+            } else {
+                0
+            };
+            let packs = if access::enabled(&state) && tier == 0 {
+                number(&v, "extra_nodes", 1, 200)?
+            } else {
+                0
+            };
+            let vaults = if packs > 0 {
+                1
+            } else {
+                number(&v, "vaults", state.vault_limits.max_vaults_per_user, 4096)?
+            };
+            if !key.is_empty() && access::enabled(&state) {
+                let prev: Option<(i64, i64)> =
+                    sqlx::query_as("SELECT tier,extra_nodes FROM biz_plans WHERE id=?")
+                        .bind(key)
+                        .fetch_optional(&mut *tx)
+                        .await
+                        .map_err(db)?;
+                if prev != Some((tier, packs)) {
+                    return Err(invalid("商品的权益类型不可变更，请创建新商品"));
+                }
+            }
+            let connections = if packs > 0 {
+                Some(0)
+            } else if v.get("connections").is_some() || access::enabled(&state) {
                 Some(number(
                     &v,
                     "connections",
@@ -157,9 +199,9 @@ pub(super) async fn run(
             } else {
                 None
             };
-            sqlx::query("INSERT INTO biz_plans(id,name,description,price,days,vaults,active,created,connections) VALUES(?,?,?,?,?,?,?,?,COALESCE(?9,0))
+            sqlx::query("INSERT INTO biz_plans(id,name,description,price,days,vaults,active,created,connections,tier,extra_nodes) VALUES(?,?,?,?,?,?,?,?,COALESCE(?9,0),?10,?11)
      ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,price=excluded.price,days=excluded.days,vaults=excluded.vaults,active=excluded.active,connections=COALESCE(?9,biz_plans.connections)")
-    .bind(entity).bind(name).bind(optional(&v,"description",600)?).bind(price).bind(days).bind(vaults).bind(enabled).bind(now()).bind(connections)
+    .bind(entity).bind(name).bind(optional(&v,"description",600)?).bind(price).bind(days).bind(vaults).bind(enabled).bind(now()).bind(connections).bind(tier).bind(packs)
     .execute(&mut *tx).await.map_err(|_|conflict("套餐名称已使用"))?;
         }
         "settings" => {
@@ -497,6 +539,9 @@ pub(super) async fn run(
             .map_err(db)?;
     }
     tx.commit().await.map_err(db)?;
+    if let Some((owner, device)) = disconnect {
+        state.remote_access.device_revoked(&owner, &device);
+    }
     Ok(Json(result))
 }
 
