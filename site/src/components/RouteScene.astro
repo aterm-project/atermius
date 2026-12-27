@@ -1,0 +1,88 @@
+---
+const {mode}=Astro.props as {mode:'server'|'cloud'|'users'};
+const id=(key:string)=>mode+'-'+key;
+const paint=(key:string)=>'url(#'+id(key)+')';
+const phone=mode==='cloud';
+---
+<svg viewBox="0 0 600 211" class="route-scene" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <radialGradient id={id('shade')}>
+      <stop stop-color="#704127" stop-opacity=".24"/><stop offset="1" stop-color="#704127" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id={id('metal')} x1="0" x2="1" y1="1" y2="0">
+      <stop stop-color="#baa893"/><stop offset=".5" stop-color="#e3d7c8"/><stop offset="1" stop-color="#fffaf1"/>
+    </linearGradient>
+    <linearGradient id={id('slate')} x1=".1" x2=".7" y1="0" y2="1">
+      <stop stop-color="#514940"/><stop offset="1" stop-color="#27231f"/>
+    </linearGradient>
+    <linearGradient id={id('clay')} x1="0" x2=".8" y1="1" y2="0">
+      <stop stop-color="#d96737"/><stop offset="1" stop-color="#ffba81"/>
+    </linearGradient>
+    <linearGradient id={id('side')} x1="0" x2="1">
+      <stop stop-color="#c05529"/><stop offset="1" stop-color="#963818"/>
+    </linearGradient>
+    <g id={id('rack')}>
+      <path fill="#ac441f" d="M224 49 300 86 376 49v20q0 6-6 9l-64 32q-6 3-12 0l-64-32q-6-3-6-9z"/>
+      <path fill={paint('side')} d="M300 86 376 49v20q0 6-6 9l-64 32-6 1.5z"/>
+      <path fill="#e27640" d="M224 49 300 86v25.5l-6-1.5-64-32q-6-3-6-9z"/>
+      <path fill={paint('clay')} d="M229 44 292 12q8-4 16 0l63 32q10 5 0 10l-63 32q-8 4-16 0l-63-32q-10-5 0-10"/>
+      <g transform="matrix(1 .5 0 1 239 70)" fill="#ffe7bc">
+        <circle r="3"/><circle cx="10" r="3"/><rect x="26" y="-2" width="23" height="4" rx="2" fill="#a64723"/>
+      </g>
+      <g fill="#723017" transform="matrix(1 -.5 0 1 320 88)">
+        {[0,6,12,18,24,30,36].map(x=><rect x={x} y="-5" width="2.6" height="10" rx="1.3"/>)}
+      </g>
+    </g>
+  </defs>
+  <g fill={paint('shade')}>
+    <ellipse cx="94" cy="161" rx="103" ry="38"/><ellipse cx="303" cy="162" rx="122" ry="48"/><ellipse cx="509" cy="164" rx="100" ry="39"/>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-width="5" stroke-dasharray=".1 13">
+    <path stroke="#cfb398" d="M125 136 300 46 480 138"/>
+    <path class="route-signal" stroke="#bd5429" d="M125 136 300 46 480 138"/>
+  </g>
+  {phone?<g transform="matrix(1 .47 -.15 1 71 8)">
+    <rect x="6" y="-3" width="79" height="139" rx="13" fill="#948473"/>
+    <rect width="79" height="139" rx="13" fill={paint('slate')}/>
+    <rect x="29" y="8" width="21" height="4" rx="2" fill="#181510"/>
+    <path fill="#ffb178" d="m15 37 13 10-13 10v-6l6-4-6-4zm17 15h18v5H32z"/>
+    <path stroke="#eadbc7" stroke-linecap="round" stroke-width="3" d="M15 73h45M15 83h22m7 0h13M15 93h33M32 130h15"/>
+  </g>:<g>
+    <path fill="#928272" d="M11 131l65-34 98 51v8l-60 31q-6 3-12 0l-87-45q-4-2-4-6z"/>
+    <path fill={paint('metal')} d="M15 128 75 97l99 51-60 31q-6 3-12 0l-87-45q-6-3 0-6"/>
+    <g transform="matrix(1 .51 -1 .51 77 107)">
+      <rect width="80" height="31" rx="3" fill="#75695d"/>
+      {Array.from({length:4},(_,row)=><path d={'M4 '+(5+row*7)+'h73'} stroke="#342e29" stroke-dasharray="8 1.4" stroke-width="5"/>)}
+      <rect x="28" y="35" width="27" height="16" rx="2" fill="#b4a593"/>
+    </g>
+    <g transform="matrix(1 .51 -.12 1 83 22)">
+      <rect x="4" y="-2" width="102" height="77" rx="5" fill="#968777"/>
+      <rect width="102" height="77" rx="5" fill={paint('slate')}/>
+      <circle cx="12" cy="11" r="2.4" fill="#f49862"/><circle cx="20" cy="11" r="2.4" fill="#cda27f"/><circle cx="28" cy="11" r="2.4" fill="#a4907e"/>
+      <path fill="#ffb178" d="m11 24 12 8-12 8v-5l5-3-5-3zm17 12h16v4H28z"/>
+      <path stroke="#dfd0bd" stroke-linecap="round" stroke-width="3" d="M12 51h26m7 0h32M12 61h44"/>
+    </g>
+  </g>}
+  <use href={'#'+id('rack')} y="75"/>
+  {mode==='server'?<g><use href={'#'+id('rack')} y="38"/><use href={'#'+id('rack')}/>
+    <g transform="matrix(1 .5 -1 .5 299 48)" fill="#fff0d6"><path d="M-24-13h7L-3 0l-14 13h-7L-11 0zM1 7h22v6H1z"/></g>
+  </g>:mode==='cloud'?<g>
+    <path fill="#d8b99c" d="M270 116c-37-5-42-56-8-68 9-48 73-44 80 3 43 0 48 65 4 65z"/>
+    <path fill="#fffaf1" d="M264 121c-37-5-42-56-8-68 9-48 73-44 80 3 43 0 48 65 4 65z"/>
+    <path fill="#b1481c" d="m277 65 20 16-20 16v-9l9-7-9-7zm23 25h21v7h-21z"/>
+  </g>:<g>
+    <path fill={paint('slate')} d="M294 104a29 34 0 0 1 58 0q-29 24-58 0"/><circle cx="323" cy="43" r="23" fill={paint('slate')}/>
+    <path fill={paint('metal')} d="M245 119a31 35 0 0 1 62 0q-31 24-62 0"/><circle cx="276" cy="57" r="24" fill={paint('metal')}/>
+  </g>}
+  <g transform="translate(511 30)">
+    <path fill={paint('slate')} d="M-63 35 0 66l63-31v80q0 5-6 8L6 149q-6 3-12 0l-51-26q-6-3-6-8z"/>
+    <path fill="#211e1a" d="M0 66 63 35v80q0 5-6 8L6 149l-6 1.5z"/>
+    <path fill="#827668" d="m-59 30 53-27q6-3 12 0l53 27q8 4 0 8L6 65q-6 3-12 0l-53-27q-8-4 0-8"/>
+    <g transform="matrix(1 -.51 0 1 15 82)" fill="#493f35">
+      {[0,6,12,18,24,30,36].map(x=><rect x={x} width="3" height="38" rx="1.5"/>)}
+    </g>
+    <g transform="matrix(1 .51 0 1 -54 52)">
+      {[0,23].map(x=><g transform={'translate('+x+' 0)'}><rect width="19" height="62" rx="3" fill="#1f1c18"/><rect x="4" y="8" width="11" height="3" rx="1.5" fill="#ffb16d"/><rect x="4" y="18" width="11" height="40" rx="2" fill="#39342f"/></g>)}
+    </g>
+  </g>
+</svg>

@@ -55,6 +55,14 @@ for (const hosted of [false, true]) {
       assert.equal(matches.length, 1, url + ' ' + regexp);
       return matches[0][1];
     };
+    if (hosted && ['index.html', 'zh/index.html'].includes(file)) {
+      assert.equal([...html.matchAll(/class="route-scene"/g)].length, 3);
+      const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
+      assert.equal(new Set(ids).size, ids.length, url + ' duplicate identifiers');
+      for (const match of html.matchAll(/(?:<use href="#|url\(#)([a-z-]+)/g)) {
+        assert.ok(ids.includes(match[1]), url + ' missing diagram component ' + match[1]);
+      }
+    }
     const title = one(/<title>([^<]+)<\/title>/g);
     const description = one(/<meta name="description" content="([^"]+)"/g);
     one(/<h1[ >]/g);

@@ -37,7 +37,7 @@ const tones = [group, ...next];
     <div class="tour-backdrop" data-ambient aria-hidden="true"></div>
     <div class="frame tour-heading" data-hero>
       <p class="section-label" data-hero-beat><Icon name={tour[group].icon} size={18} />{t.tourLabel} <span aria-hidden="true">/</span> {content.label}</p>
-      <h1 class="spectrum-text" data-hero-beat><SentenceText text={content.title} lang={lang} /></h1>
+      <h1 class="accent-text" data-hero-beat><SentenceText text={content.title} lang={lang} /></h1>
       <p data-hero-beat><SentenceText text={content.intro} lang={lang} /></p>
       <nav class="tour-switch" aria-label={t.tourLabel} data-hero-beat>
         {tourGroups.map((section) => <a href={go(section)} data-tone={section} aria-current={section === group ? 'page' : undefined}>{tour[section][lang].label}</a>)}

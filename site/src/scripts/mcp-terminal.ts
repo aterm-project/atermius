@@ -1,11 +1,3 @@
-// apps/client/lib/mcp/mcp_activity.dart: McpActivity.rainbow / tintAt.
-export const mcpEchoColors = [
-  '#ff7e77', '#fd8358', '#f68c36', '#ea9602', '#d6a200', '#c2ac00',
-  '#a8b61f', '#89be47', '#61c568', '#23c987', '#00c7a6', '#00c4bd',
-  '#00c1d0', '#00bee5', '#00b8ff', '#60b0ff', '#81a8ff', '#9aa0ff',
-  '#b296ff', '#ca8cf5', '#dd84e2', '#ec7fca', '#f77cb0', '#fe7b94',
-] as const;
-
 export function mountTerminalReplay(terminal: HTMLElement) {
   const cells = [...terminal.querySelectorAll<HTMLElement>('[data-mcp-echo-cell]')];
   const rows = [...terminal.querySelectorAll<HTMLElement>('[data-mcp-output-row]')];

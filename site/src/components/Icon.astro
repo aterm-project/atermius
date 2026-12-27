@@ -21,14 +21,13 @@ const icon = feather.icons[aliases[name] ?? name]?.toSvg({
   class: 'site-icon',
   width: size,
   height: size,
-  style: 'color:var(--icon-color, #83b9ff)',
   'stroke-width': 1.65,
   'aria-hidden': 'true',
   focusable: 'false',
 });
 ---
 {icon ? <Fragment set:html={icon} /> : (
-  <svg class="site-icon" style="color:var(--icon-color, #83b9ff)" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+  <svg class="site-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
     {brands[name]?.map((d) => <path d={d} />)}
   </svg>
 )}

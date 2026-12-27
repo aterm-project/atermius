@@ -26,7 +26,7 @@ const go = (group: string) => localizedPath(base, lang, group);
     <div class="frame hero-inner">
       <div class="hero-copy" data-hero>
         <p class="protocols" data-hero-beat><Icon name="terminal" size={16} />{t.hero.protocols}</p>
-        <h1 aria-label={t.hero.title.join(' ')} data-hero-beat>{t.hero.title[0]}<br /><span class="spectrum-text">{t.hero.title[1]}</span></h1>
+        <h1 aria-label={t.hero.title.join(' ')} data-hero-beat>{t.hero.title[0]}<br /><span class="accent-text">{t.hero.title[1]}</span></h1>
         <p class="hero-intro" data-hero-beat><SentenceText text={t.hero.intro} lang={lang} /></p>
         <div class="actions hero-actions" data-hero-beat>
           <a class="button button-primary" href="#download"><Icon name="down" size={17} />{t.hero.primary}</a>
@@ -35,7 +35,6 @@ const go = (group: string) => localizedPath(base, lang, group);
         <nav class="hero-notes" data-hero-beat><a href="#mcp"><Icon name="play" size={14}/>{t.hero.secondary}</a><a href={go('guides')}>{zh?'查看操作指南':'Browse guides'} <Icon name="arrow" size={14}/></a></nav>
       </div>
       <div class="hero-visual" data-hero-visual>
-        <div class="stage-light" data-stage-light aria-hidden="true"></div>
         <div class="view-picker" data-view-picker hidden>
           {views.map(([key,label],i)=><button data-switch={key} aria-pressed={i===0?'true':'false'}>{label}</button>)}
         </div>

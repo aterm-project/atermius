@@ -60,7 +60,11 @@ async function buildScreenshots() {
       );
       const share = path.join(media, 'share-' + name + '.jpg');
       await resizeIfNeeded(share, timestamp, () =>
-        sharp(source).resize(1200, 630, { fit: 'contain', background: '#0b1222' }).jpeg({ quality: 88 }).toFile(share),
+        sharp(source)
+          .resize(1200, 630, { fit: 'contain', background: '#27231f' })
+          .tint('#baaa99')
+          .jpeg({ quality: 88 })
+          .toFile(share),
       );
       return [name, { width, height, variants, full: variants.at(-1).url }];
     }),
