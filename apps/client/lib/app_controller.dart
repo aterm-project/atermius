@@ -1,164 +1,112 @@
-import 'domain/host_sort.dart';
-import 'domain/window_combination.dart';
-import 'domain/open_workspace_snapshot.dart';
-import 'console/local_console.dart';
-import 'console/local_shell_l10n.dart';
-import 'desktop/desktop_session.dart';
-import 'desktop/direct/connection.dart' show DirectDesktopConnection;
-import 'desktop/rdp_certificate_persistence.dart';
-import 'desktop/window/desktop_tab_windows.dart';
-import 'auth/session_startup.dart';
-
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
+import 'package:cryptography/cryptography.dart' as cryptography;
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:sodium/sodium_sumo.dart';
 import 'package:uuid/uuid.dart';
-import 'package:cryptography/cryptography.dart' as cryptography;
 
+import 'admin/accounts.dart';
+import 'admin/admin_session.dart';
+import 'admin/backup_policy.dart';
+import 'admin/jobs.dart';
+import 'admin/monitoring.dart';
+import 'admin/vaults_and_audit.dart';
+import 'api/api_client.dart';
+import 'api/browser_offline_signal.dart';
+import 'api/insecure_server.dart';
+import 'api/server_transport.dart';
+import 'archive/portable_vault_archive.dart';
+import 'attachments/attachment_file_saver.dart';
+import 'attachments/attachment_upload_source.dart';
+import 'attachments/host_attachment_service.dart';
 import 'auth/account_deletion.dart';
 import 'auth/account_password_change.dart';
 import 'auth/account_recovery_settings.dart';
 import 'auth/account_verifier.dart';
 import 'auth/full_account_recovery.dart';
 import 'auth/instance_trust.dart';
-import 'auth/key_comparison.dart';
 import 'auth/password_keyring.dart';
 import 'auth/registration.dart';
 import 'auth/session_credentials.dart';
 import 'auth/session_refresh_lock.dart';
 import 'auth/session_refresh_service.dart';
+import 'auth/session_startup.dart';
 import 'auth/session_update_notifier.dart';
 import 'auth/sign_in_attempt.dart';
-import 'api/api_client.dart';
-import 'api/insecure_server.dart';
-import 'api/server_transport.dart';
-import 'attachments/attachment_file_saver.dart';
-import 'attachments/attachment_upload_source.dart';
-import 'attachments/host_attachment_service.dart';
-import 'archive/portable_vault_archive.dart';
 import 'cloud/host_activity.dart';
-import 'cloud/host_writeback.dart';
-import 'cloud/host_editor_merge.dart';
-import 'cloud/vault_reference_catalog.dart';
-import 'domain/host_references.dart' as hostGraph;
-import 'domain/host_credential.dart';
-export 'domain/host_credential.dart' show HostCredentialResolution, HostCredentialSource;
 import 'cloud/host_activity_note.dart';
-import 'crypto/jcs.dart';
-import 'crypto/membership_rules.dart';
+import 'cloud/host_writeback.dart';
+import 'cloud/vault_reference_catalog.dart';
+import 'console/local_console.dart';
+import 'console/local_shell_l10n.dart';
+import 'credential_visibility/credential_escrow_crypto.dart'
+    show selectEscrowVaultKey;
 import 'crypto/account_recovery_crypto.dart'
     hide decodeBase64Url, encodeBase64Url;
 import 'crypto/host_attachment_crypto.dart';
-import 'crypto/key_envelope_rules.dart';
+import 'crypto/jcs.dart';
+import 'crypto/membership_rules.dart';
 import 'crypto/vault_crypto.dart';
-import 'mcp/mcp_ui.dart';
-import 'domain/credential_conflict_merge.dart';
+import 'desktop/desktop_session.dart';
+import 'desktop/direct/connection.dart' show DirectDesktopConnection;
+import 'desktop/rdp_certificate_persistence.dart';
+import 'desktop/window/desktop_tab_windows.dart';
+import 'desktop/window/desktop_window.dart';
+import 'domain/canonical_uuid.dart';
 import 'domain/conflict_feed.dart';
+import 'domain/connection_source.dart';
+import 'domain/credential_conflict_merge.dart';
 import 'domain/device_redaction_capability.dart';
+import 'domain/host_credential.dart';
+import 'domain/host_references.dart' as host_graph;
 import 'domain/host_security_conflict_merge.dart';
+import 'domain/host_sort.dart';
+import 'domain/instance_access.dart';
 import 'domain/known_host.dart';
 import 'domain/models.dart';
-import 'domain/vault_managers.dart';
-import 'ssh/host_operating_system_persistence.dart';
-import 'ssh/port_forward_rule_change.dart';
+import 'domain/open_workspace_snapshot.dart';
 import 'domain/record_redaction.dart';
 import 'domain/shell_history_record.dart';
+import 'domain/snippet_invocation.dart';
+import 'domain/vault_managers.dart';
 import 'domain/vault_preference.dart';
 import 'domain/vault_wallpaper.dart';
-import 'domain/sftp_entries.dart';
-import 'domain/sftp_transfer.dart';
-import 'domain/snippet_invocation.dart';
+import 'domain/window_combination.dart';
 import 'domain/workspace_layout.dart';
-import 'sftp/dart_sftp_text_file_system.dart';
-import 'sftp/sftp_text_editor_service.dart';
-import 'ssh/ssh_keepalive_policy.dart';
-import 'ssh/ssh_service.dart';
-import 'ssh/tmux_service.dart';
-import 'ssh/cloud_ssh.dart';
-import 'package:clock/clock.dart';
-import 'terminal/session_preview.dart';
-import 'terminal/terminal_join_api.dart';
-import 'terminal/terminal_join_guest.dart';
-import 'terminal/terminal_join_host.dart';
-import 'terminal/terminal_join_tab.dart';
-import 'terminal/terminal_join_trust.dart';
-import 'terminal/terminal_screen_snapshot.dart';
-import 'terminal/mirrored_terminal.dart';
-import 'terminal/live_terminal_window.dart';
-import 'terminal/moved_tab.dart';
-import 'desktop/window/desktop_window.dart';
-import 'terminal/terminal_output_coalescer.dart';
-import 'terminal/terminal_session_reset.dart';
-import 'terminal/terminal_size_follow.dart';
-import 'terminal/session_log.dart';
-import 'terminal/session_recovery.dart';
-import 'terminal/connect_progress.dart';
-import 'telnet/telnet_errors.dart';
-import 'telnet/telnet_session.dart';
-import 'telnet/telnet_transport.dart';
+import 'l10n/l10n.dart';
+import 'mcp/mcp_ui.dart';
+import 'mobile_push/mobile_push_controller.dart';
+import 'mobile_push/mobile_push_registration.dart';
 import 'platform/application_windows.dart';
 import 'platform/device_name.dart';
 import 'platform/server_hosted.dart';
-import 'terminal/encrypted_shell_history_repository.dart';
-import 'terminal/shell_integration_protocol.dart';
-import 'terminal/shell_history_completion.dart';
-import 'storage/client_database.dart';
-import 'storage/database_quarantine.dart';
-import 'storage/secure_store.dart';
-import 'storage/offline_host_directory.dart';
-import 'storage/offline_host_directory_cache.dart';
-import 'storage/offline_vault_catalog.dart';
-import 'api/browser_offline_signal.dart';
-import 'storage/sync_preference_store.dart';
-import 'sync/auto_sync.dart';
-import 'sync/automatic_sync_preference.dart';
-import 'sync/locked_receive_coordinator.dart';
-import 'sync/sync_hint_dispatcher.dart';
-import 'sync/sync_now.dart';
-import 'sync/sync_pass_scheduler.dart';
-
-export 'sync/automatic_sync_preference.dart' show AutomaticSyncPreferenceState;
-export 'sync/sync_now.dart' show SyncNowOutcome, SyncNowResult;
-
-import 'mobile_push/mobile_push_controller.dart';
-import 'mobile_push/mobile_push_registration.dart';
-import 'sync/sync_hint_client.dart';
-import 'sync/sync_hint_socket_factory.dart';
-import 'sync/locked_sync_receiver.dart';
-import 'sync/known_host_decision_lock.dart';
-import 'sync/device_redaction_capability_publisher.dart';
-import 'sync/sync_repository.dart';
-import 'sync/sync_repository_e2e_hook.dart';
-import 'l10n/l10n.dart';
+import 'records/host_record_writer.dart';
+import 'records/record_write_store.dart';
+import 'records/recycle_bin.dart';
+import 'records/reference_writer.dart';
+import 'records/version_restore.dart';
 import 'remote_access/attach/attach_host.dart';
+import 'remote_access/attach/attachment_runtime.dart';
 import 'remote_access/attach/desktop_attach_handler.dart';
+import 'remote_access/attach/host_requester.dart';
+import 'remote_access/attach/opened_hosts.dart';
 import 'remote_access/attach/remote_pane_state.dart';
 import 'remote_access/attach/remote_tab_binding.dart';
 import 'remote_access/attach/serial_access.dart';
+import 'remote_access/attach/session_preview.dart';
 import 'remote_access/attach/session_reporter.dart';
+import 'remote_access/attach/session_viewer.dart';
 import 'remote_access/attach/spawn_session.dart';
 import 'remote_access/attach/terminal_attach_client.dart';
 import 'remote_access/attach/terminal_attach_handler.dart';
-import 'remote_access/attach/attachment_runtime.dart';
-import 'remote_access/attach/host_requester.dart';
-import 'remote_access/attach/opened_hosts.dart';
-import 'remote_access/attach/session_preview.dart';
-import 'remote_access/attach/session_viewer.dart';
 import 'remote_access/contracts.dart';
-import 'terminal/terminal_tab_session.dart';
-export 'terminal/terminal_tab_session.dart'
-    show
-        KnownHostApprovalRequest,
-        RemoteSpawnOtherQuestion,
-        TerminalTabSession,
-        VerifiedTerminalHostKey;
 import 'remote_access/core/c1_security_suite.dart';
 import 'remote_access/core/control_socket.dart' show RemoteSocketConnector;
 import 'remote_access/core/inbound_host_label.dart';
@@ -167,23 +115,84 @@ import 'remote_access/core/remote_access_api.dart'
 import 'remote_access/core/remote_access_controller.dart';
 import 'remote_access/core/remote_access_host.dart';
 import 'remote_access/core/remote_security_suite.dart';
-import 'domain/connection_source.dart';
-import 'domain/instance_access.dart';
-import 'domain/canonical_uuid.dart';
-import 'admin/accounts.dart';
-import 'admin/admin_session.dart';
-import 'admin/backup_policy.dart';
-import 'admin/jobs.dart';
-import 'admin/monitoring.dart';
-import 'admin/vaults_and_audit.dart';
 import 'remote_access/egress/remote_egress_socket.dart';
 import 'remote_access/egress/route_tunnel.dart';
 import 'remote_access/egress/server_desktop_via_remote.dart';
 import 'remote_access/egress/server_source_ack.dart';
 import 'remote_access/egress/source_router.dart';
-// credential-visibility
-import 'credential_visibility/credential_escrow_crypto.dart'
-    show selectEscrowVaultKey;
+import 'sftp/sftp_session_service.dart';
+import 'sftp/sftp_text_editor_service.dart';
+import 'ssh/cloud_ssh.dart';
+import 'ssh/cloud_ssh_windows.dart';
+import 'ssh/host_operating_system_persistence.dart';
+import 'ssh/known_host_trust.dart';
+import 'ssh/native_ssh_connection.dart';
+import 'ssh/port_forward_rule_change.dart';
+import 'ssh/ssh_host_key_verifier.dart';
+import 'ssh/ssh_keepalive_policy.dart';
+import 'ssh/ssh_route.dart';
+import 'ssh/ssh_service.dart';
+import 'ssh/tmux_service.dart';
+import 'storage/client_database.dart';
+import 'storage/database_quarantine.dart';
+import 'storage/offline_host_directory.dart';
+import 'storage/offline_host_directory_cache.dart';
+import 'storage/offline_vault_catalog.dart';
+import 'storage/secure_store.dart';
+import 'storage/sync_preference_store.dart';
+import 'sync/auto_sync.dart';
+import 'sync/automatic_sync_preference.dart';
+import 'sync/device_redaction_capability_publisher.dart';
+import 'sync/known_host_decision_lock.dart';
+import 'sync/locked_receive_coordinator.dart';
+import 'sync/locked_sync_receiver.dart';
+import 'sync/sync_hint_client.dart';
+import 'sync/sync_hint_dispatcher.dart';
+import 'sync/sync_hint_socket_factory.dart';
+import 'sync/sync_now.dart';
+import 'sync/sync_pass_scheduler.dart';
+import 'sync/sync_repository.dart';
+import 'sync/sync_repository_e2e_hook.dart';
+import 'telnet/telnet_errors.dart';
+import 'telnet/telnet_session.dart';
+import 'telnet/telnet_transport.dart';
+import 'terminal/cloud_ssh_sessions.dart';
+import 'terminal/cloud_ssh_size.dart';
+import 'terminal/connect_progress.dart';
+import 'terminal/encrypted_shell_history_repository.dart';
+import 'terminal/live_terminal_window.dart';
+import 'terminal/mirrored_terminal.dart';
+import 'terminal/moved_tab.dart';
+import 'terminal/session_log.dart';
+import 'terminal/session_preview.dart';
+import 'terminal/session_recovery.dart';
+import 'terminal/shell_history_completion.dart';
+import 'terminal/shell_integration_protocol.dart';
+import 'terminal/snippet_execution_service.dart';
+import 'terminal/snippet_review.dart';
+import 'terminal/terminal_join_api.dart';
+import 'terminal/terminal_join_host.dart';
+import 'terminal/terminal_join_tab.dart';
+import 'terminal/terminal_output_coalescer.dart';
+import 'terminal/terminal_screen_snapshot.dart';
+import 'terminal/terminal_session_reset.dart';
+import 'terminal/terminal_size_follow.dart';
+import 'terminal/terminal_tab_session.dart';
+import 'vault/device_activity.dart';
+import 'vault/device_approval.dart';
+import 'vault/vault_hydrator.dart';
+import 'vault/vault_key_store.dart';
+import 'vault/vault_lifecycle.dart';
+import 'vault/vault_migration.dart';
+import 'vault/vault_presence.dart';
+import 'workspace/open_workspace_sync.dart';
+import 'workspace/preference_repair.dart';
+import 'workspace/preference_state.dart';
+import 'workspace/workspace_catalog.dart';
+import 'workspace/workspace_layouts.dart';
+import 'workspace/workspace_panes.dart';
+import 'workspace/workspace_ssh_binding.dart';
+import 'workspace/workspace_tmux.dart';
 
 export 'auth/account_recovery_settings.dart' show AccountRecoverySetupResult;
 export 'auth/full_account_recovery.dart' show AccountRecoveryPreparation;
@@ -194,6 +203,27 @@ export 'auth/instance_trust.dart'
         PendingInstanceIdentityRecovery,
         PendingInstanceReplacement;
 export 'auth/password_keyring.dart' show PasswordVaultKeyUnavailableException;
+export 'domain/host_credential.dart'
+    show HostCredentialResolution, HostCredentialSource;
+export 'ssh/known_host_trust.dart' show KnownHostTrustStatusForTesting;
+export 'ssh/native_ssh_connection.dart'
+    show
+        SshConnectorForTesting,
+        SshConnectorWithJumpForTesting,
+        SshConnectorWithRouteForTesting,
+        SshConnectorWithUserInfoForTesting,
+        SshConnectorWithCancellationForTesting;
+export 'sync/automatic_sync_preference.dart' show AutomaticSyncPreferenceState;
+export 'sync/sync_now.dart' show SyncNowOutcome, SyncNowResult;
+export 'terminal/snippet_execution_service.dart'
+    show SnippetBatchTargetOutcome, SnippetExecCompletionUnknownException;
+export 'terminal/terminal_tab_session.dart'
+    show
+        KnownHostApprovalRequest,
+        RemoteSpawnOtherQuestion,
+        TerminalTabSession,
+        VerifiedTerminalHostKey;
+export 'workspace/preference_state.dart' show WorkspacePreferenceSaveOutcome;
 
 part 'cloud/offline_workspace.dart';
 part 'remote_access/attach/app_adapters.dart';
@@ -228,84 +258,7 @@ List<int> get _clientAttachmentManifestVersions =>
 int get _clientMaxAttachmentBytes => maxAttachmentBytesForPlatform;
 bool _isCanonicalUuid(String value) => isCanonicalUuid(value);
 
-typedef SshConnectorForTesting = Future<SshConnection> Function({
-  required HostRecord host,
-  required CredentialRecord credential,
-  required Future<bool> Function(String type, String fingerprint) verifyHostKey,
-});
-
-/// Jump-aware counterpart to the legacy direct-only SSH test hook.
-@visibleForTesting
-typedef SshConnectorWithJumpForTesting = Future<SshConnection> Function({
-  required HostRecord host,
-  required CredentialRecord credential,
-  required Future<bool> Function(String type, String fingerprint) verifyHostKey,
-  required HostRecord? jumpHost,
-  required CredentialRecord? jumpCredential,
-  required Future<bool> Function(String type, String fingerprint)?
-  verifyJumpHostKey,
-});
-
-@visibleForTesting
-typedef SshConnectorWithRouteForTesting = Future<SshConnection> Function({
-  required HostRecord host,
-  required CredentialRecord credential,
-  required Future<bool> Function(String type, String fingerprint) verifyHostKey,
-  required List<SshJumpHop> jumpHops,
-});
-
-/// Test connector that can drive keyboard-interactive authentication through
-/// the same AppController callback used by [SshService].
-@visibleForTesting
-typedef SshConnectorWithUserInfoForTesting = Future<SshConnection> Function({
-  required HostRecord host,
-  required CredentialRecord credential,
-  required Future<bool> Function(String type, String fingerprint) verifyHostKey,
-  required List<SshJumpHop> jumpHops,
-  required Future<List<String>?> Function(
-    HostRecord host,
-    SSHUserInfoRequest request,
-  )
-  onUserInfoRequest,
-});
-
-@visibleForTesting
-typedef SshConnectorWithCancellationForTesting =
-    Future<SshConnection> Function({
-      required HostRecord host,
-      required CredentialRecord credential,
-      required Future<bool> Function(String type, String fingerprint)
-      verifyHostKey,
-      required List<SshJumpHop> jumpHops,
-      required SshConnectCancellation cancellation,
-      required Future<List<String>?> Function(
-        HostRecord host,
-        SSHUserInfoRequest request,
-      )
-      onUserInfoRequest,
-    });
-
-typedef _ResolvedJumpHop = ({HostRecord host, CredentialRecord credential});
-
-@visibleForTesting
-typedef KnownHostTrustStatusForTesting = Future<KnownHostTrustStatus> Function({
-  required String host,
-  required int port,
-  required String algorithm,
-  required String fingerprint,
-});
-
-class _KnownHostTrustDecision {
-  const _KnownHostTrustDecision({
-    required this.status,
-    required this.repository,
-    required this.generation,
-  });
-
-  final KnownHostTrustStatus status;
-  final SyncRepository? repository;
-  final int generation;
-}
+typedef _ResolvedJumpHop = ResolvedSshHop;
 
 /// A controller operation whose captured account/server session or Vault
 /// selection ended while it was awaiting. Nothing from it was applied to the
@@ -322,59 +275,8 @@ class OperationScopeEndedException implements Exception {
       : currentL10n.theWorkspaceWasSwitchedTryAgain;
 }
 
-const _knownHostDecisionBudget = Duration(seconds: 45);
-final TmuxService _defaultTmuxService = SshTmuxService();
 
 enum _ServerSourceAck { acknowledged, unconfirmed, declined }
-
-class _VerifiedTerminalHostKeyProof {
-  const _VerifiedTerminalHostKeyProof({
-    required this.hostKey,
-    required this.repository,
-    required this.generation,
-    required this.accountId,
-    required this.deviceId,
-    required this.vaultId,
-  });
-
-  final VerifiedTerminalHostKey hostKey;
-  final SyncRepository? repository;
-  final int generation;
-  final String? accountId;
-  final String? deviceId;
-  final String? vaultId;
-}
-
-class SnippetBatchTargetOutcome {
-  const SnippetBatchTargetOutcome({
-    required this.hostId,
-    required this.hostName,
-    required this.endpoint,
-    this.result,
-    this.error,
-    this.skipped = false,
-    this.completionUnknown = false,
-  });
-
-  final String hostId;
-  final String hostName;
-  final String endpoint;
-  final SshExecResult? result;
-  final String? error;
-  final bool skipped;
-  final bool completionUnknown;
-}
-
-class SnippetExecCompletionUnknownException implements Exception {
-  const SnippetExecCompletionUnknownException();
-
-  @override
-  String toString() => currentL10n.sshExecFailedAfterDispatchRemote;
-}
-
-class _SnippetBatchPreflightCancelled implements Exception {
-  const _SnippetBatchPreflightCancelled();
-}
 
 bool _sameArchiveBytes(List<int> left, List<int> right) {
   if (left.length != right.length) return false;
@@ -386,25 +288,6 @@ bool _sameArchiveBytes(List<int> left, List<int> right) {
 }
 
 enum ClientStage { server, login, register, workspace }
-
-enum WorkspacePreferenceSaveOutcome {
-  savedToActiveVault,
-  queuedInOriginalVault,
-}
-
-String _preferenceTupleKey(String scope, String key, String platformFamily) =>
-    '$scope\u0000$key\u0000$platformFamily';
-
-class _PreferenceTupleConflictState {
-  final List<VaultPreferenceRecord> candidates = [];
-  final Set<String> observedCandidateIds = {};
-  bool repairRequired = false;
-  bool repairBusy = false;
-  bool verificationBlocked = false;
-  bool markerConflictBlocked = false;
-  String? retainedRecordId;
-  int? observedServerViewRevision;
-}
 
 enum AuditScope { account, activeVault }
 
@@ -428,69 +311,15 @@ enum WorkspacePage {
   admin,
 }
 
-/// Full host-key context passed to a UI trust-confirmation dialog.
-/// One host-key review in the queue of reviews shown one at a time.
-class _HostKeyReviewTurn {
-  /// The user answered (or the review ended without asking).
-  final answered = Completer<void>();
-
-  /// An approval given in this review is stored (or the review ended).
-  final stored = Completer<void>();
-
-  void answer() {
-    if (!answered.isCompleted) answered.complete();
-  }
-
-  void finish() {
-    answer();
-    if (!stored.isCompleted) stored.complete();
-  }
-}
-
 List<MembershipSuccession> _validateMembershipOwnerChain({
   required String vaultId,
   required List<VerifiedMembership> chain,
   required Map<String, Map<String, dynamic>> directory,
-}) {
-  try {
-    return validateMembershipChainRules(
-      chain: chain,
-      signerUserId: (deviceId) => directory[deviceId]?['user_id'] as String?,
-    );
-  } on MembershipRuleException catch (error) {
-    throw FormatException(switch (error.violation) {
-      MembershipRuleViolation.noMembers =>
-        currentL10n.vaultVaultidMembershipHasNoMembers(vaultId),
-      MembershipRuleViolation.invalidMember =>
-        currentL10n.vaultVaultidMembershipHasAnInvalid(vaultId),
-      MembershipRuleViolation.ownerCount =>
-        currentL10n.vaultVaultidMembershipMustContainExactly(vaultId),
-      MembershipRuleViolation.signerAbsent =>
-        currentL10n.vaultVaultidMembershipSignerIsAbsent(vaultId),
-      MembershipRuleViolation.transferOnOwnerManifest =>
-        currentL10n.vaultVaultidHasAnOwnershipTransfer(vaultId),
-      MembershipRuleViolation.ownerChangedWithoutTransfer =>
-        currentL10n.vaultVaultidChangedOwnerWithoutA(vaultId),
-      MembershipRuleViolation.versionOrder ||
-      MembershipRuleViolation.notSigned ||
-      MembershipRuleViolation.managerStep ||
-      MembershipRuleViolation.succession =>
-        currentL10n.vaultVaultidMembershipWasNotSigned(vaultId),
-      MembershipRuleViolation.transferMetadata =>
-        currentL10n.vaultVaultidOwnershipTransferMetadataIs(vaultId),
-      MembershipRuleViolation.transferRules =>
-        currentL10n.vaultVaultidOwnershipTransferDoesNot(vaultId),
-      MembershipRuleViolation.transferChangedMembers =>
-        currentL10n.vaultVaultidOwnershipTransferUnexpectedlyChanged(vaultId),
-      MembershipRuleViolation.transferChangedUnrelated =>
-        currentL10n.vaultVaultidOwnershipTransferChangedUnrelated(vaultId),
-    });
-  }
-}
-
-class _VaultLoadSuperseded implements Exception {
-  const _VaultLoadSuperseded();
-}
+}) => validateVaultOwnerChain(
+  vaultId: vaultId,
+  chain: chain,
+  directory: directory,
+);
 
 enum VaultScopeFilter { all, personal, team }
 
@@ -751,7 +580,7 @@ class AppController extends ChangeNotifier
         }
       },
     );
-    remoteAccess.addListener(_onRemoteAccessDeviceNameChanged);
+    remoteAccess.addListener(_deviceActivity.nameChanged);
     remoteSessionSpawnHandler = _remoteAttachments.spawnHandler;
     remoteDesktopAttachOpener = _remoteViewer.openRemoteDesktop;
   }
@@ -1264,7 +1093,20 @@ class AppController extends ChangeNotifier
       _mobilePush.setEnabled(enabled);
 
   VaultDescriptor? activeVault;
-  final Map<String, Uint8List> _vaultKeys = {};
+  late final _vaultKeyStore = VaultKeyStore(
+    repositoryKeys: () {
+      final repository = _repository;
+      if (repository == null) return null;
+      return (
+        vaultId: repository.vaultId,
+        buffers: [repository.vaultKey, ...repository.vaultKeysByVersion.values],
+      );
+    },
+    waitForArchive: _waitForArchiveOperations,
+    waitForRecovery: _waitForRecoveryContextRefreshes,
+    waitForRepositories: (id) => _waitForRetiredRepositoryDrains(vaultId: id),
+  );
+  Map<String, Uint8List> get _vaultKeys => _vaultKeyStore.active;
 
   /// Vaults whose latest verified membership has this account as the only
   /// (Owner) member; see [wallpaperSyncAvailability].
@@ -1619,7 +1461,8 @@ class AppController extends ChangeNotifier
       vault != null &&
       ((vault.role == 'owner' && vault.status == 'active' && vault.canWrite) ||
           isActingVaultManager(vault));
-  final Map<String, Map<String, Uint8List>> _vaultEpochKeys = {};
+  Map<String, Map<String, Uint8List>> get _vaultEpochKeys =>
+      _vaultKeyStore.byVersion;
 
   /// Copies of an open Vault's keys for reading it without selecting it:
   /// `epoch:membershipVersion` to key, `''` for the current one. Empty while
@@ -1697,11 +1540,13 @@ class AppController extends ChangeNotifier
   final List<GroupRecord> groups = [];
   final List<SnippetRecord> snippets = [];
   final List<ShellHistoryRecord> shellHistoryRecords = [];
-  final List<WorkspaceRecord> savedWorkspaces = [];
+  late final _workspaceCatalog = WorkspaceCatalog(
+    vaultId: () => activeVault?.id,
+    host: (id) => hosts.where((item) => item.id == id).firstOrNull,
+  );
+  List<WorkspaceRecord> get savedWorkspaces => _workspaceCatalog.records;
 
-  /// Records that carry an open-workspace snapshot (see
-  /// [OpenWorkspaceSnapshot]); kept out of [savedWorkspaces].
-  final List<WorkspaceRecord> _openWorkspaceRecords = [];
+  final _openWorkspace = OpenWorkspaceSync();
 
   /// The Vault whose records are in the lists above; null until they are.
   String? vaultRecordsLoadedFor;
@@ -1713,129 +1558,123 @@ class AppController extends ChangeNotifier
   /// How many tabs were closed one by one ([closeTerminalTab]), as opposed
   /// to all being dropped by a lock, a sign-out or a Vault change.
   int terminalTabClosures = 0;
-  String? activeSavedWorkspaceId;
-  // A saved Workspace contains layout intent only. Runtime SSH tab bindings
-  // stay in memory and are cleared with their tab/Vault; they are never synced.
-  final Map<String, Map<String, String>> _workspacePaneTerminalTabIds = {};
-  final Map<String, TmuxAttachHandle> _tmuxAttachHandles = {};
-  final Map<String, SshExecCancellation> _tmuxOperationCancellations = {};
-  final Set<String> _workspaceTmuxBusyKeys = {};
-  int _stagedWorkspaceSelectionGeneration = 0;
-  // Reserve a pane before any asynchronous credential fingerprinting begins.
-  // Otherwise rapid duplicate Connect actions can both observe an empty pane
-  // binding and open independent SSH tabs for the same pane.
-  final Map<({String vaultId, String workspaceId, String paneId}), Future<void>>
-  _workspacePaneConnectFlights = {};
-  bool _snippetExecutionInProgress = false;
+  late final _workspacePanes = WorkspacePanes(
+    catalog: _workspaceCatalog,
+    tabById: (id) => _terminalTabs[id],
+    activate: activateTerminalTab,
+    selectTerminal: () => page = WorkspacePage.terminal,
+    // Always use a client-side terminal transport so tmux can reuse SSH.
+    openTerminal: (host, vaultId, onTabOpened) => _openHostBySource(
+      terminalViewOf(host),
+      expectedVaultId: vaultId,
+      allowServerSync: false,
+      onTabOpened: onTabOpened,
+    ),
+  );
+  late final _workspaceLayouts = WorkspaceLayouts(
+    catalog: _workspaceCatalog,
+    beginWrite: (id) {
+      _assertEditsAllowed(requireWritableVault: true);
+      if (activeVault == null) throw StateError(currentL10n.chooseAVaultFirst);
+      final repository = _requireRepository();
+      return (
+        saveRecord: repository.saveRecord,
+        isCurrent: () => identical(_repository, repository),
+        baseRevisionId: _revisionIds[id],
+      );
+    },
+    applyRevision: (id, revision) {
+      // An earlier reload must not replace this local commit.
+      _recordsLoadGeneration++;
+      if (revision == null) {
+        _revisionIds.remove(id);
+        _workspacePanes.forget(id);
+      } else {
+        _revisionIds[id] = revision;
+      }
+    },
+    reloadRecords: reloadRecords,
+    scheduleSync: () => _automaticSync.scheduleEdit(),
+    refreshSyncStatus: refreshSyncStatus,
+    notice: _setNotice,
+    changed: notifyListeners,
+  );
+  late final _workspaceTmux = WorkspaceTmux(
+    panes: _workspacePanes,
+    service: tmuxServiceForTesting ?? SshTmuxService(),
+    binding: WorkspaceSshBinding(
+      sshHost: (id) => savedHostView(id, HostProtocol.ssh),
+      jumpHostIds: (host, temporaryId) => _resolveJumpHostConnection(
+        host,
+        temporaryJumpHostId: temporaryId,
+      ).map((hop) => hop.host.id),
+      credentialFor: (host) => resolveHostCredential(
+        host: host,
+        groupId: host.groupId,
+        hostCredentialId: host.credentialId,
+      ).credential,
+      fingerprint: _fingerprintConnectionCredential,
+    ),
+    save: _workspaceLayouts.save,
+    connectionEnded: _handleTerminalConnectionEnded,
+    notice: _setNotice,
+    setError: _setError,
+    changed: notifyListeners,
+  );
+
+  String? get activeSavedWorkspaceId => _workspacePanes.selectedId;
+  set activeSavedWorkspaceId(String? value) => _workspacePanes.selectedId = value;
+
   bool _shellHistorySyncEnabled = false;
   bool _shellHistorySyncEnableInProgress = false;
   int _shellHistorySyncPreferenceGeneration = 0;
   Future<void> _shellHistorySyncWriteQueue = Future<void>.value();
   final List<KnownHostRecord> knownHosts = [];
-  final List<VaultPreferenceRecord> preferences = [];
+  final _workspacePreferences = WorkspacePreferences();
+  List<VaultPreferenceRecord> get preferences => _workspacePreferences.records;
 
   /// Account wallpaper records of the active Vault (normally at most one).
   final List<VaultWallpaperRecord> wallpaperRecords = [];
-  String? preferenceError;
-  final Map<String, _PreferenceTupleConflictState> _preferenceConflicts = {};
-  bool _unsupportedVaultPreferencePresent = false;
-  bool _preferenceRepairScanFailed = false;
-  _PreferenceTupleConflictState _preferenceConflictState(
-    String scope,
-    String key,
-    String platformFamily,
-  ) => _preferenceConflicts.putIfAbsent(
-    _preferenceTupleKey(scope, key, platformFamily),
-    _PreferenceTupleConflictState.new,
-  );
+  String? get preferenceError => _workspacePreferences.error;
+  set preferenceError(String? value) => _workspacePreferences.error = value;
 
-  _PreferenceTupleConflictState get _defaultSectionConflictState =>
-      _preferenceConflictState(
-        VaultPreferenceRecord.workspaceScope,
-        VaultPreferenceRecord.defaultSectionKey,
-        VaultPreferenceRecord.allPlatforms,
-      );
-
-  _PreferenceTupleConflictState get _terminalFontSizeConflictState =>
-      _preferenceConflictState(
-        VaultPreferenceRecord.workspaceScope,
-        VaultPreferenceRecord.terminalFontSizeKey,
-        VaultPreferenceRecord.allPlatforms,
-      );
-
-  _PreferenceTupleConflictState get _terminalThemeConflictState =>
-      _preferenceConflictState(
-        VaultPreferenceRecord.workspaceScope,
-        VaultPreferenceRecord.terminalThemeKey,
-        VaultPreferenceRecord.allPlatforms,
-      );
-
-  _PreferenceTupleConflictState get _terminalShortcutsConflictState =>
-      _preferenceConflictState(
-        VaultPreferenceRecord.workspaceScope,
-        VaultPreferenceRecord.terminalShortcutsKey,
-        VaultPreferenceRecord.allPlatforms,
-      );
-
+  PreferenceConflict get _defaultSectionConflictState =>
+      _workspacePreferences.conflict(WorkspaceSetting.section);
   List<VaultPreferenceRecord> get defaultSectionConflictCandidates =>
-      List.unmodifiable(_defaultSectionConflictState.candidates);
+      _defaultSectionConflictState.candidates;
+
+  PreferenceConflict get _terminalFontSizeConflictState =>
+      _workspacePreferences.conflict(WorkspaceSetting.fontSize);
   List<VaultPreferenceRecord> get terminalFontSizeConflictCandidates =>
-      List.unmodifiable(_terminalFontSizeConflictState.candidates);
+      _terminalFontSizeConflictState.candidates;
+
+  PreferenceConflict get _terminalThemeConflictState =>
+      _workspacePreferences.conflict(WorkspaceSetting.theme);
   List<VaultPreferenceRecord> get terminalThemeConflictCandidates =>
-      List.unmodifiable(_terminalThemeConflictState.candidates);
+      _terminalThemeConflictState.candidates;
+
+  PreferenceConflict get _terminalShortcutsConflictState =>
+      _workspacePreferences.conflict(WorkspaceSetting.shortcuts);
   List<VaultPreferenceRecord> get terminalShortcutsConflictCandidates =>
-      List.unmodifiable(_terminalShortcutsConflictState.candidates);
-  WorkspaceRecord? get activeSavedWorkspace => activeSavedWorkspaceId == null
-      ? null
-      : savedWorkspaces
-            .where((item) => item.id == activeSavedWorkspaceId)
-            .firstOrNull;
+      _terminalShortcutsConflictState.candidates;
+
+  WorkspaceRecord? get activeSavedWorkspace => _workspacePanes.selected;
 
   TerminalTabSession? workspacePaneTerminalTab(
     String workspaceId,
     String paneId,
-  ) {
-    final workspace = savedWorkspaces
-        .where((item) => item.id == workspaceId)
-        .firstOrNull;
-    final pane = workspace?.panes
-        .where((item) => item.paneId == paneId)
-        .firstOrNull;
-    if (pane == null) return null;
-    final tabId = _workspacePaneTerminalTabIds[workspaceId]?[paneId];
-    final tab = tabId == null ? null : _terminalTabs[tabId];
-    if (tab == null || tab.closed || tab.host?.id != pane.hostId) return null;
-    return tab;
-  }
+  ) => _workspacePanes.terminalTab(workspaceId, paneId);
 
   WorkspaceSessionDescriptor? workspacePaneSessionDescriptor(
     String workspaceId,
     String paneId,
-  ) {
-    final workspace = savedWorkspaces
-        .where((item) => item.id == workspaceId)
-        .firstOrNull;
-    final pane = workspace?.panes
-        .where((item) => item.paneId == paneId)
-        .firstOrNull;
-    if (pane == null) return null;
-    return workspace!.sessionDescriptors
-        .where(
-          (descriptor) =>
-              descriptor.paneId == paneId && descriptor.hostId == pane.hostId,
-        )
-        .firstOrNull;
-  }
+  ) => _workspaceCatalog.descriptor(workspaceId, paneId);
 
   bool workspacePaneTmuxBusy(String workspaceId, String paneId) =>
-      _workspaceTmuxBusyKeys.contains(
-        _workspaceTmuxKey(activeVault?.id, workspaceId, paneId),
-      );
+      _workspaceTmux.busy(workspaceId, paneId);
 
-  bool workspacePaneTmuxAttached(String workspaceId, String paneId) {
-    final tab = workspacePaneTerminalTab(workspaceId, paneId);
-    return tab != null && _tmuxAttachHandles.containsKey(tab.id);
-  }
+  bool workspacePaneTmuxAttached(String workspaceId, String paneId) =>
+      _workspaceTmux.attached(workspaceId, paneId);
 
   bool get hasDefaultSectionPreferenceConflict =>
       _defaultSectionConflictState.repairRequired;
@@ -1861,44 +1700,10 @@ class AppController extends ChangeNotifier
       _terminalShortcutsConflictState.repairBusy;
   String? get terminalShortcutsConflictRetainedRecordId =>
       _terminalShortcutsConflictState.retainedRecordId;
-  int get terminalFontSize {
-    final state = _terminalFontSizeConflictState;
-    final matches = preferences
-        .where((item) => item.isTerminalFontSize)
-        .toList(growable: false);
-    if (_preferenceRepairScanFailed ||
-        state.repairRequired ||
-        matches.length != 1) {
-      return VaultPreferenceRecord.defaultTerminalFontSize;
-    }
-    return matches.single.terminalFontSizeValue;
-  }
-
-  VaultTerminalThemeChoice get terminalTheme {
-    final state = _terminalThemeConflictState;
-    final matches = preferences
-        .where((item) => item.isTerminalTheme)
-        .toList(growable: false);
-    if (_preferenceRepairScanFailed ||
-        state.repairRequired ||
-        matches.length != 1) {
-      return VaultPreferenceRecord.defaultTerminalTheme;
-    }
-    return matches.single.terminalThemeValue;
-  }
-
-  TerminalShortcutBindings get terminalShortcutBindings {
-    final state = _terminalShortcutsConflictState;
-    final matches = preferences
-        .where((item) => item.isTerminalShortcuts)
-        .toList(growable: false);
-    if (_preferenceRepairScanFailed ||
-        state.repairRequired ||
-        matches.length != 1) {
-      return VaultPreferenceRecord.defaultTerminalShortcuts;
-    }
-    return matches.single.terminalShortcutBindings;
-  }
+  int get terminalFontSize => _workspacePreferences.fontSize;
+  VaultTerminalThemeChoice get terminalTheme => _workspacePreferences.theme;
+  TerminalShortcutBindings get terminalShortcutBindings =>
+      _workspacePreferences.shortcuts;
 
   bool get databaseRecoveryRequired =>
       databaseQuarantineRegistry.hasQuarantinedDatabase;
@@ -1912,9 +1717,7 @@ class AppController extends ChangeNotifier
       VerifiedSignerDirectoryCache();
   int _vaultLoadGeneration = 0;
   bool _vaultLoadsBlocked = false;
-  final Set<Future<void>> _vaultLoadCompletions = {};
   final Map<SyncRepository, Future<void>> _retiredRepositoryDrains = {};
-  final Map<String, Set<Uint8List>> _pendingVaultKeyBufferWipes = {};
   Future<void> _groupMutationTail = Future<void>.value();
   List<Map<String, dynamic>> devices = [];
   List<Map<String, dynamic>> vaultDeviceRows = [];
@@ -1923,18 +1726,24 @@ class AppController extends ChangeNotifier
   String? vaultDeviceRowsError;
   int _vaultDeviceRowsRequestGeneration = 0;
   List<Map<String, dynamic>> vaultMembers = [];
-  List<VaultPresenceDevice> vaultPresenceDevices = [];
-  bool vaultPresenceLoading = false;
-  String? vaultPresenceError;
-  Timer? _vaultPresenceHeartbeatTimer;
-  Timer? _deviceActivityTimer;
-  ApiClient? _deviceActivityClient;
-  Future<void>? _deviceActivityReport;
-  // The last immediate heartbeat, so a restart right after it (workspace
-  // open followed by Vault selection) does not trip the server's 5 s limit.
-  ({String vaultId, Object? session, DateTime at})? _lastVaultPresenceBeat;
-  final Map<String, Future<void>> _vaultPresenceRefreshRequests = {};
-  int _vaultPresenceRequestGeneration = 0;
+  late final _presence = VaultPresence(
+    client: _requireApi,
+    selectedVault: () => activeVault?.id,
+    sessionScope: () => (authScopeToken, session?.accountId, session?.deviceId),
+    canHeartbeat: () => !_controllerDisposed && authenticated && !workspaceLocked,
+    interval: vaultPresenceHeartbeatIntervalForTesting,
+    onChanged: _notifyListenersIfAlive,
+    describeError: friendlyError,
+  );
+
+  List<VaultPresenceDevice> get vaultPresenceDevices => _presence.devices;
+  set vaultPresenceDevices(List<VaultPresenceDevice> value) =>
+      _presence.devices = value;
+  bool get vaultPresenceLoading => _presence.loading;
+  set vaultPresenceLoading(bool value) => _presence.loading = value;
+  String? get vaultPresenceError => _presence.error;
+  set vaultPresenceError(String? value) => _presence.error = value;
+
   bool vaultMembershipBusy = false;
   bool _vaultMembershipChangeActive = false;
   List<Map<String, dynamic>> openConflicts = [];
@@ -2587,10 +2396,6 @@ class AppController extends ChangeNotifier
   Future<bool> Function(String endpoint, String fingerprint)? askTrustHost;
   Future<bool> Function(KnownHostApprovalRequest request)? askTrustHostApproval;
 
-  /// The newest host-key review that is waiting or in progress, and how many
-  /// approvals given in reviews have been stored.
-  _HostKeyReviewTurn? _hostKeyReview;
-  int _hostKeyApprovalsStored = 0;
   Future<List<String>?> Function(
     HostRecord host,
     SSHUserInfoRequest request,
@@ -3962,7 +3767,7 @@ class AppController extends ChangeNotifier
     }
     _automaticSync.start();
     _startSyncHints();
-    _startVaultPresenceHeartbeats();
+    _presence.start();
     unawaited(_mobilePush.restore());
     notifyListeners();
   }
@@ -3982,16 +3787,13 @@ class AppController extends ChangeNotifier
     snippets.clear();
     shellHistoryRecords.clear();
     savedWorkspaces.clear();
-    _openWorkspaceRecords.clear();
+    _openWorkspace.records.clear();
     vaultRecordsLoadedFor = null;
-    activeSavedWorkspaceId = null;
-    _workspacePaneTerminalTabIds.clear();
+    _workspacePanes.reset();
     knownHosts.clear();
     pendingKnownHostRecordIds.clear();
-    preferences.clear();
+    _workspacePreferences.reset();
     wallpaperRecords.clear();
-    preferenceError = null;
-    _resetDefaultSectionConflictRepair();
     _clearVaultDeviceRows();
     selectedHost = null;
     feedConflictItems = const [];
@@ -4008,12 +3810,6 @@ class AppController extends ChangeNotifier
     _resetAuditState();
   }
 
-  void _resetDefaultSectionConflictRepair() {
-    _preferenceConflicts.clear();
-    _unsupportedVaultPreferencePresent = false;
-    _preferenceRepairScanFailed = false;
-  }
-
   Future<void> _verifyImportedDeviceApproval(String approvalJson) async {
     final client = _requireApi();
     final currentIdentity = identity;
@@ -4024,206 +3820,20 @@ class AppController extends ChangeNotifier
         currentInstance == null) {
       throw StateError(currentL10n.couldntVerifyTheCurrentDeviceApproval);
     }
-    final decoded = jsonDecode(approvalJson);
-    if (decoded is! Map<String, dynamic> ||
-        decoded['format'] != 'atermius-device-approval-v1' ||
-        decoded['account_id'] != currentAccount.accountId ||
-        decoded['device'] is! Map ||
-        decoded['vault_key_envelopes'] is! List) {
-      throw FormatException(currentL10n.theDeviceApprovalFilesAccountOr);
-    }
-    final rawDevice = Map<String, dynamic>.from(decoded['device'] as Map);
-    final card = crypto.verifyDeviceProof(
+    await verifyImportedDeviceApproval(
+      approvalJson: approvalJson,
+      crypto: crypto,
       accountId: currentAccount.accountId,
-      instanceId: currentInstance.instanceId,
-      device: rawDevice,
+      currentIdentity: currentIdentity,
+      currentInstance: currentInstance,
+      listDevices: client.devices,
+      seedPeerPin: _seedRemotePeerPin,
+      descriptors: () => _vaultDescriptors,
+      epochKeys: _vaultEpochKeys,
     );
-    if (card.deviceId != currentIdentity.deviceId ||
-        !listEquals(card.signingPublicKey, currentIdentity.signing.publicKey) ||
-        !listEquals(
-          card.encryptionPublicKey,
-          currentIdentity.encryption.publicKey,
-        )) {
-      throw FormatException(currentL10n.theDeviceSelfProofInThe);
-    }
-
-    final approverId = decoded['approver_device_id'];
-    final certificateText = decoded['certificate_signature'];
-    if (approverId is! String || certificateText is! String) {
-      throw FormatException(currentL10n.theDeviceApprovalCertificateFieldsAre);
-    }
-    final devices = await client.devices();
-    Map<String, dynamic>? approver;
-    Map<String, dynamic>? enrolledTarget;
-    for (final device in devices) {
-      if (device['device_id'] == approverId) approver = device;
-      if (device['device_id'] == currentIdentity.deviceId) {
-        enrolledTarget = device;
-      }
-    }
-    if (approver == null || enrolledTarget == null) {
-      throw FormatException(currentL10n.theApproverOrCurrentDeviceIsnt);
-    }
-    if (approver['user_id'] != currentAccount.accountId ||
-        enrolledTarget['user_id'] != currentAccount.accountId ||
-        enrolledTarget['status'] != 'active' ||
-        enrolledTarget['signing_public_key'] !=
-            card.device['signing_public_key'] ||
-        enrolledTarget['encryption_public_key'] !=
-            card.device['encryption_public_key']) {
-      throw FormatException(currentL10n.theServerDeviceDirectoryDoesntMatch);
-    }
-    final approvedCapabilityReport = decoded['capability_report'];
-    if (approvedCapabilityReport != null) {
-      if (approvedCapabilityReport is! Map) {
-        throw FormatException(currentL10n.theDeviceCapabilityReportInThe);
-      }
-      _verifyDeviceCapabilityReport(
-        Map<String, dynamic>.from(approvedCapabilityReport),
-        expectedAccountId: currentAccount.accountId,
-        expectedDeviceId: currentIdentity.deviceId,
-        signingPublicKey: card.signingPublicKey,
-      );
-      if (currentInstance.capabilities.contains('device_capability_reports') &&
-          (enrolledTarget['capability_report'] is! Map ||
-              canonicalJson(approvedCapabilityReport) !=
-                  canonicalJson(enrolledTarget['capability_report']))) {
-        throw FormatException(
-          currentL10n.theServersDeviceCapabilityReportDoesnt,
-        );
-      }
-    }
-    final approverSigningKey = decodeBase64Url(
-      approver['signing_public_key'] as String,
-    );
-    if (!crypto.verifyDeviceApprovalCertificate(
-      accountId: currentAccount.accountId,
-      approverDeviceId: approverId,
-      device: rawDevice,
-      signature: certificateText,
-      approverSigningPublicKey: approverSigningKey,
-    )) {
-      throw FormatException(
-        currentL10n.theApproverCertificateSignatureIsInvalid,
-      );
-    }
-    await _seedRemotePeerPin(
-      approverId,
-      approver['signing_public_key'],
-      approver['platform'],
-    );
-
-    final actualEnvelopes = <String, Map<String, dynamic>>{};
-    for (final vault in _vaultDescriptors) {
-      for (final envelope in vault.keyEnvelopes) {
-        if (envelope['recipient_device_id'] != currentIdentity.deviceId) {
-          continue;
-        }
-        final epoch = envelope['key_epoch']?.toString();
-        final version = envelope['membership_version']?.toString();
-        if (epoch == null || version == null) continue;
-        actualEnvelopes['${vault.id}:$epoch:$version'] = envelope;
-      }
-    }
-    // An account may have no active Vaults. In that case a trusted device
-    // approval correctly carries an empty envelope list; the account/device
-    // certificate still authenticates the new device.
-    final approvalEnvelopes = decoded['vault_key_envelopes'] as List;
-    final seen = <String>{};
-    for (final rawEnvelope in approvalEnvelopes) {
-      if (rawEnvelope is! Map) {
-        throw FormatException(currentL10n.theVaultKeyEnvelopeInThe);
-      }
-      final envelope = Map<String, dynamic>.from(rawEnvelope);
-      final vaultId = envelope['vault_id'];
-      final recipientId = envelope['recipient_device_id'];
-      final epoch = envelope['key_epoch'];
-      final version = envelope['membership_version'];
-      final signatureText = envelope['signature'];
-      if (vaultId is! String ||
-          recipientId != currentIdentity.deviceId ||
-          epoch is! int ||
-          version is! int ||
-          signatureText is! String ||
-          envelope['envelope'] is! Map) {
-        throw FormatException(currentL10n.theKeyEnvelopeContextInThe);
-      }
-      final tuple = '$vaultId:$epoch:$version';
-      if (!seen.add(tuple)) {
-        throw FormatException(
-          currentL10n.theDeviceApprovalContainsDuplicateVault,
-        );
-      }
-      final signedPayload = <String, Object?>{
-        'vault_id': vaultId,
-        'recipient_device_id': recipientId,
-        'key_epoch': epoch,
-        'membership_version': version,
-        'envelope': envelope['envelope'],
-      };
-      final signature = decodeBase64Url(signatureText);
-      if (signature.length != 64 ||
-          !sodium.crypto.sign.verifyDetached(
-            message: Uint8List.fromList(
-              utf8.encode(canonicalJson(signedPayload)),
-            ),
-            signature: signature,
-            publicKey: approverSigningKey,
-          )) {
-        throw FormatException(
-          currentL10n.theApprovalKeyEnvelopeSignatureFor(vaultId),
-        );
-      }
-      final stored = actualEnvelopes[tuple];
-      if (stored != null &&
-          (stored['signer_device_id'] != approverId ||
-              stored['signature'] != signatureText ||
-              canonicalJson(stored['envelope']) !=
-                  canonicalJson(envelope['envelope']))) {
-        throw FormatException(
-          currentL10n.theServerKeyEnvelopeForVault(vaultId),
-        );
-      }
-      // The approval file captures the envelopes available at enrollment
-      // time. While the new device is offline, the server may legitimately
-      // add rotation envelopes or stop listing a Vault whose membership was
-      // revoked. `_loadVaults` authenticates every currently available
-      // envelope against the signed membership chain; compare the original
-      // envelope only when its Vault and version are still visible.
-      if (stored != null) {
-        final opened = await crypto.openVaultKeyEnvelope(
-          vaultId: vaultId,
-          deviceId: currentIdentity.deviceId,
-          identity: currentIdentity,
-          keyEnvelope: envelope,
-          signerPublicKey: approverSigningKey,
-        );
-        final expectedKey =
-            _vaultEpochKeys[vaultId]?[_vaultVersionKey('$epoch', '$version')];
-        final valid = expectedKey != null && listEquals(opened, expectedKey);
-        opened.fillRange(0, opened.length, 0);
-        if (!valid) {
-          throw FormatException(
-            currentL10n.theApprovedKeyForVaultVaultid(vaultId),
-          );
-        }
-      }
-    }
     await secureStore.clearPendingDeviceApproval(client.baseUrl);
     await secureStore.clearPendingDevice(client.baseUrl);
   }
-
-  void _verifyDeviceCapabilityReport(
-    Map<String, dynamic> report, {
-    required String expectedAccountId,
-    required String expectedDeviceId,
-    required Uint8List signingPublicKey,
-  }) => crypto.verifyDeviceCapabilityReport(
-    report: report,
-    expectedAccountId: expectedAccountId,
-    expectedDeviceId: expectedDeviceId,
-    signingPublicKey: signingPublicKey,
-  );
 
   Future<void> _loadVaults(AuthSession? auth, {String? preferredVaultId}) {
     if (_controllerDisposed || _vaultLoadsBlocked) {
@@ -4235,25 +3845,16 @@ class AppController extends ChangeNotifier
     final authContextGeneration = _authContextGeneration;
     final apiGeneration = _apiGeneration;
     final selectionGeneration = _vaultSelectionGeneration;
-    final previousKeyBuffers = _snapshotVaultKeyBuffers();
-    late final Future<void> completion;
-    completion =
-        _loadVaultsAndReplaceKeys(
-          auth,
-          preferredVaultId: preferredVaultId,
-          loadGeneration: loadGeneration,
-          authContextGeneration: authContextGeneration,
-          apiGeneration: apiGeneration,
-          selectionGeneration: selectionGeneration,
-        ).whenComplete(() {
-          // Register the snapshot even when descriptor verification or a later
-          // selectVault step fails. If a still-published repository references an
-          // old buffer, its retirement callback will retry the wipe after drain.
-          _scheduleVaultKeyBufferWipeAfterDrains(previousKeyBuffers);
-          _vaultLoadCompletions.remove(completion);
-        });
-    _vaultLoadCompletions.add(completion);
-    return completion;
+    return _vaultKeyStore.trackLoad(
+      () => _loadVaultsAndReplaceKeys(
+        auth,
+        preferredVaultId: preferredVaultId,
+        loadGeneration: loadGeneration,
+        authContextGeneration: authContextGeneration,
+        apiGeneration: apiGeneration,
+        selectionGeneration: selectionGeneration,
+      ),
+    );
   }
 
   Future<void> _loadVaultsAndReplaceKeys(
@@ -4272,10 +3873,10 @@ class AppController extends ChangeNotifier
         (auth != null &&
             (auth.accountId != principal.accountId ||
                 auth.deviceId != principal.deviceId))) {
-      throw const _VaultLoadSuperseded();
+      throw const VaultLoadSuperseded();
     }
     final currentIdentity = identity;
-    if (currentIdentity == null) throw const _VaultLoadSuperseded();
+    if (currentIdentity == null) throw const VaultLoadSuperseded();
     bool loadIsCurrent() =>
         !_controllerDisposed &&
         !_vaultLoadsBlocked &&
@@ -4287,472 +3888,72 @@ class AppController extends ChangeNotifier
         identical(identity, currentIdentity) &&
         identical(api, client);
     void requireCurrentLoad() {
-      if (!loadIsCurrent()) throw const _VaultLoadSuperseded();
+      if (!loadIsCurrent()) throw const VaultLoadSuperseded();
     }
 
-    final verifiedVaults = <String, CachedVault>{};
-    final loadedVaultKeys = <String, Uint8List>{};
-    final loadedSoloOwnedVaultIds = <String>{};
-    final loadedSuccessions = <String, List<MembershipSuccession>>{};
-    final loadedAuthority = <String, ({String owner, Set<String> managers})>{};
-    final loadedEpochKeys = <String, Map<String, Uint8List>>{};
-    final loadedNames = <String, String>{};
-    final loadedSignerDirectories = <String, Map<String, Uint8List>>{};
-    final loadedSignerDirectoryTickets = <String, int?>{};
-    final signerCacheGeneration = _verifiedSignerDirectoryCache.generation;
-    final signerCacheInstance = instance;
-    final openedKeyBuffers = <Uint8List>{};
-    var keysTransferred = false;
-    try {
-      requireCurrentLoad();
-      Future<List<VaultDescriptor>> listVaults() => _withVaultHydrationAuthRetry(
-        () => client.vaults(),
-        duringUnlock: _lockedReceive.unlocking,
-        requireCurrentLoad: requireCurrentLoad,
-      );
-      var listed = source == null
-          ? await listVaults()
-          : [for (final v in source.vaults.values) v.descriptor];
-      requireCurrentLoad();
-      // An existing device can predate a team Vault. Restore only this
-      // account's missing envelopes, then verify the normal signed chain.
-      final accountKey = _accountKey;
-      if (auth != null &&
-          accountKey != null &&
-          account?.accountId == auth.accountId &&
-          (instance?.capabilities.contains('password_device_enrollment') ??
-              false)) {
-        final missing = <String>{
-          for (final vault in listed)
-            if (vault.organizationId != null && vault.status == 'active' &&
-                !vault.keyEnvelopes.any((e) =>
-                    e['recipient_device_id'] == currentIdentity.deviceId &&
-                    e['key_epoch'].toString() == vault.activeKeyEpoch))
-              vault.id,
-        };
-        if (missing.isNotEmpty) {
-          final key = Uint8List.fromList(accountKey);
-          try {
-            if (await _installPasswordVaultKeys(client, auth, key,
-                missingVaults: missing, stillCurrent: loadIsCurrent)) {
-              requireCurrentLoad();
-              listed = await listVaults();
-            }
-          } finally {
-            key.fillRange(0, key.length, 0);
-          }
-          requireCurrentLoad();
-        }
-      }
-      _rememberVaultOrganizations(listed, notify: false);
-      for (final vault in listed) {
-        final signerCacheScope = signerCacheInstance == null
-            ? null
-            : SignerDirectoryCacheScope(
-                serverBaseUrl: client.baseUrl,
-                serverSpaceId: signerCacheInstance.serverSpaceId,
-                instanceId: signerCacheInstance.instanceId,
-                accountId: principal.accountId,
-                vaultId: vault.id,
-              );
-        if (signerCacheScope != null) {
-          loadedSignerDirectoryTickets[vault.id] = _verifiedSignerDirectoryCache
-              .beginRefresh(
-                signerCacheScope,
-                generation: signerCacheGeneration,
-              );
-        }
-      }
-
-      final allDevices = source != null
-          ? const <Map<String, dynamic>>[]
-          : await _withVaultHydrationAuthRetry(
-              () => client.devices(),
-              duringUnlock: _lockedReceive.unlocking,
-              requireCurrentLoad: requireCurrentLoad,
-            );
-      requireCurrentLoad();
-      final signerKeys = <String, Uint8List>{};
-      for (final device in allDevices) {
-        final id = device['device_id'] as String?;
-        final key = device['signing_public_key'] as String?;
-        if (id != null && key != null) signerKeys[id] = decodeBase64Url(key);
-      }
-      signerKeys[currentIdentity.deviceId] = currentIdentity.signing.publicKey;
-
-      final opened = <VaultDescriptor>[];
-      for (final vault in listed) {
-        requireCurrentLoad();
-        final cached = source?.vaults[vault.id];
-        final vaultDevices = cached != null
-            ? cached.devices
-            : await _withVaultHydrationAuthRetry(
-                () => client.vaultDevices(vault.id),
-                duringUnlock: _lockedReceive.unlocking,
-                requireCurrentLoad: requireCurrentLoad,
-              );
-        requireCurrentLoad();
-        final vaultDirectoryRows = [...allDevices, ...vaultDevices];
-        final directory = <String, Map<String, dynamic>>{};
-        for (final device in vaultDirectoryRows) {
-          final id = device['device_id'] as String?;
-          final key = device['signing_public_key'] as String?;
-          if (id == null || key == null) continue;
-          directory[id] = device;
-          signerKeys[id] = decodeBase64Url(key);
-        }
-        final membershipResponse = cached != null
-            ? {'manifests': cached.memberships}
-            : await _withVaultHydrationAuthRetry(
-                () => client.membership(vault.id),
-                duringUnlock: _lockedReceive.unlocking,
-                requireCurrentLoad: requireCurrentLoad,
-              );
-        requireCurrentLoad();
-        final rawMemberships =
-            (membershipResponse['manifests'] ??
-                    membershipResponse['memberships'] ??
-                    membershipResponse['entries'] ??
-                    membershipResponse['chain'])
-                as List<dynamic>? ??
-            const [];
-        final memberships = rawMemberships
-            .map((item) => Map<String, dynamic>.from(item as Map))
-            .toList(growable: false);
-        final verifiedMemberships = await crypto.verifyMembershipChain(
-          vaultId: vault.id,
-          entries: memberships,
-          signerPublicKeys: signerKeys,
-          expectedLatestVersion: int.parse(vault.membershipVersion),
-        );
-        requireCurrentLoad();
-        loadedSuccessions[vault.id] = _validateMembershipOwnerChain(
-          vaultId: vault.id,
-          chain: verifiedMemberships,
-          directory: directory,
-        );
-        try {
-          loadedSignerDirectories[vault.id] = validatedSignerDirectory(
-            identity: currentIdentity,
-            devices: vaultDirectoryRows,
-          );
-          if (source == null && vault.status == 'active') {
-            verifiedVaults[vault.id] = CachedVault(
-              vault,
-              directory.values.toList(growable: false),
-              memberships,
-            );
-          }
-        } on FormatException {
-          if (source != null) rethrow;
-          // A malformed directory entry that was irrelevant to membership
-          // verification must not become an offline decryption authority.
-          // The repository can still retry an online refresh later.
-        }
-        final latestMembership = verifiedMemberships.last;
-        loadedAuthority[vault.id] = _signedVaultAuthority(latestMembership);
-        if ((latestMembership.manifest['key_epoch'] as num?)?.toInt() !=
-            int.tryParse(vault.activeKeyEpoch)) {
-          throw FormatException(
-            currentL10n.vaultIdLatestSignedMembershipEpoch(vault.id),
-          );
-        }
-        final currentAccountId = account?.accountId ?? principal.accountId;
-        final currentMember = (latestMembership.manifest['members'] as List)
-            .any(
-              (member) =>
-                  member is Map &&
-                  member['user_id'] == currentAccountId &&
-                  member['state'] == 'active',
-            );
-        if (!currentMember) {
-          throw FormatException(
-            currentL10n.vaultIdMembershipDoesNotInclude(vault.id),
-          );
-        }
-        // Only this account (as Owner) is or may become a member: data in it
-        // reaches no other account (the account wallpaper lives here).
-        final signedMembers = latestMembership.manifest['members'] as List;
-        _vaultActiveMembers[vault.id] = _activeMembers(signedMembers);
-        if (signedMembers.every(
-              (member) =>
-                  member is Map &&
-                  (member['user_id'] == currentAccountId ||
-                      member['state'] == 'revoked'),
-            ) &&
-            signedMembers.any(
-              (member) =>
-                  member is Map &&
-                  member['user_id'] == currentAccountId &&
-                  member['state'] == 'active' &&
-                  member['role'] == 'owner',
-            )) {
-          loadedSoloOwnedVaultIds.add(vault.id);
-        }
-        final addressed = vault.keyEnvelopes.where(
-          (item) => item['recipient_device_id'] == currentIdentity.deviceId,
-        );
-        if (addressed.isEmpty) {
-          throw FormatException(currentL10n.vaultIdHasNoKeyEnvelope2(vault.id));
-        }
-        final epochKeys = <String, Uint8List>{};
-        final keysByEpoch = <int, Uint8List>{};
-        for (final envelope in addressed) {
-          final membershipVersion =
-              (envelope['membership_version'] as num?)?.toInt() ??
-              int.parse(vault.membershipVersion);
-          final membership = verifiedMemberships
-              .where((item) => item.version == membershipVersion)
-              .firstOrNull;
-          if (membership == null) {
-            throw FormatException(
-              currentL10n.vaultIdKeyEnvelopeRefersTo(vault.id),
-            );
-          }
-          final signerId =
-              envelope['signer_device_id'] as String? ??
-              membership.signerDeviceId;
-          final signerDevice = directory[signerId];
-          final signerUserId = signerDevice?['user_id'] as String?;
-          if (signerDevice == null ||
-              !mayHaveSignedKeyEnvelope(
-                membership: membership,
-                signerUserId: signerUserId,
-                manifestSignerUserId:
-                    directory[membership.signerDeviceId]?['user_id'] as String?,
-                recipientUserId: currentAccountId,
-              )) {
-            throw FormatException(
-              currentL10n.vaultIdKeyEnvelopeSignerIs(vault.id),
-            );
-          }
-          final epoch =
-              (envelope['key_epoch'] as num?)?.toInt() ??
-              int.parse(vault.activeKeyEpoch);
-          if ((membership.manifest['key_epoch'] as num?)?.toInt() != epoch) {
-            throw FormatException(
-              currentL10n.vaultIdKeyEnvelopeEpochDoes(vault.id),
-            );
-          }
-          final signerPublicKey = signerKeys[signerId];
-          if (signerPublicKey == null) {
-            throw FormatException(
-              currentL10n.theSigningDeviceForVaultId(vault.id),
-            );
-          }
-          final key = await crypto.openVaultKeyEnvelope(
-            vaultId: vault.id,
-            deviceId: currentIdentity.deviceId,
-            identity: currentIdentity,
-            keyEnvelope: envelope,
-            signerPublicKey: signerPublicKey,
-          );
-          openedKeyBuffers.add(key);
-          requireCurrentLoad();
-          final previousEpochKey = keysByEpoch[epoch];
-          if (previousEpochKey != null &&
-              !constantTimeBytesEqual(previousEpochKey, key)) {
-            throw FormatException(
-              currentL10n.vaultIdHasConflictingDeviceKeys(vault.id),
-            );
-          }
-          keysByEpoch[epoch] = key;
-          epochKeys[_vaultVersionKey('$epoch', '$membershipVersion')] = key;
-        }
-        if (epochKeys.isEmpty) continue;
-        // The data key is stable for an epoch even when signed membership
-        // manifests advance without rekeying. Records written under a later
-        // membership version still use that epoch's existing key envelope.
-        // Alias the verified epoch key for every manifest in the same epoch so
-        // local records remain decryptable after a later key rotation.
-        for (final membership in verifiedMemberships) {
-          final epoch = (membership.manifest['key_epoch'] as num?)?.toInt();
-          final key = epoch == null ? null : keysByEpoch[epoch];
-          if (epoch != null && key != null) {
-            epochKeys[_vaultVersionKey('$epoch', '${membership.version}')] =
-                key;
-          }
-        }
-        loadedEpochKeys[vault.id] = epochKeys;
-        final exactActiveKey =
-            epochKeys[_vaultVersionKey(
-              vault.activeKeyEpoch,
-              vault.membershipVersion,
-            )];
-        final activeKey =
-            exactActiveKey ??
-            epochKeys.entries
-                .where(
-                  (entry) => entry.key.startsWith('${vault.activeKeyEpoch}:'),
-                )
-                .map((entry) => entry.value)
-                .firstOrNull;
-        if (activeKey == null) {
-          throw FormatException(currentL10n.vaultIdHasNoKeyEnvelope(vault.id));
-        }
-        loadedVaultKeys[vault.id] = activeKey;
-        final signedNameEnvelope =
-            latestMembership.manifest['display_name_envelope'];
-        final Map<String, dynamic>? nameEnvelope;
-        if (signedNameEnvelope != null) {
-          if (signedNameEnvelope is! Map) {
-            throw FormatException(
-              currentL10n.vaultIdSignedDisplayNameEnvelope(vault.id),
-            );
-          }
-          nameEnvelope = Map<String, dynamic>.from(signedNameEnvelope);
-          loadedNames[vault.id] = await crypto.decryptVaultName(
-            vaultId: vault.id,
-            vaultKey: activeKey,
-            envelope: nameEnvelope,
-          );
-          requireCurrentLoad();
-        } else {
-          nameEnvelope = vault.encryptedDisplayNameEnvelope;
-          if (nameEnvelope != null) {
-            Object? lastNameError;
-            final candidates = <Uint8List>[
-              activeKey,
-              ...epochKeys.values.where((key) => !identical(key, activeKey)),
-            ];
-            for (final candidate in candidates) {
-              try {
-                loadedNames[vault.id] = await crypto.decryptVaultName(
-                  vaultId: vault.id,
-                  vaultKey: candidate,
-                  envelope: nameEnvelope,
-                );
-                requireCurrentLoad();
-                lastNameError = null;
-                break;
-              } catch (error) {
-                requireCurrentLoad();
-                lastNameError = error;
-              }
-            }
-            if (lastNameError != null) {
-              throw FormatException(
-                currentL10n.vaultIdLegacyDisplayNameEnvelope(vault.id),
-              );
-            }
-          }
-        }
-        opened.add(
-          VaultDescriptor(
-            id: vault.id,
-            role: vault.role,
-            activeKeyEpoch: vault.activeKeyEpoch,
-            membershipVersion: vault.membershipVersion,
-            encryptedDisplayNameEnvelope: nameEnvelope,
-            keyEnvelopes: vault.keyEnvelopes,
-            status: vault.status,
-            requestedAt: vault.requestedAt,
-            purgeAfter: vault.purgeAfter,
-            canCancel: vault.canCancel,
-            canWrite: vault.canWrite,
-            adminVisible: vault.adminVisible, // credential-visibility
-          ),
-        );
-      }
-      final loadedIds = opened.map((item) => item.id).toSet();
-      final nextActiveVault =
-          opened.where((vault) => vault.id == preferredVaultId).firstOrNull ??
-          opened.firstOrNull;
-      // Stage every decrypted key until all Vaults and descriptors pass
-      // verification. A later malformed envelope must not leave earlier Vault
-      // keys visible in the shared maps.
-      requireCurrentLoad();
-      final nextKnownNames = Map<String, String>.from(_knownNames)
-        ..removeWhere((vaultId, _) => !loadedIds.contains(vaultId))
-        ..addAll(loadedNames);
-      // Drop in-memory access to Vaults that the server no longer lists. Keep
-      // encrypted Drift rows and outbox data untouched; they remain scoped to
-      // their original vault_id and cannot be uploaded without a repository.
-      final infoForSignerScope = signerCacheInstance;
-      if (infoForSignerScope != null) {
-        for (final entry in loadedSignerDirectories.entries) {
-          _verifiedSignerDirectoryCache.publishHydrated(
-            SignerDirectoryCacheScope(
-              serverBaseUrl: client.baseUrl,
-              serverSpaceId: infoForSignerScope.serverSpaceId,
-              instanceId: infoForSignerScope.instanceId,
-              accountId: principal.accountId,
-              vaultId: entry.key,
-            ),
-            generation: signerCacheGeneration,
-            ticket: loadedSignerDirectoryTickets[entry.key],
-            signers: entry.value,
-          );
-        }
-      }
-      _vaultKeys
-        ..clear()
-        ..addAll(loadedVaultKeys);
-      _soloOwnedVaultIds
-        ..clear()
-        ..addAll(loadedSoloOwnedVaultIds);
-      _vaultSuccessions
-        ..clear()
-        ..addAll(loadedSuccessions);
-      _vaultAuthority
-        ..clear()
-        ..addAll(loadedAuthority);
-      _vaultEpochKeys
-        ..clear()
-        ..addAll(loadedEpochKeys);
-      _knownNames
-        ..clear()
-        ..addAll(nextKnownNames);
-      _verifiedVaults = verifiedVaults;
-      _vaultDescriptors = opened;
-      activeVault = nextActiveVault;
-      _defaultHomeSource();
-      final committedKeyBuffers = <Uint8List>{
-        ...loadedVaultKeys.values,
-        for (final versions in loadedEpochKeys.values) ...versions.values,
-      };
-      for (final key in openedKeyBuffers) {
-        if (!committedKeyBuffers.contains(key)) {
-          key.fillRange(0, key.length, 0);
-        }
-      }
-      keysTransferred = true;
-      await loadShellHistorySyncPreference(isCurrent: loadIsCurrent);
-      requireCurrentLoad();
-      _passes.recordMembershipRefresh();
-      if (source == null) unawaited(_refreshRecoveryContextsAndUpload());
-    } finally {
-      if (!keysTransferred) {
-        for (final key in openedKeyBuffers) {
-          key.fillRange(0, key.length, 0);
-        }
-      }
-    }
-  }
-
-  Future<T> _withVaultHydrationAuthRetry<T>(
-    Future<T> Function() request, {
-    required bool duringUnlock,
-    required void Function() requireCurrentLoad,
-  }) async {
-    try {
-      return await request();
-    } on ApiException catch (error) {
-      if (error.statusCode != 401 || error.code != 'AUTH_REQUIRED') rethrow;
-      // Refresh rotation replaces the server's active access-token hash at
-      // once. A GET that was sent with the previous bearer can therefore fail
-      // even though this tab (or another tab) already has the new session.
-      // Reconcile the encrypted snapshot under SessionRefreshLock and retry
-      // this idempotent hydration read once with the current bearer.
-      requireCurrentLoad();
-      final recovered = await _refreshSessionForSyncHint(
+    await VaultHydrator(
+      client: client,
+      crypto: crypto,
+      accountId: principal.accountId,
+      currentIdentity: currentIdentity,
+      instance: instance,
+      signerCache: _verifiedSignerDirectoryCache,
+      isCurrent: loadIsCurrent,
+      unlocking: () => _lockedReceive.unlocking,
+      refreshSession: (duringUnlock) => _refreshSessionForSyncHint(
         duringUnlock: duringUnlock,
         force: false,
-      );
-      if (!recovered) rethrow;
-      requireCurrentLoad();
-      return request();
-    }
+      ),
+    ).hydrate(
+      source: source,
+      profileAccountId: () => account?.accountId,
+      accountKeyForEnrollment: () =>
+          auth != null &&
+              account?.accountId == auth.accountId &&
+              (instance?.capabilities.contains('password_device_enrollment') ??
+                  false)
+          ? _accountKey
+          : null,
+      installMissing: auth == null
+          ? null
+          : (key, missing) => _installPasswordVaultKeys(
+              client,
+              auth,
+              key,
+              missingVaults: missing,
+              stillCurrent: loadIsCurrent,
+            ),
+      onListed: (listed) => _rememberVaultOrganizations(listed, notify: false),
+      publish: (loaded) {
+        // Drop access to removed Vaults without touching encrypted rows or
+        // outbox data. Selection and key publication are one synchronous step.
+        _vaultKeyStore.replace(loaded.keys, loaded.byVersion);
+        _soloOwnedVaultIds
+          ..clear()
+          ..addAll(loaded.soloOwned);
+        _vaultSuccessions
+          ..clear()
+          ..addAll(loaded.successions);
+        _vaultAuthority.clear();
+        for (final entry in loaded.latest.entries) {
+          _vaultAuthority[entry.key] = _signedVaultAuthority(entry.value);
+          _vaultActiveMembers[entry.key] =
+              _activeMembers(entry.value.manifest['members'] as List);
+        }
+        _knownNames
+          ..removeWhere((id, _) => !loaded.keys.containsKey(id))
+          ..addAll(loaded.names);
+        _verifiedVaults = loaded.verifiedVaults;
+        _vaultDescriptors = loaded.descriptors;
+        activeVault = loaded.select(preferredVaultId);
+        _defaultHomeSource();
+      },
+    );
+    requireCurrentLoad();
+    await loadShellHistorySyncPreference(isCurrent: loadIsCurrent);
+    requireCurrentLoad();
+    _passes.recordMembershipRefresh();
+    if (source == null) unawaited(_refreshRecoveryContextsAndUpload());
   }
 
   void _replaceAccountKey(Uint8List next) {
@@ -4796,90 +3997,7 @@ class AppController extends ChangeNotifier
     }
   }
 
-  Map<String, Set<Uint8List>> _snapshotVaultKeyBuffers() {
-    final snapshot = <String, Set<Uint8List>>{};
-    for (final entry in _vaultKeys.entries) {
-      snapshot.putIfAbsent(entry.key, () => <Uint8List>{}).add(entry.value);
-    }
-    for (final vaultEntry in _vaultEpochKeys.entries) {
-      snapshot
-          .putIfAbsent(vaultEntry.key, () => <Uint8List>{})
-          .addAll(vaultEntry.value.values);
-    }
-    final currentRepository = _repository;
-    if (currentRepository != null) {
-      final repositoryBuffers = snapshot.putIfAbsent(
-        currentRepository.vaultId,
-        () => <Uint8List>{},
-      );
-      final vaultKey = currentRepository.vaultKey;
-      if (vaultKey is Uint8List) repositoryBuffers.add(vaultKey);
-      for (final key in currentRepository.vaultKeysByVersion.values) {
-        if (key is Uint8List) repositoryBuffers.add(key);
-      }
-    }
-    for (final pendingEntry in _pendingVaultKeyBufferWipes.entries) {
-      snapshot
-          .putIfAbsent(pendingEntry.key, () => <Uint8List>{})
-          .addAll(pendingEntry.value);
-    }
-    return snapshot;
-  }
-
-  Future<void> _waitForVaultLoadCompletions() async {
-    while (_vaultLoadCompletions.isNotEmpty) {
-      final pending = _vaultLoadCompletions.toList(growable: false);
-      await Future.wait<void>(
-        pending.map((future) => future.then<void>((_) {}, onError: (_, _) {})),
-      );
-    }
-  }
-
-  void _scheduleVaultKeyBufferWipeAfterDrains(
-    Map<String, Set<Uint8List>> buffersByVault,
-  ) {
-    if (buffersByVault.isEmpty) return;
-    for (final entry in buffersByVault.entries) {
-      _pendingVaultKeyBufferWipes
-          .putIfAbsent(entry.key, () => <Uint8List>{})
-          .addAll(entry.value);
-      _schedulePendingVaultKeyBufferWipe(entry.key);
-    }
-  }
-
-  void _schedulePendingVaultKeyBufferWipe(String vaultId) {
-    if (_pendingVaultKeyBufferWipes[vaultId]?.isEmpty ?? true) return;
-    unawaited(
-      _wipePendingVaultKeyBuffersAfterDrains(vaultId).catchError((Object _) {
-        // If any lease cannot prove it drained, retain the buffers.
-      }),
-    );
-  }
-
-  Future<void> _wipePendingVaultKeyBuffersAfterDrains(String vaultId) async {
-    await _waitForArchiveOperations();
-    await _waitForRecoveryContextRefreshes();
-    await _waitForRetiredRepositoryDrains(vaultId: vaultId);
-    final pendingBuffers = _pendingVaultKeyBufferWipes[vaultId];
-    if (pendingBuffers == null || pendingBuffers.isEmpty) return;
-    final stillReferenced = <Uint8List>{
-      ..._vaultKeys.values,
-      for (final versions in _vaultEpochKeys.values) ...versions.values,
-    };
-    final currentRepository = _repository;
-    final currentVaultKey = currentRepository?.vaultKey;
-    if (currentVaultKey is Uint8List) stillReferenced.add(currentVaultKey);
-    for (final key
-        in currentRepository?.vaultKeysByVersion.values ?? const []) {
-      if (key is Uint8List) stillReferenced.add(key);
-    }
-    for (final key in pendingBuffers.toList(growable: false)) {
-      if (stillReferenced.contains(key)) continue;
-      key.fillRange(0, key.length, 0);
-      pendingBuffers.remove(key);
-    }
-    if (pendingBuffers.isEmpty) _pendingVaultKeyBufferWipes.remove(vaultId);
-  }
+  Future<void> _waitForVaultLoadCompletions() => _vaultKeyStore.waitForLoads();
 
   Future<void> _drainRecoveryContextRefreshes() async {
     while (_recoverySyncRequested) {
@@ -4954,8 +4072,7 @@ class AppController extends ChangeNotifier
 
   /// Builds running right now. While one rebuilds the selected Vault's
   /// repository, [_repository] is null for a moment although nothing is
-  /// locked; SSH host key decisions wait for it (see
-  /// [_knownHostStateTransitionPending]).
+  /// locked. [KnownHostTrust] waits for it before deciding.
   int _repositoryBuildsActive = 0;
 
   Future<void> _buildRepository({
@@ -5410,7 +4527,7 @@ class AppController extends ChangeNotifier
         if (identical(_retiredRepositoryDrains[repository], drain)) {
           _retiredRepositoryDrains.remove(repository);
         }
-        _schedulePendingVaultKeyBufferWipe(repository.vaultId);
+        _vaultKeyStore.retryWipe(repository.vaultId);
       }, onError: (_, _) {}),
     );
     return drain;
@@ -5516,18 +4633,15 @@ class AppController extends ChangeNotifier
     snippets.clear();
     shellHistoryRecords.clear();
     savedWorkspaces.clear();
-    _openWorkspaceRecords.clear();
+    _openWorkspace.records.clear();
     vaultRecordsLoadedFor = null;
-    activeSavedWorkspaceId = null;
-    _workspacePaneTerminalTabIds.clear();
+    _workspacePanes.reset();
     knownHosts.clear();
     pendingKnownHostRecordIds.clear();
-    preferences.clear();
+    _workspacePreferences.reset();
     wallpaperRecords.clear();
-    preferenceError = null;
-    _resetDefaultSectionConflictRepair();
     _resetAuditState();
-    _stopVaultPresenceHeartbeats(clearState: true);
+    _presence.stop(clearState: true);
     _defaultWorkspaceAppliedForVault = false;
     notifyListeners();
     final repositoryBuild = _buildRepository(
@@ -5555,7 +4669,7 @@ class AppController extends ChangeNotifier
       return;
     }
     _startSyncHints();
-    _startVaultPresenceHeartbeats();
+    _presence.start();
     if (page == WorkspacePage.audit) unawaited(loadAudit());
     notifyListeners();
   }
@@ -5626,13 +4740,12 @@ class AppController extends ChangeNotifier
     snippets.clear();
     shellHistoryRecords.clear();
     savedWorkspaces.clear();
-    _openWorkspaceRecords.clear();
+    _openWorkspace.records.clear();
     vaultRecordsLoadedFor = null;
     knownHosts.clear();
     preferences.clear();
     wallpaperRecords.clear();
     preferenceError = null;
-    _unsupportedVaultPreferencePresent = false;
     String? unsupportedPreferenceError;
     _revisionIds.clear();
     for (final row in rows) {
@@ -5680,7 +4793,7 @@ class AppController extends ChangeNotifier
           case 'workspace':
             final record = WorkspaceRecord.fromJson(row);
             (isOpenWorkspaceRecord(record)
-                    ? _openWorkspaceRecords
+                    ? _openWorkspace.records
                     : savedWorkspaces)
                 .add(record);
             if (revision is String) _revisionIds[record.id] = revision;
@@ -5720,179 +4833,37 @@ class AppController extends ChangeNotifier
     vaultRecordsLoadedFor = loadedVaultId;
     if (activeSavedWorkspaceId != null &&
         !savedWorkspaces.any((item) => item.id == activeSavedWorkspaceId)) {
-      _workspacePaneTerminalTabIds.remove(activeSavedWorkspaceId);
-      activeSavedWorkspaceId = null;
+      _workspacePanes.forget(activeSavedWorkspaceId!);
     }
-    final workspacePreferences = preferences
-        .where((item) => item.isDefaultWorkspaceSection)
-        .toList(growable: false);
-    _unsupportedVaultPreferencePresent = unsupportedPreferenceError != null;
-    _preferenceRepairScanFailed = preferenceRepairScanFailed;
-    const supportedPreferenceTuples =
-        <({String scope, String key, String platformFamily})>[
-          (
-            scope: VaultPreferenceRecord.workspaceScope,
-            key: VaultPreferenceRecord.defaultSectionKey,
-            platformFamily: VaultPreferenceRecord.allPlatforms,
-          ),
-          (
-            scope: VaultPreferenceRecord.workspaceScope,
-            key: VaultPreferenceRecord.terminalFontSizeKey,
-            platformFamily: VaultPreferenceRecord.allPlatforms,
-          ),
-          (
-            scope: VaultPreferenceRecord.workspaceScope,
-            key: VaultPreferenceRecord.terminalThemeKey,
-            platformFamily: VaultPreferenceRecord.allPlatforms,
-          ),
-          (
-            scope: VaultPreferenceRecord.workspaceScope,
-            key: VaultPreferenceRecord.terminalShortcutsKey,
-            platformFamily: VaultPreferenceRecord.allPlatforms,
-          ),
-        ];
-    var databasePendingCount = -1;
-    for (final tuple in supportedPreferenceTuples) {
-      final tupleKey = _preferenceTupleKey(
-        tuple.scope,
-        tuple.key,
-        tuple.platformFamily,
-      );
-      final state = _preferenceConflicts.putIfAbsent(
-        tupleKey,
-        _PreferenceTupleConflictState.new,
-      );
-      final candidates = preferences
-          .where(
-            (item) =>
-                item.scope == tuple.scope &&
-                item.key == tuple.key &&
-                item.platformFamily == tuple.platformFamily,
-          )
-          .toList(growable: false);
-      final pendingMarkers = pendingPreferenceRepairs
-          .where(
-            (marker) =>
-                marker.scope == tuple.scope &&
-                marker.key == tuple.key &&
-                marker.platformFamily == tuple.platformFamily,
-          )
-          .toList(growable: false);
-      state.candidates
-        ..clear()
-        ..addAll(candidates);
-
-      if (candidates.length > 1) {
-        state.observedServerViewRevision ??=
-            repository.verifiedServerViewRevision;
-        state.repairRequired = true;
-        state.observedCandidateIds.addAll(candidates.map((item) => item.id));
-      }
-      if (pendingMarkers.isNotEmpty) {
-        state.observedServerViewRevision ??=
-            repository.verifiedServerViewRevision;
-        state.repairRequired = true;
-        final retainedIds = pendingMarkers
-            .map((repair) => repair.retainedRecordId)
-            .toSet();
-        state.retainedRecordId = retainedIds.length == 1
-            ? retainedIds.single
-            : null;
-        if (retainedIds.length > 1) {
-          // Conflicting durable repair markers need deliberate recovery. A
-          // later singleton pull cannot choose the intended record.
-          state.markerConflictBlocked = true;
-        }
-      }
-      if (preferenceRepairScanFailed &&
-          (state.repairRequired ||
-              candidates.length > 1 ||
-              pendingMarkers.isNotEmpty)) {
-        state.observedServerViewRevision ??=
-            repository.verifiedServerViewRevision;
-        state.repairRequired = true;
-        state.verificationBlocked = true;
-        // A failed marker scan invalidates prior candidate observations as
-        // evidence for automatic singleton recovery. Once scanning succeeds,
-        // the user must explicitly choose the retained ID and complete a
-        // full readback before the latch can clear.
-        state.observedCandidateIds.clear();
-      } else {
-        state.verificationBlocked = state.markerConflictBlocked;
-      }
-
-      if (state.repairRequired &&
-          !state.repairBusy &&
-          !state.verificationBlocked &&
-          !preferenceRepairScanFailed &&
-          unsupportedPreferenceError == null &&
-          pendingMarkers.isEmpty &&
-          candidates.length == 1 &&
-          (state.observedServerViewRevision == null ||
-              repository.verifiedServerViewRevision >
-                  state.observedServerViewRevision!) &&
-          syncStatus == 'idle') {
-        databasePendingCount = databasePendingCount < 0
-            ? await database.countPending(
-                loadedVaultId ?? repository.vaultId,
-                instanceId: repository.instanceId,
-                serverSpaceId: repository.serverSpaceId,
-              )
-            : databasePendingCount;
-        if (databasePendingCount == 0 &&
-            (state.observedCandidateIds.contains(candidates.single.id) ||
-                state.retainedRecordId == candidates.single.id)) {
-          // A new full pull proved this tuple has exactly one candidate and no
-          // repair outbox remains. Clear only this tuple's latch.
-          _preferenceConflicts.remove(tupleKey);
-        }
-      }
-    }
+    bool isCurrentLoad() =>
+        !_controllerDisposed &&
+        identical(_repository, repository) &&
+        loadedVaultId == activeVault?.id &&
+        selectionGeneration == _vaultSelectionGeneration &&
+        loadGeneration == _recordsLoadGeneration;
+    await _workspacePreferences.reconcile(
+      markers: pendingPreferenceRepairs,
+      scanFailed: preferenceRepairScanFailed,
+      unsupported: unsupportedPreferenceError,
+      serverRevision: repository.verifiedServerViewRevision,
+      isCurrent: isCurrentLoad,
+      isIdle: () => syncStatus == 'idle',
+      countPending: () => database.countPending(
+        loadedVaultId ?? repository.vaultId,
+        instanceId: repository.instanceId,
+        serverSpaceId: repository.serverSpaceId,
+      ),
+    );
+    if (!isCurrentLoad()) return;
     _traceSafeTeamLifecycle('records.preference_projection.done');
-    final defaultConflict =
-        _preferenceConflicts[_preferenceTupleKey(
-          VaultPreferenceRecord.workspaceScope,
-          VaultPreferenceRecord.defaultSectionKey,
-          VaultPreferenceRecord.allPlatforms,
-        )];
-    final fontConflict =
-        _preferenceConflicts[_preferenceTupleKey(
-          VaultPreferenceRecord.workspaceScope,
-          VaultPreferenceRecord.terminalFontSizeKey,
-          VaultPreferenceRecord.allPlatforms,
-        )];
-    final themeConflict =
-        _preferenceConflicts[_preferenceTupleKey(
-          VaultPreferenceRecord.workspaceScope,
-          VaultPreferenceRecord.terminalThemeKey,
-          VaultPreferenceRecord.allPlatforms,
-        )];
-    if (unsupportedPreferenceError != null) {
-      preferenceError = unsupportedPreferenceError;
-    } else if (preferenceRepairScanFailed) {
-      preferenceError = currentL10n.thePreferenceRepairStateCantBe;
-    } else if (defaultConflict?.repairRequired == true) {
-      preferenceError = currentL10n.theDefaultWorkspacePreferenceInThis;
-    } else if (fontConflict?.repairRequired == true) {
-      preferenceError = currentL10n.theTerminalFontSizePreferenceIn;
-    } else if (themeConflict?.repairRequired == true) {
-      preferenceError = currentL10n.theTerminalColorPreferenceInThis;
-    } else if (_terminalShortcutsConflictState.repairRequired) {
-      preferenceError = currentL10n.theTerminalShortcutPreferenceInThis;
-    } else {
-      preferenceError = null;
-    }
+    final initialSection = _workspacePreferences.initialSection;
     if (!_defaultWorkspaceAppliedForVault &&
         stage == ClientStage.workspace &&
-        workspacePreferences.length == 1 &&
-        !preferenceRepairScanFailed &&
-        defaultConflict?.repairRequired != true) {
-      // A newly authorized device may receive this record in its first sync,
-      // after the initial unlock reload. Leave the flag clear while there is
-      // no preference so that reload can apply it once it arrives. Explicit
-      // navigation marks the choice as handled below.
+        initialSection != null) {
+      // A newly authorized device can receive this preference on a later
+      // pull. Explicit navigation takes precedence once the page is chosen.
       _defaultWorkspaceAppliedForVault = true;
-      page = _workspacePageForPreference(workspacePreferences.single.value);
+      page = _workspacePageForPreference(initialSection);
     }
     hosts.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     _rebuildJumpHostRouteIssues();
@@ -5924,13 +4895,8 @@ class AppController extends ChangeNotifier
     _traceSafeTeamLifecycle('records.notify.done');
   }
 
-  String get defaultWorkspaceSection {
-    final matches = preferences
-        .where((item) => item.isDefaultWorkspaceSection)
-        .toList(growable: false);
-    if (matches.length != 1) return 'hosts';
-    return matches.single.value;
-  }
+  String get defaultWorkspaceSection =>
+      _workspacePreferences.single(WorkspaceSetting.section)?.value ?? 'hosts';
 
   WorkspacePage _workspacePageForPreference(String section) =>
       switch (section) {
@@ -5943,152 +4909,84 @@ class AppController extends ChangeNotifier
 
   Future<WorkspacePreferenceSaveOutcome> saveWorkspaceDefaultSection(
     String section,
-  ) async {
-    _assertEditsAllowed(requireWritableVault: true);
-    if (hasDefaultSectionPreferenceConflict || preferenceError != null) {
-      throw StateError(currentL10n.theDefaultWorkspacePreferenceNeedsAn);
-    }
-    if (activeVault?.canWrite != true || activeVault?.status != 'active') {
-      throw StateError(currentL10n.theCurrentVaultIsReadOnly);
-    }
-    final targetVaultId = activeVault?.id;
-    if (targetVaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
-    final repository = _requireRepository();
-    final existing = _workspacePreferenceRecord();
-    final record = VaultPreferenceRecord.defaultWorkspaceSection(
-      value: section,
-      id: existing?.id,
-    );
-    final baseRevisionId = existing == null
-        ? null
-        : _revisionIds[existing.id] ?? existing.revisionId;
-    final envelope = await repository.saveRecord(
-      recordId: record.id,
-      plaintext: record.toJson(),
-      baseRevisionId: baseRevisionId,
-      operation: existing == null ? 'create' : 'update',
-    );
-    // Vault selection and logout may run while encryption/database I/O is in
-    // flight. The operation remains safely queued for its captured Vault, but
-    // its result must not leak into a different Vault's in-memory view.
-    if (activeVault?.id != targetVaultId ||
-        !identical(_repository, repository)) {
-      return WorkspacePreferenceSaveOutcome.queuedInOriginalVault;
-    }
-    final revisionId =
-        (envelope['header'] as Map<String, dynamic>)['revision_id'] as String;
-    _revisionIds[record.id] = revisionId;
-    final saved = record.copyWith(revisionId: revisionId);
-    preferences
-      ..removeWhere((item) => item.isDefaultWorkspaceSection)
-      ..add(saved);
-    preferenceError = null;
-    _setNotice(currentL10n.defaultWorkspacePreferenceSavedEncryptedIt);
-    await refreshSyncStatus();
-    if (activeVault?.id != targetVaultId ||
-        !identical(_repository, repository)) {
-      return WorkspacePreferenceSaveOutcome.queuedInOriginalVault;
-    }
-    _automaticSync.scheduleEdit();
-    notifyListeners();
-    return WorkspacePreferenceSaveOutcome.savedToActiveVault;
-  }
+  ) => _savePreference(
+    WorkspaceSetting.section,
+    (id) => VaultPreferenceRecord.defaultWorkspaceSection(value: section, id: id),
+    blocked: currentL10n.theDefaultWorkspacePreferenceNeedsAn,
+    saved: currentL10n.defaultWorkspacePreferenceSavedEncryptedIt,
+  );
 
   Future<WorkspacePreferenceSaveOutcome> saveTerminalFontSizePreference(
     int fontSize,
-  ) async {
-    _assertEditsAllowed(requireWritableVault: true);
-    if (hasTerminalFontSizePreferenceConflict || preferenceError != null) {
-      throw StateError(currentL10n.theTerminalFontSizePreferenceNeeds);
-    }
-    if (activeVault?.canWrite != true || activeVault?.status != 'active') {
-      throw StateError(currentL10n.theCurrentVaultIsReadOnly);
-    }
-    final targetVaultId = activeVault?.id;
-    if (targetVaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
-    final repository = _requireRepository();
-    final existing = _terminalFontSizePreferenceRecord();
-    final record = VaultPreferenceRecord.terminalFontSize(
-      fontSize: fontSize,
-      id: existing?.id,
-    );
-    final baseRevisionId = existing == null
-        ? null
-        : _revisionIds[existing.id] ?? existing.revisionId;
-    final envelope = await repository.saveRecord(
-      recordId: record.id,
-      plaintext: record.toJson(),
-      baseRevisionId: baseRevisionId,
-      operation: existing == null ? 'create' : 'update',
-    );
-    if (activeVault?.id != targetVaultId ||
-        !identical(_repository, repository)) {
-      return WorkspacePreferenceSaveOutcome.queuedInOriginalVault;
-    }
-    final revisionId =
-        (envelope['header'] as Map<String, dynamic>)['revision_id'] as String;
-    _revisionIds[record.id] = revisionId;
-    final saved = record.copyWith(revisionId: revisionId);
-    preferences
-      ..removeWhere((item) => item.isTerminalFontSize)
-      ..add(saved);
-    preferenceError = null;
-    _setNotice(currentL10n.terminalFontSizePreferenceSavedEncrypted);
-    await refreshSyncStatus();
-    if (activeVault?.id != targetVaultId ||
-        !identical(_repository, repository)) {
-      return WorkspacePreferenceSaveOutcome.queuedInOriginalVault;
-    }
-    _automaticSync.scheduleEdit();
-    notifyListeners();
-    return WorkspacePreferenceSaveOutcome.savedToActiveVault;
-  }
+  ) => _savePreference(
+    WorkspaceSetting.fontSize,
+    (id) => VaultPreferenceRecord.terminalFontSize(fontSize: fontSize, id: id),
+    blocked: currentL10n.theTerminalFontSizePreferenceNeeds,
+    saved: currentL10n.terminalFontSizePreferenceSavedEncrypted,
+  );
 
   Future<WorkspacePreferenceSaveOutcome> saveTerminalThemePreference(
     VaultTerminalThemeChoice theme,
-  ) async {
+  ) => _savePreference(
+    WorkspaceSetting.theme,
+    (id) => VaultPreferenceRecord.terminalTheme(theme: theme, id: id),
+    blocked: currentL10n.theTerminalColorPreferenceNeedsAn,
+    saved: currentL10n.terminalColorPreferenceSavedEncryptedIt,
+  );
+
+  Future<WorkspacePreferenceSaveOutcome> saveTerminalShortcutsPreference(
+    TerminalShortcutBindings bindings,
+  ) => _savePreference(
+    WorkspaceSetting.shortcuts,
+    (id) => VaultPreferenceRecord.terminalShortcuts(bindings: bindings, id: id),
+    blocked: currentL10n.theTerminalShortcutPreferenceNeedsAn,
+    saved: currentL10n.terminalShortcutPreferenceSavedEncryptedIt,
+  );
+
+  Future<WorkspacePreferenceSaveOutcome> _savePreference(
+    WorkspaceSetting setting,
+    VaultPreferenceRecord Function(String?) create, {
+    required String blocked,
+    required String saved,
+  }) async {
     _assertEditsAllowed(requireWritableVault: true);
-    if (hasTerminalThemePreferenceConflict || preferenceError != null) {
-      throw StateError(currentL10n.theTerminalColorPreferenceNeedsAn);
+    if (_workspacePreferences.conflict(setting).repairRequired ||
+        preferenceError != null) {
+      throw StateError(blocked);
     }
-    if (activeVault?.canWrite != true || activeVault?.status != 'active') {
+    final vault = activeVault;
+    if (vault == null || !vault.canWrite || vault.status != 'active') {
       throw StateError(currentL10n.theCurrentVaultIsReadOnly);
     }
-    final targetVaultId = activeVault?.id;
-    if (targetVaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
     final repository = _requireRepository();
-    final existing = _terminalThemePreferenceRecord();
-    final record = VaultPreferenceRecord.terminalTheme(
-      theme: theme,
-      id: existing?.id,
-    );
-    final baseRevisionId = existing == null
-        ? null
-        : _revisionIds[existing.id] ?? existing.revisionId;
+    final generation = _vaultSelectionGeneration;
+    bool current() =>
+        !_controllerDisposed &&
+        !workspaceLocked &&
+        _vaultSelectionGeneration == generation &&
+        activeVault?.id == vault.id &&
+        identical(_repository, repository);
+    final existing = _workspacePreferences.single(setting);
+    final record = create(existing?.id);
     final envelope = await repository.saveRecord(
       recordId: record.id,
       plaintext: record.toJson(),
-      baseRevisionId: baseRevisionId,
+      baseRevisionId: existing == null
+          ? null
+          : _revisionIds[existing.id] ?? existing.revisionId,
       operation: existing == null ? 'create' : 'update',
     );
-    if (activeVault?.id != targetVaultId ||
-        !identical(_repository, repository)) {
-      return WorkspacePreferenceSaveOutcome.queuedInOriginalVault;
-    }
+    if (!current()) return WorkspacePreferenceSaveOutcome.queuedInOriginalVault;
     final revisionId =
         (envelope['header'] as Map<String, dynamic>)['revision_id'] as String;
     _revisionIds[record.id] = revisionId;
-    final saved = record.copyWith(revisionId: revisionId);
     preferences
-      ..removeWhere((item) => item.isTerminalTheme)
-      ..add(saved);
+      ..removeWhere(setting.matches)
+      ..add(record.copyWith(revisionId: revisionId));
     preferenceError = null;
-    _setNotice(currentL10n.terminalColorPreferenceSavedEncryptedIt);
-    await refreshSyncStatus();
-    if (activeVault?.id != targetVaultId ||
-        !identical(_repository, repository)) {
-      return WorkspacePreferenceSaveOutcome.queuedInOriginalVault;
-    }
+    _setNotice(saved);
+    if (current()) await refreshSyncStatus();
+    if (!current()) return WorkspacePreferenceSaveOutcome.queuedInOriginalVault;
     _automaticSync.scheduleEdit();
     notifyListeners();
     return WorkspacePreferenceSaveOutcome.savedToActiveVault;
@@ -6191,20 +5089,7 @@ class AppController extends ChangeNotifier
     notifyListeners();
   }
 
-  List<WindowCombination> get windowCombinations {
-    final matches = preferences
-        .where(
-          (p) =>
-              p.scope == 'workspace' &&
-              p.key == VaultPreferenceRecord.windowCombinationsKey &&
-              p.platformFamily == 'all',
-        )
-        .toList();
-    if (matches.length > 1) throw StateError(currentL10n.theWindowSetHasASync);
-    return matches.isEmpty
-        ? []
-        : WindowCombination.decode(matches.single.value);
-  }
+  List<WindowCombination> get windowCombinations => _workspacePreferences.windows;
 
   bool _savingWindowCombinations = false;
   Future<void> saveWindowCombinations(List<WindowCombination> values) async {
@@ -6223,10 +5108,9 @@ class AppController extends ChangeNotifier
           activeVault?.status != 'active') {
         throw StateError(currentL10n.theCurrentVaultIsntWritable);
       }
-      windowCombinations; // Refuse ambiguous duplicate tuples.
-      final existing = preferences
-          .where((p) => p.key == VaultPreferenceRecord.windowCombinationsKey)
-          .firstOrNull;
+      final existing = _workspacePreferences.windowRecord;
+      // Preserve validation of the saved layout before overwriting it.
+      if (existing != null) WindowCombination.decode(existing.value);
       final record = VaultPreferenceRecord.windowCombinations(
         value: WindowCombination.encode(values),
         id: existing?.id,
@@ -6240,8 +5124,12 @@ class AppController extends ChangeNotifier
             : _revisionIds[existing.id] ?? existing.revisionId,
         operation: existing == null ? 'create' : 'update',
       );
-      if (activeVault?.id != target || !identical(_repository, repository))
+      if (_controllerDisposed ||
+          workspaceLocked ||
+          activeVault?.id != target ||
+          !identical(_repository, repository)) {
         return;
+      }
       final revision =
           (envelope['header'] as Map<String, dynamic>)['revision_id'] as String;
       _revisionIds[record.id] = revision;
@@ -6270,569 +5158,125 @@ class AppController extends ChangeNotifier
         : openWorkspaceRecordId(accountId: accountId, vaultId: vaultId);
   }
 
-  bool _carriesOpenWorkspace(String recordId) =>
-      recordId == _ownOpenWorkspaceRecordId ||
-      _openWorkspaceRecords.any((record) => record.id == recordId);
+  bool _carriesOpenWorkspace(String id) =>
+      _openWorkspace.carries(id, _ownOpenWorkspaceRecordId);
 
-  /// The synced snapshot of this account's open tabs in the active Vault, as
-  /// of the last record load; null when there is none.
   OpenWorkspaceSnapshot? get syncedOpenWorkspaceSnapshot {
     final id = _ownOpenWorkspaceRecordId;
     if (id == null || vaultRecordsLoadedFor != activeVault?.id) return null;
-    return openWorkspaceSnapshotOf(
-      _openWorkspaceRecords.where((record) => record.id == id).firstOrNull,
-    );
+    return _openWorkspace.snapshot(id);
   }
 
-  Future<void> _openWorkspaceWrites = Future<void>.value();
-
-  /// Stores [snapshot] as the synced copy. Returns false when it could not
-  /// be stored (Vault not writable, locked, not loaded, ...): nothing is
-  /// reported, and the caller simply tries again with a later snapshot.
   Future<bool> saveOpenWorkspaceSnapshot(OpenWorkspaceSnapshot snapshot) {
-    final write = _openWorkspaceWrites.then(
-      (_) => _saveOpenWorkspaceSnapshot(snapshot),
-    );
-    _openWorkspaceWrites = write.then((_) {}, onError: (Object _) {});
-    return write.catchError((Object _) => false);
-  }
-
-  Future<bool> _saveOpenWorkspaceSnapshot(
-    OpenWorkspaceSnapshot snapshot,
-  ) async {
-    if (!serverHostedClient) return false;
-    final vault = activeVault, repository = _repository;
+    final repository = _repository;
     final id = _ownOpenWorkspaceRecordId;
-    if (vault == null ||
-        repository == null ||
-        id == null ||
-        repository.vaultId != vault.id ||
-        !vault.canWrite ||
-        vault.status != 'active' ||
-        vaultRecordsLoadedFor != vault.id) {
-      return false;
+    if (!serverHostedClient || repository == null || id == null) {
+      return Future.value(false);
     }
-    _assertEditsAllowed(requireWritableVault: true);
-    // The head as the local store has it now, including this browser's own
-    // unsent writes, so consecutive snapshots form one chain.
-    final head = await repository.database.cachedEnvelope(
-      vault.id,
-      id,
-      instanceId: repository.instanceId,
-      serverSpaceId: repository.serverSpaceId,
-    );
-    // Deleted (from a client that lists it as a saved workspace): the user
-    // does not want it in this Vault. This browser's own copy still works.
-    if (head != null && head.isDeleted) return false;
-    final previous = _openWorkspaceRecords
-        .where((record) => record.id == id)
-        .firstOrNull;
-    final record = openWorkspaceRecord(
-      id: id,
-      name: currentL10n.openTabsAutomaticWorkspaceName,
-      snapshot: snapshot,
-      previous: previous,
-    );
-    if (record == null) return false;
-    if (workspaceLocked ||
-        activeVault?.id != vault.id ||
-        !identical(_repository, repository)) {
-      return false;
+    final selection = vaultSelectionToken;
+    final auth = authScopeToken;
+    bool current() {
+      final vault = activeVault;
+      return !_controllerDisposed &&
+          !workspaceLocked &&
+          authScopeToken == auth &&
+          vaultSelectionToken == selection &&
+          identical(_repository, repository) &&
+          id == _ownOpenWorkspaceRecordId &&
+          vault?.id == repository.vaultId &&
+          vault?.status == 'active' &&
+          vault?.canWrite == true &&
+          vaultRecordsLoadedFor == repository.vaultId;
     }
-    final envelope = await repository.saveRecord(
+
+    if (!current()) return Future.value(false);
+    return _openWorkspace.save(
+      repository: repository,
       recordId: id,
-      plaintext: record.toJson(),
-      baseRevisionId: head?.revisionId,
-      operation: head == null ? 'create' : 'update',
+      snapshot: snapshot,
+      isCurrent: () {
+        if (!current()) return false;
+        _assertEditsAllowed(requireWritableVault: true);
+        return true;
+      },
+      onSaved: (revision) {
+        _revisionIds[id] = revision;
+        _automaticSync.scheduleEdit();
+        unawaited(
+          refreshPendingCountForVault(repository.vaultId)
+              .then<void>((_) {}, onError: (Object _) {}),
+        );
+      },
     );
-    if (activeVault?.id != vault.id || !identical(_repository, repository)) {
-      return true;
-    }
-    final revision =
-        (envelope['header'] as Map<String, dynamic>)['revision_id'] as String;
-    _revisionIds[id] = revision;
-    _openWorkspaceRecords
-      ..removeWhere((item) => item.id == id)
-      ..add(record.copyWith(revisionId: revision));
-    _automaticSync.scheduleEdit();
-    unawaited(
-      refreshPendingCountForVault(vault.id).then((_) {}, onError: (Object _) {}),
-    );
-    return true;
   }
 
-  final Set<String> _openWorkspaceConflictsSettled = {};
-  bool _settlingOpenWorkspaceConflicts = false;
-
-  /// Two browsers stored a snapshot at the same time. The later one already
-  /// is the record; the other branch is dropped without asking anyone.
   Future<void> _settleOpenWorkspaceConflicts(
     SyncRepository repository, {
     required Iterable<String> local,
     required Iterable<String> feed,
-  }) async {
-    final localIds = local.where(_openWorkspaceConflictsSettled.add).toList();
-    final feedIds = feed.where(_openWorkspaceConflictsSettled.add).toList();
-    if ((localIds.isEmpty && feedIds.isEmpty) ||
-        _settlingOpenWorkspaceConflicts ||
-        workspaceLocked ||
-        activeVault?.canWrite != true) {
-      return;
-    }
-    _settlingOpenWorkspaceConflicts = true;
-    try {
-      for (final id in localIds) {
-        try {
-          await repository.resolveConflictBranch(
-            conflictId: id,
-            keepLocal: false,
-          );
-        } on Object {
-          // Left as it is: it stays out of the conflict list either way.
-        }
-      }
-      for (final id in feedIds) {
-        try {
-          await repository.retainCurrentConflictHead(id);
-        } on Object {
-          // As above.
-        }
-      }
-      if (identical(_repository, repository)) _automaticSync.scheduleEdit();
-    } finally {
-      _settlingOpenWorkspaceConflicts = false;
-    }
-  }
+  }) => _openWorkspace.settle(
+    repository,
+    local: local,
+    feed: feed,
+    isCurrent: () =>
+        !_controllerDisposed &&
+        !workspaceLocked &&
+        identical(repository, _repository) &&
+        activeVault?.id == repository.vaultId &&
+        activeVault?.canWrite == true,
+    onSaved: _automaticSync.scheduleEdit,
+  );
 
-  Future<WorkspacePreferenceSaveOutcome> saveTerminalShortcutsPreference(
-    TerminalShortcutBindings bindings,
-  ) async {
-    _assertEditsAllowed(requireWritableVault: true);
-    if (hasTerminalShortcutsPreferenceConflict || preferenceError != null) {
-      throw StateError(currentL10n.theTerminalShortcutPreferenceNeedsAn);
-    }
-    if (activeVault?.canWrite != true || activeVault?.status != 'active') {
-      throw StateError(currentL10n.theCurrentVaultIsReadOnly);
-    }
-    final targetVaultId = activeVault?.id;
-    if (targetVaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
-    final repository = _requireRepository();
-    final existing = _terminalShortcutsPreferenceRecord();
-    final record = VaultPreferenceRecord.terminalShortcuts(
-      bindings: bindings,
-      id: existing?.id,
-    );
-    final baseRevisionId = existing == null
-        ? null
-        : _revisionIds[existing.id] ?? existing.revisionId;
-    final envelope = await repository.saveRecord(
-      recordId: record.id,
-      plaintext: record.toJson(),
-      baseRevisionId: baseRevisionId,
-      operation: existing == null ? 'create' : 'update',
-    );
-    if (activeVault?.id != targetVaultId ||
-        !identical(_repository, repository)) {
-      return WorkspacePreferenceSaveOutcome.queuedInOriginalVault;
-    }
-    final revisionId =
-        (envelope['header'] as Map<String, dynamic>)['revision_id'] as String;
-    _revisionIds[record.id] = revisionId;
-    final saved = record.copyWith(revisionId: revisionId);
-    preferences
-      ..removeWhere((item) => item.isTerminalShortcuts)
-      ..add(saved);
-    preferenceError = null;
-    _setNotice(currentL10n.terminalShortcutPreferenceSavedEncryptedIt);
-    await refreshSyncStatus();
-    if (activeVault?.id != targetVaultId ||
-        !identical(_repository, repository)) {
-      return WorkspacePreferenceSaveOutcome.queuedInOriginalVault;
-    }
-    _automaticSync.scheduleEdit();
-    notifyListeners();
-    return WorkspacePreferenceSaveOutcome.savedToActiveVault;
-  }
-
-  /// Resolves duplicate synced default-section records after the user chooses
-  /// the record ID to keep.
   Future<void> repairDefaultWorkspaceSectionConflict({
     required String retainedRecordId,
-  }) => _repairPreferenceTupleConflict(
-    scope: VaultPreferenceRecord.workspaceScope,
-    key: VaultPreferenceRecord.defaultSectionKey,
-    platformFamily: VaultPreferenceRecord.allPlatforms,
-    retainedRecordId: retainedRecordId,
-  );
+  }) => _repairPreference(WorkspaceSetting.section, retainedRecordId);
 
-  /// Resolves duplicate synced terminal-font-size records by the record ID
-  /// explicitly chosen by the user.
   Future<void> repairTerminalFontSizePreferenceConflict({
     required String retainedRecordId,
-  }) => _repairPreferenceTupleConflict(
-    scope: VaultPreferenceRecord.workspaceScope,
-    key: VaultPreferenceRecord.terminalFontSizeKey,
-    platformFamily: VaultPreferenceRecord.allPlatforms,
-    retainedRecordId: retainedRecordId,
-  );
+  }) => _repairPreference(WorkspaceSetting.fontSize, retainedRecordId);
 
-  /// Resolves duplicate synced terminal-theme records by the record ID
-  /// explicitly chosen by the user.
   Future<void> repairTerminalThemePreferenceConflict({
     required String retainedRecordId,
-  }) => _repairPreferenceTupleConflict(
-    scope: VaultPreferenceRecord.workspaceScope,
-    key: VaultPreferenceRecord.terminalThemeKey,
-    platformFamily: VaultPreferenceRecord.allPlatforms,
-    retainedRecordId: retainedRecordId,
-  );
+  }) => _repairPreference(WorkspaceSetting.theme, retainedRecordId);
 
-  /// Resolves duplicate terminal-shortcut records by retaining the record ID
-  /// chosen explicitly by the user and syncing encrypted tombstones for the
-  /// other branches.
   Future<void> repairTerminalShortcutsPreferenceConflict({
     required String retainedRecordId,
-  }) => _repairPreferenceTupleConflict(
-    scope: VaultPreferenceRecord.workspaceScope,
-    key: VaultPreferenceRecord.terminalShortcutsKey,
-    platformFamily: VaultPreferenceRecord.allPlatforms,
-    retainedRecordId: retainedRecordId,
-  );
+  }) => _repairPreference(WorkspaceSetting.shortcuts, retainedRecordId);
 
-  Future<void> _repairPreferenceTupleConflict({
-    required String scope,
-    required String key,
-    required String platformFamily,
-    required String retainedRecordId,
-  }) async {
-    final tupleState = _preferenceConflictState(scope, key, platformFamily);
-    final label = switch (key) {
-      VaultPreferenceRecord.defaultSectionKey => currentL10n.defaultWorkspace,
-      VaultPreferenceRecord.terminalThemeKey => currentL10n.terminalColors,
-      VaultPreferenceRecord.terminalShortcutsKey =>
-        currentL10n.terminalShortcuts,
-      _ => currentL10n.terminalFontSize,
-    };
-    if (_preferenceConflicts.values.any((state) => state.repairBusy)) {
-      throw StateError(currentL10n.aPreferenceRepairIsInProgress);
-    }
+  Future<void> _repairPreference(WorkspaceSetting setting, String retainedId) async {
     _assertEditsAllowed(requireWritableVault: true);
-    final selectedVault = activeVault;
+    final vault = activeVault;
     final repository = _repository;
-    final vaultId = selectedVault?.id;
-    if (selectedVault == null ||
-        vaultId == null ||
-        selectedVault.canWrite != true ||
-        selectedVault.status != 'active' ||
+    if (vault == null ||
+        !vault.canWrite ||
+        vault.status != 'active' ||
         repository == null ||
-        repository.vaultId != vaultId ||
+        repository.vaultId != vault.id ||
         !repository.canWrite ||
         repository.deletionPending) {
-      throw StateError(currentL10n.theCurrentVaultIsntWritableSo(label));
+      throw StateError(currentL10n.theCurrentVaultIsntWritableSo(setting.label));
     }
-    if (!tupleState.repairRequired) {
-      throw StateError(currentL10n.thereAreNoPendingLabelPreference(label));
-    }
-    if (_unsupportedVaultPreferencePresent) {
-      throw StateError(
-        currentL10n.thisVaultContainsUnsupportedPreferenceRecords,
-      );
-    }
-    if (_preferenceRepairScanFailed || tupleState.verificationBlocked) {
-      throw StateError(currentL10n.thePreferenceRepairStateCantBe2);
-    }
-    final selected = tupleState.candidates
-        .where((candidate) => candidate.id == retainedRecordId)
-        .firstOrNull;
-    if (selected == null) {
-      throw StateError(currentL10n.chooseALabelPreferenceFromThe(label));
-    }
-    final pinnedRetainedId = tupleState.retainedRecordId;
-    if (pinnedRetainedId != null && pinnedRetainedId != retainedRecordId) {
-      throw StateError(currentL10n.anExistingRepairTombstoneAlreadySpecifies);
-    }
-    final selectionGeneration = _vaultSelectionGeneration;
-    final displayedCandidates = _preferenceCandidateState(
-      tupleState.candidates,
+    final generation = _vaultSelectionGeneration;
+    final repair = PreferenceRepair(
+      repository: repository,
+      preferences: _workspacePreferences,
+      revisions: _revisionIds,
+      isCurrent: () =>
+          !_controllerDisposed &&
+          !workspaceLocked &&
+          identical(_repository, repository) &&
+          activeVault?.id == vault.id &&
+          _vaultSelectionGeneration == generation,
+      syncAndVerify: () => _verifiedPreferenceRepairSync(
+        repository: repository,
+        vaultId: vault.id,
+        selectionGeneration: generation,
+      ),
+      isIdle: () => syncStatus == 'idle',
+      onChanged: _notifyListenersIfAlive,
+      onNotice: _setNotice,
     );
-    final selectedValue = selected.value;
-    tupleState.repairBusy = true;
-    tupleState.retainedRecordId = retainedRecordId;
-    notifyListeners();
-    try {
-      final markersBeforeSync = await repository.unconfirmedPreferenceRepairs();
-      _ensurePreferenceRepairContext(
-        repository: repository,
-        vaultId: vaultId,
-        selectionGeneration: selectionGeneration,
-      );
-      if (markersBeforeSync.any(
-        (marker) =>
-            _repairMarkerMatchesTuple(
-              marker,
-              scope: scope,
-              key: key,
-              platformFamily: platformFamily,
-            ) &&
-            marker.retainedRecordId != retainedRecordId,
-      )) {
-        throw StateError(currentL10n.theRecordRetainedByAnExisting);
-      }
-
-      await _verifiedPreferenceRepairSync(
-        repository: repository,
-        vaultId: vaultId,
-        selectionGeneration: selectionGeneration,
-      );
-      var pendingMarkers = _matchingPreferenceRepairMarkers(
-        await repository.unconfirmedPreferenceRepairs(),
-        scope: scope,
-        key: key,
-        platformFamily: platformFamily,
-      );
-      if (pendingMarkers.isNotEmpty) {
-        // A push happens after that pass's pull. A second complete pass must
-        // observe the acknowledged tombstone through the current cursor.
-        await _verifiedPreferenceRepairSync(
-          repository: repository,
-          vaultId: vaultId,
-          selectionGeneration: selectionGeneration,
-        );
-        pendingMarkers = _matchingPreferenceRepairMarkers(
-          await repository.unconfirmedPreferenceRepairs(),
-          scope: scope,
-          key: key,
-          platformFamily: platformFamily,
-        );
-      }
-      if (pendingMarkers.isNotEmpty) {
-        throw StateError(currentL10n.theRepairTombstoneHasntBeenConfirmed);
-      }
-
-      final currentCandidates = _currentPreferenceRecords(
-        scope: scope,
-        key: key,
-        platformFamily: platformFamily,
-      );
-      final currentState = _preferenceCandidateState(currentCandidates);
-      if (!_samePreferenceCandidateState(displayedCandidates, currentState)) {
-        // New rows or changed values/revisions require a fresh explicit user
-        // choice. No tombstones have been written in this pass.
-        throw StateError(currentL10n.theConflictCandidatesOrVersionsChanged);
-      }
-      if (currentCandidates.isEmpty ||
-          !currentCandidates.any(
-            (candidate) =>
-                candidate.id == retainedRecordId &&
-                candidate.value == selectedValue,
-          )) {
-        throw StateError(currentL10n.theSelectedRetainedRecordChangedCheck);
-      }
-      for (final candidate in currentCandidates) {
-        final currentRevision = _revisionIds[candidate.id];
-        if (candidate.revisionId == null ||
-            currentRevision == null ||
-            candidate.revisionId != currentRevision) {
-          throw StateError(currentL10n.theCandidateRecordIsMissingA);
-        }
-      }
-
-      if (currentCandidates.length == 1 &&
-          currentCandidates.single.id == retainedRecordId) {
-        _preferenceConflicts.remove(
-          _preferenceTupleKey(scope, key, platformFamily),
-        );
-        _refreshPreferenceError();
-        _setNotice(currentL10n.theLabelPreferenceConflictWasConfirmed(label));
-        notifyListeners();
-        return;
-      }
-
-      for (final candidate in currentCandidates) {
-        if (candidate.id == retainedRecordId) continue;
-        _ensurePreferenceRepairContext(
-          repository: repository,
-          vaultId: vaultId,
-          selectionGeneration: selectionGeneration,
-        );
-        await repository.saveRecord(
-          recordId: candidate.id,
-          baseRevisionId: candidate.revisionId,
-          operation: 'delete',
-          plaintext: {
-            'id': candidate.id,
-            'type': 'preference',
-            'deleted': true,
-            'preference_conflict_repair': {
-              'version': 1,
-              'kind': 'duplicate_preference_tuple',
-              'scope': scope,
-              'key': key,
-              'platform_family': platformFamily,
-              'retained_record_id': retainedRecordId,
-            },
-          },
-        );
-      }
-
-      await _verifiedPreferenceRepairSync(
-        repository: repository,
-        vaultId: vaultId,
-        selectionGeneration: selectionGeneration,
-      );
-      pendingMarkers = _matchingPreferenceRepairMarkers(
-        await repository.unconfirmedPreferenceRepairs(),
-        scope: scope,
-        key: key,
-        platformFamily: platformFamily,
-      );
-      if (pendingMarkers.isNotEmpty) {
-        await _verifiedPreferenceRepairSync(
-          repository: repository,
-          vaultId: vaultId,
-          selectionGeneration: selectionGeneration,
-        );
-        pendingMarkers = _matchingPreferenceRepairMarkers(
-          await repository.unconfirmedPreferenceRepairs(),
-          scope: scope,
-          key: key,
-          platformFamily: platformFamily,
-        );
-      }
-      if (pendingMarkers.isNotEmpty) {
-        throw StateError(currentL10n.theDeletionTombstoneIsStillWaiting);
-      }
-      final finalCandidates = _currentPreferenceRecords(
-        scope: scope,
-        key: key,
-        platformFamily: platformFamily,
-      );
-      if (finalCandidates.length != 1 ||
-          finalCandidates.single.id != retainedRecordId ||
-          finalCandidates.single.value != selectedValue ||
-          finalCandidates.single.revisionId == null ||
-          _revisionIds[retainedRecordId] != finalCandidates.single.revisionId ||
-          await repository.database.countPending(
-                vaultId,
-                instanceId: repository.instanceId,
-                serverSpaceId: repository.serverSpaceId,
-              ) !=
-              0 ||
-          syncStatus != 'idle') {
-        throw StateError(currentL10n.theServerHasntConfirmedThatOnly(label));
-      }
-
-      _preferenceConflicts.remove(
-        _preferenceTupleKey(scope, key, platformFamily),
-      );
-      _refreshPreferenceError();
-      _setNotice(currentL10n.theLabelPreferenceConflictWasRepaired(label));
-      notifyListeners();
-    } catch (_) {
-      if (identical(_repository, repository) &&
-          activeVault?.id == vaultId &&
-          _vaultSelectionGeneration == selectionGeneration) {
-        tupleState.observedServerViewRevision ??=
-            repository.verifiedServerViewRevision;
-        tupleState.repairRequired = true;
-        _refreshPreferenceError();
-      }
-      rethrow;
-    } finally {
-      if (identical(_repository, repository) &&
-          activeVault?.id == vaultId &&
-          _vaultSelectionGeneration == selectionGeneration) {
-        tupleState.repairBusy = false;
-        notifyListeners();
-      }
-    }
-  }
-
-  List<VaultPreferenceRecord> _currentPreferenceRecords({
-    required String scope,
-    required String key,
-    required String platformFamily,
-  }) => preferences
-      .where(
-        (item) =>
-            item.scope == scope &&
-            item.key == key &&
-            item.platformFamily == platformFamily,
-      )
-      .toList(growable: false);
-
-  List<PendingDefaultPreferenceRepair> _matchingPreferenceRepairMarkers(
-    Iterable<PendingDefaultPreferenceRepair> markers, {
-    required String scope,
-    required String key,
-    required String platformFamily,
-  }) => markers
-      .where(
-        (marker) => _repairMarkerMatchesTuple(
-          marker,
-          scope: scope,
-          key: key,
-          platformFamily: platformFamily,
-        ),
-      )
-      .toList(growable: false);
-
-  bool _repairMarkerMatchesTuple(
-    PendingDefaultPreferenceRepair marker, {
-    required String scope,
-    required String key,
-    required String platformFamily,
-  }) =>
-      marker.scope == scope &&
-      marker.key == key &&
-      marker.platformFamily == platformFamily;
-
-  void _refreshPreferenceError() {
-    if (_unsupportedVaultPreferencePresent) {
-      preferenceError = currentL10n.thisVaultContainsPreferencesThatThis;
-      return;
-    }
-    if (_preferenceRepairScanFailed) {
-      preferenceError = currentL10n.thePreferenceRepairStateCantBe;
-      return;
-    }
-    final conflict = _preferenceConflicts.entries
-        .where((entry) => entry.value.repairRequired)
-        .firstOrNull;
-    if (conflict == null) {
-      preferenceError = null;
-      return;
-    }
-    final tuple = conflict.key.split('\u0000');
-    final key = tuple.length > 1 ? tuple[1] : '';
-    preferenceError = switch (key) {
-      VaultPreferenceRecord.defaultSectionKey =>
-        currentL10n.theDefaultWorkspacePreferenceInThis,
-      VaultPreferenceRecord.terminalThemeKey =>
-        currentL10n.theTerminalColorPreferenceInThis,
-      VaultPreferenceRecord.terminalShortcutsKey =>
-        currentL10n.theTerminalShortcutPreferenceInThis,
-      _ => currentL10n.theTerminalFontSizePreferenceIn,
-    };
-  }
-
-  Map<String, String> _preferenceCandidateState(
-    Iterable<VaultPreferenceRecord> candidates,
-  ) => {
-    for (final candidate in candidates)
-      candidate.id:
-          '${candidate.value}\u0000${_revisionIds[candidate.id] ?? candidate.revisionId ?? ''}',
-  };
-
-  bool _samePreferenceCandidateState(
-    Map<String, String> left,
-    Map<String, String> right,
-  ) {
-    if (left.length != right.length) return false;
-    for (final entry in left.entries) {
-      if (right[entry.key] != entry.value) return false;
-    }
-    return true;
+    await repair.repair(setting, retainedId);
   }
 
   void _ensurePreferenceRepairContext({
@@ -6840,7 +5284,9 @@ class AppController extends ChangeNotifier
     required String vaultId,
     required int selectionGeneration,
   }) {
-    if (!identical(_repository, repository) ||
+    if (_controllerDisposed ||
+        workspaceLocked ||
+        !identical(_repository, repository) ||
         _repository?.vaultId != vaultId ||
         activeVault?.id != vaultId ||
         _vaultSelectionGeneration != selectionGeneration) {
@@ -6896,6 +5342,11 @@ class AppController extends ChangeNotifier
       selectionGeneration: selectionGeneration,
     );
     await reloadRecords();
+    _ensurePreferenceRepairContext(
+      repository: repository,
+      vaultId: vaultId,
+      selectionGeneration: selectionGeneration,
+    );
     await refreshSyncStatus(keepStatus: true);
     _ensurePreferenceRepairContext(
       repository: repository,
@@ -6915,123 +5366,60 @@ class AppController extends ChangeNotifier
     }
   }
 
-  VaultPreferenceRecord? _workspacePreferenceRecord() {
-    final matches = _currentPreferenceRecords(
-      scope: VaultPreferenceRecord.workspaceScope,
-      key: VaultPreferenceRecord.defaultSectionKey,
-      platformFamily: VaultPreferenceRecord.allPlatforms,
-    );
-    return matches.length == 1 ? matches.single : null;
-  }
+  late final _knownHostTrust = KnownHostTrust(
+    vault: () {
+      final principal = _vaultPrincipal;
+      return KnownHostVault(
+        scope: (
+          accountId: principal?.accountId,
+          deviceId: principal?.deviceId,
+          vaultId: activeVault?.id,
+        ),
+        identityDeviceId: identity?.deviceId,
+        repository: _repository,
+        generation: _knownHostDecisionGeneration,
+        inWorkspace: stage == ClientStage.workspace && !workspaceLocked,
+        refresh: _snapshotRecoveryFuture ?? _membershipRefreshFuture,
+        refreshing: snapshotRecoveryActive || _membershipRefreshActive,
+        rebuilding: _repositoryBuildsActive > 0,
+        membershipChanging: _vaultMembershipChangeActive,
+      );
+    },
+    requireWritable: () => _assertEditsAllowed(requireWritableVault: true),
+    lookupForTesting: knownHostTrustStatusForTesting,
+    onChanged: (record) async {
+      _upsertKnownHost(record);
+      if (record.state == KnownHostState.trusted) {
+        pendingKnownHostRecordIds.add(record.id);
+        _setNotice(currentL10n.sshHostKeyTrustWasConfirmed);
+      } else {
+        _setNotice(currentL10n.sshHostKeyTrustWasRevoked);
+      }
+      await refreshSyncStatus();
+      _automaticSync.scheduleEdit();
+      notifyListeners();
+    },
+  );
 
-  VaultPreferenceRecord? _terminalFontSizePreferenceRecord() {
-    final matches = _currentPreferenceRecords(
-      scope: VaultPreferenceRecord.workspaceScope,
-      key: VaultPreferenceRecord.terminalFontSizeKey,
-      platformFamily: VaultPreferenceRecord.allPlatforms,
-    );
-    return matches.length == 1 ? matches.single : null;
-  }
-
-  VaultPreferenceRecord? _terminalThemePreferenceRecord() {
-    final matches = _currentPreferenceRecords(
-      scope: VaultPreferenceRecord.workspaceScope,
-      key: VaultPreferenceRecord.terminalThemeKey,
-      platformFamily: VaultPreferenceRecord.allPlatforms,
-    );
-    return matches.length == 1 ? matches.single : null;
-  }
-
-  VaultPreferenceRecord? _terminalShortcutsPreferenceRecord() {
-    final matches = _currentPreferenceRecords(
-      scope: VaultPreferenceRecord.workspaceScope,
-      key: VaultPreferenceRecord.terminalShortcutsKey,
-      platformFamily: VaultPreferenceRecord.allPlatforms,
-    );
-    return matches.length == 1 ? matches.single : null;
-  }
-
-  /// Compares a presented host key against encrypted KnownHost records in the
-  /// active Vault. Legacy secure-store pins are intentionally not consulted.
+  /// Compares a presented host key against the unlocked local Vault.
   Future<KnownHostTrustStatus> knownHostTrustStatus({
     required String host,
     required int port,
     required String algorithm,
     required String fingerprint,
-  }) async => (await _knownHostTrustDecision(
-    host: host,
-    port: port,
-    algorithm: algorithm,
-    fingerprint: fingerprint,
-  )).status;
-
-  Future<_KnownHostTrustDecision> _knownHostTrustDecision({
-    required String host,
-    required int port,
-    required String algorithm,
-    required String fingerprint,
   }) async {
-    final testing = knownHostTrustStatusForTesting;
-    if (testing != null) {
-      final status = await testing(
+    final decision = await _knownHostTrust.decide(
+      VerifiedTerminalHostKey(
         host: host,
         port: port,
         algorithm: algorithm,
         fingerprint: fingerprint,
-      );
-      return _KnownHostTrustDecision(
-        status: status,
-        repository: _repository,
-        generation: _knownHostDecisionGeneration,
-      );
-    }
-    final deadline = Stopwatch()..start();
-    final initialSession = _vaultPrincipal;
-    final initialAccountId = initialSession?.accountId;
-    final initialDeviceId = initialSession?.deviceId;
-    final initialVaultId = activeVault?.id;
-
-    // SSH trust belongs to the unlocked local Vault. Sync runs independently:
-    // an offline, unavailable or older server must not gate a direct connection.
-    while (deadline.elapsed < _knownHostDecisionBudget) {
-      await _waitForKnownHostStateTransitions(deadline);
-      _ensureKnownHostDecisionCurrent();
-      _ensureKnownHostDecisionScopeCurrent(
-        accountId: initialAccountId,
-        deviceId: initialDeviceId,
-        vaultId: initialVaultId,
-      );
-      final repository = _requireRepository();
-      final generation = _knownHostDecisionGeneration;
-      final cached = await repository
-          .cachedKnownHostTrustSnapshot(
-            host: host,
-            port: port,
-            algorithm: algorithm,
-            fingerprint: fingerprint,
-          )
-          .timeout(_remainingKnownHostDecisionTime(deadline));
-      if (_knownHostStateTransitionPending ||
-          generation != _knownHostDecisionGeneration ||
-          !identical(_repository, repository)) {
-        continue;
-      }
-      _ensureKnownHostDecisionCurrent();
-      _ensureKnownHostDecisionScopeCurrent(
-        accountId: initialAccountId,
-        deviceId: initialDeviceId,
-        vaultId: initialVaultId,
-      );
-      return _KnownHostTrustDecision(
-        status: cached.status,
-        repository: repository,
-        generation: generation,
-      );
-    }
-    throw TimeoutException(currentL10n.theVaultIsRestoringOrChanging);
+      ),
+    );
+    return decision.status;
   }
 
-  /// Saves an explicit approval locally; Vault sync uploads it independently.
+  /// Saves an explicit approval locally. Vault sync uploads it independently.
   Future<KnownHostRecord> approveKnownHost({
     required String host,
     required int port,
@@ -7039,158 +5427,18 @@ class AppController extends ChangeNotifier
     required String fingerprint,
     KnownHostApprovalSource approvalSource =
         KnownHostApprovalSource.interactiveConfirmation,
-  }) async {
-    final initialSession = _vaultPrincipal;
-    final initialAccountId = initialSession?.accountId;
-    final initialDeviceId = initialSession?.deviceId;
-    final initialVaultId = activeVault?.id;
-    await _waitForKnownHostStateTransitions(Stopwatch()..start());
-    _ensureKnownHostDecisionCurrent();
-    _ensureKnownHostDecisionScopeCurrent(
-      accountId: initialAccountId,
-      deviceId: initialDeviceId,
-      vaultId: initialVaultId,
-    );
-    _assertEditsAllowed(requireWritableVault: true);
-    final repository = _requireRepository();
-    final record = await repository.approveKnownHost(
+  }) => _knownHostTrust.approve(
+    VerifiedTerminalHostKey(
       host: host,
       port: port,
       algorithm: algorithm,
       fingerprint: fingerprint,
-      approvalSource: approvalSource,
-      useCachedSignerDirectory: true,
-    );
-    _ensureKnownHostDecisionCurrent();
-    _ensureKnownHostDecisionScopeCurrent(
-      accountId: initialAccountId,
-      deviceId: initialDeviceId,
-      vaultId: initialVaultId,
-    );
-    if (!identical(_repository, repository)) {
-      throw StateError(currentL10n.vaultChangedWhileSshHostKey2);
-    }
-    _upsertKnownHost(record);
-    pendingKnownHostRecordIds.add(record.id);
-    _setNotice(currentL10n.sshHostKeyTrustWasConfirmed);
-    await refreshSyncStatus();
-    _automaticSync.scheduleEdit();
-    notifyListeners();
-    return record;
-  }
+    ),
+    approvalSource,
+  );
 
-  /// Revokes one trust record with a signed encrypted revision. The historical
-  /// record remains and a later approval receives a different record ID.
-  Future<KnownHostRecord> revokeKnownHost(String recordId) async {
-    _assertEditsAllowed(requireWritableVault: true);
-    await _waitForKnownHostStateTransitions(Stopwatch()..start());
-    _ensureKnownHostDecisionCurrent();
-    final repository = _requireRepository();
-    final record = await repository.revokeKnownHost(
-      recordId: recordId,
-      useCachedSignerDirectory: true,
-    );
-    _ensureKnownHostDecisionCurrent();
-    if (!identical(_repository, repository)) {
-      throw StateError(currentL10n.vaultChangedWhileSshHostKey4);
-    }
-    _upsertKnownHost(record);
-    _setNotice(currentL10n.sshHostKeyTrustWasRevoked);
-    await refreshSyncStatus();
-    _automaticSync.scheduleEdit();
-    notifyListeners();
-    return record;
-  }
-
-  Duration _remainingKnownHostDecisionTime(Stopwatch deadline) {
-    final remaining = _knownHostDecisionBudget - deadline.elapsed;
-    if (remaining <= Duration.zero) {
-      throw TimeoutException(currentL10n.theVaultIsRestoringOrChanging);
-    }
-    return remaining;
-  }
-
-  /// Waits for an already-running membership or snapshot refresh, then lets
-  /// callers repeat their read against the state that refresh published.
-  /// Failures propagate so an uncertain membership chain can never turn into
-  /// an `unknown` host-key result.
-  bool get _knownHostStateTransitionPending =>
-      snapshotRecoveryActive ||
-      _snapshotRecoveryFuture != null ||
-      _membershipRefreshActive ||
-      _membershipRefreshFuture != null ||
-      // The periodic account refresh rebuilds the repository. A host key
-      // decision that looked at that moment found none and failed the
-      // connection with "The current Vault is locked".
-      _repositoryBuildsActive > 0;
-
-  Future<bool> _waitForKnownHostStateTransitions(Stopwatch deadline) async {
-    var waited = false;
-    while (deadline.elapsed < _knownHostDecisionBudget) {
-      final recovery = _snapshotRecoveryFuture;
-      final membershipRefresh = _membershipRefreshFuture;
-      final pending = recovery ?? membershipRefresh;
-      if (pending != null) {
-        waited = true;
-
-        await pending.timeout(_remainingKnownHostDecisionTime(deadline));
-        continue;
-      }
-      if (snapshotRecoveryActive ||
-          _membershipRefreshActive ||
-          _repositoryBuildsActive > 0) {
-        // An active flag can become visible just before its Future is
-        // published, and a repository build has no Future of its own. Poll
-        // briefly under the same decision deadline.
-        waited = true;
-        await Future<void>.delayed(const Duration(milliseconds: 5))
-            .timeout(_remainingKnownHostDecisionTime(deadline));
-        continue;
-      }
-      return waited;
-    }
-    throw TimeoutException(currentL10n.refreshingTheCurrentVaultStateTimed);
-  }
-
-  void _ensureKnownHostDecisionScopeCurrent({
-    required String? accountId,
-    required String? deviceId,
-    required String? vaultId,
-  }) {
-    final currentSession = _vaultPrincipal;
-    if (accountId == null ||
-        deviceId == null ||
-        vaultId == null ||
-        currentSession?.accountId != accountId ||
-        currentSession?.deviceId != deviceId ||
-        activeVault?.id != vaultId) {
-      throw StateError(currentL10n.theCurrentAccountOrVaultChanged);
-    }
-  }
-
-  void _ensureKnownHostDecisionCurrent() {
-    if (_vaultPrincipal != null &&
-        stage == ClientStage.workspace &&
-        _repository == null &&
-        _repositoryBuildsActive > 0) {
-      // Being rebuilt, not locked: say what is true, and what a retry fixes.
-      throw StateError(currentL10n.theVaultIsRestoringOrChanging);
-    }
-    if (_vaultPrincipal == null ||
-        stage != ClientStage.workspace ||
-        _repository == null) {
-      throw StateError(currentL10n.theCurrentVaultIsLockedSo);
-    }
-    if (snapshotRecoveryActive) {
-      throw StateError(currentL10n.theVaultIsRestoringOrChanging);
-    }
-    if (_vaultMembershipChangeActive) {
-      throw StateError(currentL10n.theVaultIsRestoringOrChanging);
-    }
-    if (_membershipRefreshActive) {
-      throw StateError(currentL10n.theVaultIsRestoringOrChanging);
-    }
-  }
+  Future<KnownHostRecord> revokeKnownHost(String recordId) =>
+      _knownHostTrust.revoke(recordId);
 
   void _upsertKnownHost(KnownHostRecord record) {
     final index = knownHosts.indexWhere((item) => item.id == record.id);
@@ -7226,170 +5474,37 @@ class AppController extends ChangeNotifier
     }
   }
 
-  static const _hostEditorRebaseAttempts = 4;
-
-  /// With [restoreVersion], [edited] is an older version being restored:
-  /// the fields the editor does not own (colour, port forwards) are taken
-  /// from it as well, and nothing is written when the result equals the
-  /// latest head ([_NothingToRestore]). With [restoreAttachments] its
-  /// attachments and object references also replace the ones of the latest
-  /// head; the caller must first have made sure the server can still serve
-  /// every object they reference.
   Future<void> _saveHostFromEditor({
     required HostRecord original,
     required HostRecord edited,
-    bool restoreVersion = false,
-    bool restoreAttachments = false,
   }) async {
+    await _writeHostEdit(HostEdit(original: original, edited: edited));
+  }
+
+  Future<bool> _writeHostEdit(HostEdit edit) async {
     _assertEditsAllowed(requireWritableVault: true);
-    if (original.id != edited.id) {
-      throw FormatException(currentL10n.hostIdentityChangedWhileTheEditor);
-    }
-    final targetVaultId = activeVault?.id;
-    if (targetVaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
+    final vaultId = activeVault?.id;
+    if (vaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
     final repository = _requireRepository();
+    final writer = HostRecordWriter(
+      RecordWriteStore(repository),
+      requireCurrent: () => _requireHostWriteContext(vaultId, repository),
+    );
+    final stored = await writer.saveEdit(
+      edit,
+      catalog: (hosts: hosts, groups: groups, credentials: credentials),
+      beforeSave: beforeHostEditorSaveForTesting,
+    );
+    if (stored == null) return false;
+    await _projectSavedHost(stored, vaultId, repository);
+    return true;
+  }
 
-    for (var attempt = 0; attempt < _hostEditorRebaseAttempts; attempt++) {
-      final latestRow = await repository.loadRecord(original.id);
-      if (activeVault?.id != targetVaultId ||
-          !identical(_repository, repository)) {
-        throw StateError(currentL10n.theVaultWasSwitchedReopenThe);
-      }
-      if (repository.unavailableRecordIds.contains(original.id)) {
-        throw FormatException(currentL10n.thisHostsLocalEncryptedRecordCouldnt);
-      }
-      if (latestRow == null) {
-        throw FormatException(currentL10n.thisHostNoLongerExistsOr);
-      }
-      if (latestRow['type'] != 'host' ||
-          (latestRow['_record_id'] ?? latestRow['id']) != original.id ||
-          (latestRow['id'] is String && latestRow['id'] != original.id)) {
-        throw FormatException(currentL10n.thisRecordsHostIdentityCantBe);
-      }
-      final latestRevisionId = latestRow['_revision_id'];
-      if (latestRevisionId is! String || latestRevisionId.isEmpty) {
-        throw FormatException(currentL10n.thisHostIsMissingAVerifiable);
-      }
-      final latest = HostRecord.fromJson({
-        ...latestRow,
-        'id': original.id,
-        'revision_id': latestRevisionId,
-      });
-      var rebased = mergeHostEditorChanges(
-        original: original,
-        edited: edited,
-        latest: latest,
-        restoreVersion: restoreVersion,
-      );
-      if (restoreAttachments) {
-        // The availability check covered the attachments the caller saw. A
-        // sibling change to them is a same-field collision like any other.
-        if (!HostAttachmentService.sameAttachments(
-          latest.manifest,
-          original.manifest,
-        )) {
-          throw FormatException(
-            currentL10n.theHostsLabelFieldWasAlso(currentL10n.attachments),
-          );
-        }
-        final manifest = HostAttachmentService.withAttachmentsOf(
-          latest: rebased.manifest,
-          version: edited.manifest,
-        );
-        rebased = rebased.copyWith(
-          manifest: manifest,
-          clearManifest: manifest == null,
-        );
-      }
-      if (restoreVersion &&
-          canonicalJson(rebased.toJson()) == canonicalJson(latest.toJson())) {
-        throw const _NothingToRestore();
-      }
-      final jumpHostTopologyChanged = rebased.jumpHostId != latest.jumpHostId;
-      final hostRelationshipChanged =
-          jumpHostTopologyChanged ||
-          rebased.groupId != latest.groupId ||
-          !sameEndpointCredentials(rebased, latest);
-      Map<String, String>? expectedVaultHeadRevisionIds;
-      late final ({
-        List<HostRecord> hosts,
-        List<GroupRecord> groups,
-        List<CredentialRecord> credentials,
-      })
-      catalog;
-      if (hostRelationshipChanged) {
-        // Relationship edits must validate against the current authenticated
-        // catalog, not a possibly stale in-memory projection. Capture those
-        // exact heads and compare the whole set inside the write transaction
-        // so a concurrent target deletion cannot leave a dangling reference.
-        final referenceSnapshot = await repository
-            .loadRecordsWithHeadRevisionSnapshot();
-        if (repository.unavailableRecordIds.isNotEmpty) {
-          throw FormatException(currentL10n.someLocalRecordsCouldntBeVerified3);
-        }
-        catalog = hostReferenceCatalog(referenceSnapshot.records);
-        expectedVaultHeadRevisionIds = referenceSnapshot.headRevisionIds;
-        if (expectedVaultHeadRevisionIds[original.id] != latestRevisionId) {
-          if (attempt + 1 == _hostEditorRebaseAttempts) {
-            throw LocalRecordHeadChangedException(original.id);
-          }
-          continue;
-        }
-      } else {
-        // Ordinary field edits cannot introduce a relationship edge. Keep
-        // this common path bounded to the in-memory catalog and Host head CAS
-        // instead of decrypting every Vault record.
-        catalog = (
-          hosts: [
-            ...hosts.where((candidate) => candidate.id != latest.id),
-            latest,
-          ],
-          groups: List<GroupRecord>.of(groups),
-          credentials: List<CredentialRecord>.of(credentials),
-        );
-      }
-      if (activeVault?.id != targetVaultId ||
-          !identical(_repository, repository)) {
-        throw StateError(currentL10n.theVaultWasSwitchedReopenThe);
-      }
-      final referenceIssue = hostGraph.validateHost(
-        rebased,
-        hosts: catalog.hosts,
-        groups: catalog.groups,
-        credentials: catalog.credentials,
-      );
-      if (referenceIssue != null) throw FormatException(referenceIssue);
-
-      try {
-        await beforeHostEditorSaveForTesting?.call();
-        if (jumpHostTopologyChanged) {
-          await beforeHostJumpGraphCommitForE2eTesting(
-            recordId: rebased.id,
-            jumpHostId: rebased.jumpHostId,
-            attempt: attempt + 1,
-          );
-        }
-        await _saveHost(
-          rebased,
-          baseRevisionIdOverride: latestRevisionId,
-          expectedCachedHeadRevisionId: latestRevisionId,
-          expectedVaultHeadRevisionIds: expectedVaultHeadRevisionIds,
-          preserveOutboxChain: true,
-          referenceValidator: (host) => hostGraph.validateHost(
-            host,
-            hosts: catalog.hosts,
-            groups: catalog.groups,
-            credentials: catalog.credentials,
-          ),
-        );
-        return;
-      } on LocalRecordHeadChangedException {
-        // A sibling tab committed after the read. Reload and replay the user's
-        // field-level intent, with same-field collisions checked each time.
-        if (attempt + 1 == _hostEditorRebaseAttempts) rethrow;
-      }
+  void _requireHostWriteContext(String vaultId, SyncRepository repository) {
+    if (activeVault?.id != vaultId || !identical(_repository, repository)) {
+      throw StateError(currentL10n.theVaultWasSwitchedReopenThe);
     }
-    throw StateError(currentL10n.hostChangedRepeatedlyWhileSavingReopen);
+    _assertEditsAllowed(requireWritableVault: true);
   }
 
   @override
@@ -7563,49 +5678,14 @@ class AppController extends ChangeNotifier
     }
     _requireRecordWriteScope(scope);
     final repository = _requireRepository();
-    final snapshot = await repository.loadRecordsWithHeadRevisionSnapshot();
-    _requireRecordWriteScope(scope);
-    if (repository.unavailableRecordIds.isNotEmpty) {
-      throw FormatException(currentL10n.someLocalRecordsCouldntBeVerified);
-    }
-    if (snapshot.headRevisionIds[recordId] != revisionId ||
-        _revisionIds[recordId] != revisionId) {
-      throw LocalRecordHeadChangedException(recordId);
-    }
-    final catalog = credentialReferenceCatalog(
-      snapshot.records,
-    );
-    final referenced = switch (kind) {
-      RecordKind.host => catalog.hosts.any(
-        (host) => host.id != recordId && host.jumpHostId == recordId,
-      ),
-      RecordKind.group =>
-        catalog.hosts.any((host) => host.groupId == recordId) ||
-            catalog.groups.any(
-              (group) => group.id != recordId && group.parentId == recordId,
-            ),
-      _ =>
-        catalog.hosts.any(
-              (host) => host.endpoints.any(
-                (endpoint) => endpoint.credentialId == recordId,
-              ),
-            ) ||
-            catalog.groups.any(
-              (group) => group.defaultCredentialId == recordId,
-            ) ||
-            catalog.snippets
-                .expand((snippet) => snippet.parameters)
-                .any((parameter) => parameter.credentialId == recordId),
-    };
-    if (referenced) throw LocalRecordHeadChangedException(recordId);
-    await _deleteRecord(
+    final vaultId = activeVault!.id;
+    await _referenceWriter(vaultId, repository).rollbackCreate(
       recordId,
-      kind.name,
-      cleanupAttachmentJobs: kind == RecordKind.host,
-      baseRevisionIdOverride: revisionId,
-      expectedCachedHeadRevisionId: revisionId,
-      expectedVaultHeadRevisionIds: snapshot.headRevisionIds,
+      kind,
+      revisionId,
+      requireScope: () => _requireRecordWriteScope(scope),
     );
+    await _projectDeletedRecord(recordId, kind, vaultId, repository);
   });
 
   /// Simulates a Vault/repository switch in controller tests.
@@ -7716,11 +5796,6 @@ class AppController extends ChangeNotifier
     bool Function()? isCurrentContext,
     String? expectedRevisionId,
     Object? expectedWriteScope,
-    String? baseRevisionIdOverride,
-    String? expectedCachedHeadRevisionId,
-    Map<String, String>? expectedVaultHeadRevisionIds,
-    bool preserveOutboxChain = false,
-    String? Function(HostRecord host)? referenceValidator,
   }) async {
     _assertEditsAllowed(requireWritableVault: true);
     void ensureWriteScope() {
@@ -7736,52 +5811,31 @@ class AppController extends ChangeNotifier
             !hosts.any((candidate) => candidate.id == host.id))) {
       throw FormatException(currentL10n.thisHostChangedAfterThePreview);
     }
-    final issue = host.validate();
-    if (issue != null) throw FormatException(issue);
-    final repository = _requireRepository();
-    var expectedHeadSnapshot = expectedVaultHeadRevisionIds;
-    var validatedReference = referenceValidator;
-    if (validatedReference == null) {
-      final snapshot = await repository.loadRecordsWithHeadRevisionSnapshot();
-      ensureWriteScope();
-      if (repository.unavailableRecordIds.isNotEmpty) {
-        throw FormatException(currentL10n.someLocalRecordsCouldntBeVerified3);
-      }
-      expectedHeadSnapshot ??= snapshot.headRevisionIds;
-      final catalog = hostReferenceCatalog(snapshot.records);
-      validatedReference ??= (candidate) => hostGraph.validateHost(
-        candidate,
-        hosts: catalog.hosts,
-        groups: catalog.groups,
-        credentials: catalog.credentials,
-      );
-    }
-    // Loading the reference catalog can outlive a connection or workspace.
-    if (isCurrentContext != null && !isCurrentContext()) {
-      throw StateError(currentL10n.theWorkspaceWasSwitchedTryAgain);
-    }
-    final referenceIssue = validatedReference(host);
-    if (referenceIssue != null) throw FormatException(referenceIssue);
     final targetVaultId = activeVault?.id;
     if (targetVaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
-    final envelope = await repository.saveRecord(
-      recordId: host.id,
-      plaintext: host.toJson(),
-      baseRevisionId:
-          baseRevisionIdOverride ?? expectedRevisionId ?? _revisionIds[host.id],
-      expectedCachedHeadRevisionId:
-          expectedCachedHeadRevisionId ?? expectedRevisionId,
-      expectedVaultHeadRevisionIds: expectedHeadSnapshot,
-      preserveOutboxChain: preserveOutboxChain,
-      operation:
-          (baseRevisionIdOverride ??
-                  expectedRevisionId ??
-                  _revisionIds[host.id]) !=
-              null
-          ? 'update'
-          : 'create',
+    final repository = _requireRepository();
+    final writer = HostRecordWriter(
+      RecordWriteStore(repository),
+      requireCurrent: () {
+        ensureWriteScope();
+        _requireHostWriteContext(targetVaultId, repository);
+      },
+    );
+    final stored = await writer.save(
+      host,
+      currentRevision: () => _revisionIds[host.id],
+      expectedRevisionId: expectedRevisionId,
+      isCurrentContext: isCurrentContext,
     );
     ensureWriteScope();
+    await _projectSavedHost(stored, targetVaultId, repository);
+  }
+
+  Future<void> _projectSavedHost(
+    HostRecord stored,
+    String targetVaultId,
+    SyncRepository repository,
+  ) async {
     if (activeVault?.id != targetVaultId) return;
     if (!identical(_repository, repository)) {
       await reloadRecords();
@@ -7790,12 +5844,8 @@ class AppController extends ChangeNotifier
     // Discard any record snapshot that started before this encrypted write;
     // its late result must not erase the newly saved Host from the UI.
     _recordsLoadGeneration++;
-    _revisionIds[host.id] =
-        (envelope['header'] as Map<String, dynamic>)['revision_id'] as String;
-    final index = hosts.indexWhere((item) => item.id == host.id);
-    // The list holds canonical records (default protocol active); a saved
-    // protocol view folds back into its Host.
-    final stored = host.canonical.copyWith(revisionId: _revisionIds[host.id]);
+    _revisionIds[stored.id] = stored.revisionId!;
+    final index = hosts.indexWhere((item) => item.id == stored.id);
     if (index < 0) {
       hosts.add(stored);
     } else {
@@ -7818,7 +5868,7 @@ class AppController extends ChangeNotifier
   }
 
   String? validateHostReferences(HostRecord host) {
-    return hostGraph.validateHost(
+    return host_graph.validateHost(
       host,
       hosts: hosts,
       groups: groups,
@@ -7832,7 +5882,7 @@ class AppController extends ChangeNotifier
     };
     final nextIssues = <String, String>{};
     for (final source in hosts) {
-      final issue = hostGraph.jumpHostIssue(source, hostsById);
+      final issue = host_graph.jumpHostIssue(source, hostsById);
       if (issue != null) nextIssues[source.id] = issue;
     }
     _jumpHostRouteIssues
@@ -8199,31 +6249,30 @@ class AppController extends ChangeNotifier
     return {...unsigned, 'signature': encodeBase64Url(signature)};
   }
 
+  ReferenceWriter _referenceWriter(
+    String vaultId,
+    SyncRepository repository, {
+    bool Function()? isCurrentContext,
+  }) => ReferenceWriter(
+    RecordWriteStore(repository),
+    isCurrent: () =>
+        activeVault?.id == vaultId &&
+        identical(_repository, repository) &&
+        (isCurrentContext == null || isCurrentContext()),
+    revisionOf: (id) => _revisionIds[id],
+    requireWritable: () => _assertEditsAllowed(requireWritableVault: true),
+    beforeWrite: beforeVaultReferenceWriteForTesting,
+  );
+
   Future<void> saveCredential(CredentialRecord credential) async {
     _assertEditsAllowed(requireWritableVault: true);
-    if (credential.name.trim().isEmpty) {
-      throw FormatException(currentL10n.theCredentialNameCantBeEmpty);
-    }
-    if (credential.username.trim().isEmpty) {
-      throw FormatException(currentL10n.theCredentialUserNameCantBe);
-    }
-    if (credential.kind == AuthKind.password &&
-        (credential.secret ?? '').isEmpty) {
-      throw FormatException(currentL10n.thePasswordCantBeEmpty);
-    }
-    if (credential.kind == AuthKind.privateKey &&
-        (credential.privateKey ?? '').isEmpty) {
-      throw FormatException(currentL10n.thePrivateKeyCantBeEmpty);
-    }
     final targetVaultId = activeVault?.id;
     if (targetVaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
     final repository = _requireRepository();
-    final envelope = await repository.saveRecord(
-      recordId: credential.id,
-      plaintext: credential.toJson(),
-      baseRevisionId: _revisionIds[credential.id],
-      operation: _revisionIds.containsKey(credential.id) ? 'update' : 'create',
-    );
+    final revision = await _referenceWriter(
+      targetVaultId,
+      repository,
+    ).saveCredential(credential);
     if (activeVault?.id != targetVaultId) return;
     if (!identical(_repository, repository)) {
       await reloadRecords();
@@ -8231,8 +6280,7 @@ class AppController extends ChangeNotifier
     }
     // A stale async Vault load must not clear this newly saved Credential.
     _recordsLoadGeneration++;
-    _revisionIds[credential.id] =
-        (envelope['header'] as Map<String, dynamic>)['revision_id'] as String;
+    _revisionIds[credential.id] = revision;
     final index = credentials.indexWhere((item) => item.id == credential.id);
     if (index < 0) {
       credentials.add(credential);
@@ -8299,61 +6347,18 @@ class AppController extends ChangeNotifier
     final targetVaultId = activeVault?.id;
     if (targetVaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
     final repository = _requireRepository();
-    final referenceSnapshot = await repository
-        .loadRecordsWithHeadRevisionSnapshot();
-    if (activeVault?.id != targetVaultId ||
-        !identical(_repository, repository)) {
-      throw StateError(currentL10n.theVaultWasSwitchedReopenThe4);
-    }
-    if (repository.unavailableRecordIds.isNotEmpty) {
-      throw FormatException(currentL10n.someLocalRecordsCouldntBeVerified);
-    }
-    final currentRevisionId = referenceSnapshot.headRevisionIds[group.id];
-    if (currentRevisionId != _revisionIds[group.id]) {
-      throw LocalRecordHeadChangedException(group.id);
-    }
-    final normalized = GroupRecord(
-      id: group.id,
-      name: group.name.trim(),
-      color: group.color,
-      parentId: group.parentId,
-      defaultCredentialId: group.defaultCredentialId,
-      manifest: group.manifest,
+    final writer = _referenceWriter(
+      targetVaultId,
+      repository,
+      isCurrentContext: isCurrentContext,
     );
-    final catalog = credentialReferenceCatalog(
-      referenceSnapshot.records,
-    );
-    final validationError = hostGraph.validateGroup(
-      normalized,
-      groups: catalog.groups,
-      credentialIds: catalog.credentialsById.keys.toSet(),
-    );
-    if (validationError != null) throw FormatException(validationError);
-    await beforeVaultReferenceWriteForTesting?.call(
-      recordId: group.id,
-      operation: currentRevisionId == null ? 'create' : 'update',
-    );
-    if (activeVault?.id != targetVaultId ||
-        !identical(_repository, repository)) {
-      throw StateError(currentL10n.theVaultWasSwitchedReopenThe4);
-    }
-    final envelope = await repository.saveRecord(
-      recordId: group.id,
-      plaintext: normalized.toJson(),
-      baseRevisionId: currentRevisionId,
-      expectedCachedHeadRevisionId: currentRevisionId,
-      expectedVaultHeadRevisionIds: referenceSnapshot.headRevisionIds,
-      operation: currentRevisionId == null ? 'create' : 'update',
-    );
-    // A Vault switch can race the local encrypted write. Keep its durable
-    // outbox operation in the original repository, but never apply that
-    // result to a different Vault's in-memory records.
+    final (:normalized, :revision) = await writer.saveGroup(group);
+    // A durable write belongs to the repository it started in.
     if (activeVault?.id != targetVaultId ||
         !identical(_repository, repository)) {
       return;
     }
-    _revisionIds[group.id] =
-        (envelope['header'] as Map<String, dynamic>)['revision_id'] as String;
+    _revisionIds[group.id] = revision;
     final index = groups.indexWhere((item) => item.id == group.id);
     if (index < 0) {
       groups.add(normalized);
@@ -8380,7 +6385,7 @@ class AppController extends ChangeNotifier
 
   /// Validates a Server Vault Group against the decrypted records currently
   /// loaded for this Vault. The opaque server cannot enforce graph rules.
-  String? validateGroup(GroupRecord group) => hostGraph.validateGroup(
+  String? validateGroup(GroupRecord group) => host_graph.validateGroup(
     group,
     groups: groups,
     credentialIds: credentials.map((credential) => credential.id).toSet(),
@@ -8445,7 +6450,7 @@ class AppController extends ChangeNotifier
   String? _groupParentValidationError({
     required String groupId,
     required String? parentId,
-  }) => hostGraph.groupParentIssue(
+  }) => host_graph.groupParentIssue(
     groupId: groupId,
     parentId: parentId,
     groups: groups,
@@ -8453,69 +6458,18 @@ class AppController extends ChangeNotifier
 
   Future<void> saveSnippet(SnippetRecord snippet) async {
     _assertEditsAllowed(requireWritableVault: true);
-    if (snippet.title.trim().isEmpty) {
-      throw FormatException(currentL10n.theSnippetTitleCantBeEmpty);
-    }
-    validateSnippetDefinition(snippet);
-    if (snippet.executionMode == SnippetExecutionMode.script &&
-        snippet.body.trim().isEmpty) {
-      throw FormatException(currentL10n.theSnippetCommandCantBeEmpty);
-    }
     final targetVaultId = activeVault?.id;
     if (targetVaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
     final repository = _requireRepository();
-    final referenceSnapshot = await repository
-        .loadRecordsWithHeadRevisionSnapshot();
-    if (activeVault?.id != targetVaultId ||
-        !identical(_repository, repository)) {
-      throw StateError(currentL10n.theVaultWasSwitchedReopenThe5);
-    }
-    if (repository.unavailableRecordIds.isNotEmpty) {
-      throw FormatException(currentL10n.someLocalRecordsCouldntBeVerified2);
-    }
-    final currentRevisionId = referenceSnapshot.headRevisionIds[snippet.id];
-    if (currentRevisionId != _revisionIds[snippet.id]) {
-      throw LocalRecordHeadChangedException(snippet.id);
-    }
-    final catalog = credentialReferenceCatalog(
-      referenceSnapshot.records,
-    );
-    for (final parameter in snippet.parameters) {
-      if (parameter.type != SnippetParameterType.credentialSecret) continue;
-      final credentialId = parameter.credentialId;
-      final credential = credentialId == null
-          ? null
-          : catalog.credentialsById[credentialId];
-      if (credential == null ||
-          credential.kind != AuthKind.password ||
-          (credential.secret ?? '').isEmpty) {
-        throw FormatException(
-          currentL10n.thePasswordCredentialReferencedBySnippet(parameter.name),
-        );
-      }
-    }
-    await beforeVaultReferenceWriteForTesting?.call(
-      recordId: snippet.id,
-      operation: currentRevisionId == null ? 'create' : 'update',
-    );
-    if (activeVault?.id != targetVaultId ||
-        !identical(_repository, repository)) {
-      throw StateError(currentL10n.theVaultWasSwitchedReopenThe5);
-    }
-    final envelope = await repository.saveRecord(
-      recordId: snippet.id,
-      plaintext: snippet.toJson(),
-      baseRevisionId: currentRevisionId,
-      expectedCachedHeadRevisionId: currentRevisionId,
-      expectedVaultHeadRevisionIds: referenceSnapshot.headRevisionIds,
-      operation: currentRevisionId == null ? 'create' : 'update',
-    );
+    final revision = await _referenceWriter(
+      targetVaultId,
+      repository,
+    ).saveSnippet(snippet);
     if (activeVault?.id != targetVaultId ||
         !identical(_repository, repository)) {
       return;
     }
-    _revisionIds[snippet.id] =
-        (envelope['header'] as Map<String, dynamic>)['revision_id'] as String;
+    _revisionIds[snippet.id] = revision;
     final index = snippets.indexWhere((item) => item.id == snippet.id);
     if (index < 0) {
       snippets.add(snippet);
@@ -8527,815 +6481,86 @@ class AppController extends ChangeNotifier
     notifyListeners();
   }
 
-  /// Saves the currently open terminal tab order as an encrypted named
-  /// Workspace. Only stable Host IDs and the active pane are serialized.
+  /// Saves the tab order using stable Host IDs and the active pane only.
   Future<void> saveCurrentWorkspace(String name) async {
     final tabs = terminalTabs;
-    if (tabs.isEmpty) throw StateError(currentL10n.openAtLeastOneTerminalTab);
-    final hostIds = <String>[];
-    for (final tab in tabs) {
-      final id = tab.host?.id;
-      if (id == null || !hosts.any((host) => host.id == id)) {
-        throw StateError(currentL10n.aHostReferencedByTheTerminal);
-      }
-      hostIds.add(id);
-    }
-    final activeIndex = tabs.indexWhere((tab) => tab.id == activeTerminalTabId);
-    final record = WorkspaceRecord.fromHostIds(
-      name: name,
-      hostIds: hostIds,
-      activeIndex: activeIndex < 0 ? 0 : activeIndex,
+    await _workspaceLayouts.saveCurrent(
+      name,
+      [for (final tab in tabs) tab.host?.id],
+      tabs.indexWhere((tab) => tab.id == activeTerminalTabId),
     );
-    await _saveWorkspaceRecord(record);
   }
 
-  /// Saves a disconnected two-pane split as a new encrypted Workspace.
-  ///
-  /// [hostIds] are ordered from the first pane to the second. The split
-  /// direction and bounded divider ratio are layout intent only; this does
-  /// not start SSH or Relay work.
   Future<void> saveSplitWorkspace({
     required String name,
     required List<String> hostIds,
     required WorkspaceSplitAxis axis,
     int splitRatioBasisPoints = 5000,
     int activeIndex = 0,
-  }) async {
-    if (hostIds.length != 2) {
-      throw FormatException(currentL10n.splitWorkspacesRequireExactlyTwoHosts);
-    }
-    final record = WorkspaceRecord.fromSplitHostIds(
-      name: name,
-      hostIds: hostIds,
-      axis: axis,
-      splitRatioBasisPoints: splitRatioBasisPoints,
-      activeIndex: activeIndex,
-    );
-    await _saveWorkspaceRecord(record);
-  }
+  }) => _workspaceLayouts.saveSplitWorkspace(
+    name: name,
+    hostIds: hostIds,
+    axis: axis,
+    splitRatioBasisPoints: splitRatioBasisPoints,
+    activeIndex: activeIndex,
+  );
 
-  /// Saves a disconnected nested split layout to the active encrypted Vault.
-  ///
-  /// This records Host references and geometry only. It does not create SSH
-  /// sessions or contact the Relay; each terminal pane remains explicit.
   Future<void> saveWorkspaceLayout({
     required String name,
     required WorkspaceLayoutNode layoutTree,
     required String activePaneId,
-  }) async {
-    final record = WorkspaceRecord.fromSplitTree(
-      name: name,
-      layoutTree: layoutTree,
-      activePaneId: activePaneId,
-    );
-    for (final hostId in record.hostRefs) {
-      if (!hosts.any((host) => host.id == hostId)) {
-        throw StateError(currentL10n.nestedWorkspacesCanOnlyReferenceExisting);
-      }
-    }
-    await _saveWorkspaceRecord(record);
-  }
+  }) => _workspaceLayouts.saveWorkspaceLayout(
+    name: name,
+    layoutTree: layoutTree,
+    activePaneId: activePaneId,
+  );
 
-  Future<void> renameWorkspace(String workspaceId, String name) async {
-    final record = _requireWorkspace(workspaceId);
-    await _saveWorkspaceRecord(record.copyWith(name: name));
-  }
+  Future<void> renameWorkspace(String workspaceId, String name) =>
+      _workspaceLayouts.renameWorkspace(workspaceId, name);
 
-  Future<void> duplicateWorkspace(String workspaceId, String name) async {
-    final source = _requireWorkspace(workspaceId);
-    final copy = source.duplicateWithNewIdentity(name: name);
-    await _saveWorkspaceRecord(
-      copy,
-      inheritedHostRefs: source.hostRefs.toSet(),
-    );
-  }
+  Future<void> duplicateWorkspace(String workspaceId, String name) =>
+      _workspaceLayouts.duplicateWorkspace(workspaceId, name);
 
   Future<void> replaceWorkspaceHost(
     String workspaceId,
     String paneId,
     String replacementHostId,
-  ) async {
-    final record = _requireWorkspace(workspaceId);
-    if (!hosts.any((host) => host.id == replacementHostId)) {
-      throw StateError(currentL10n.onlyExistingHostsInTheCurrent);
-    }
-    final index = record.panes.indexWhere((pane) => pane.paneId == paneId);
-    if (index < 0) throw StateError(currentL10n.theWorkspacePaneNoLongerExists);
-    final hostIds = record.hostIds.toList();
-    hostIds[index] = replacementHostId;
-    await _saveWorkspaceRecord(
-      record.copyWith(hostIds: hostIds, activeIndex: record.activeIndex),
-    );
-  }
+  ) => _workspaceLayouts.replaceWorkspaceHost(
+    workspaceId,
+    paneId,
+    replacementHostId,
+  );
 
-  Future<void> removeWorkspacePane(String workspaceId, String paneId) async {
-    final record = _requireWorkspace(workspaceId);
-    try {
-      await _saveWorkspaceRecord(record.withoutPane(paneId));
-    } on FormatException catch (error) {
-      throw StateError(error.message);
-    }
-  }
+  Future<void> removeWorkspacePane(String workspaceId, String paneId) =>
+      _workspaceLayouts.removeWorkspacePane(workspaceId, paneId);
 
-  /// Stages a saved layout in the Terminal page. It never starts SSH or Relay
-  /// work; each pane is connected only by [connectWorkspacePane].
+  Future<void> deleteWorkspace(String workspaceId) =>
+      _workspaceLayouts.delete(workspaceId);
+
+  /// Staging never starts a connection. Each pane is connected explicitly.
   void stageWorkspace(String workspaceId) {
-    _requireWorkspace(workspaceId);
-    _stagedWorkspaceSelectionGeneration++;
-    activeSavedWorkspaceId = workspaceId;
+    _workspacePanes.stage(workspaceId);
     showWorkspacePage(WorkspacePage.terminal);
   }
 
   void clearStagedWorkspace() {
-    _stagedWorkspaceSelectionGeneration++;
-    activeSavedWorkspaceId = null;
+    _workspacePanes.stage(null);
     notifyListeners();
   }
 
-  Future<void> connectWorkspacePane(String workspaceId, String paneId) {
-    final expectedVaultId = activeVault?.id;
-    if (expectedVaultId == null) {
-      return Future<void>.error(StateError(currentL10n.chooseAVaultFirst));
-    }
-    final key = (
-      vaultId: expectedVaultId,
-      workspaceId: workspaceId,
-      paneId: paneId,
-    );
-    final existingFlight = _workspacePaneConnectFlights[key];
-    if (existingFlight != null) return existingFlight;
+  Future<void> connectWorkspacePane(String workspaceId, String paneId) =>
+      _workspacePanes.connect(workspaceId, paneId);
 
-    final completer = Completer<void>();
-    final flight = completer.future;
-    _workspacePaneConnectFlights[key] = flight;
-    unawaited(
-      _runWorkspacePaneConnect(
-        key: key,
-        flight: flight,
-        completer: completer,
-        expectedVaultId: expectedVaultId,
-        workspaceId: workspaceId,
-        paneId: paneId,
-      ),
-    );
-    return flight;
-  }
-
-  Future<void> _runWorkspacePaneConnect({
-    required ({String vaultId, String workspaceId, String paneId}) key,
-    required Future<void> flight,
-    required Completer<void> completer,
-    required String expectedVaultId,
-    required String workspaceId,
-    required String paneId,
-  }) async {
-    try {
-      await _connectWorkspacePane(
-        expectedVaultId: expectedVaultId,
-        workspaceId: workspaceId,
-        paneId: paneId,
-      );
-      completer.complete();
-    } catch (error, stackTrace) {
-      completer.completeError(error, stackTrace);
-    } finally {
-      if (identical(_workspacePaneConnectFlights[key], flight)) {
-        _workspacePaneConnectFlights.remove(key);
-      }
-    }
-  }
-
-  Future<void> _connectWorkspacePane({
-    required String expectedVaultId,
-    required String workspaceId,
-    required String paneId,
-  }) async {
-    final record = _requireWorkspace(workspaceId);
-    final pane = record.panes
-        .where((item) => item.paneId == paneId)
-        .firstOrNull;
-    if (pane == null) {
-      throw StateError(currentL10n.theWorkspacePaneNoLongerExists);
-    }
-    // Resolve strictly by stable ID in the currently active Vault. Missing
-    // hosts never fall back to their label, endpoint, or another Vault.
-    final saved = hosts.where((item) => item.id == pane.hostId).firstOrNull;
-    if (saved == null) {
-      throw StateError(currentL10n.thisWorkspaceHostNoLongerExists);
-    }
-    // Workspace panes are terminals: a multi-protocol Host opens its
-    // terminal protocol (SSH first) even when its default is a desktop.
-    final host = terminalViewOf(saved);
-    activeSavedWorkspaceId = workspaceId;
-    page = WorkspacePage.terminal;
-    final existingTab = workspacePaneTerminalTab(workspaceId, paneId);
-    if (existingTab != null &&
-        (existingTab.connection != null ||
-            existingTab.telnet != null ||
-            existingTab.state == 'connecting')) {
-      activateTerminalTab(existingTab.id);
-      return;
-    }
-    _workspacePaneTerminalTabIds.putIfAbsent(workspaceId, () => {})
-      ..remove(paneId);
-    // By Connection Source like every connect, but always a client-side
-    // connection: Workspace panes use its SSH transport (tmux).
-    await _openHostBySource(
-      host,
-      expectedVaultId: expectedVaultId,
-      allowServerSync: false,
-      onTabOpened: (tabId) {
-        _workspacePaneTerminalTabIds.putIfAbsent(
-          workspaceId,
-          () => {},
-        )[paneId] = tabId;
-      },
-    );
-  }
-
-  /// Starts a user-requested tmux session on one already-connected Workspace
-  /// pane, then saves only its fixed-format name in the encrypted Workspace.
-  /// Workspace loading and ordinary Connect never call this method.
   Future<void> startWorkspacePaneTmux(String workspaceId, String paneId) =>
-      _runWorkspacePaneTmux(
-        workspaceId: workspaceId,
-        paneId: paneId,
-        resume: false,
-      );
+      _workspaceTmux.run(workspaceId, paneId, resume: false);
 
-  /// Resumes the exact encrypted tmux reference for one pane. This never
-  /// creates a missing session and reuses the pane's current SSH transport.
   Future<void> resumeWorkspacePaneTmux(String workspaceId, String paneId) =>
-      _runWorkspacePaneTmux(
-        workspaceId: workspaceId,
-        paneId: paneId,
-        resume: true,
-      );
+      _workspaceTmux.run(workspaceId, paneId, resume: true);
 
-  /// Removes the local encrypted reference without killing or otherwise
-  /// changing the remote tmux session.
   Future<void> clearWorkspacePaneTmuxReference(
     String workspaceId,
     String paneId,
-  ) async {
-    final workspace = _requireWorkspace(workspaceId);
-    if (workspacePaneSessionDescriptor(workspaceId, paneId) == null) return;
-    try {
-      await _saveWorkspaceRecord(workspace.withoutSessionDescriptor(paneId));
-    } on Object {
-      throw StateError(currentL10n.couldntSaveChangesToTheTmux);
-    }
-  }
-
-  Future<void> _runWorkspacePaneTmux({
-    required String workspaceId,
-    required String paneId,
-    required bool resume,
-  }) async {
-    final context = await _resolveWorkspaceTmuxContext(workspaceId, paneId);
-    final descriptor = workspacePaneSessionDescriptor(workspaceId, paneId);
-    if (resume && descriptor == null) {
-      throw StateError(currentL10n.thisWorkspacePaneHasNoSaved);
-    }
-    if (!resume && descriptor != null) {
-      throw StateError(currentL10n.thisWorkspacePaneAlreadyHasA);
-    }
-    if (_tmuxAttachHandles.containsKey(context.tab.id)) {
-      throw StateError(currentL10n.thisWorkspacePaneIsAlreadyAttached);
-    }
-    final busyKey = _workspaceTmuxKey(context.vaultId, workspaceId, paneId);
-    if (_workspaceTmuxBusyKeys.contains(busyKey) ||
-        _tmuxOperationCancellations.containsKey(context.tab.id)) {
-      throw StateError(currentL10n.thisWorkspacePaneIsRunningA);
-    }
-    _workspaceTmuxBusyKeys.add(busyKey);
-    final cancellation = SshExecCancellation();
-    _tmuxOperationCancellations[context.tab.id] = cancellation;
-    notifyListeners();
-
-    var createdByThisOperation = false;
-    var createOutcomeUnknown = false;
-    var descriptorCommittedToOutbox = false;
-    WorkspaceSessionDescriptor? startedDescriptor;
-    try {
-      final service = tmuxServiceForTesting ?? _defaultTmuxService;
-      final probe = await service.probe(
-        context.connection,
-        cancellation: cancellation,
-      );
-      await _verifyWorkspaceTmuxContext(
-        workspaceId: workspaceId,
-        paneId: paneId,
-        context: context,
-        expectedDescriptor: descriptor,
-      );
-      if (probe != TmuxProbeStatus.available) {
-        throw StateError(currentL10n.tmuxIsntAvailableOnTheCurrent);
-      }
-
-      final sessionName = resume
-          ? descriptor!.tmuxSessionName
-          : WorkspaceSessionDescriptor.createForPane(
-              paneId: paneId,
-              hostId: context.pane.hostId,
-            ).tmuxSessionName;
-      final sessionStatus = await service.hasSession(
-        context.connection,
-        sessionName,
-        cancellation: cancellation,
-      );
-      await _verifyWorkspaceTmuxContext(
-        workspaceId: workspaceId,
-        paneId: paneId,
-        context: context,
-        expectedDescriptor: descriptor,
-      );
-      if (sessionStatus == TmuxSessionStatus.unavailable) {
-        throw StateError(currentL10n.tmuxIsntAvailableOnTheCurrent);
-      }
-
-      if (resume) {
-        if (sessionStatus != TmuxSessionStatus.exists) {
-          throw StateError(currentL10n.theSavedTmuxSessionNoLonger);
-        }
-      } else {
-        // A generated name must be unused. An existing name is never attached
-        // or overwritten as part of Start.
-        if (sessionStatus != TmuxSessionStatus.absent) {
-          throw StateError(currentL10n.couldntCreateANewTmuxSession);
-        }
-        startedDescriptor = WorkspaceSessionDescriptor(
-          paneId: paneId,
-          hostId: context.pane.hostId,
-          tmuxSessionName: sessionName,
-        );
-        try {
-          await service.createSession(
-            context.connection,
-            sessionName,
-            cancellation: cancellation,
-          );
-          createdByThisOperation = true;
-        } on TmuxServiceException catch (error) {
-          createOutcomeUnknown = switch (error.reason) {
-            TmuxServiceFailureReason.timeout ||
-            TmuxServiceFailureReason.cancelled ||
-            TmuxServiceFailureReason.transportFailure => true,
-            TmuxServiceFailureReason.invalidSessionName ||
-            TmuxServiceFailureReason.invalidTerminalSize ||
-            TmuxServiceFailureReason.commandFailure => false,
-          };
-          rethrow;
-        } on Object {
-          // Injectable adapters and unexpected transport wrappers can fail
-          // after the remote server has accepted the create command.
-          createOutcomeUnknown = true;
-          rethrow;
-        }
-        await _verifyWorkspaceTmuxContext(
-          workspaceId: workspaceId,
-          paneId: paneId,
-          context: context,
-          expectedDescriptor: descriptor,
-        );
-        final createdStatus = await service.hasSession(
-          context.connection,
-          sessionName,
-          cancellation: cancellation,
-        );
-        if (createdStatus != TmuxSessionStatus.exists) {
-          throw StateError(currentL10n.couldntConfirmTheTmuxSessionStarted);
-        }
-
-        final updated = context.workspace.withSessionDescriptor(
-          startedDescriptor,
-        );
-        await _saveWorkspaceRecord(
-          updated,
-          onLocalCommit: () => descriptorCommittedToOutbox = true,
-        );
-        await _verifyWorkspaceTmuxContext(
-          workspaceId: workspaceId,
-          paneId: paneId,
-          context: context,
-          expectedDescriptor: startedDescriptor,
-        );
-      }
-
-      final handle = await service.openAttach(
-        context.connection,
-        sessionName,
-        columns: context.tab.terminal.viewWidth,
-        rows: context.tab.terminal.viewHeight,
-        cancellation: cancellation,
-      );
-      if (cancellation.isCancelled) {
-        handle.close();
-        throw StateError(currentL10n.theSshConnectionClosedReconnectThe);
-      }
-      await _verifyWorkspaceTmuxContext(
-        workspaceId: workspaceId,
-        paneId: paneId,
-        context: context,
-        expectedDescriptor: resume ? descriptor : startedDescriptor,
-      );
-      await _installTmuxAttach(context.tab, context.connection, handle);
-      _setNotice(
-        resume
-            ? currentL10n.attachedToTheSavedTmuxSession
-            : currentL10n.theTmuxSessionStartedAndWas,
-      );
-    } on Object catch (error) {
-      // If the create acknowledgement was lost, reconcile the exact random
-      // name before leaving an orphaned remote session. A committed reference
-      // must never be left pointing at a session we killed as compensation.
-      if ((createdByThisOperation || createOutcomeUnknown) &&
-          !descriptorCommittedToOutbox &&
-          startedDescriptor != null) {
-        try {
-          final cleanupService = tmuxServiceForTesting ?? _defaultTmuxService;
-          final cleanupStatus = await cleanupService.hasSession(
-            context.connection,
-            startedDescriptor.tmuxSessionName,
-          );
-          if (cleanupStatus == TmuxSessionStatus.exists) {
-            await cleanupService.killSession(
-              context.connection,
-              startedDescriptor.tmuxSessionName,
-            );
-          }
-        } on Object {
-          // The fixed, random session name is safe to leave for manual cleanup
-          // if the transport or server no longer accepts the compensating kill.
-        }
-      }
-      final message = _workspaceTmuxErrorMessage(error);
-      _setError(message);
-      throw StateError(message);
-    } finally {
-      if (identical(
-        _tmuxOperationCancellations[context.tab.id],
-        cancellation,
-      )) {
-        _tmuxOperationCancellations.remove(context.tab.id);
-      }
-      _workspaceTmuxBusyKeys.remove(busyKey);
-      notifyListeners();
-    }
-  }
-
-  Future<
-    ({
-      String vaultId,
-      WorkspaceRecord workspace,
-      WorkspacePane pane,
-      TerminalTabSession tab,
-      SshConnection connection,
-    })
-  >
-  _resolveWorkspaceTmuxContext(String workspaceId, String paneId) async {
-    final vaultId = activeVault?.id;
-    if (vaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
-    final workspace = _requireWorkspace(workspaceId);
-    final pane = workspace.panes
-        .where((item) => item.paneId == paneId)
-        .firstOrNull;
-    if (pane == null) {
-      throw StateError(currentL10n.theWorkspacePaneNoLongerExists);
-    }
-    final host = savedHostView(pane.hostId, HostProtocol.ssh);
-    if (host == null) {
-      throw StateError(currentL10n.thisWorkspaceHostNoLongerExists);
-    }
-    final tab = workspacePaneTerminalTab(workspaceId, paneId);
-    final connection = tab?.connection;
-    if (tab == null ||
-        connection == null ||
-        tab.state != 'connected' ||
-        tab.host?.id != pane.hostId ||
-        canonicalJson(host.toJson()) != canonicalJson(tab.host?.toJson())) {
-      throw StateError(currentL10n.connectTheHostForThisWorkspace);
-    }
-    await _validateTerminalTabSshBinding(tab, host);
-    if (activeVault?.id != vaultId ||
-        !_isTerminalTabOpen(tab) ||
-        !identical(tab.connection, connection) ||
-        !identical(workspacePaneTerminalTab(workspaceId, paneId), tab)) {
-      throw StateError(currentL10n.theVaultOrSshConnectionChanged);
-    }
-    return (
-      vaultId: vaultId,
-      workspace: workspace,
-      pane: pane,
-      tab: tab,
-      connection: connection,
-    );
-  }
-
-  Future<void> _validateTerminalTabSshBinding(
-    TerminalTabSession tab,
-    HostRecord targetHost,
-  ) async {
-    final expectedHostIds = <String>{targetHost.id};
-    late final List<_ResolvedJumpHop> route;
-    try {
-      route = _resolveJumpHostConnection(
-        targetHost,
-        temporaryJumpHostId: tab.temporaryJumpHostId,
-      );
-    } on Object {
-      throw StateError(currentL10n.theSshHostOrJumpHost);
-    }
-    expectedHostIds.addAll(route.map((hop) => hop.host.id));
-    if (expectedHostIds.length != tab.connectionCredentialFingerprints.length ||
-        !expectedHostIds.containsAll(
-          tab.connectionCredentialFingerprints.keys,
-        ) ||
-        !tab.connectionCredentialFingerprints.keys.toSet().containsAll(
-          expectedHostIds,
-        )) {
-      throw StateError(currentL10n.theSshHostOrJumpHost);
-    }
-
-    for (final hostId in expectedHostIds) {
-      // The target and every hop are SSH connections: their SSH views.
-      final currentHost = savedHostView(hostId, HostProtocol.ssh);
-      final snapshot = tab.connectionHostSnapshots[hostId];
-      if (currentHost == null ||
-          snapshot == null ||
-          canonicalJson(currentHost.toJson()) != snapshot) {
-        throw StateError(currentL10n.theSshHostOrJumpHost);
-      }
-      final credential = resolveHostCredential(
-        host: currentHost,
-        groupId: currentHost.groupId,
-        hostCredentialId: currentHost.credentialId,
-      ).credential;
-      if (credential == null) {
-        throw StateError(currentL10n.theSshCredentialChangedReconnectThe);
-      }
-      final credentialSnapshot = canonicalJson(credential.toJson());
-      final fingerprint = await _fingerprintConnectionCredential(credential);
-      final latestHost = savedHostView(hostId, HostProtocol.ssh);
-      final latestCredential = latestHost == null
-          ? null
-          : resolveHostCredential(
-              host: latestHost,
-              groupId: latestHost.groupId,
-              hostCredentialId: latestHost.credentialId,
-            ).credential;
-      if (latestHost == null ||
-          canonicalJson(latestHost.toJson()) != snapshot ||
-          latestCredential == null ||
-          canonicalJson(latestCredential.toJson()) != credentialSnapshot ||
-          tab.connectionCredentialFingerprints[hostId] != fingerprint) {
-        throw StateError(currentL10n.theSshCredentialOrHostSettings);
-      }
-    }
-  }
-
-  Future<void> _verifyWorkspaceTmuxContext({
-    required String workspaceId,
-    required String paneId,
-    required ({
-      String vaultId,
-      WorkspaceRecord workspace,
-      WorkspacePane pane,
-      TerminalTabSession tab,
-      SshConnection connection,
-    })
-    context,
-    required WorkspaceSessionDescriptor? expectedDescriptor,
-  }) async {
-    if (activeVault?.id != context.vaultId ||
-        !_isTerminalTabOpen(context.tab) ||
-        !identical(context.tab.connection, context.connection)) {
-      throw StateError(currentL10n.theVaultOrSshConnectionChanged);
-    }
-    final workspace = savedWorkspaces
-        .where((item) => item.id == workspaceId)
-        .firstOrNull;
-    final pane = workspace?.panes
-        .where((item) => item.paneId == paneId)
-        .firstOrNull;
-    if (pane == null ||
-        pane.hostId != context.pane.hostId ||
-        !identical(
-          workspacePaneTerminalTab(workspaceId, paneId),
-          context.tab,
-        )) {
-      throw StateError(currentL10n.theWorkspacePaneOrHostReference);
-    }
-    final host = savedHostView(pane.hostId, HostProtocol.ssh);
-    if (host == null ||
-        canonicalJson(host.toJson()) !=
-            canonicalJson(context.tab.host?.toJson())) {
-      throw StateError(currentL10n.theSshHostSettingsChangedReconnect);
-    }
-    await _validateTerminalTabSshBinding(context.tab, host);
-    if (activeVault?.id != context.vaultId ||
-        !_isTerminalTabOpen(context.tab) ||
-        !identical(context.tab.connection, context.connection)) {
-      throw StateError(currentL10n.theVaultOrSshConnectionChanged);
-    }
-    final currentDescriptor = workspacePaneSessionDescriptor(
-      workspaceId,
-      paneId,
-    );
-    if (expectedDescriptor == null
-        ? currentDescriptor != null
-        : currentDescriptor?.tmuxSessionName !=
-                  expectedDescriptor.tmuxSessionName ||
-              currentDescriptor?.hostId != expectedDescriptor.hostId) {
-      throw StateError(currentL10n.theWorkspaceTmuxReferenceChangedReload);
-    }
-  }
-
-  Future<void> _installTmuxAttach(
-    TerminalTabSession tab,
-    SshConnection connection,
-    TmuxAttachHandle handle,
-  ) async {
-    tab.resetOutputCoalescer(flushPending: true);
-    final previousSubscription = tab.outputSubscription;
-    await previousSubscription?.cancel();
-    if (!_isTerminalTabOpen(tab) || !identical(tab.connection, connection)) {
-      handle.close();
-      throw StateError(currentL10n.theSshConnectionClosedReconnectThe);
-    }
-    _tmuxAttachHandles[tab.id] = handle;
-    tab.resetOutputCoalescer(flushPending: false);
-    final coalescer = TerminalOutputCoalescer(
-      onFlush: (batch) {
-        if (!_isTerminalTabOpen(tab) ||
-            !identical(tab.connection, connection) ||
-            !identical(_tmuxAttachHandles[tab.id], handle)) {
-          return;
-        }
-        tab.terminal.write(batch);
-        tab.publishOutputToFanout(batch);
-      },
-    );
-    tab.outputCoalescer = coalescer;
-    tab.outputSubscription = utf8.decoder
-        .bind(handle.stdout)
-        .listen(
-          (text) {
-            if (!_isTerminalTabOpen(tab) ||
-                !identical(tab.connection, connection) ||
-                !identical(_tmuxAttachHandles[tab.id], handle)) {
-              return;
-            }
-            coalescer.add(text);
-          },
-          onError: (Object error) {
-            _handleTerminalConnectionEnded(tab, connection, error: error);
-          },
-          onDone: () => _handleTerminalConnectionEnded(tab, connection),
-        );
-    // The first shell is no longer interactive. Closing only its SSH channel
-    // keeps this authenticated SSHClient (and Relay transport) available for
-    // the tmux PTY, SFTP, and port forwarding.
-    try {
-      connection.session.close();
-    } on Object {
-      // Lightweight test connectors may not expose a concrete shell channel.
-    }
-  }
-
-  String _workspaceTmuxErrorMessage(Object error) {
-    if (error is TmuxServiceException) {
-      return switch (error.reason) {
-        TmuxServiceFailureReason.cancelled =>
-          currentL10n.theSshConnectionClosedReconnectThe,
-        TmuxServiceFailureReason.timeout =>
-          currentL10n.theTmuxActionTimedOutCheck,
-        TmuxServiceFailureReason.invalidSessionName ||
-        TmuxServiceFailureReason.invalidTerminalSize ||
-        TmuxServiceFailureReason.commandFailure ||
-        TmuxServiceFailureReason.transportFailure =>
-          currentL10n.couldntCompleteTheTmuxSessionAction,
-      };
-    }
-    if (error is StateError) {
-      return error.message;
-    }
-    return currentL10n.couldntCompleteTheTmuxSessionAction;
-  }
-
-  String _workspaceTmuxKey(
-    String? vaultId,
-    String workspaceId,
-    String paneId,
-  ) => '$vaultId|$workspaceId|$paneId';
-
-  Future<void> deleteWorkspace(String workspaceId) async {
-    _assertEditsAllowed(requireWritableVault: true);
-    final workspace = _requireWorkspace(workspaceId);
-    final targetVaultId = activeVault?.id;
-    if (targetVaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
-    final repository = _requireRepository();
-    await repository.saveRecord(
-      recordId: workspaceId,
-      plaintext: {'id': workspaceId, 'type': 'workspace', 'deleted': true},
-      baseRevisionId: _revisionIds[workspaceId] ?? workspace.revisionId,
-      operation: 'delete',
-    );
-    if (activeVault?.id != targetVaultId) return;
-    if (!identical(_repository, repository)) {
-      // A membership/control-plane refresh can rebuild the Repository while
-      // this local encrypted write is in flight. The write still belongs to
-      // this Vault, so reload through the replacement Repository instead of
-      // leaving the committed Workspace out of the current UI projection.
-      await reloadRecords();
-      return;
-    }
-    _revisionIds.remove(workspaceId);
-    savedWorkspaces.removeWhere((item) => item.id == workspaceId);
-    _workspacePaneTerminalTabIds.remove(workspaceId);
-    if (activeSavedWorkspaceId == workspaceId) activeSavedWorkspaceId = null;
-    _setNotice(currentL10n.theWorkspaceDeletionWasSavedEncrypted);
-    _automaticSync.scheduleEdit();
-    try {
-      await refreshSyncStatus();
-    } catch (_) {
-      _setNotice(currentL10n.theWorkspaceDeletionWasAddedTo);
-    }
-    notifyListeners();
-  }
-
-  WorkspaceRecord _requireWorkspace(String workspaceId) =>
-      savedWorkspaces.where((item) => item.id == workspaceId).firstOrNull ??
-      (throw StateError(currentL10n.theWorkspaceNoLongerExistsIn));
-
-  Future<void> _saveWorkspaceRecord(
-    WorkspaceRecord workspace, {
-    Set<String> inheritedHostRefs = const {},
-    void Function()? onLocalCommit,
-  }) async {
-    _assertEditsAllowed(requireWritableVault: true);
-    final targetVaultId = activeVault?.id;
-    if (targetVaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
-    final repository = _requireRepository();
-    final existing = savedWorkspaces
-        .where((item) => item.id == workspace.id)
-        .firstOrNull;
-    final allowedMissing = <String>{
-      ...?existing?.hostRefs,
-      ...inheritedHostRefs,
-    };
-    for (final hostId in workspace.hostRefs) {
-      if (!hosts.any((host) => host.id == hostId) &&
-          !allowedMissing.contains(hostId)) {
-        throw StateError(currentL10n.workspacesCanOnlyAddReferencesTo);
-      }
-    }
-    final envelope = await repository.saveRecord(
-      recordId: workspace.id,
-      plaintext: workspace.toJson(),
-      baseRevisionId: _revisionIds[workspace.id] ?? workspace.revisionId,
-      operation: existing == null ? 'create' : 'update',
-    );
-    // SyncRepository.saveRecord returns after the encrypted record and its
-    // operation are committed locally. Track this before profile-switch early
-    // returns so tmux compensation cannot invalidate a descriptor in the old
-    // Vault's outbox.
-    onLocalCommit?.call();
-    if (activeVault?.id != targetVaultId) return;
-    if (!identical(_repository, repository)) {
-      // A membership/control-plane refresh can rebuild the Repository while
-      // this local encrypted write is in flight. The write still belongs to
-      // this Vault, so reload through the replacement Repository instead of
-      // leaving the committed Workspace out of the current UI projection.
-      await reloadRecords();
-      return;
-    }
-    // Invalidate any earlier record snapshot that is still loading. Otherwise
-    // an old reload could clear this newly saved Workspace after it is added
-    // to the local projection.
-    _recordsLoadGeneration++;
-    final revisionId =
-        (envelope['header'] as Map<String, dynamic>)['revision_id'] as String;
-    _revisionIds[workspace.id] = revisionId;
-    final saved = workspace.copyWith(revisionId: revisionId);
-    final index = savedWorkspaces.indexWhere((item) => item.id == workspace.id);
-    if (index < 0) {
-      savedWorkspaces.add(saved);
-    } else {
-      savedWorkspaces[index] = saved;
-    }
-    _setNotice(currentL10n.workspaceSavedEncryptedWaitingToSync);
-    _automaticSync.scheduleEdit();
-    try {
-      await refreshSyncStatus();
-    } catch (_) {
-      _setNotice(currentL10n.theWorkspaceWasSavedEncryptedAnd);
-    }
-    if (activeVault?.id == targetVaultId &&
-        identical(_repository, repository)) {
-      notifyListeners();
-    }
-  }
+  ) => _workspaceTmux.clearReference(workspaceId, paneId);
 
   Future<void> deleteHost(HostRecord host) => _serializeGroupMutation(() async {
     _assertEditsAllowed(requireWritableVault: true);
@@ -9348,7 +6573,7 @@ class AppController extends ChangeNotifier
     if (dependants > 0) {
       throw FormatException(currentL10n.thisHostIsStillUsedAs(dependants));
     }
-    await _deleteRecord(host.id, 'host', cleanupAttachmentJobs: true);
+    await _deleteRecord(host.id, RecordKind.host);
   });
   Future<void> deleteCredential(CredentialRecord item) =>
       _serializeGroupMutation(() async {
@@ -9358,72 +6583,19 @@ class AppController extends ChangeNotifier
           throw StateError(currentL10n.chooseAVaultFirst);
         }
         final repository = _requireRepository();
-        final referenceSnapshot = await repository
-            .loadRecordsWithHeadRevisionSnapshot();
-        if (activeVault?.id != targetVaultId ||
-            !identical(_repository, repository)) {
-          throw StateError(currentL10n.theVaultWasSwitchedReopenThe2);
-        }
-        if (repository.unavailableRecordIds.isNotEmpty) {
-          throw FormatException(currentL10n.someLocalRecordsCouldntBeVerified4);
-        }
-        final catalog = credentialReferenceCatalog(
-          referenceSnapshot.records,
-        );
-        final targetRevisionId = referenceSnapshot.headRevisionIds[item.id];
-        if (!catalog.credentialsById.containsKey(item.id) ||
-            targetRevisionId == null) {
-          throw FormatException(currentL10n.thisSshCredentialNoLongerExists);
-        }
-        if (_revisionIds[item.id] != targetRevisionId) {
-          throw LocalRecordHeadChangedException(item.id);
-        }
-        final groupCount = catalog.groups
-            .where((group) => group.defaultCredentialId == item.id)
-            .length;
-        // Any protocol of a multi-protocol Host may use the credential.
-        final hostCount = catalog.hosts
-            .where(
-              (host) => host.endpoints.any(
-                (endpoint) => endpoint.credentialId == item.id,
-              ),
-            )
-            .length;
-        final snippetParameterCount = catalog.snippets
-            .expand((snippet) => snippet.parameters)
-            .where(
-              (parameter) =>
-                  parameter.type == SnippetParameterType.credentialSecret &&
-                  parameter.credentialId == item.id,
-            )
-            .length;
-        if (groupCount > 0 || hostCount > 0 || snippetParameterCount > 0) {
-          throw FormatException(
-            currentL10n.thisSshCredentialIsStillReferenced(
-              groupCount,
-              hostCount,
-              snippetParameterCount,
-            ),
-          );
-        }
-        await beforeVaultReferenceWriteForTesting?.call(
-          recordId: item.id,
-          operation: 'delete',
-        );
-        if (activeVault?.id != targetVaultId ||
-            !identical(_repository, repository)) {
-          throw StateError(currentL10n.theVaultWasSwitchedReopenThe2);
-        }
-        await _deleteRecord(
+        await _referenceWriter(
+          targetVaultId,
+          repository,
+        ).deleteCredential(item.id);
+        await _projectDeletedRecord(
           item.id,
-          'credential',
-          baseRevisionIdOverride: targetRevisionId,
-          expectedCachedHeadRevisionId: targetRevisionId,
-          expectedVaultHeadRevisionIds: referenceSnapshot.headRevisionIds,
+          RecordKind.credential,
+          targetVaultId,
+          repository,
         );
       });
   Future<void> deleteSnippet(SnippetRecord item) =>
-      _deleteRecord(item.id, 'snippet');
+      _deleteRecord(item.id, RecordKind.snippet);
   Future<void> deleteGroup(GroupRecord item) =>
       _serializeGroupMutation(() async {
         _assertEditsAllowed(requireWritableVault: true);
@@ -9435,53 +6607,7 @@ class AppController extends ChangeNotifier
           throw StateError(currentL10n.chooseAVaultFirst);
         }
         final repository = _requireRepository();
-        final referenceSnapshot = await repository
-            .loadRecordsWithHeadRevisionSnapshot();
-        if (activeVault?.id != targetVaultId ||
-            !identical(_repository, repository)) {
-          throw StateError(currentL10n.theVaultWasSwitchedReopenThe4);
-        }
-        if (repository.unavailableRecordIds.isNotEmpty) {
-          throw FormatException(currentL10n.someLocalRecordsCouldntBeVerified);
-        }
-        final currentRevisionId = referenceSnapshot.headRevisionIds[item.id];
-        if (currentRevisionId == null ||
-            _revisionIds[item.id] != currentRevisionId) {
-          throw LocalRecordHeadChangedException(item.id);
-        }
-        final catalog = credentialReferenceCatalog(
-          referenceSnapshot.records,
-        );
-        if (!catalog.groups.any((group) => group.id == item.id)) {
-          throw FormatException(currentL10n.thisGroupNoLongerExistsOr);
-        }
-        final hostCount = catalog.hosts
-            .where((host) => host.groupId == item.id)
-            .length;
-        final childCount = catalog.groups
-            .where((group) => group.id != item.id && group.parentId == item.id)
-            .length;
-        if (hostCount > 0 || childCount > 0) {
-          throw FormatException(
-            currentL10n.thisGroupIsStillReferencedBy(hostCount, childCount),
-          );
-        }
-        await beforeVaultReferenceWriteForTesting?.call(
-          recordId: item.id,
-          operation: 'delete',
-        );
-        if (activeVault?.id != targetVaultId ||
-            !identical(_repository, repository)) {
-          throw StateError(currentL10n.theVaultWasSwitchedReopenThe4);
-        }
-        await repository.saveRecord(
-          recordId: item.id,
-          plaintext: {'id': item.id, 'type': 'group', 'deleted': true},
-          baseRevisionId: currentRevisionId,
-          expectedCachedHeadRevisionId: currentRevisionId,
-          expectedVaultHeadRevisionIds: referenceSnapshot.headRevisionIds,
-          operation: 'delete',
-        );
+        await _referenceWriter(targetVaultId, repository).deleteGroup(item.id);
         if (activeVault?.id != targetVaultId ||
             !identical(_repository, repository)) {
           return;
@@ -9542,28 +6668,25 @@ class AppController extends ChangeNotifier
     }
   }
 
-  Future<void> _deleteRecord(
-    String id,
-    String type, {
-    bool cleanupAttachmentJobs = false,
-    String? baseRevisionIdOverride,
-    String? expectedCachedHeadRevisionId,
-    Map<String, String>? expectedVaultHeadRevisionIds,
-  }) async {
+  Future<void> _deleteRecord(String id, RecordKind kind) async {
     _assertEditsAllowed(requireWritableVault: true);
     final targetVaultId = activeVault?.id;
     if (targetVaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
     final repository = _requireRepository();
-    final base = _revisionIds[id];
-    await repository.saveRecord(
-      recordId: id,
-      plaintext: {'id': id, 'type': type, 'deleted': true},
-      baseRevisionId: baseRevisionIdOverride ?? base,
-      expectedCachedHeadRevisionId: expectedCachedHeadRevisionId,
-      expectedVaultHeadRevisionIds: expectedVaultHeadRevisionIds,
-      operation: 'delete',
-      cleanupAttachmentJobsOnDelete: cleanupAttachmentJobs,
+    await RecordWriteStore(repository).delete(
+      id,
+      kind,
+      baseRevisionId: _revisionIds[id],
     );
+    await _projectDeletedRecord(id, kind, targetVaultId, repository);
+  }
+
+  Future<void> _projectDeletedRecord(
+    String id,
+    RecordKind kind,
+    String targetVaultId,
+    SyncRepository repository,
+  ) async {
     if (activeVault?.id != targetVaultId) return;
     if (!identical(_repository, repository)) {
       await reloadRecords();
@@ -9573,15 +6696,14 @@ class AppController extends ChangeNotifier
     _recordsLoadGeneration++;
     _revisionIds.remove(id);
     hosts.removeWhere((item) => item.id == id);
-    if (type == 'host') unawaited(_cacheOfflineHosts());
+    if (kind == RecordKind.host) unawaited(_cacheOfflineHosts());
     _rebuildJumpHostRouteIssues();
     credentials.removeWhere((item) => item.id == id);
     groups.removeWhere((item) => item.id == id);
     _rebuildHostGroupReferenceIssues();
     snippets.removeWhere((item) => item.id == id);
     savedWorkspaces.removeWhere((item) => item.id == id);
-    _workspacePaneTerminalTabIds.remove(id);
-    if (activeSavedWorkspaceId == id) activeSavedWorkspaceId = null;
+    _workspacePanes.forget(id);
     _setNotice(currentL10n.theDeletionWasSavedAsAn);
     _automaticSync.scheduleEdit();
     try {
@@ -9702,119 +6824,24 @@ class AppController extends ChangeNotifier
     required RecordHistoryEntry version,
   }) async {
     _assertEditsAllowed(requireWritableVault: true);
-    final json = _restorableVersionContent(recordId, version);
-    if (json['type'] != 'host') {
-      return _sameAsCurrentRecord(recordId, json)
-          ? RecordRestoreOutcome.nothingToRestore
-          : RecordRestoreOutcome.unchanged;
-    }
-    final current = hosts.where((host) => host.id == recordId).firstOrNull;
-    if (current == null) {
-      throw StateError(currentL10n.recordHistoryRecordNoLongerExists);
-    }
-    final edited = HostRecord.fromJson(json);
-    final attachments = await _hostRestoreAttachments(current, edited);
-    var restored = mergeHostEditorChanges(
-      original: current,
-      edited: edited,
-      latest: current,
-      restoreVersion: true,
-    );
-    if (attachments == RecordRestoreOutcome.restored) {
-      final manifest = HostAttachmentService.withAttachmentsOf(
-        latest: restored.manifest,
-        version: edited.manifest,
+    return _versionRestore().run(recordId, version);
+  }
+
+  VersionRestore _versionRestore() => VersionRestore(
+    hosts: hosts,
+    credentials: credentials,
+    groups: groups,
+    snippets: snippets,
+    objectsAvailable: (version, alreadyReferenced) {
+      final vaultId = activeVault?.id;
+      if (vaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
+      return _hostAttachmentService().attachmentObjectsAvailable(
+        vaultId: vaultId,
+        version: version,
+        alreadyReferenced: alreadyReferenced,
       );
-      restored = restored.copyWith(
-        manifest: manifest,
-        clearManifest: manifest == null,
-      );
-    }
-    return canonicalJson(restored.toJson()) == canonicalJson(current.toJson())
-        ? _nothingToRestore(attachments)
-        : attachments;
-  }
-
-  RecordRestoreOutcome _nothingToRestore(RecordRestoreOutcome attachments) =>
-      attachments == RecordRestoreOutcome.keptCurrent
-      ? RecordRestoreOutcome.nothingToRestoreAttachmentsGone
-      : RecordRestoreOutcome.nothingToRestore;
-
-  /// Whether a credential, group or snippet version reads back as exactly
-  /// the record this device currently shows.
-  bool _sameAsCurrentRecord(String recordId, Map<String, dynamic> json) {
-    final (Map<String, Object?>? current, Map<String, Object?> restored) =
-        switch (json['type']) {
-          'credential' => (
-            credentials.where((item) => item.id == recordId).firstOrNull
-                ?.toJson(),
-            CredentialRecord.fromJson(json).toJson(),
-          ),
-          'group' => (
-            groups.where((item) => item.id == recordId).firstOrNull?.toJson(),
-            GroupRecord.fromJson(json).toJson(),
-          ),
-          'snippet' => (
-            snippets.where((item) => item.id == recordId).firstOrNull
-                ?.toJson(),
-            SnippetRecord.fromJson(json).toJson(),
-          ),
-          _ => throw StateError(
-            currentL10n.recordHistoryVersionCannotBeRestored,
-          ),
-        };
-    if (current == null) {
-      throw StateError(currentL10n.recordHistoryRecordNoLongerExists);
-    }
-    return canonicalJson(current) == canonicalJson(restored);
-  }
-
-  Map<String, dynamic> _restorableVersionContent(
-    String recordId,
-    RecordHistoryEntry version,
-  ) {
-    final plaintext = version.plaintext;
-    if (!version.verified ||
-        plaintext == null ||
-        version.deleted ||
-        plaintext['id'] != recordId) {
-      throw StateError(currentL10n.recordHistoryVersionCannotBeRestored);
-    }
-    return Map<String, dynamic>.from(plaintext);
-  }
-
-  /// Whether the attachments of [version] can replace those of [current].
-  ///
-  /// A new revision may only reference objects the server still has;
-  /// otherwise its push is refused with `409 OBJECT_REFERENCE_UNAVAILABLE`.
-  /// The server has no object metadata route, so every object the old
-  /// version references and the current one does not is probed with a
-  /// one-byte ranged read. A failure other than "not found" is rethrown and
-  /// nothing is restored, rather than guessing.
-  Future<RecordRestoreOutcome> _hostRestoreAttachments(
-    HostRecord current,
-    HostRecord version,
-  ) async {
-    if (HostAttachmentService.sameAttachments(
-      version.manifest,
-      current.manifest,
-    )) {
-      return RecordRestoreOutcome.unchanged;
-    }
-    final vaultId = activeVault?.id;
-    if (vaultId == null) throw StateError(currentL10n.chooseAVaultFirst);
-    final currentRefs = current.manifest?['object_refs'];
-    final available = await _hostAttachmentService().attachmentObjectsAvailable(
-      vaultId: vaultId,
-      version: version,
-      alreadyReferenced: {
-        if (currentRefs is List) ...currentRefs.whereType<String>(),
-      },
-    );
-    return available
-        ? RecordRestoreOutcome.restored
-        : RecordRestoreOutcome.keptCurrent;
-  }
+    },
+  );
 
   /// Saves the content of an older, verified version as a new update on top
   /// of the current head, through the same save path as an edit. The restore
@@ -9831,70 +6858,47 @@ class AppController extends ChangeNotifier
     required RecordHistoryEntry version,
   }) async {
     _assertEditsAllowed(requireWritableVault: true);
-    final json = _restorableVersionContent(recordId, version);
-    var outcome = RecordRestoreOutcome.unchanged;
-    switch (json['type']) {
-      case 'host':
-        final current = hosts
-            .where((host) => host.id == recordId)
-            .firstOrNull;
-        if (current == null) {
-          throw StateError(currentL10n.recordHistoryRecordNoLongerExists);
-        }
-        final edited = HostRecord.fromJson(json);
-        final vaultId = activeVault?.id;
-        outcome = await _hostRestoreAttachments(current, edited);
-        final restoreAttachments = outcome == RecordRestoreOutcome.restored;
-        try {
-          await _serializeGroupMutation(
-            () => _saveHostFromEditor(
-              original: current,
-              edited: edited,
-              restoreVersion: true,
-              restoreAttachments: restoreAttachments,
-            ),
-          );
-        } on _NothingToRestore {
-          return _nothingToRestore(outcome);
-        }
-        final saved = hosts.where((host) => host.id == recordId).firstOrNull;
-        if (restoreAttachments &&
-            saved != null &&
-            vaultId != null &&
-            activeVault?.id == vaultId) {
-          try {
-            await _hostAttachmentService().discardTransfersDroppedByRestore(
-              vaultId: vaultId,
-              previous: current,
-              restored: saved,
-            );
-          } on FormatException {
-            // The replaced manifest could not be parsed; it has no tasks to
-            // look up and the restore itself is already saved.
+    final vaultId = activeVault?.id;
+    final repository = _repository;
+    return _versionRestore().run(
+      recordId,
+      version,
+      writes: (
+        host: (edit) async {
+          final changed = await _serializeGroupMutation(() {
+            // The attachment probe and queue may both outlive this Vault.
+            if (activeVault?.id != vaultId ||
+                !identical(_repository, repository)) {
+              throw StateError(currentL10n.theVaultWasSwitchedReopenThe);
+            }
+            return _writeHostEdit(edit);
+          });
+          if (!changed) return false;
+          final saved = hosts.where((host) => host.id == recordId).firstOrNull;
+          if (edit.restoreAttachments &&
+              saved != null &&
+              vaultId != null &&
+              activeVault?.id == vaultId &&
+              identical(_repository, repository)) {
+            try {
+              await _hostAttachmentService().discardTransfersDroppedByRestore(
+                vaultId: vaultId,
+                previous: edit.original,
+                restored: saved,
+              );
+            } on FormatException {
+              // A malformed previous manifest has no tasks to resolve.
+            }
+            // A transfer task may have held back the first sync attempt.
+            _automaticSync.scheduleEdit();
           }
-          // The first sync attempt may have found the record held back by a
-          // transfer task that is gone now.
-          _automaticSync.scheduleEdit();
-        }
-      case 'credential':
-        if (_sameAsCurrentRecord(recordId, json)) {
-          return RecordRestoreOutcome.nothingToRestore;
-        }
-        await saveCredential(CredentialRecord.fromJson(json));
-      case 'group':
-        if (_sameAsCurrentRecord(recordId, json)) {
-          return RecordRestoreOutcome.nothingToRestore;
-        }
-        await saveGroup(GroupRecord.fromJson(json));
-      case 'snippet':
-        if (_sameAsCurrentRecord(recordId, json)) {
-          return RecordRestoreOutcome.nothingToRestore;
-        }
-        await saveSnippet(SnippetRecord.fromJson(json));
-      default:
-        throw StateError(currentL10n.recordHistoryVersionCannotBeRestored);
-    }
-    return outcome;
+          return true;
+        },
+        credential: saveCredential,
+        group: saveGroup,
+        snippet: saveSnippet,
+      ),
+    );
   }
 
   /// Changes future-purge consent for exactly the selected tombstone.
@@ -9905,14 +6909,7 @@ class AppController extends ChangeNotifier
     required bool enabled,
   }) => _serializeGroupMutation(() async {
     _assertEditsAllowed(requireWritableVault: true);
-    final targetVault = activeVault;
-    if (targetVault == null) throw StateError(currentL10n.chooseAVaultFirst);
-    if (targetVault.role != 'owner') {
-      throw StateError(currentL10n.onlyTheCurrentVaultOwnerCan);
-    }
-    if (targetVault.status != 'active' || !targetVault.canWrite) {
-      throw StateError(currentL10n.theCurrentVaultIsReadOnly4);
-    }
+    final targetVault = RecycleBinPolicy.requireOwner(activeVault, purge: false);
 
     final repository = _requireRepository();
     if (repository.vaultId != targetVault.id) {
@@ -9945,26 +6942,8 @@ class AppController extends ChangeNotifier
     RecycleBinRecord entry,
   ) => _serializeGroupMutation(() async {
     _assertEditsAllowed(requireWritableVault: true);
-    final targetVault = activeVault;
-    if (targetVault == null) throw StateError(currentL10n.chooseAVaultFirst);
-    if (targetVault.role != 'owner') {
-      throw StateError(currentL10n.onlyTheCurrentVaultOwnerCan2);
-    }
-    if (targetVault.status != 'active' || !targetVault.canWrite) {
-      throw StateError(currentL10n.theCurrentVaultIsReadOnly5);
-    }
-    final restoreUntil = entry.restoreUntil;
-    if (restoreUntil == null) {
-      throw StateError(currentL10n.theServerDidntProvideAVerifiable);
-    }
-    if (DateTime.now().toUtc().isBefore(restoreUntil.toUtc())) {
-      throw ApiException(
-        statusCode: 409,
-        code: 'RECORD_PURGE_NOT_DUE',
-        message: currentL10n.theServerRestorePeriodHasNot,
-        details: {'restore_until': restoreUntil.toUtc().toIso8601String()},
-      );
-    }
+    final targetVault = RecycleBinPolicy.requireOwner(activeVault, purge: true);
+    RecycleBinPolicy.requireDue(entry.restoreUntil, now: DateTime.now());
 
     final repository = _requireRepository();
     if (repository.vaultId != targetVault.id) {
@@ -10038,14 +7017,7 @@ class AppController extends ChangeNotifier
         if (repository.vaultId != targetVaultId) {
           throw StateError(currentL10n.theVaultWasSwitchedReopenThe3);
         }
-        await repository.restoreRecycleBinRecord(
-          recordId: entry.recordId,
-          expectedTombstoneRevisionId: entry.tombstoneRevisionId,
-          expectedPreviousRevisionId:
-              entry.previousRevisionId ??
-              (throw StateError(currentL10n.thisRecordHasNoHistoricalVersion)),
-          validateReferences: _validateRecycleBinRestoreReferences,
-        );
+        await RecycleBinPolicy.restore(repository, entry);
         if (activeVault?.id != targetVaultId ||
             !identical(_repository, repository)) {
           return;
@@ -10078,84 +7050,6 @@ class AppController extends ChangeNotifier
           notifyListeners();
         }
       });
-
-  String? _validateRecycleBinRestoreReferences(
-    Map<String, Object?> candidate,
-    List<Map<String, dynamic>> currentRecords,
-  ) {
-    final type = candidate['type'];
-    final hosts = currentRecords
-        .where((record) => record['type'] == RecordKind.host.name)
-        .map((record) => HostRecord.fromJson(record))
-        .toList(growable: false);
-    final groups = currentRecords
-        .where((record) => record['type'] == RecordKind.group.name)
-        .map((record) => GroupRecord.fromJson(record))
-        .toList(growable: false);
-    final credentials = currentRecords
-        .where((record) => record['type'] == RecordKind.credential.name)
-        .map((record) => CredentialRecord.fromJson(record))
-        .toList(growable: false);
-    switch (type) {
-      case 'host':
-        final host = HostRecord.fromJson(Map<String, dynamic>.from(candidate));
-        return host.validate() ??
-            hostGraph.validateHost(
-              host,
-              hosts: hosts,
-              groups: groups,
-              credentials: credentials,
-            );
-      case 'group':
-        final group = GroupRecord.fromJson(
-          Map<String, dynamic>.from(candidate),
-        );
-        return hostGraph.validateGroup(
-          group,
-          groups: groups,
-          credentialIds: credentials.map((item) => item.id).toSet(),
-        );
-      case 'snippet':
-        final snippet = SnippetRecord.fromJson(
-          Map<String, dynamic>.from(candidate),
-        );
-        final credentialIds = credentials.map((item) => item.id).toSet();
-        if (snippet.parameters.any(
-          (parameter) =>
-              parameter.credentialId != null &&
-              !credentialIds.contains(parameter.credentialId),
-        )) {
-          return currentL10n.thisSnippetReferencesACredentialThat;
-        }
-        return null;
-      case 'workspace':
-        final workspace = WorkspaceRecord.fromJson(
-          Map<String, dynamic>.from(candidate),
-        );
-        final hostIds = hosts.map((host) => host.id).toSet();
-        if (workspace.hostRefs.any((hostId) => !hostIds.contains(hostId))) {
-          return currentL10n.thisWorkspaceReferencesAHostThat;
-        }
-        return null;
-      case 'credential':
-        CredentialRecord.fromJson(Map<String, dynamic>.from(candidate));
-        return null;
-      case 'knownHost':
-        KnownHostRecord.fromJson(Map<String, dynamic>.from(candidate));
-        return null;
-      case 'preference':
-        VaultPreferenceRecord.fromJson(Map<String, dynamic>.from(candidate));
-        return null;
-      case 'shellHistory':
-        ShellHistoryRecord.fromJson(Map<String, dynamic>.from(candidate));
-        return null;
-      case VaultWallpaperRecord.recordType:
-        VaultWallpaperRecord.fromJson(Map<String, dynamic>.from(candidate));
-        return null;
-      default:
-        return currentL10n.thisRecordTypeCannotBeRestored;
-    }
-  }
 
   LockedSyncReceiver? get lockedSyncReceiverForTesting =>
       _lockedReceive.receiver;
@@ -10711,7 +7605,7 @@ class AppController extends ChangeNotifier
     if (usingCachedWorkspace) return;
     unawaited(remoteAccess.start());
     _mobilePush.reconcile();
-    _startDeviceActivity();
+    _deviceActivity.start();
     if (_controllerDisposed || _lockedReceive.unlocking) {
       _syncHints.stop();
       return;
@@ -10743,105 +7637,23 @@ class AppController extends ChangeNotifier
     );
   }
 
-  void _startDeviceActivity() {
-    final client = api;
-    if (client == null ||
-        session == null ||
-        stage != ClientStage.workspace ||
-        _controllerDisposed ||
-        instance?.capabilities.contains('device_activity') != true) {
-      _stopDeviceActivity();
-      return;
-    }
-    if (identical(_deviceActivityClient, client)) return;
-    _stopDeviceActivity();
-    _deviceActivityClient = client;
-    void report() {
-      if (_deviceActivityReport != null) return;
+  late final _deviceActivity = DeviceActivity(
+    current: () {
+      final client = api;
       final auth = session;
-      if (auth == null ||
-          !identical(api, client) ||
-          stage != ClientStage.workspace) {
-        _stopDeviceActivity();
-        return;
+      if (client == null ||
+          auth == null ||
+          stage != ClientStage.workspace ||
+          _controllerDisposed ||
+          instance?.capabilities.contains('device_activity') != true) {
+        return null;
       }
-      final flight = _reportDeviceActivity(client, auth);
-      _deviceActivityReport = flight;
-      unawaited(
-        flight.whenComplete(() {
-          if (identical(_deviceActivityReport, flight)) {
-            _deviceActivityReport = null;
-          }
-        }),
-      );
-    }
-
-    report();
-    _deviceActivityTimer = Timer.periodic(
-      const Duration(seconds: 15),
-      (_) => report(),
-    );
-  }
-
-  Future<void> _reportDeviceActivity(
-    ApiClient client,
-    AuthSession auth, {
-    bool rename = false,
-  }) async {
-    // The authenticated control socket reports device activity itself (I25),
-    // but only in its hello: a rename while it is up is reported here.
-    if (remoteAccess.controlAuthenticated && !rename) return;
-    bool isCurrent() =>
-        identical(api, client) &&
-        identical(_deviceActivityClient, client) &&
-        identical(session, auth);
-
-    try {
-      final reported = await deviceActivityPayload();
-      // The Remote Access device name (Settings), as the control hello
-      // reports it, so requesters' labels never fall back to the OS name
-      // while the socket is down (design §12). The server keeps no name
-      // reported by a browser.
-      final name = kIsWeb ? null : remoteAccess.activityDeviceName;
-      final payload = {...reported, 'device_name': ?name};
-      if (isCurrent()) await client.reportDeviceActivity(payload);
-    } on ApiException catch (error) {
-      if (isCurrent() && error.rejectsSession) {
-        // Access tokens also expire normally. The coordinated refresh closes
-        // this workspace only when the server rejects its login session.
-        await _refreshSessionForSyncHint();
-      }
-    } catch (_) {
-      // An offline client will retry at the next heartbeat.
-    }
-  }
-
-  /// The Remote Access device name last seen, to report a rename at once.
-  String? _activityDeviceName;
-
-  void _onRemoteAccessDeviceNameChanged() {
-    final name = remoteAccess.activityDeviceName;
-    final previous = _activityDeviceName;
-    _activityDeviceName = name;
-    if (previous == null || name == null || previous == name) return;
-    final client = _deviceActivityClient;
-    final auth = session;
-    if (client == null || auth == null || !identical(api, client)) return;
-    final pending = _deviceActivityReport;
-    unawaited(() async {
-      // After a report still in flight, so the new name is the last one.
-      await pending;
-      if (!identical(_deviceActivityClient, client)) return;
-      await _reportDeviceActivity(client, auth, rename: true);
-    }());
-  }
-
-  void _stopDeviceActivity() {
-    _deviceActivityTimer?.cancel();
-    _deviceActivityTimer = null;
-    _deviceActivityClient = null;
-    _deviceActivityReport = null;
-  }
+      return (client: client, auth: auth);
+    },
+    controlAuthenticated: () => remoteAccess.controlAuthenticated,
+    deviceName: () => remoteAccess.activityDeviceName,
+    refreshSession: _refreshSessionForSyncHint,
+  );
 
   late final _hintDispatcher = SyncHintDispatcher(
     inWorkspace: () => authenticated && stage == ClientStage.workspace,
@@ -10857,7 +7669,7 @@ class AppController extends ChangeNotifier
     reloadMembership: _reloadVaultsForMembershipHint,
     restartSubscriptions: () {
       _startSyncHints();
-      _startVaultPresenceHeartbeats();
+      _presence.start();
     },
     requestSync: _automaticSync.hintReceived,
     onReplayError: (error) {
@@ -10974,7 +7786,7 @@ class AppController extends ChangeNotifier
       await _loadVaults(auth, preferredVaultId: previousActive?.id);
       _traceSafeTeamLifecycle('reload.load.done');
       if (!loadScopeIsCurrent()) return;
-    } on _VaultLoadSuperseded {
+    } on VaultLoadSuperseded {
       _traceSafeTeamLifecycle('reload.load.superseded');
       return;
     } on ApiException {
@@ -11042,15 +7854,7 @@ class AppController extends ChangeNotifier
       if (!heldBuffers.contains(key)) key.fillRange(0, key.length, 0);
     }
     _repository?.authorizeStaleOutboxRewrapAfterMembershipRefresh();
-    final stagedWorkspaceIdBeforeRefresh = activeSavedWorkspaceId;
-    final stagedWorkspaceSelectionGeneration =
-        _stagedWorkspaceSelectionGeneration;
-    final stagedPaneTabIdsBeforeRefresh = stagedWorkspaceIdBeforeRefresh == null
-        ? const <String, String>{}
-        : Map<String, String>.of(
-            _workspacePaneTerminalTabIds[stagedWorkspaceIdBeforeRefresh] ??
-                const <String, String>{},
-          );
+    final stagedWorkspace = _workspacePanes.capture();
     // The projection reset drops the selected host; the reload below brings
     // the same Vault's records back, so the selection follows the host id.
     final selectedHostIdBeforeRefresh = selectedHost?.id;
@@ -11069,12 +7873,7 @@ class AppController extends ChangeNotifier
             .where((host) => host.id == selectedHostIdBeforeRefresh)
             .firstOrNull;
       }
-      _restoreStagedWorkspaceAfterMembershipRefresh(
-        workspaceId: stagedWorkspaceIdBeforeRefresh,
-        paneTabIds: stagedPaneTabIdsBeforeRefresh,
-        selectionGeneration: stagedWorkspaceSelectionGeneration,
-        previousVaultId: previousActive?.id,
-      );
+      _workspacePanes.restore(stagedWorkspace, previousActive?.id);
       _traceSafeTeamLifecycle('reload.status.start');
       await refreshSyncStatus(keepStatus: syncStatus == 'syncing');
       _traceSafeTeamLifecycle('reload.status.done');
@@ -11086,55 +7885,6 @@ class AppController extends ChangeNotifier
       // its device roster. Keep the Devices page's Vault-scoped readiness
       // view current after the replacement has finished.
       await refreshVaultDeviceRows(background: true);
-    }
-  }
-
-  void _restoreStagedWorkspaceAfterMembershipRefresh({
-    required String? workspaceId,
-    required Map<String, String> paneTabIds,
-    required int selectionGeneration,
-    required String? previousVaultId,
-  }) {
-    if (workspaceId == null ||
-        previousVaultId == null ||
-        activeVault?.id != previousVaultId ||
-        _stagedWorkspaceSelectionGeneration != selectionGeneration ||
-        (activeSavedWorkspaceId != null &&
-            activeSavedWorkspaceId != workspaceId)) {
-      return;
-    }
-    final workspace = savedWorkspaces
-        .where((item) => item.id == workspaceId)
-        .firstOrNull;
-    if (workspace == null) return;
-
-    // Membership refresh replaces the encrypted Vault projection, but it
-    // does not close already-authenticated SSH tabs. Rebind only the exact
-    // pane IDs and still-open tab IDs from that in-memory runtime mapping;
-    // never infer a replacement by Host label or endpoint.
-    final paneHostIds = {
-      for (final pane in workspace.panes) pane.paneId: pane.hostId,
-    };
-    final currentBindings =
-        _workspacePaneTerminalTabIds[workspaceId] ?? const <String, String>{};
-    final candidateBindings = <String, String>{
-      ...paneTabIds,
-      ...currentBindings,
-    };
-    final validBindings = <String, String>{};
-    for (final entry in candidateBindings.entries) {
-      if (paneHostIds[entry.key] == null) continue;
-      final tab = _terminalTabs[entry.value];
-      if (tab == null || tab.closed || tab.host?.id != paneHostIds[entry.key]) {
-        continue;
-      }
-      validBindings[entry.key] = entry.value;
-    }
-    activeSavedWorkspaceId = workspaceId;
-    if (validBindings.isEmpty) {
-      _workspacePaneTerminalTabIds.remove(workspaceId);
-    } else {
-      _workspacePaneTerminalTabIds[workspaceId] = validBindings;
     }
   }
 
@@ -11901,7 +8651,7 @@ class AppController extends ChangeNotifier
     try {
       final client = _requireApi();
       final auth = session;
-      await _deviceActivityReport;
+      await _deviceActivity.pending;
       if (!identical(api, client) || (auth != null && session == null)) return;
       final rows = await client.devices();
       if (!identical(api, client) ||
@@ -12068,165 +8818,18 @@ class AppController extends ChangeNotifier
     await refreshVaultPresence(vaultId: selectedVaultId);
   }
 
-  Future<void> refreshVaultPresence({String? vaultId}) async {
-    await _refreshVaultPresence(vaultId: vaultId, renewLease: true);
-  }
+  Future<void> refreshVaultPresence({String? vaultId}) =>
+      _presence.refresh(vaultId: vaultId, renewLease: true);
 
-  /// Refreshes only the minimal online-device snapshot, without touching the
-  /// Vault member ACL or extending this profile's lease.
-  Future<void> refreshVaultPresenceList({String? vaultId}) async {
-    await _refreshVaultPresence(vaultId: vaultId, renewLease: false);
-  }
-
-  Future<void> _refreshVaultPresence({
-    String? vaultId,
-    required bool renewLease,
-  }) async {
-    final selectedVaultId = vaultId ?? activeVault?.id;
-    if (selectedVaultId == null || selectedVaultId.isEmpty) {
-      throw StateError(currentL10n.chooseAVaultFirst);
-    }
-
-    final existingRequest = _vaultPresenceRefreshRequests[selectedVaultId];
-    if (existingRequest != null) {
-      await existingRequest;
-      return;
-    }
-
-    final requestGeneration = ++_vaultPresenceRequestGeneration;
-    if (activeVault?.id == selectedVaultId) {
-      vaultPresenceLoading = true;
-      vaultPresenceError = null;
-      notifyListeners();
-    }
-
-    final request = _fetchVaultPresence(
-      selectedVaultId,
-      requestGeneration: requestGeneration,
-      renewLease: renewLease,
-    );
-    _vaultPresenceRefreshRequests[selectedVaultId] = request;
-    try {
-      await request;
-    } finally {
-      if (identical(_vaultPresenceRefreshRequests[selectedVaultId], request)) {
-        _vaultPresenceRefreshRequests.remove(selectedVaultId);
-      }
-    }
-  }
-
-  Future<void> _fetchVaultPresence(
-    String vaultId, {
-    required int requestGeneration,
-    required bool renewLease,
-  }) async {
-    try {
-      if (renewLease && _claimVaultPresenceBeat(vaultId)) {
-        try {
-          // Members refreshes renew this profile before reading. A recent
-          // heartbeat is a fixed 429; its existing lease remains visible, so
-          // continue with GET instead of suppressing the member snapshot.
-          await _requireApi().heartbeatVaultPresence(vaultId);
-        } on ApiException catch (error) {
-          if (error.statusCode != 429 ||
-              error.code != 'PRESENCE_HEARTBEAT_RATE_LIMITED') {
-            rethrow;
-          }
-        }
-      }
-      final snapshot = await _requireApi().vaultPresence(vaultId);
-      if (requestGeneration == _vaultPresenceRequestGeneration &&
-          activeVault?.id == vaultId) {
-        vaultPresenceDevices = snapshot.devices;
-        vaultPresenceError = null;
-      }
-    } catch (error) {
-      if (requestGeneration == _vaultPresenceRequestGeneration &&
-          activeVault?.id == vaultId) {
-        vaultPresenceError = friendlyError(error);
-      }
-    } finally {
-      if (requestGeneration == _vaultPresenceRequestGeneration &&
-          activeVault?.id == vaultId) {
-        vaultPresenceLoading = false;
-        notifyListeners();
-      }
-    }
-  }
-
-  void _startVaultPresenceHeartbeats() {
-    _vaultPresenceHeartbeatTimer?.cancel();
-    _vaultPresenceHeartbeatTimer = null;
-    final selectedVaultId = activeVault?.id;
-    if (selectedVaultId == null ||
-        !authenticated ||
-        stage != ClientStage.workspace) {
-      return;
-    }
-    if (_claimVaultPresenceBeat(selectedVaultId)) {
-      unawaited(_sendVaultPresenceHeartbeat(selectedVaultId));
-    }
-    _vaultPresenceHeartbeatTimer = Timer.periodic(
-      vaultPresenceHeartbeatIntervalForTesting,
-      (_) {
-        final currentVaultId = activeVault?.id;
-        if (currentVaultId == null ||
-            !authenticated ||
-            stage != ClientStage.workspace) {
-          return;
-        }
-        _claimVaultPresenceBeat(currentVaultId, force: true);
-        unawaited(_sendVaultPresenceHeartbeat(currentVaultId));
-      },
-    );
-  }
+  /// Poll the directory without renewing the device's lease.
+  Future<void> refreshVaultPresenceList({String? vaultId}) =>
+      _presence.refresh(vaultId: vaultId, renewLease: false);
 
   @visibleForTesting
-  void startVaultPresenceHeartbeatsForTesting() =>
-      _startVaultPresenceHeartbeats();
+  void startVaultPresenceHeartbeatsForTesting() => _presence.start();
 
   @visibleForTesting
-  void stopVaultPresenceHeartbeatsForTesting() =>
-      _stopVaultPresenceHeartbeats(clearState: true);
-
-  /// Whether a heartbeat for [vaultId] may go out now; records it if so.
-  /// The server rejects a second heartbeat of the same session within 5 s.
-  bool _claimVaultPresenceBeat(String vaultId, {bool force = false}) {
-    final last = _lastVaultPresenceBeat;
-    final now = DateTime.now();
-    if (!force &&
-        last != null &&
-        last.vaultId == vaultId &&
-        identical(last.session, session) &&
-        now.difference(last.at) < const Duration(seconds: 5)) {
-      return false;
-    }
-    _lastVaultPresenceBeat = (vaultId: vaultId, session: session, at: now);
-    return true;
-  }
-
-  Future<void> _sendVaultPresenceHeartbeat(String vaultId) async {
-    try {
-      await _requireApi().heartbeatVaultPresence(vaultId);
-    } catch (_) {
-      // The lease naturally expires after 90 seconds when a client is offline
-      // or cannot reach the server; a later heartbeat reestablishes it.
-    }
-  }
-
-  void _stopVaultPresenceHeartbeats({bool clearState = false}) {
-    _vaultPresenceHeartbeatTimer?.cancel();
-    _vaultPresenceHeartbeatTimer = null;
-    _vaultPresenceRequestGeneration++;
-    // Do not let a request from the previous Vault selection satisfy a later
-    // refresh if the user switches away and back before that request returns.
-    _vaultPresenceRefreshRequests.clear();
-    if (clearState) {
-      vaultPresenceDevices = [];
-      vaultPresenceLoading = false;
-      vaultPresenceError = null;
-    }
-  }
+  void stopVaultPresenceHeartbeatsForTesting() => _presence.stop(clearState: true);
 
   String exportVaultShareRequest() {
     final currentIdentity = identity;
@@ -13218,8 +9821,9 @@ class AppController extends ChangeNotifier
       }
     } finally {
       _traceSafeTeamLifecycle('rotation.finally.start');
-      if (nextVaultKey != null)
+      if (nextVaultKey != null) {
         nextVaultKey.fillRange(0, nextVaultKey.length, 0);
+      }
       final deferredSyncHint = _hintDispatcher.takeDeferred();
       _vaultMembershipChangeActive = false;
       vaultMembershipBusy = false;
@@ -13365,7 +9969,7 @@ class AppController extends ChangeNotifier
       'format': 'atermius-device-enrollment-v1',
       'account_id': accountId,
       'device': proof,
-      if (capabilityReport != null) 'capability_report': capabilityReport,
+      'capability_report': ?capabilityReport,
     };
     pending.dispose();
     return const JsonEncoder.withIndent('  ').convert(enrollment);
@@ -13464,7 +10068,7 @@ class AppController extends ChangeNotifier
     }
     await _requireApi().registerDevice({
       'device': device,
-      if (capabilityReport != null) 'capability_report': capabilityReport,
+      'capability_report': ?capabilityReport,
       'approver_device_id': identity!.deviceId,
       'certificate_signature': encodeBase64Url(certificate),
       'vault_key_envelopes': envelopes,
@@ -13474,7 +10078,7 @@ class AppController extends ChangeNotifier
       'format': 'atermius-device-approval-v1',
       'account_id': accountId,
       'device': device,
-      if (capabilityReport != null) 'capability_report': capabilityReport,
+      'capability_report': ?capabilityReport,
       'approver_device_id': identity!.deviceId,
       'certificate_signature': encodeBase64Url(certificate),
       'vault_key_envelopes': envelopes,
@@ -13687,8 +10291,8 @@ class AppController extends ChangeNotifier
       (api) => api.post('/api/v1/auth/cli-device/approve', {
         'login_id': loginId,
         'user_code': code,
-        if (enrollment != null) 'enrollment': enrollment,
-        if (bundle != null) 'cli_bundle': bundle,
+        'enrollment': ?enrollment,
+        'cli_bundle': ?bundle,
       }),
       allowLockedWorkspace: encryptionPublicKey == null,
     );
@@ -13787,22 +10391,11 @@ class AppController extends ChangeNotifier
     if (!authenticated || currentAccount == null || currentIdentity == null) {
       throw StateError(currentL10n.signInAndUnlockTheSync);
     }
-    if (name.trim().isEmpty) {
-      throw FormatException(currentL10n.enterANameForTheNew);
-    }
-    final material = await crypto.createInitialVault(
+    return VaultMigration(crypto).prepare(
       accountId: currentAccount.accountId,
-      name: name.trim(),
       identity: currentIdentity,
+      name: name,
     );
-    try {
-      return (
-        vaultId: material.vaultId,
-        payloadJson: canonicalJson(material.payload),
-      );
-    } finally {
-      material.vaultKey.fillRange(0, material.vaultKey.length, 0);
-    }
   }
 
   /// Ensures a staged new-Vault payload exists on the server. If the create
@@ -13827,54 +10420,12 @@ class AppController extends ChangeNotifier
         currentIdentity == null) {
       throw StateError(currentL10n.signInAndUnlockTheSync);
     }
-    final decoded = jsonDecode(payloadJson);
-    if (decoded is! Map || decoded.keys.any((key) => key is! String)) {
-      throw FormatException(currentL10n.theStagedVaultCreationDataHas);
-    }
-    final payload = Map<String, Object?>.from(decoded);
-    if (payload['vault_id'] != vaultId ||
-        payload['key_epoch'] != 1 ||
-        payload['membership_version'] != 1 ||
-        payload['name_envelope'] is! Map ||
-        payload['key_envelope'] is! Map ||
-        payload['membership'] is! Map) {
-      throw FormatException(currentL10n.theStagedVaultCreationDataDoesnt);
-    }
-    final client = _requireApi();
-    var exists = await _matchesStagedMigrationVault(client, vaultId, payload);
-    if (!exists) {
-      try {
-        final response = await client.createVault(payload);
-        if (response['vault_id'] != vaultId) {
-          throw FormatException(
-            currentL10n.theServerReturnedADifferentMigration,
-          );
-        }
-      } on FormatException {
-        rethrow;
-      } on Object catch (createError, stackTrace) {
-        // POST can commit even when its response is lost. Reconcile against
-        // the exact signed creation material before deciding whether a retry
-        // is safe. A missing Vault leaves the journal resumable; a mismatch
-        // fails closed and is never overwritten.
-        try {
-          exists = await _matchesStagedMigrationVault(client, vaultId, payload);
-        } on FormatException {
-          rethrow;
-        } on Object {
-          throw StateError(currentL10n.theVaultCreationResultCantBe);
-        }
-        if (!exists) Error.throwWithStackTrace(createError, stackTrace);
-      }
-    }
-
-    if (!exists) {
-      exists = await _matchesStagedMigrationVault(client, vaultId, payload);
-      if (!exists) {
-        throw StateError(currentL10n.vaultCreationReturnedSuccessButThe);
-      }
-    }
-
+    await VaultMigration(crypto).ensureCreated(
+      client: _requireApi(),
+      vaultId: vaultId,
+      payloadJson: payloadJson,
+      deviceId: () => identity?.deviceId,
+    );
     await _loadVaults(currentSession);
     final verified = _vaultDescriptors
         .where((item) => item.id == vaultId)
@@ -13889,102 +10440,6 @@ class AppController extends ChangeNotifier
     if (activeVault?.id != vaultId || _repository?.vaultId != vaultId) {
       throw StateError(currentL10n.theMigrationDestinationVaultCouldntBe2);
     }
-  }
-
-  Future<bool> _matchesStagedMigrationVault(
-    ApiClient client,
-    String vaultId,
-    Map<String, Object?> payload,
-  ) async {
-    final listed = await client.vaults();
-    final matches = listed.where((item) => item.id == vaultId).toList();
-    if (matches.isEmpty) return false;
-    if (matches.length != 1) {
-      throw FormatException(
-        currentL10n.theServerReturnedDuplicateMigrationDestination,
-      );
-    }
-    final descriptor = matches.single;
-    if (descriptor.status != 'active' ||
-        descriptor.role != 'owner' ||
-        !descriptor.canWrite ||
-        canonicalJson(descriptor.encryptedDisplayNameEnvelope) !=
-            canonicalJson(payload['name_envelope'])) {
-      throw FormatException(currentL10n.aVaultWithThisIdAlready);
-    }
-
-    final expectedKey = Map<String, dynamic>.from(
-      payload['key_envelope']! as Map,
-    );
-    final matchingKeyEnvelopes = descriptor.keyEnvelopes.where((envelope) {
-      for (final field in const [
-        'recipient_device_id',
-        'key_epoch',
-        'membership_version',
-        'envelope',
-        'signature',
-      ]) {
-        if (canonicalJson(envelope[field]) !=
-            canonicalJson(expectedKey[field])) {
-          return false;
-        }
-      }
-      return true;
-    });
-    if (!matchingKeyEnvelopes.any(
-      (envelope) => envelope['recipient_device_id'] == identity?.deviceId,
-    )) {
-      throw FormatException(currentL10n.theServerVaultKeyEnvelopeDoesnt);
-    }
-
-    final membershipResponse = await client.membership(vaultId);
-    final rawManifests = membershipResponse['manifests'];
-    if (rawManifests is! List ||
-        rawManifests.isEmpty ||
-        rawManifests.first is! Map) {
-      throw FormatException(currentL10n.theMigrationDestinationVaultIsMissing);
-    }
-    final serverMembership = Map<String, dynamic>.from(
-      rawManifests.first as Map,
-    );
-    if (serverMembership['membership_version'] != 1) {
-      throw FormatException(currentL10n.theServerMembershipChainBelongsTo);
-    }
-    final expectedMembership = Map<String, dynamic>.from(
-      payload['membership']! as Map,
-    );
-    final expectedManifestBody = expectedMembership['manifest'];
-    final rawServerRecord = serverMembership['manifest'];
-    if (expectedManifestBody is! Map ||
-        expectedManifestBody.keys.any((key) => key is! String) ||
-        rawServerRecord is! Map ||
-        rawServerRecord.keys.any((key) => key is! String)) {
-      throw FormatException(currentL10n.theServersInitialVaultMembershipRecord);
-    }
-    // The membership API wraps each signed record in a page row whose
-    // `manifest` field is itself the signed wrapper. Compare that complete
-    // inner record with the durably staged creation material; comparing the
-    // outer `manifest` map directly to the raw body rejects every new Vault.
-    final expectedSignedRecord = <String, Object?>{
-      'vault_id': vaultId,
-      'membership_version': expectedMembership['membership_version'],
-      'previous_digest': expectedMembership['previous_digest'],
-      'manifest': expectedManifestBody,
-      'signature': expectedMembership['signature'],
-    };
-    final actualSignedRecord = Map<String, Object?>.from(rawServerRecord);
-    if (serverMembership['membership_version'] !=
-            expectedMembership['membership_version'] ||
-        serverMembership['previous_digest'] !=
-            expectedMembership['previous_digest'] ||
-        serverMembership['signature'] != expectedMembership['signature'] ||
-        serverMembership['signer_device_id'] !=
-            expectedManifestBody['signer_device_id'] ||
-        canonicalJson(actualSignedRecord) !=
-            canonicalJson(expectedSignedRecord)) {
-      throw FormatException(currentL10n.theServerVaultMembershipChainDoesnt);
-    }
-    return true;
   }
 
   /// Encrypts one local business record under the active migration target
@@ -14073,74 +10528,31 @@ class AppController extends ChangeNotifier
         authScopeToken == auth &&
         account?.accountId == currentAccount.accountId &&
         identity?.deviceId == currentIdentity.deviceId;
-    final material = await crypto.createInitialVault(
+    return VaultLifecycle(crypto).create(
+      name: name,
       accountId: currentAccount.accountId,
-      name: name.trim(),
       identity: currentIdentity,
-    );
-    void wipe() => material.vaultKey.fillRange(0, material.vaultKey.length, 0);
-    if (!sessionIsCurrent()) {
-      wipe();
-      throw const OperationScopeEndedException(serverCommitted: false);
-    }
-    try {
-      await client.createVault(material.payload);
-    } catch (_) {
-      wipe();
-      rethrow;
-    }
-    if (!sessionIsCurrent()) {
-      wipe();
-      throw const OperationScopeEndedException(serverCommitted: true);
-    }
-    final payload = material.payload;
-    final descriptor = VaultDescriptor(
-      id: material.vaultId,
-      role: 'owner',
-      activeKeyEpoch: '1',
-      membershipVersion: '1',
-      encryptedDisplayNameEnvelope: Map<String, dynamic>.from(
-        payload['name_envelope'] as Map,
-      ),
-      keyEnvelopes: [Map<String, dynamic>.from(payload['key_envelope'] as Map)],
-    );
-    _vaultKeys[material.vaultId] = material.vaultKey;
-    _vaultEpochKeys[material.vaultId] = {
-      _vaultVersionKey('1', '1'): material.vaultKey,
-    };
-    _knownNames[material.vaultId] = name.trim();
-    _verifiedVaults = {
-      ..._verifiedVaults,
-      descriptor.id: CachedVault(
-        descriptor,
-        [
-          {
-            'device_id': currentIdentity.deviceId,
-            'user_id': currentAccount.accountId,
-            'signing_public_key': encodeBase64Url(
-              currentIdentity.signing.publicKey,
-            ),
-          },
-        ],
-        [
-          {
-            ...Map<String, dynamic>.from(payload['membership'] as Map),
-            'signer_device_id': currentIdentity.deviceId,
-          },
-        ],
-      ),
-    };
-    _vaultDescriptors = [..._vaultDescriptors, descriptor];
-    unawaited(_refreshRecoveryContextsAndUpload());
-    _setNotice(currentL10n.vaultCreatedItsKeyWasGenerated);
-    // Never select the new Vault over a selection the user requested while
-    // the Vault was being created.
-    if (vaultSelectionToken != selectionAtStart) {
-      return (vaultId: material.vaultId, selection: null);
-    }
-    return (
-      vaultId: material.vaultId,
-      selection: await selectVaultForOperation(material.vaultId),
+      submit: client.createVault,
+      requireCurrent: (committed) {
+        if (!sessionIsCurrent()) {
+          throw OperationScopeEndedException(serverCommitted: committed);
+        }
+      },
+      publish: (vault, key) {
+        final id = vault.descriptor.id;
+        _vaultKeys[id] = key;
+        _vaultEpochKeys[id] = {_vaultVersionKey('1', '1'): key};
+        _knownNames[id] = name.trim();
+        _verifiedVaults = {..._verifiedVaults, id: vault};
+        _vaultDescriptors = [..._vaultDescriptors, vault.descriptor];
+      },
+      select: (id) async {
+        unawaited(_refreshRecoveryContextsAndUpload());
+        _setNotice(currentL10n.vaultCreatedItsKeyWasGenerated);
+        // A newer selection request always wins.
+        if (vaultSelectionToken != selectionAtStart) return null;
+        return selectVaultForOperation(id);
+      },
     );
   }
 
@@ -14813,30 +11225,12 @@ class AppController extends ChangeNotifier
     _assertEditsAllowed();
     final remoteVaults = await _requireApi().vaults();
     _rememberVaultOrganizations(remoteVaults, notify: false);
-    final remoteById = {for (final vault in remoteVaults) vault.id: vault};
-    final updated = <VaultDescriptor>[];
-    final currentDescriptors = _vaultDescriptors.isEmpty && activeVault != null
-        ? [activeVault!]
-        : _vaultDescriptors;
-    for (final local in currentDescriptors) {
-      final remote = remoteById[local.id];
-      updated.add(
-        remote == null
-            ? VaultDescriptor(
-                id: local.id,
-                role: local.role,
-                activeKeyEpoch: local.activeKeyEpoch,
-                membershipVersion: local.membershipVersion,
-                encryptedDisplayNameEnvelope:
-                    local.encryptedDisplayNameEnvelope,
-                keyEnvelopes: local.keyEnvelopes,
-                status: 'unavailable',
-                canCancel: false,
-                canWrite: false,
-              )
-            : local.withLifecycleFrom(remote),
-      );
-    }
+    final updated = VaultLifecycle.mergeLifecycle(
+      _vaultDescriptors.isEmpty && activeVault != null
+          ? [activeVault!]
+          : _vaultDescriptors,
+      remoteVaults,
+    );
     _vaultDescriptors = updated;
     final selected = activeVault;
     if (selected != null) {
@@ -14867,77 +11261,31 @@ class AppController extends ChangeNotifier
     final vault =
         _vaultDescriptors.where((item) => item.id == vaultId).firstOrNull ??
         (activeVault?.id == vaultId ? activeVault : null);
-    if (vault == null) {
-      throw StateError(currentL10n.theVaultOnThisDeviceCouldnt);
-    }
-    if (vault.role != 'owner') {
-      throw StateError(currentL10n.onlyTheVaultOwnerCanManage);
-    }
-    if (cancel) {
-      if (vault.status != 'deleting' || !vault.canCancel) {
-        throw StateError(currentL10n.thisVaultHasNoDeletionSchedule);
-      }
-    } else if (vault.status != 'active' || !vault.canWrite) {
-      throw StateError(currentL10n.thisVaultIsntCurrentlyInAn);
-    }
-    final normalizedUsername = username.trim().toLowerCase();
-    if (normalizedUsername.isEmpty || password.isEmpty) {
-      throw FormatException(currentL10n.enterTheCurrentAccountNameAnd);
-    }
-    if (_authenticatedUsername != null &&
-        !_isCurrentAccountName(normalizedUsername)) {
-      throw FormatException(currentL10n.theReVerifiedAccountMustMatch);
-    }
-    if (account == null) {
-      throw StateError(currentL10n.theCurrentAccountIdentityIsUnavailable);
-    }
-    if (password.length < 12) {
-      throw FormatException(currentL10n.theMasterPasswordMustBeAt3);
-    }
-
+    final request = VaultLifecycle.validateDeletion(
+      vault: vault,
+      cancel: cancel,
+      username: username,
+      password: password,
+      accountId: account?.accountId,
+      isCurrentAccountName:
+          _authenticatedUsername == null ? null : _isCurrentAccountName,
+    );
     vaultLifecycleBusy = true;
     notifyListeners();
-    Uint8List? verifier;
     var submittedRequest = false;
     try {
       final client = _requireApi();
-      final prelogin = _authenticatedUsername == null
-          ? await client.prelogin(normalizedUsername)
-          : await preloginCurrentAccount(client);
-      if (prelogin['account_id'] != account!.accountId) {
-        throw FormatException(currentL10n.thisAccountNameDoesntMatchThe);
-      }
-      final params = KdfParameters.fromJson(
-        Map<String, dynamic>.from(prelogin['kdf'] as Map),
+      final updated = await VaultLifecycle(crypto).changeDeletion(
+        client: client,
+        vault: request.vault,
+        cancel: cancel,
+        password: password,
+        preloginAccount: () => _authenticatedUsername == null
+            ? client.prelogin(request.username)
+            : preloginCurrentAccount(client),
+        accountId: () => account!.accountId,
+        onSubmit: () => submittedRequest = true,
       );
-      verifier = await crypto.deriveLoginVerifier(password, params);
-      final body = <String, Object?>{
-        'login_verifier': encodeBase64Url(verifier),
-      };
-      submittedRequest = true;
-      final response = cancel
-          ? await client.cancelVaultDeletion(vaultId, body)
-          : await client.deleteVault(vaultId, body);
-      final updated = vault.withLifecycleResponse(response);
-      if (updated.role != 'owner') {
-        throw FormatException(currentL10n.theVaultOwnerStateReturnedBy);
-      }
-      if (cancel) {
-        if (updated.status != 'active' ||
-            !updated.canWrite ||
-            updated.requestedAt != null ||
-            updated.purgeAfter != null) {
-          throw FormatException(currentL10n.theRevocationStateReturnedByThe);
-        }
-      } else {
-        if (updated.status != 'deleting' ||
-            updated.canWrite ||
-            !updated.canCancel ||
-            !_validRfc3339(updated.requestedAt) ||
-            !_validRfc3339(updated.purgeAfter)) {
-          throw FormatException(currentL10n.theServerDidntReturnAValid);
-        }
-      }
       _replaceVaultDescriptor(updated);
       unawaited(_cacheOfflineHosts());
       if (activeVault?.id == updated.id) {
@@ -14967,7 +11315,6 @@ class AppController extends ChangeNotifier
       notifyListeners();
       rethrow;
     } finally {
-      verifier?.fillRange(0, verifier.length, 0);
       vaultLifecycleBusy = false;
       notifyListeners();
     }
@@ -14985,58 +11332,25 @@ class AppController extends ChangeNotifier
     if (activeVault?.id == updated.id) activeVault = updated;
   }
 
-  bool _validRfc3339(String? value) =>
-      value != null && DateTime.tryParse(value)?.isUtc == true;
+  late final _sshRoutes = SshRouteResolver(
+    hosts: () => hosts,
+    resolveCredential: (host) => resolveHostCredential(
+      host: host,
+      groupId: host.groupId,
+      hostCredentialId: host.credentialId,
+    ),
+    savedHost: savedHostFor,
+    vaultId: () => activeVault?.id,
+  );
 
-  /// [temporaryJumpHostId] replaces the target's saved Jump Host for this
-  /// resolution only (a tab's temporary jump host); the record is unchanged.
   List<_ResolvedJumpHop> _resolveJumpHostConnection(
     HostRecord host, {
     String? temporaryJumpHostId,
-  }) {
-    if (temporaryJumpHostId != null) {
-      host = host.copyWith(jumpHostId: temporaryJumpHostId);
-    }
-    final hostsById = <String, HostRecord>{
-      for (final candidate in hosts) candidate.id: candidate,
-      host.id: host,
-    };
-    final routeIssue = hostGraph.jumpHostIssue(host, hostsById);
-    if (routeIssue != null) throw StateError(routeIssue);
-    final reverseRoute = <_ResolvedJumpHop>[];
-    var nextId = host.jumpHostId;
-    while (nextId != null) {
-      // Every hop connects with SSH: its SSH view (port, login) is used
-      // whatever its default protocol is (checked by the route issue above).
-      final jumpHost = hostsById[nextId]!.forProtocol(HostProtocol.ssh);
-      final resolution = resolveHostCredential(
-        host: jumpHost,
-        groupId: jumpHost.groupId,
-        hostCredentialId: jumpHost.credentialId,
-      );
-      final jumpCredential = resolution.credential;
-      if (jumpCredential == null) {
-        throw StateError(
-          currentL10n.couldntResolveTheSshCredentialFor(
-            jumpHost.name,
-            resolution.connectionError,
-          ),
-        );
-      }
-      reverseRoute.add((host: jumpHost, credential: jumpCredential));
-      nextId = jumpHost.jumpHostId;
-    }
-    return reverseRoute.reversed.toList(growable: false);
-  }
+  }) => _sshRoutes.jumps(host, temporaryJumpHostId: temporaryJumpHostId);
 
   Future<String> _fingerprintConnectionCredential(
     CredentialRecord credential,
-  ) async {
-    final digest = await cryptography.Sha256().hash(
-      utf8.encode(canonicalJson(credential.toJson())),
-    );
-    return base64Url.encode(digest.bytes);
-  }
+  ) => fingerprintSshCredential(credential);
 
   /// [activate] false adds the tab without selecting it or changing the
   /// page (a background Duplicate tab).
@@ -15195,37 +11509,29 @@ class AppController extends ChangeNotifier
     );
   }
 
-  void _checkSshTestConnectorRoute(List<_ResolvedJumpHop> jumpRoute) {
-    if (jumpRoute.length > 1 &&
-        (sshConnectorForTesting != null ||
-            sshConnectorWithJumpForTesting != null) &&
-        sshConnectorWithRouteForTesting == null &&
-        sshConnectorWithUserInfoForTesting == null &&
-        sshConnectorWithCancellationForTesting == null) {
-      throw StateError(currentL10n.theCurrentTestSshConnectorDoesnt2);
-    }
-  }
+  late final _nativeSsh = NativeSshConnection(
+    verifier: _sshHostKeys,
+    decisionLock: _knownHostDecisionLock,
+    decisionScope: () => _requireRepository().knownHostDecisionScope,
+    direct: sshConnectorForTesting,
+    jump: sshConnectorWithJumpForTesting,
+    route: sshConnectorWithRouteForTesting,
+    userInfo: sshConnectorWithUserInfoForTesting,
+    cancellable: sshConnectorWithCancellationForTesting,
+  );
 
-  /// Account/device/Vault/auth scope an attempt started in. A late result is
-  /// attached only while every part still matches (lock and sign-out also
-  /// close the tab; a Vault switch keeps tabs but ends this attempt).
-  bool Function() _captureTerminalConnectScope() {
-    final authGeneration = _authContextGeneration;
-    final vaultGeneration = _vaultSelectionGeneration;
-    final apiGeneration = _apiGeneration;
-    final accountId = session?.accountId;
-    final deviceId = identity?.deviceId;
-    final vaultId = activeVault?.id;
-    return () =>
-        !_controllerDisposed &&
-        !workspaceLocked &&
-        _authContextGeneration == authGeneration &&
-        _vaultSelectionGeneration == vaultGeneration &&
-        _apiGeneration == apiGeneration &&
-        session?.accountId == accountId &&
-        identity?.deviceId == deviceId &&
-        activeVault?.id == vaultId;
-  }
+  bool Function() _captureTerminalConnectScope() =>
+      captureTerminalConnectScope(() {
+        if (_controllerDisposed || workspaceLocked) return null;
+        return (
+          authGeneration: _authContextGeneration,
+          vaultGeneration: _vaultSelectionGeneration,
+          apiGeneration: _apiGeneration,
+          accountId: _vaultPrincipal?.accountId,
+          deviceId: identity?.deviceId,
+          vaultId: activeVault?.id,
+        );
+      });
 
   /// Registers and selects a new SSH tab before any asynchronous work so the
   /// user sees the attempt immediately and can stop or close it. With
@@ -15423,7 +11729,9 @@ class AppController extends ChangeNotifier
   Future<void> reconnectTerminalTab(String id) async {
     final tab = _terminalTabs[id];
     if (tab == null || tab.recovery?.available != true ||
-        tab.state == 'connecting' || tab.state == 'connected') return;
+        tab.state == 'connecting' || tab.state == 'connected') {
+      return;
+    }
     final savedHost = tab.host;
     if (savedHost == null) return;
     final host = _hostSavedNow(savedHost);
@@ -15490,8 +11798,7 @@ class AppController extends ChangeNotifier
     tab.telnet = null;
     tab.sftp = null;
     tab.sftpOpening = null;
-    _tmuxOperationCancellations.remove(id)?.cancel();
-    _tmuxAttachHandles.remove(id)?.close();
+    _workspaceTmux.detach(id)?.close();
     _clearShellIntegrationFor(tab);
     tab.log?.markClosed(SessionLogEndReason.user);
     tab.state = 'disconnected';
@@ -15805,31 +12112,66 @@ class AppController extends ChangeNotifier
     }
   }
 
-  bool get cloudSshAvailable =>
-      api != null &&
-      session != null &&
-      instance?.capabilities.contains('cloud_ssh') == true &&
-      activeVault?.canWrite == true;
+  CloudSshWorkspace get _cloudWorkspace => CloudSshWorkspace(
+    serverUrl: api?.baseUrl,
+    accountId: session?.accountId,
+    vaultId: activeVault?.id,
+    capabilities: instance?.capabilities ?? const [],
+    canWrite: activeVault?.canWrite == true,
+    locked: workspaceLocked,
+    active: stage == ClientStage.workspace,
+  );
 
-  /// Whether [host] can open in Server Sync: it offers SSH (whatever its
-  /// default protocol is; its SSH view is used) and nothing in its SSH setup
-  /// needs this device.
-  bool canStartCloudSsh(HostRecord host) {
-    if (!cloudSshAvailable) return false;
-    final saved = savedHostView(host.id, HostProtocol.ssh) ??
-        (hosts.any((candidate) => candidate.id == host.id)
-            ? null
-            : host.tryForProtocol(HostProtocol.ssh));
-    if (saved == null) return false;
-    return saved.protocol == HostProtocol.ssh &&
-        saved.jumpHostId == null &&
-        saved.portForwardProfiles.isEmpty &&
-        resolveHostCredential(
-          host: saved,
-          groupId: saved.groupId,
-          hostCredentialId: saved.credentialId,
-        ).credential?.certificate == null;
-  }
+  late final _cloudSessions = CloudSshSessions(
+    windows: CloudSshWindows(
+      savedHost: (id) => hosts.where((host) => host.id == id).firstOrNull,
+      latestHost: _hostSavedNow,
+      resolveCredential: (host) => resolveHostCredential(
+        host: host,
+        groupId: host.groupId,
+        hostCredentialId: host.credentialId,
+      ),
+    ),
+    size: CloudSshSize(isOpen: _isTerminalTabOpen, applySize: _applySessionSize),
+    workspace: () => _cloudWorkspace,
+    apiFor: (vaultId) => CloudSshApi(_requireApi(), vaultId),
+    joinContext: _terminalJoinContext,
+    captureScope: _captureTerminalConnectScope,
+    verify: ({
+      required tab,
+      required current,
+      required advance,
+      required connect,
+    }) => _connectWithVerifiedHostKeys<CloudSshSession>(
+      tab: tab,
+      reviewTabId: tab.id,
+      hostCount: 1,
+      attemptCurrent: current,
+      advance: advance,
+      initialKnownHostAccountId: tab.cloudAccountId,
+      initialKnownHostDeviceId: identity?.deviceId,
+      initialKnownHostVaultId: tab.cloudVaultId,
+      close: (_) async {},
+      connect: connect,
+    ),
+    maintenanceGate: _maintenanceGate,
+    noteHostRequested: noteHostRequested,
+    tabs: () => terminalTabs,
+    createTab: _addDeviceTab,
+    showTab: (id) {
+      activateTerminalTab(id);
+      showWorkspacePage(WorkspacePage.terminal);
+    },
+    closeTab: closeTerminalTab,
+    isLive: (tab) => _isTerminalTabOpen(tab) && !workspaceLocked,
+    changed: _notifyListenersIfAlive,
+    friendlyError: friendlyError,
+  );
+
+  bool get cloudSshAvailable => _cloudWorkspace.available;
+
+  /// Server Sync uses the Host's SSH view and cannot require this device.
+  bool canStartCloudSsh(HostRecord host) => _cloudSessions.canStart(host);
 
   Future<bool> prefersCloudSsh() async {
     final baseUrl = api?.baseUrl;
@@ -15884,26 +12226,15 @@ class AppController extends ChangeNotifier
         allowCloudSsh: activeVault?.canWrite == true,
       ) != null;
 
-  CloudSshApi _cloudApiFor(TerminalTabSession tab) {
-    if (workspaceLocked ||
-        stage != ClientStage.workspace ||
-        activeVault?.id != tab.cloudVaultId ||
-        session?.accountId != tab.cloudAccountId ||
-        api?.baseUrl != tab.cloudServerUrl) {
-      throw StateError(currentL10n.theWorkspaceChanged);
-    }
-    return CloudSshApi(_requireApi(), tab.cloudVaultId!);
-  }
-
   Future<void> openCloudSshTab(HostRecord host, {bool activate = true}) =>
-      _openCloudSshTab(host, activate: activate);
+      _cloudSessions.open(host, activate: activate);
 
   Future<void> openServerSyncTab(
     HostRecord host, {
     String? resumeSessionId,
     void Function(String tabId)? onTabOpened,
     bool activate = true,
-  }) => _openCloudSshTab(
+  }) => _cloudSessions.open(
     host,
     activate: activate,
     reuseHost: true,
@@ -15911,352 +12242,18 @@ class AppController extends ChangeNotifier
     onTabOpened: onTabOpened,
   );
 
-  Future<void> _openCloudSshTab(
-    HostRecord host, {
-    required bool activate,
-    bool reuseHost = false,
-    String? resumeSessionId,
-    void Function(String tabId)? onTabOpened,
-  }) async {
-    // Server Sync is SSH: a multi-protocol Host opens its SSH view.
-    host = _hostSavedNow(host.tryForProtocol(HostProtocol.ssh) ?? host);
-    if (!canStartCloudSsh(host)) {
-      throw StateError(currentL10n.cloudSshUnsupported);
-    }
-    if (resumeSessionId == null) {
-      final gate = _maintenanceGate(host);
-      if (gate != null && !await gate) return;
-    }
-    final tab = _addDeviceTab(host, activate: activate);
-    noteHostRequested(host);
-    tab.cloudVaultId = activeVault!.id;
-    tab.cloudAccountId = session!.accountId;
-    tab.cloudServerUrl = api!.baseUrl;
-    final generation = ++tab.connectionGeneration;
-    final cloud = _cloudApiFor(tab);
-    final progress = tab.connectProgress.begin(ConnectStage.connecting);
-    final scopeCurrent = _captureTerminalConnectScope();
-    bool current() =>
-        _isTerminalTabOpen(tab) &&
-        tab.connectionGeneration == generation &&
-        scopeCurrent();
-    notifyListeners();
-    onTabOpened?.call(tab.id);
-    try {
-      final cloudId = resumeSessionId ?? (reuseHost
-          ? _uuid.v5(
-              Uuid.NAMESPACE_URL,
-              'atermius-server-sync|${session!.accountId}|${activeVault!.id}|${host.id}',
-            )
-          : tab.id);
-      if (reuseHost || resumeSessionId != null) {
-        final windows = await cloud.list();
-        if (!current()) return;
-        final existing = windows.where((window) =>
-          resumeSessionId != null
-              ? window.id == resumeSessionId && window.hostId == host.id
-              : window.hostId == host.id,
-        ).firstOrNull;
-        if (existing != null) {
-          tab.cloudSession = existing;
-          await _attachCloudSsh(tab);
-          return;
-        }
-        if (resumeSessionId != null) {
-          tab.cloudEnded = true;
-          throw StateError(currentL10n.sshSessionClosed);
-        }
-      }
-      final resolution = resolveHostCredential(
-        host: host,
-        groupId: host.groupId,
-        hostCredentialId: host.credentialId,
-      );
-      final credential = resolution.credential;
-      if (credential == null) throw StateError(resolution.connectionError);
-      final hostSnapshot = canonicalJson(host.toJson());
-      final credentialSnapshot = canonicalJson(credential.toJson());
-      // The same synchronized, explicit host-key approval used by direct SSH.
-      final description = await _connectWithVerifiedHostKeys<CloudSshSession>(
-        tab: tab,
-        reviewTabId: tab.id,
-        hostCount: 1,
-        attemptCurrent: current,
-        advance: (stage) => tab.connectProgress.advance(progress, stage),
-        initialKnownHostAccountId: tab.cloudAccountId,
-        initialKnownHostDeviceId: identity?.deviceId,
-        initialKnownHostVaultId: tab.cloudVaultId,
-        close: (_) async {},
-        connect: (verify) async {
-          final key = await cloud.probe(host);
-          if (!current()) throw const SshConnectCancelledException();
-          final algorithm = key['algorithm'] as String;
-          final fingerprint = key['fingerprint'] as String;
-          if (!await verify(host, algorithm, fingerprint)) {
-            throw const SshHostKeyVerificationException(
-              SshHostKeyFailure.rejected,
-            );
-          }
-          if (!current()) throw const SshConnectCancelledException();
-          final latestCredential = resolveHostCredential(
-            host: host,
-            groupId: host.groupId,
-            hostCredentialId: host.credentialId,
-          ).credential;
-          if (canonicalJson(_hostSavedNow(host).toJson()) != hostSnapshot ||
-              latestCredential == null ||
-              canonicalJson(latestCredential.toJson()) != credentialSnapshot) {
-            throw StateError(currentL10n.theWorkspaceChanged);
-          }
-          try {
-            return await cloud.start(
-              id: cloudId,
-              host: host,
-              credential: credential,
-              fingerprint: fingerprint,
-              windowName:
-                  '${host.name} · ${DateTime.now().toLocal().toIso8601String().substring(11, 19)}',
-            );
-          } on ApiException catch (error) {
-            if (error.code == 'CLOUD_SSH_EXISTS') {
-              final windows = await cloud.list();
-              if (!current()) throw const SshConnectCancelledException();
-              final existing = windows.where((window) =>
-                  window.id == cloudId && window.hostId == host.id).firstOrNull;
-              if (existing != null) return existing;
-            }
-            if (error.statusCode != 404) rethrow;
-            throw StateError(currentL10n.cloudSshHostNeedsSync);
-          }
-        },
-      );
-      if (!current()) return; // The created cloud window remains discoverable.
-      tab.cloudSession = description;
-      await _attachCloudSsh(tab);
-    } catch (error) {
-      if (current()) {
-        tab.state = 'failed';
-        tab.errorMessage = friendlyError(error);
-        tab.connectProgress.fail(progress, tab.errorMessage!);
-        notifyListeners();
-      }
-      rethrow;
-    }
-  }
+  Future<void> joinCloudSshSession(CloudSshSession description) =>
+      _cloudSessions.join(description);
 
-  Future<void> joinCloudSshSession(CloudSshSession description) async {
-    if (!cloudSshAvailable || workspaceLocked) {
-      throw StateError(currentL10n.theWorkspaceChanged);
-    }
-    for (final tab in terminalTabs) {
-      if (tab.cloudSession?.id == description.id &&
-          !tab.closed &&
-          !tab.cloudEnded &&
-          tab.cloudVaultId == activeVault?.id &&
-          tab.cloudAccountId == session?.accountId &&
-          tab.cloudServerUrl == api?.baseUrl) {
-        activateTerminalTab(tab.id);
-        showWorkspacePage(WorkspacePage.terminal);
-        if (tab.cloudSsh == null && tab.state != 'connecting') {
-          await _attachCloudSsh(tab);
-        }
-        return;
-      }
-    }
-    // Server Sync sessions are SSH: a multi-protocol Host's SSH view.
-    final host =
-        savedHostView(description.hostId, HostProtocol.ssh) ??
-        HostRecord(
-          id: description.hostId,
-          name: description.hostName,
-          address: 'cloud',
-        );
-    final tab = _addDeviceTab(host);
-    tab.cloudVaultId = activeVault!.id;
-    tab.cloudAccountId = session!.accountId;
-    tab.cloudServerUrl = api!.baseUrl;
-    tab.cloudSession = description;
-    notifyListeners();
-    await _attachCloudSsh(tab);
-  }
+  Future<void> _attachCloudSsh(TerminalTabSession tab) =>
+      _cloudSessions.attach(tab);
 
-  Future<void> _attachCloudSsh(TerminalTabSession tab) async {
-    final cloud = _cloudApiFor(tab);
-    if (tab.cloudEnded) return;
-    final generation = ++tab.connectionGeneration;
-    final scopeCurrent = _captureTerminalConnectScope();
-    bool tabCurrent() =>
-        _isTerminalTabOpen(tab) &&
-        tab.connectionGeneration == generation &&
-        !workspaceLocked;
-    bool current() => tabCurrent() && scopeCurrent();
-    final previous = tab.cloudSsh;
-    final previousOutput = tab.outputSubscription;
-    tab.cloudSsh = null;
-    tab.outputSubscription = null;
-    tab.cloudRoster.value = null;
-    tab.state = 'connecting';
-    final progress = tab.connectProgress.begin(ConnectStage.connecting);
-    _notifyListenersIfAlive();
-    try {
-      await previous?.close();
-      await previousOutput?.cancel();
-      if (!current()) return;
-      void resized(int columns, int rows) {
-        if (!tabCurrent() || tab.cloudSsh == null) return;
-        _applySessionSize(tab, columns, rows);
-        _cloudSizeApplied(tab, columns, rows);
-      }
-
-      final CloudSshAttachment attachment;
-      if (tab.directJoin) {
-        final join = _terminalJoinContext(tab.cloudVaultId!);
-        if (join == null) throw StateError(currentL10n.theWorkspaceChanged);
-        attachment = await TerminalJoinAttachment.attach(
-          join: join,
-          sessionId: tab.cloudSession!.id,
-          columns: tab.terminal.viewWidth,
-          rows: tab.terminal.viewHeight,
-          onResize: resized,
-        );
-      } else {
-        attachment = await cloud.attach(
-          tab.cloudSession!.id,
-          collaboration: cloudSshJoinSupported,
-          onResize: resized,
-        );
-      }
-      if (!current()) {
-        await attachment.close();
-        return;
-      }
-      tab.cloudSsh = attachment;
-      resetTerminalForNewSession(tab.terminal);
-      final snapshotSize = (attachment.columns, attachment.rows);
-      if (tab.cloudGuest) {
-        // A guest follows the window's size until given the keyboard.
-        tab.cloudSizeDecided = true;
-        tab.cloudSizeOwner = false;
-      } else if (!tab.cloudSizeDecided) {
-        // A window that no other device has open sizes the PTY to itself;
-        // joining one that is open elsewhere keeps that device's size.
-        tab.cloudSizeDecided = true;
-        tab.cloudSizeOwner = (tab.cloudSession?.attachedDevices ?? 0) == 0;
-      } else if (tab.cloudSizeOwner &&
-          tab.cloudOwnedSize != snapshotSize &&
-          !tab.cloudSizesInFlight.contains(snapshotSize)) {
-        // Back after a dropped link, and another device resized the PTY
-        // meanwhile: that device decides now.
-        tab.cloudSizeOwner = false;
-      }
-      tab.cloudSizesInFlight.clear();
-      tab.cloudPendingSize = null;
-      _applySessionSize(tab, attachment.columns, attachment.rows);
-      _cloudSizeApplied(
-        tab,
-        attachment.columns,
-        attachment.rows,
-        snapshot: true,
-      );
-      final grid = tab.viewGrid;
-      if (tab.cloudSizeOwner && grid != null) {
-        _sendCloudSize(tab, grid.$1, grid.$2);
-      }
-      tab.outputSubscription = attachment.output.listen((text) {
-        if (!tabCurrent() || !identical(tab.cloudSsh, attachment)) return;
-        tab.cloudRenderingOutput = true;
-        try {
-          tab.terminal.write(text);
-        } finally {
-          tab.cloudRenderingOutput = false;
-        }
-        tab.publishOutputToFanout(text);
-      });
-      tab.state = 'connected';
-      tab.errorMessage = null;
-      tab.connectProgress.succeed(progress);
-      tab.recovery?.update(connected: true);
-      void rosterChanged() {
-        if (!tabCurrent() || !identical(tab.cloudSsh, attachment)) return;
-        _cloudRosterChanged(tab, attachment.roster.value);
-      }
-
-      attachment.roster.addListener(rosterChanged);
-      rosterChanged();
-      _notifyListenersIfAlive();
-      unawaited(
-        attachment.done.then((_) {
-          if (!tabCurrent() || !identical(tab.cloudSsh, attachment)) return;
-          tab.cloudSsh = null;
-          tab.state = 'disconnected';
-          tab.cloudEnded = attachment.remoteEnded || attachment.removed;
-          tab.cloudRoster.value = null;
-          tab.cloudResizeDebounce?.cancel();
-          final follow = tab.sizeFollow.value;
-          if (follow != null && follow.canTake) {
-            tab.sizeFollow.value = TerminalSizeFollow(
-              follow.columns,
-              follow.rows,
-            );
-          }
-          if (tab.cloudEnded) {
-            tab.sizeFollow.value = null;
-            tab.recovery?.dispose();
-            tab.recovery = null;
-            tab.terminal.write(
-              '\r\n${attachment.removed ? currentL10n.sessionJoinRemoved : currentL10n.sshSessionClosed}\r\n',
-            );
-          }
-          tab.recovery?.update(
-            connected: false,
-            disconnectReason: 'transport_error',
-          );
-          _notifyListenersIfAlive();
-        }),
-      );
-    } catch (error) {
-      if (current()) {
-        tab.state = 'disconnected';
-        // The approval lapsed or the window is gone: a guest has to ask again.
-        tab.errorMessage =
-            tab.cloudGuest && error is ApiException && error.statusCode == 404
-            ? currentL10n.sessionJoinAccessEnded
-            : error is TerminalJoinUntrusted
-            ? currentL10n.sessionJoinUnverified
-            : friendlyError(error);
-        if (error is ApiException && error.statusCode == 404) {
-          tab.cloudEnded = true;
-          tab.recovery?.dispose();
-          tab.recovery = null;
-        }
-        tab.connectProgress.fail(progress, tab.errorMessage!);
-        tab.recovery?.update(connected: false);
-        _notifyListenersIfAlive();
-      }
-      rethrow;
-    } finally {
-      if (tabCurrent() && !scopeCurrent() && tab.connectProgress.cancel()) {
-        tab.state = 'disconnected';
-        _notifyListenersIfAlive();
-      }
-    }
-  }
-
-  /// Whether this server lets members share a running Server Sync window.
-  bool get cloudSshJoinSupported =>
-      instance?.capabilities.contains(remoteSourceCloudSshCapability) == true &&
-      instance?.capabilities.contains(cloudSshJoinCapability) == true;
+  bool get cloudSshJoinSupported => _cloudWorkspace.joinSupported;
 
   /// Joining needs no write access: a viewer may watch.
-  bool get cloudSshJoinAvailable =>
-      api != null && session != null && cloudSshJoinSupported;
+  bool get cloudSshJoinAvailable => _cloudWorkspace.joinAvailable;
 
-  /// Whether this server lets members ask into each other's directly
-  /// connected terminals.
-  bool get terminalJoinAvailable =>
-      api != null &&
-      session != null &&
-      instance?.capabilities.contains(terminalJoinCapability) == true;
+  bool get terminalJoinAvailable => _cloudWorkspace.directJoinAvailable;
 
   /// Whether a colleague's session of either kind can be asked for.
   bool get sessionJoinAvailable =>
@@ -16267,33 +12264,13 @@ class AppController extends ChangeNotifier
   Future<List<CloudSshJoinable>> joinableSessions(String vaultId) async {
     final client = api;
     if (client == null) return const [];
-    // One kind being switched off must not hide the other.
-    ApiException? refused;
-    var answered = false;
-    Future<List<CloudSshJoinable>> read(
-      Future<List<CloudSshJoinable>> Function() list,
-    ) async {
-      try {
-        final windows = await list();
-        answered = true;
-        return windows;
-      } on ApiException catch (error) {
-        if (error.statusCode != 404 && error.statusCode != 503) rethrow;
-        refused = error;
-        return const [];
-      }
-    }
-
-    final lists = await Future.wait([
-      if (cloudSshJoinAvailable)
-        read(CloudSshApi(client, vaultId).joinable),
-      if (terminalJoinAvailable)
-        read(TerminalJoinApi(client, vaultId).joinable),
-    ]);
-    if (!answered && refused != null) throw refused!;
-    return CloudSshJoinable.merged(
-      lists.firstOrNull ?? const [],
-      lists.length > 1 ? lists[1] : const [],
+    return listJoinableSessions(
+      hosted: cloudSshJoinAvailable
+          ? CloudSshApi(client, vaultId).joinable
+          : null,
+      direct: terminalJoinAvailable
+          ? TerminalJoinApi(client, vaultId).joinable
+          : null,
     );
   }
 
@@ -16304,76 +12281,8 @@ class AppController extends ChangeNotifier
       : CloudSshApi(_requireApi(), vaultId);
 
   /// Opens a colleague's window after its starter approved the request.
-  Future<void> openGuestCloudSshTab(CloudSshJoinable window) async {
-    final available = window.direct
-        ? terminalJoinAvailable
-        : cloudSshJoinAvailable;
-    if (!available || workspaceLocked) {
-      throw StateError(currentL10n.theWorkspaceChanged);
-    }
-    for (final tab in terminalTabs) {
-      if (tab.cloudSession?.id == window.sessionId &&
-          tab.cloudGuest &&
-          !tab.closed &&
-          tab.cloudVaultId == activeVault?.id &&
-          tab.cloudAccountId == session?.accountId) {
-        activateTerminalTab(tab.id);
-        showWorkspacePage(WorkspacePage.terminal);
-        if (tab.cloudSsh == null && tab.state != 'connecting') {
-          tab.cloudEnded = false;
-          await _attachCloudSsh(tab);
-        }
-        return;
-      }
-    }
-    final name = currentL10n.sessionJoinWindow(window.starter);
-    final host =
-        savedHostView(window.hostId, HostProtocol.ssh) ??
-        HostRecord(id: window.hostId, name: name, address: 'cloud');
-    final tab = _addDeviceTab(host);
-    tab.cloudGuest = true;
-    tab.directJoin = window.direct;
-    tab.cloudVaultId = activeVault!.id;
-    tab.cloudAccountId = session!.accountId;
-    tab.cloudServerUrl = api!.baseUrl;
-    tab.cloudSession = CloudSshSession.fromJson({
-      'session_id': window.sessionId,
-      'host_id': window.hostId,
-      'host_name': host.name,
-      'window_name': name,
-      'state': 'running',
-      'attached_devices': 1,
-    });
-    notifyListeners();
-    await _attachCloudSsh(tab);
-  }
-
-  /// Control decides the size: whoever has the keyboard sizes the window to
-  /// their view, everybody else follows.
-  void _cloudRosterChanged(TerminalTabSession tab, CloudSshRoster? next) {
-    final previous = tab.cloudRoster.value;
-    if (next == null) return;
-    tab.cloudRoster.value = next;
-    if (!next.youControl) {
-      tab.cloudSizeOwner = false;
-      tab.cloudSizeDecided = true;
-      tab.cloudPendingSize = null;
-      tab.cloudResizeDebounce?.cancel();
-      final size = tab.cloudSize;
-      if (size != null) {
-        tab.sizeFollow.value = TerminalSizeFollow(size.$1, size.$2);
-      }
-    } else if (previous?.youControl == false ||
-        (previous == null && tab.cloudGuest)) {
-      tab.cloudSizeOwner = true;
-      tab.cloudSizeDecided = true;
-      tab.sizeFollow.value = null;
-      final grid = tab.viewGrid;
-      if (grid != null) _sendCloudSize(tab, grid.$1, grid.$2);
-    }
-    // The tab's attention dot follows the waiting requests.
-    _notifyListenersIfAlive();
-  }
+  Future<void> openGuestCloudSshTab(CloudSshJoinable window) =>
+      _cloudSessions.joinGuest(window);
 
   /// Asks, in the active pane, whether to connect to a Host that somebody
   /// else marked as under maintenance. Installed by the workspace.
@@ -16401,17 +12310,8 @@ class AppController extends ChangeNotifier
     });
   }
 
-  Future<void> endCloudSshTab(String id) async {
-    final tab = _terminalTabs[id];
-    if (tab == null || !tab.canEndCloudSsh) return;
-    try {
-      await _cloudApiFor(tab).stop(tab.cloudSession!.id);
-    } on ApiException catch (error) {
-      if (error.statusCode != 404) rethrow;
-    }
-    tab.cloudEnded = true;
-    await closeTerminalTab(id);
-  }
+  Future<void> endCloudSshTab(String id) =>
+      _cloudSessions.end(_terminalTabs[id]);
 
   /// Opens a plaintext Telnet terminal tab (RFC 854) for [host].
   ///
@@ -17588,37 +13488,15 @@ class AppController extends ChangeNotifier
         sourceOverride: sourceOverride,
       );
     }
-    final initialKnownHostAccountId = _vaultPrincipal?.accountId;
-    final initialKnownHostDeviceId = identity?.deviceId;
-    final initialKnownHostVaultId = activeVault?.id;
-    final resolution = resolveHostCredential(
-      host: host,
-      groupId: host.groupId,
-      hostCredentialId: host.credentialId,
+    final knownHostScope = (
+      accountId: _vaultPrincipal?.accountId,
+      deviceId: identity?.deviceId,
+      vaultId: activeVault?.id,
     );
-    final credential = resolution.credential;
-    if (credential == null) throw StateError(resolution.connectionError);
-    final hostSnapshot = canonicalJson(host.toJson());
-    final targetCredentialSnapshot = canonicalJson(credential.toJson());
-    final temporaryJumpHostId = reuseTab?.temporaryJumpHostId;
-    final jumpRoute = _resolveJumpHostConnection(
+    final route = _sshRoutes.resolve(
       host,
-      temporaryJumpHostId: temporaryJumpHostId,
+      temporaryJumpHostId: reuseTab?.temporaryJumpHostId,
     );
-    final jumpRouteSnapshots = jumpRoute
-        .map(
-          (hop) => (
-            canonicalJson(hop.host.toJson()),
-            canonicalJson(hop.credential.toJson()),
-          ),
-        )
-        .toList(growable: false);
-    final hasTestConnector =
-        sshConnectorForTesting != null ||
-        sshConnectorWithJumpForTesting != null ||
-        sshConnectorWithRouteForTesting != null ||
-        sshConnectorWithUserInfoForTesting != null ||
-        sshConnectorWithCancellationForTesting != null;
     // A new tab is opened and selected before any asynchronous work
     // (credential fingerprinting, relay ticket, handshake, host-key review).
     // The synchronous preconditions are checked first without throwing; when
@@ -17626,8 +13504,8 @@ class AppController extends ChangeNotifier
     // order and errors.
     bool canOpenEarly() {
       try {
-        _checkSshTestConnectorRoute(jumpRoute);
-        if (!hasTestConnector) _requireApi();
+        _nativeSsh.checkRoute(route);
+        if (!_nativeSsh.usesOverride) _requireApi();
       } on StateError {
         return false;
       }
@@ -17658,56 +13536,12 @@ class AppController extends ChangeNotifier
     late final Map<String, String> connectionCredentialFingerprints;
     late final ApiClient? client;
     try {
-      connectionCredentialFingerprints = <String, String>{
-        host.id: await _fingerprintConnectionCredential(credential),
-        for (final hop in jumpRoute)
-          hop.host.id: await _fingerprintConnectionCredential(hop.credential),
-      };
-      // As saved now, for the protocol this tab uses.
-      final currentHost = savedHostFor(host);
-      if (expectedVaultId != null && activeVault?.id != expectedVaultId) {
-        throw StateError(currentL10n.theVaultWasSwitchedWhilePreparing);
-      }
-      if (expectedVaultId != null && currentHost == null) {
-        throw StateError(currentL10n.theWorkspaceHostWasRemovedFrom);
-      }
-      if (currentHost != null &&
-          canonicalJson(currentHost.toJson()) != hostSnapshot) {
-        throw StateError(currentL10n.theHostOrJumpHostRoute);
-      }
-      // Resolve exactly like the snapshot above: a login stored on the host
-      // itself is only found when the host is passed along.
-      final currentTargetHost = currentHost ?? host;
-      final currentTargetCredential = resolveHostCredential(
-        host: currentTargetHost,
-        groupId: currentTargetHost.groupId,
-        hostCredentialId: currentTargetHost.credentialId,
-      ).credential;
-      if (currentTargetCredential == null ||
-          canonicalJson(currentTargetCredential.toJson()) !=
-              targetCredentialSnapshot) {
-        throw StateError(currentL10n.theTargetHostsSshCredentialChanged);
-      }
-      final currentRoute = _resolveJumpHostConnection(
-        currentHost ?? host,
-        temporaryJumpHostId: temporaryJumpHostId,
+      connectionCredentialFingerprints = await _sshRoutes.prepare(
+        route,
+        expectedVaultId: expectedVaultId,
       );
-      if (currentRoute.length != jumpRoute.length) {
-        throw StateError(currentL10n.theJumpHostRouteChangedWhile);
-      }
-      for (var index = 0; index < currentRoute.length; index++) {
-        if (canonicalJson(currentRoute[index].host.toJson()) !=
-                jumpRouteSnapshots[index].$1 ||
-            canonicalJson(currentRoute[index].credential.toJson()) !=
-                jumpRouteSnapshots[index].$2 ||
-            !connectionCredentialFingerprints.containsKey(
-              currentRoute[index].host.id,
-            )) {
-          throw StateError(currentL10n.theJumpHostRouteOrCredential);
-        }
-      }
-      _checkSshTestConnectorRoute(jumpRoute);
-      client = hasTestConnector ? api : _requireApi();
+      _nativeSsh.checkRoute(route);
+      client = _nativeSsh.usesOverride ? api : _requireApi();
       if (_vaultPrincipal == null || identity == null) {
         throw StateError(currentL10n.unlockTheVaultFirst2);
       }
@@ -17787,146 +13621,45 @@ class AppController extends ChangeNotifier
     tab.sourceRoute = plan.route;
     tab.remoteEgress = null;
     tab.sourceErrorCode = null;
-    tab.connectionCancellation = SshConnectCancellation();
-    tab.sshAuthenticationCancelled = Completer<void>();
+    final cancellation = tab.connectionCancellation = SshConnectCancellation();
+    final authentication = tab.sshAuthenticationCancelled = Completer<void>();
     tab.connectionCredentialFingerprints.clear();
     tab.connectionHostSnapshots.clear();
     tab.verifiedHostKeys.clear();
     tab.connectionCredentialFingerprints.addAll(
       connectionCredentialFingerprints,
     );
-    tab.connectionHostSnapshots[host.id] = hostSnapshot;
-    for (var index = 0; index < jumpRoute.length; index++) {
-      tab.connectionHostSnapshots[jumpRoute[index].host.id] =
-          jumpRouteSnapshots[index].$1;
-    }
+    tab.connectionHostSnapshots.addAll(route.hostSnapshots);
     // A new tab was registered, ordered and selected by _openPendingSshTab.
     _terminalTabs[id] = tab;
     _installTerminalRecovery(tab);
-    tab.log = sessionLogs.begin(host: host, viaJump: jumpRoute.isNotEmpty);
+    tab.log = sessionLogs.begin(host: host, viaJump: route.jumps.isNotEmpty);
     tab.shellHistoryRestoration = _restoreTerminalShellHistory(tab);
     unawaited(tab.shellHistoryRestoration);
     if (pendingTab == null) onTabOpened?.call(id);
     advance(ConnectStage.connecting);
     notifyListeners();
-    Future<List<String>?> requestUserInfo(
-      HostRecord challengeHost,
-      SSHUserInfoRequest request,
-    ) async {
-      advance(ConnectStage.awaitingUser);
-      try {
-        return await _requestSshUserInfo(tab, challengeHost, request);
-      } finally {
-        advance(ConnectStage.authenticating);
-      }
-    }
 
     try {
-      final connection = await _connectWithVerifiedHostKeys<SshConnection>(
-        tab: tab,
-        reviewTabId: id,
-        hostCount: jumpRoute.length + 1,
-        attemptCurrent: attemptCurrent,
+      final connection = await _nativeSsh.connect(
+        api: client,
+        deviceId: identity!.deviceId,
+        resolved: route,
+        tabId: id,
+        scope: knownHostScope,
+        current: () => attemptCurrent() && connectScopeCurrent(),
         advance: advance,
-        initialKnownHostAccountId: initialKnownHostAccountId,
-        initialKnownHostDeviceId: initialKnownHostDeviceId,
-        initialKnownHostVaultId: initialKnownHostVaultId,
-        close: (connection) => connection.close(),
-        connect: (trackedVerifyHostKeyFor) async {
-          Future<bool> verifyHostKey(String type, String fingerprint) =>
-              trackedVerifyHostKeyFor(host, type, fingerprint);
-          final sshJumpHops = jumpRoute
-              .map(
-                (hop) => SshJumpHop(
-                  host: hop.host,
-                  credential: hop.credential,
-                  verifyHostKey: (type, fingerprint) =>
-                      trackedVerifyHostKeyFor(hop.host, type, fingerprint),
-                ),
-              )
-              .toList(growable: false);
-          Future<bool> verifyLegacyJumpHostKey(
-            String type,
-            String fingerprint,
-          ) => jumpRoute.isEmpty
-              ? Future<bool>.value(false)
-              : trackedVerifyHostKeyFor(jumpRoute.last.host, type, fingerprint);
-
-          final connector = sshConnectorForTesting;
-          final jumpConnector = sshConnectorWithJumpForTesting;
-          final routeConnector = sshConnectorWithRouteForTesting;
-          final userInfoConnector = sshConnectorWithUserInfoForTesting;
-          final cancellationConnector = sshConnectorWithCancellationForTesting;
-          final connectCancellation = tab.connectionCancellation!;
-          return cancellationConnector != null
-              ? await cancellationConnector(
-                  host: host,
-                  credential: credential,
-                  verifyHostKey: verifyHostKey,
-                  jumpHops: sshJumpHops,
-                  cancellation: connectCancellation,
-                  onUserInfoRequest: requestUserInfo,
-                )
-              : userInfoConnector != null
-              ? await userInfoConnector(
-                  host: host,
-                  credential: credential,
-                  verifyHostKey: verifyHostKey,
-                  jumpHops: sshJumpHops,
-                  onUserInfoRequest: requestUserInfo,
-                )
-              : routeConnector != null
-              ? await routeConnector(
-                  host: host,
-                  credential: credential,
-                  verifyHostKey: verifyHostKey,
-                  jumpHops: sshJumpHops,
-                )
-              : jumpConnector != null
-              ? await jumpConnector(
-                  host: host,
-                  credential: credential,
-                  verifyHostKey: verifyHostKey,
-                  jumpHost: jumpRoute.isEmpty ? null : jumpRoute.last.host,
-                  jumpCredential: jumpRoute.isEmpty
-                      ? null
-                      : jumpRoute.last.credential,
-                  verifyJumpHostKey: jumpRoute.isEmpty
-                      ? null
-                      : verifyLegacyJumpHostKey,
-                )
-              : connector != null && jumpRoute.isEmpty
-              ? await connector(
-                  host: host,
-                  credential: credential,
-                  verifyHostKey: verifyHostKey,
-                )
-              : connector != null
-              ? throw StateError(currentL10n.theCurrentTestSshConnectorDoesnt)
-              : await SshService(
-                  api: client!,
-                  deviceId: identity!.deviceId,
-                  knownHostDecisionLock: _knownHostDecisionLock,
-                  // Local: direct (browser: relay); Server: relay; a remote
-                  // client: hop 0 through its egress (design §7.6).
-                  useRelay: _sshUseRelay(plan),
-                  directSocketConnector: _sourceSocketConnector(
-                    plan,
-                    tabId: id,
-                    protocol: 'ssh',
-                    cancel: connectCancellation.whenCancelled,
-                  ),
-                ).connect(
-                  host: host,
-                  credential: credential,
-                  verifyHostKey: verifyHostKey,
-                  jumpHops: sshJumpHops,
-                  knownHostDecisionScope:
-                      _requireRepository().knownHostDecisionScope,
-                  cancellation: connectCancellation,
-                  onUserInfoRequest: requestUserInfo,
-                );
-        },
+        onVerified: (key) => tab.verifiedHostKeys[key.key] = key,
+        cancellation: cancellation,
+        authenticationCancelled: authentication.future,
+        prompt: () => _remoteOpenedHosts[id]?.askUserInfo ?? askSshUserInfo,
+        useRelay: () => _sshUseRelay(plan),
+        socketConnector: () => _sourceSocketConnector(
+          plan,
+          tabId: id,
+          protocol: 'ssh',
+          cancel: cancellation.whenCancelled,
+        ),
       );
       if (!attemptCurrent() || (reuseTab != null && tab.recovery?.available != true) ||
           !connectScopeCurrent()) {
@@ -18016,6 +13749,29 @@ class AppController extends ChangeNotifier
     }
   }
 
+  late final _sshHostKeys = SshHostKeyVerifier(
+    trust: _knownHostTrust,
+    confirm: (request) async {
+      final detailed = askTrustHostApproval;
+      if (detailed != null) return detailed(request);
+      // A tab opened for another device can ask in its pane without a window.
+      final id = request.tabId;
+      final opened = _remoteOpenedHosts[id] != null ? _terminalTabs[id] : null;
+      if (opened != null) return opened.connectProgress.ask(request);
+      final legacy = askTrustHost;
+      if (legacy == null) return false;
+      return legacy(request.endpoint, request.fingerprint);
+    },
+    approve: (key) async {
+      await approveKnownHost(
+        host: key.host,
+        port: key.port,
+        algorithm: key.algorithm,
+        fingerprint: key.fingerprint,
+      );
+    },
+  );
+
   Future<T> _connectWithVerifiedHostKeys<T extends Object>({
     required TerminalTabSession tab,
     required String reviewTabId,
@@ -18025,378 +13781,22 @@ class AppController extends ChangeNotifier
     required String? initialKnownHostAccountId,
     required String? initialKnownHostDeviceId,
     required String? initialKnownHostVaultId,
-    required Future<T> Function(
-      Future<bool> Function(HostRecord, String, String),
-    )
-    connect,
+    required Future<T> Function(VerifySshHostKey) connect,
     required Future<void> Function(T) close,
-  }) async {
-    KnownHostApprovalRequest? hostKeyDecisionToResolve;
-    // A full SSH retry starts at the first Jump Host again. Keep each
-    // endpoint proof only for this bounded route setup so a later-hop review
-    // does not force already reviewed earlier hops through another Vault sync.
-    // The proofs apply only to this SSH route setup.
-    final verifiedHostKeyProofs = <String, _VerifiedTerminalHostKeyProof>{};
-    Future<bool> verifyHostKeyFor(
-      HostRecord keyHost,
-      String type,
-      String fingerprint,
-    ) async {
-      try {
-        if (!attemptCurrent()) return false;
-        final canonicalHost = canonicalizeKnownHost(keyHost.address);
-        final presentedProof = VerifiedTerminalHostKey(
-          host: canonicalHost,
-          port: keyHost.port,
-          algorithm: type,
-          fingerprint: fingerprint,
-        );
-        // Reuse only a proof for this exact canonical endpoint, algorithm,
-        // and fingerprint while this route setup is in progress. Recheck
-        // the current account/device/Vault scope and the authenticated local
-        // KnownHost projection for every handshake. An unrelated repository
-        // rebuild may advance the decision generation during approval of a
-        // later hop; revalidate the exact endpoint in the current repository
-        // instead of forcing every earlier hop through another full route
-        // restart.
-        final verifiedProof = verifiedHostKeyProofs[presentedProof.proofKey];
-        if (verifiedProof != null) {
-          final verifiedRepository = verifiedProof.repository;
-          final usingTestTrust = knownHostTrustStatusForTesting != null;
-          final testProofStillCurrent =
-              usingTestTrust &&
-              (verifiedRepository == null ||
-                  identical(_repository, verifiedRepository)) &&
-              verifiedProof.generation == _knownHostDecisionGeneration;
-          final scopeStillCurrent =
-              verifiedProof.hostKey.proofKey == presentedProof.proofKey &&
-              verifiedProof.accountId == _vaultPrincipal?.accountId &&
-              verifiedProof.deviceId == identity?.deviceId &&
-              verifiedProof.deviceId == _vaultPrincipal?.deviceId &&
-              verifiedProof.vaultId == activeVault?.id;
-          void requestFreshDecision() {
-            hostKeyDecisionToResolve = KnownHostApprovalRequest(
-              host: canonicalHost,
-              port: keyHost.port,
-              algorithm: type,
-              fingerprint: fingerprint,
-              previouslyRevoked: false,
-              legacyAlgorithms: currentSshLegacyAlgorithms,
-            );
-          }
-
-          if (!scopeStillCurrent) {
-            verifiedHostKeyProofs.remove(presentedProof.proofKey);
-            throw StateError(currentL10n.sshHostKeyApprovalProofAccount);
-          }
-          if (usingTestTrust) {
-            if (!testProofStillCurrent) {
-              verifiedHostKeyProofs.remove(presentedProof.proofKey);
-              requestFreshDecision();
-              return false;
-            }
-          } else {
-            if (_knownHostStateTransitionPending) {
-              verifiedHostKeyProofs.remove(presentedProof.proofKey);
-              requestFreshDecision();
-              return false;
-            }
-            _ensureKnownHostDecisionCurrent();
-            _ensureKnownHostDecisionScopeCurrent(
-              accountId: verifiedProof.accountId,
-              deviceId: verifiedProof.deviceId,
-              vaultId: verifiedProof.vaultId,
-            );
-            final currentRepository = _repository;
-            if (currentRepository == null) {
-              verifiedHostKeyProofs.remove(presentedProof.proofKey);
-              requestFreshDecision();
-              return false;
-            }
-            final generationBeforeTrustRead = _knownHostDecisionGeneration;
-            // A route proof may be reused across hops/retries, but local
-            // KnownHost state can change without rebuilding the Repository
-            // (for example, a revocation queued from another route). Recheck
-            // the authenticated local projection and exact outbox state
-            // without holding this SSH handshake open for a network pull.
-            final cachedTrust = await currentRepository
-                .cachedKnownHostTrustSnapshot(
-                  host: canonicalHost,
-                  port: keyHost.port,
-                  algorithm: type,
-                  fingerprint: fingerprint,
-                );
-            if (verifiedProof.accountId != _vaultPrincipal?.accountId ||
-                verifiedProof.deviceId != identity?.deviceId ||
-                verifiedProof.deviceId != _vaultPrincipal?.deviceId ||
-                verifiedProof.vaultId != activeVault?.id) {
-              verifiedHostKeyProofs.remove(presentedProof.proofKey);
-              throw StateError(currentL10n.sshHostKeyApprovalProofAccount);
-            }
-            if (!identical(_repository, currentRepository) ||
-                _knownHostStateTransitionPending ||
-                generationBeforeTrustRead != _knownHostDecisionGeneration) {
-              verifiedHostKeyProofs.remove(presentedProof.proofKey);
-              requestFreshDecision();
-              return false;
-            }
-            if (cachedTrust.status != KnownHostTrustStatus.trusted) {
-              verifiedHostKeyProofs.remove(presentedProof.proofKey);
-              requestFreshDecision();
-              return false;
-            }
-            if (!identical(verifiedRepository, currentRepository) ||
-                verifiedProof.generation != generationBeforeTrustRead) {
-              // The proof remains valid only because the exact current
-              // endpoint/fingerprint is still trusted in the current
-              // authenticated projection. Refresh its route-local binding
-              // so subsequent hops do not restart this route again.
-              verifiedHostKeyProofs[presentedProof.proofKey] =
-                  _VerifiedTerminalHostKeyProof(
-                    hostKey: presentedProof,
-                    repository: currentRepository,
-                    generation: generationBeforeTrustRead,
-                    accountId: verifiedProof.accountId,
-                    deviceId: verifiedProof.deviceId,
-                    vaultId: verifiedProof.vaultId,
-                  );
-            }
-          }
-          tab.verifiedHostKeys[presentedProof.key] = presentedProof;
-          return true;
-        }
-        // Resolve local trust and any user review outside this handshake,
-        // then retry with a proof bound to the exact key and Vault scope.
-        hostKeyDecisionToResolve = KnownHostApprovalRequest(
-          host: canonicalHost,
-          port: keyHost.port,
-          algorithm: type,
-          fingerprint: fingerprint,
-          previouslyRevoked: false,
-          legacyAlgorithms: currentSshLegacyAlgorithms,
-        );
-        return false;
-      } catch (error) {
-        rethrow;
-      }
-    }
-
-    // Progress follows the real handshake: a presented key moves the tab to
-    // "verifying", an accepted key to "signing in".
-    Future<bool> trackedVerifyHostKeyFor(
-      HostRecord keyHost,
-      String type,
-      String fingerprint,
-    ) async {
-      advance(ConnectStage.verifyingHost);
-      final accepted = await verifyHostKeyFor(keyHost, type, fingerprint);
-      if (accepted) advance(ConnectStage.authenticating);
-      return accepted;
-    }
-
-    final maxHostKeyRestarts = hostCount * 2;
-    var hostKeyRestartCount = 0;
-    while (true) {
-      hostKeyDecisionToResolve = null;
-      advance(ConnectStage.connecting);
-      T? attemptConnection;
-      try {
-        attemptConnection = await connect(trackedVerifyHostKeyFor);
-      } catch (_) {
-        if (hostKeyDecisionToResolve == null) rethrow;
-      }
-
-      final request = hostKeyDecisionToResolve;
-      if (request == null) {
-        return attemptConnection!;
-      }
-      if (attemptConnection != null) await close(attemptConnection);
-      if (++hostKeyRestartCount > maxHostKeyRestarts) {
-        throw StateError(currentL10n.tooManySshHostKeyChecks);
-      }
-      if (!attemptCurrent()) throw const SshConnectCancelledException();
-      var decision = await _knownHostTrustDecision(
-        host: request.host,
-        port: request.port,
-        algorithm: request.algorithm,
-        fingerprint: request.fingerprint,
-      );
-      if (!attemptCurrent()) throw const SshConnectCancelledException();
-      final usingTestTrust = knownHostTrustStatusForTesting != null;
-      if (!usingTestTrust) {
-        _ensureKnownHostDecisionScopeCurrent(
-          accountId: initialKnownHostAccountId,
-          deviceId: initialKnownHostDeviceId,
-          vaultId: initialKnownHostVaultId,
-        );
-      } else if (decision.generation != _knownHostDecisionGeneration) {
-        throw StateError(currentL10n.sshHostKeyTestDecisionBecame);
-      }
-      if (decision.status == KnownHostTrustStatus.changed ||
-          decision.status == KnownHostTrustStatus.conflict) {
-        throw const SshHostKeyVerificationException(SshHostKeyFailure.changed);
-      }
-
-      if (decision.status != KnownHostTrustStatus.trusted) {
-        // Tabs connect independently, so several can reach an unknown host
-        // key at once. Their reviews are shown one at a time, and the next
-        // one starts when the previous approval is stored: a tab that
-        // waited asks again first, so tabs connecting to the same new Host
-        // are answered by one review. Storing takes a moment; when it is
-        // held up the next review is shown anyway.
-        final earlierReview = _hostKeyReview;
-        final review = _hostKeyReview = _HostKeyReviewTurn();
-        final storedBefore = _hostKeyApprovalsStored;
-        try {
-          if (earlierReview != null) {
-            await earlierReview.answered.future;
-            await earlierReview.stored.future.timeout(
-              const Duration(seconds: 2),
-              onTimeout: () {},
-            );
-            if (!attemptCurrent()) throw const SshConnectCancelledException();
-          }
-          if (_hostKeyApprovalsStored != storedBefore) {
-            decision = await _knownHostTrustDecision(
-              host: request.host,
-              port: request.port,
-              algorithm: request.algorithm,
-              fingerprint: request.fingerprint,
-            );
-            if (!attemptCurrent()) throw const SshConnectCancelledException();
-            if (!usingTestTrust) {
-              _ensureKnownHostDecisionScopeCurrent(
-                accountId: initialKnownHostAccountId,
-                deviceId: initialKnownHostDeviceId,
-                vaultId: initialKnownHostVaultId,
-              );
-            } else if (decision.generation != _knownHostDecisionGeneration) {
-              throw StateError(currentL10n.sshHostKeyTestDecisionBecame);
-            }
-            if (decision.status == KnownHostTrustStatus.changed ||
-                decision.status == KnownHostTrustStatus.conflict) {
-              throw const SshHostKeyVerificationException(
-                SshHostKeyFailure.changed,
-              );
-            }
-          }
-          if (decision.status != KnownHostTrustStatus.trusted) {
-            final approvalRequest = KnownHostApprovalRequest(
-              host: request.host,
-              port: request.port,
-              algorithm: request.algorithm,
-              fingerprint: request.fingerprint,
-              legacyAlgorithms: request.legacyAlgorithms,
-              previouslyRevoked:
-                  decision.status == KnownHostTrustStatus.revoked,
-              // Reviewed inside its own tab, also for a background reconnect.
-              tabId: reviewTabId,
-            );
-            final confirmDetailed = askTrustHostApproval;
-            final confirmLegacy = askTrustHost;
-            // Without a window to ask in, a tab opened for another device
-            // still asks in its pane: that device answers it (§7.7a).
-            final openedFor = _remoteOpenedHosts[reviewTabId] != null
-                ? _terminalTabs[reviewTabId]
-                : null;
-            advance(ConnectStage.awaitingUser);
-            final approved = confirmDetailed != null
-                ? await confirmDetailed(approvalRequest)
-                : openedFor != null
-                ? await openedFor.connectProgress.ask(approvalRequest)
-                : confirmLegacy != null
-                ? await confirmLegacy(
-                    endpointKey(host: request.host, port: request.port),
-                    request.fingerprint,
-                  )
-                : false;
-            review.answer();
-            if (!attemptCurrent() || !approved) {
-              throw const SshHostKeyVerificationException(
-                SshHostKeyFailure.rejected,
-              );
-            }
-            advance(ConnectStage.verifyingHost);
-            await approveKnownHost(
-              host: approvalRequest.host,
-              port: approvalRequest.port,
-              algorithm: approvalRequest.algorithm,
-              fingerprint: approvalRequest.fingerprint,
-            );
-            _hostKeyApprovalsStored++;
-            // Bind the route proof to the authenticated local approval. A
-            // background sync or another window may have changed that state
-            // while the review was open; no server acknowledgement is needed.
-            try {
-              decision = await _knownHostTrustDecision(
-                host: approvalRequest.host,
-                port: approvalRequest.port,
-                algorithm: approvalRequest.algorithm,
-                fingerprint: approvalRequest.fingerprint,
-              );
-            } on StateError {
-              if (_knownHostStateTransitionPending ||
-                  _vaultMembershipChangeActive) {
-                continue;
-              }
-              rethrow;
-            }
-            if (decision.status == KnownHostTrustStatus.changed ||
-                decision.status == KnownHostTrustStatus.conflict) {
-              throw const SshHostKeyVerificationException(
-                SshHostKeyFailure.changed,
-              );
-            }
-            if (decision.status != KnownHostTrustStatus.trusted) {
-              throw StateError(currentL10n.vaultSyncDidNotConfirmThe);
-            }
-          }
-        } finally {
-          if (identical(_hostKeyReview, review)) _hostKeyReview = null;
-          review.finish();
-        }
-      }
-
-      if (!usingTestTrust) {
-        _ensureKnownHostDecisionScopeCurrent(
-          accountId: initialKnownHostAccountId,
-          deviceId: initialKnownHostDeviceId,
-          vaultId: initialKnownHostVaultId,
-        );
-        // Membership and snapshot refreshes can begin after a successful
-        // preflight (for example, while a reviewed approval is syncing).
-        // Keep the transport closed and resolve the decision again on the
-        // next bounded pass instead of failing the user's connection or
-        // carrying a proof across the transition.
-        if (_knownHostStateTransitionPending || _vaultMembershipChangeActive) {
-          continue;
-        }
-        _ensureKnownHostDecisionCurrent();
-      }
-      if ((decision.repository != null &&
-              !identical(_repository, decision.repository)) ||
-          decision.generation != _knownHostDecisionGeneration) {
-        if (!usingTestTrust) continue;
-        throw StateError(currentL10n.sshHostKeyTestDecisionBecame);
-      }
-      final verifiedProof = VerifiedTerminalHostKey(
-        host: request.host,
-        port: request.port,
-        algorithm: request.algorithm,
-        fingerprint: request.fingerprint,
-      );
-      verifiedHostKeyProofs[verifiedProof.proofKey] =
-          _VerifiedTerminalHostKeyProof(
-            hostKey: verifiedProof,
-            repository: decision.repository,
-            generation: decision.generation,
-            accountId: _vaultPrincipal?.accountId,
-            deviceId: identity?.deviceId,
-            vaultId: activeVault?.id,
-          );
-      if (!attemptCurrent()) throw const SshConnectCancelledException();
-    }
-  }
+  }) => _sshHostKeys.connect<T>(
+    reviewTabId: reviewTabId,
+    hostCount: hostCount,
+    attemptCurrent: attemptCurrent,
+    advance: advance,
+    scope: (
+      accountId: initialKnownHostAccountId,
+      deviceId: initialKnownHostDeviceId,
+      vaultId: initialKnownHostVaultId,
+    ),
+    onVerified: (key) => tab.verifiedHostKeys[key.key] = key,
+    connect: connect,
+    close: close,
+  );
 
   void _handleTerminalConnectionEnded(
     TerminalTabSession tab,
@@ -18409,9 +13809,7 @@ class AppController extends ChangeNotifier
     tab.resetOutputCoalescer(flushPending: true);
     final subscription = tab.outputSubscription;
     tab.outputSubscription = null;
-    final tmuxHandle = _tmuxAttachHandles.remove(tab.id);
-    tmuxHandle?.close();
-    _tmuxOperationCancellations.remove(tab.id)?.cancel();
+    _workspaceTmux.detach(tab.id)?.close();
     _clearShellIntegrationFor(tab);
     tab.connection = null;
     tab.sftp = null;
@@ -18514,31 +13912,13 @@ class AppController extends ChangeNotifier
     TerminalTabSession tab,
     HostRecord host,
     SSHUserInfoRequest request,
-  ) async {
-    if (!_isTerminalTabOpen(tab)) {
-      throw const SshKeyboardInteractiveCancelled();
-    }
-    final cancelled = tab.sshAuthenticationCancelled.future;
-    final opened = _remoteOpenedHosts[tab.id];
-    final ask = askSshUserInfo;
-    if (opened == null && ask == null) {
-      throw const SshKeyboardInteractiveCancelled();
-    }
-    final responses = await Future.any<List<String>?>([
-      // A tab opened for another device asks in its own pane and on that
-      // device at once (design §7.7a).
-      opened != null
-          ? opened.askUserInfo(host, request, cancelled)
-          : ask!(host, request, cancelled),
-      cancelled.then<List<String>?>((_) => null),
-    ]);
-    if (!_isTerminalTabOpen(tab) ||
-        responses == null ||
-        responses.length != request.prompts.length) {
-      throw const SshKeyboardInteractiveCancelled();
-    }
-    return responses;
-  }
+  ) => requestSshUserInfo(
+    host: host,
+    request: request,
+    current: () => _isTerminalTabOpen(tab),
+    ask: _remoteOpenedHosts[tab.id]?.askUserInfo ?? askSshUserInfo,
+    cancelled: tab.sshAuthenticationCancelled.future,
+  );
 
   TerminalTabSession _createTerminalTab({
     required String id,
@@ -18721,7 +14101,7 @@ class AppController extends ChangeNotifier
     });
     _shellHistorySyncWriteQueue = next.then<void>(
       (_) {},
-      onError: (Object _, StackTrace __) {},
+      onError: (Object _, StackTrace _) {},
     );
     return next;
   }
@@ -18801,11 +14181,7 @@ class AppController extends ChangeNotifier
     terminalTabClosures++;
     final previousIndex = _terminalTabOrder.indexOf(id);
     _terminalTabOrder.remove(id);
-    for (final workspaceId in _workspacePaneTerminalTabIds.keys.toList()) {
-      final bindings = _workspacePaneTerminalTabIds[workspaceId]!;
-      bindings.removeWhere((_, tabId) => tabId == id);
-      if (bindings.isEmpty) _workspacePaneTerminalTabIds.remove(workspaceId);
-    }
+    _workspacePanes.unbindTab(id);
     tab.closed = true;
     tab.state = 'closed';
     tab.cancelPendingSshAuthentication();
@@ -18829,7 +14205,7 @@ class AppController extends ChangeNotifier
     _terminalTabs.clear();
     _terminalTabOrder.clear();
     _activeTerminalTabId = null;
-    _workspacePaneTerminalTabIds.clear();
+    _workspacePanes.clearBindings();
     _legacySftpEntries = [];
     for (final tab in tabs) {
       tab.closed = true;
@@ -18881,8 +14257,7 @@ class AppController extends ChangeNotifier
     tab.onShellCommandsCompleted = null;
     final connectCancellation = tab.connectionCancellation;
     tab.connectionCancellation = null;
-    _tmuxOperationCancellations.remove(tab.id)?.cancel();
-    final tmuxHandle = _tmuxAttachHandles.remove(tab.id);
+    final tmuxHandle = _workspaceTmux.detach(tab.id);
     tab.resetOutputCoalescer(flushPending: false);
     final subscription = tab.outputSubscription;
     final connection = tab.connection;
@@ -18911,17 +14286,7 @@ class AppController extends ChangeNotifier
 
   void sendTerminalInputFor(String? id, String input) {
     if (_controllerDisposed || workspaceLocked) return;
-    final tmuxHandle = _tmuxAttachHandles[id];
-    if (tmuxHandle != null) {
-      final bytes = Uint8List.fromList(utf8.encode(input));
-      unawaited(
-        tmuxHandle
-            .input(bytes)
-            .whenComplete(() => bytes.fillRange(0, bytes.length, 0))
-            .catchError((Object _) {}),
-      );
-      return;
-    }
+    if (_workspaceTmux.input(id, input)) return;
     final cloud = _terminalTabs[id]?.cloudSsh;
     if (cloud != null) { cloud.input(input, automatic: _terminalTabs[id]!.cloudRenderingOutput); return; }
     _terminalTabs[id]?.console?.input(input);
@@ -18935,11 +14300,10 @@ class AppController extends ChangeNotifier
 
   void resizeTerminalFor(String? id, int columns, int rows) {
     if (_controllerDisposed || workspaceLocked) return;
-    final tmuxHandle = _tmuxAttachHandles[id];
     final tab = _terminalTabs[id];
-    if (tmuxHandle != null) {
-      tmuxHandle.resize(columns, rows);
-    } else if (tab != null && !tab.applyingFollowedSize) {
+    if (!_workspaceTmux.resize(id, columns, rows) &&
+        tab != null &&
+        !tab.applyingFollowedSize) {
       // A shared Server Sync PTY only takes the size of the window that owns
       // it, after the resize settles: a window drag would otherwise send a
       // burst of sizes, each one a full redraw of a program like Claude Code.
@@ -19075,68 +14439,11 @@ class AppController extends ChangeNotifier
     }
   }
 
-  static const _cloudResizeSettle = Duration(milliseconds: 150);
+  void _requestCloudSize(TerminalTabSession tab, int columns, int rows) =>
+      _cloudSessions.size.request(tab, columns, rows);
 
-  void _requestCloudSize(TerminalTabSession tab, int columns, int rows) {
-    if (!tab.cloudSizeOwner) return;
-    tab.cloudPendingSize = (columns, rows);
-    tab.cloudResizeDebounce?.cancel();
-    tab.cloudResizeDebounce = Timer(_cloudResizeSettle, () {
-      final size = tab.cloudPendingSize;
-      tab.cloudPendingSize = null;
-      if (size == null || !_isTerminalTabOpen(tab) || !tab.cloudSizeOwner) {
-        return;
-      }
-      _sendCloudSize(tab, size.$1, size.$2);
-    });
-  }
-
-  void _sendCloudSize(TerminalTabSession tab, int columns, int rows) {
-    final cloud = tab.cloudSsh;
-    if (cloud == null) return;
-    // The same limits CloudSshAttachment.resize applies; it skips its
-    // current size, so only a real change is sent (and echoed back).
-    final width = columns.clamp(1, 300), height = rows.clamp(1, 200);
-    if (width == cloud.columns && height == cloud.rows) return;
-    tab.cloudSizesInFlight.add((width, height));
-    cloud.resize(width, height);
-  }
-
-  /// The Server Sync PTY is [columns]×[rows] now: the attach snapshot, or a
-  /// resize by any window. The echo of this window's own request keeps it the
-  /// owner; any other size means another device resized the PTY, and this
-  /// window follows that size from now on.
-  void _cloudSizeApplied(
-    TerminalTabSession tab,
-    int columns,
-    int rows, {
-    bool snapshot = false,
-  }) {
-    final size = (columns, rows);
-    final previous = tab.cloudSize;
-    tab.cloudSize = size;
-    final inFlight = tab.cloudSizesInFlight;
-    final index = inFlight.indexOf(size);
-    if (index >= 0) {
-      inFlight.removeRange(0, index + 1);
-      // This window's size is the newest the PTY took: every device sees
-      // the resizes in the same order, so the last writer owns the size on
-      // all of them, also when two windows asked for it at once.
-      if (!snapshot) tab.cloudSizeOwner = true;
-    } else if (!snapshot && tab.cloudSizeOwner && size != previous) {
-      tab.cloudSizeOwner = false;
-      tab.cloudPendingSize = null;
-      tab.cloudResizeDebounce?.cancel();
-    }
-    if (tab.cloudSizeOwner) tab.cloudOwnedSize = size;
-    tab.sizeFollow.value = tab.cloudSizeOwner
-        ? null
-        : TerminalSizeFollow(
-            columns,
-            rows,
-            canTake: tab.cloudRoster.value?.youControl ?? !tab.cloudGuest,
-          );
-  }
+  void _sendCloudSize(TerminalTabSession tab, int columns, int rows) =>
+      _cloudSessions.size.send(tab, columns, rows);
 
   /// Puts [tab]'s terminal at the shared session's size without sending that
   /// size back to the session as this tab's own.
@@ -19152,63 +14459,21 @@ class AppController extends ChangeNotifier
     }
   }
 
-  TerminalTabSession _sftpTab([String? id]) {
-    final tab = id == null ? activeTerminalTab : _terminalTabs[id];
-    if (tab == null || tab.closed || tab.connection == null) {
-      throw StateError(currentL10n.connectToAnSshHostFirst);
-    }
-    return tab;
-  }
+  TerminalTabSession? _fileOrSnippetTab(String? id) =>
+      id == null ? activeTerminalTab : _terminalTabs[id];
 
-  Future<SftpClient> _sftpClientFor(TerminalTabSession tab) async {
-    if (!_isTerminalTabOpen(tab) || tab.connection == null) {
-      throw StateError(currentL10n.sshSessionClosed);
-    }
-    final existing = tab.sftp;
-    if (existing != null) return existing;
-    final pending = tab.sftpOpening ??= tab.connection!.client.sftp();
-    late final SftpClient sftp;
-    try {
-      sftp = await pending;
-    } catch (_) {
-      if (identical(tab.sftpOpening, pending)) tab.sftpOpening = null;
-      rethrow;
-    }
-    if (!_isTerminalTabOpen(tab) || tab.connection == null) {
-      throw StateError(currentL10n.sshSessionClosed);
-    }
-    tab.sftp ??= sftp;
-    tab.sftpOpening = null;
-    return tab.sftp!;
-  }
+  late final _sftpSessions = SftpSessionService(
+    tabFor: _fileOrSnippetTab,
+    isTabOpen: _isTerminalTabOpen,
+    onChanged: notifyListeners,
+    onNotice: _setNotice,
+    onError: _setError,
+    friendlyError: friendlyError,
+    saveFile: saveAttachmentFile,
+  );
 
-  Future<List<SftpName>> _listSftpForTab(
-    TerminalTabSession tab,
-    String path,
-  ) async {
-    final nextPath = path.isEmpty ? '/' : path;
-    final entries = visibleSftpEntries(
-      await (await _sftpClientFor(tab)).listdir(nextPath),
-    );
-    if (!_isTerminalTabOpen(tab)) {
-      throw StateError(currentL10n.sshSessionClosed);
-    }
-    tab.sftpEntries = entries;
-    tab.sftpPath = nextPath;
-    notifyListeners();
-    return entries;
-  }
-
-  Future<void> makeSftpDirectory(String name, {String? sessionId}) async {
-    final safeName = name.trim();
-    if (!isSafeSftpBasename(safeName)) {
-      throw FormatException(currentL10n.invalidFolderNameFormat);
-    }
-    final tab = _sftpTab(sessionId);
-    final directory = tab.sftpPath;
-    await (await _sftpClientFor(tab)).mkdir(sftpChildPath(directory, safeName));
-    await _listSftpForTab(tab, directory);
-  }
+  Future<void> makeSftpDirectory(String name, {String? sessionId}) =>
+      _sftpSessions.makeSftpDirectory(name, sessionId: sessionId);
 
   Future<SftpTextSaveResult> saveSftpTextFile(
     SftpTextDocument document,
@@ -19216,199 +14481,63 @@ class AppController extends ChangeNotifier
     Uint8List? expectedRemoteBytes,
     String? saveAsName,
     String? sessionId,
-  }) async {
-    final documentSessionId = document.sessionId;
-    if (sessionId != null &&
-        documentSessionId != null &&
-        sessionId != documentSessionId) {
-      throw StateError(currentL10n.theSftpDocumentBelongsToA);
-    }
-    final tab = _sftpTab(documentSessionId ?? sessionId);
-    final service = await _sftpTextEditorService(tab);
-    if (!_isTerminalTabOpen(tab)) {
-      throw StateError(currentL10n.sshSessionClosed);
-    }
-    final result = saveAsName == null
-        ? await service.save(
-            document,
-            text,
-            expectedRemoteBytes: expectedRemoteBytes,
-          )
-        : await service.saveAs(
-            sftpChildPath(tab.sftpPath, saveAsName),
-            text,
-            permissionBits: document.permissionBits,
-          );
-    if (!_isTerminalTabOpen(tab)) {
-      if (result is SftpTextSaveSuccess) result.document.dispose();
-      if (result is SftpTextRemoteChanged) result.latestDocument.dispose();
-      throw StateError(currentL10n.sshSessionClosed);
-    }
-    if (result is SftpTextSaveSuccess) {
-      _setNotice(
-        result.permissionRestoreFailed
-            ? currentL10n.savedNameButCouldntConfirmThe(result.document.name)
-            : currentL10n.savedName(result.document.name),
-      );
-      try {
-        await _listSftpForTab(tab, tab.sftpPath);
-      } catch (error) {
-        // The atomic remote replacement has already succeeded. Do not turn a
-        // subsequent directory refresh error into a false save failure.
-        _setError(currentL10n.theFileWasSavedButThe(friendlyError(error)));
-      }
-    }
-    return result;
-  }
-
-  Future<SftpTextEditorService> _sftpTextEditorService(
-    TerminalTabSession tab,
-  ) async {
-    final sftp = await _sftpClientFor(tab);
-    final handshake = await sftp.handshake;
-    if (!_isTerminalTabOpen(tab)) {
-      throw StateError(currentL10n.sshSessionClosed);
-    }
-    if (!supportsSftpExclusiveCreate(handshake.version)) {
-      throw StateError(currentL10n.theSftpServerVersionIsBelow);
-    }
-    final supportsAtomicReplace =
-        handshake.extensions['posix-rename@openssh.com'] == '1';
-    return SftpTextEditorService(
-      filesystem: DartSftpTextFileSystem(
-        sftp,
-        supportsAtomicReplaceExtension: supportsAtomicReplace,
-      ),
-      sessionId: tab.id,
-    );
-  }
+  }) => _sftpSessions.saveSftpTextFile(
+    document,
+    text,
+    expectedRemoteBytes: expectedRemoteBytes,
+    saveAsName: saveAsName,
+    sessionId: sessionId,
+  );
 
   Future<void> downloadSftpFile(
     String name, {
     String? sessionId,
     String? remotePath,
     int? maximumBytes,
-  }) async {
-    if (remotePath != null &&
-        (remotePath.isEmpty ||
-            remotePath.length > 4096 ||
-            containsSftpControlCharacters(remotePath))) {
-      throw FormatException(currentL10n.invalidRemoteFilePathFormat);
-    }
-    if (maximumBytes != null &&
-        (maximumBytes < 1 || maximumBytes > 16 * 1024 * 1024)) {
-      throw FormatException(currentL10n.invalidCompatibleDownloadSizeLimit);
-    }
-    if (!isSafeSftpBasename(name)) {
-      throw FormatException(currentL10n.invalidRemoteFileNameFormat);
-    }
-    final tab = _sftpTab(sessionId);
-    final remote = await (await _sftpClientFor(tab))
-        .open(remotePath ?? sftpChildPath(tab.sftpPath, name));
-    late Uint8List bytes;
-    try {
-      bytes = await remote.readBytes(
-        length: maximumBytes == null ? null : maximumBytes + 1,
-      );
-    } finally {
-      await remote.close();
-    }
-    if (maximumBytes != null && bytes.length > maximumBytes) {
-      bytes.fillRange(0, bytes.length, 0);
-      throw FormatException(
-        currentL10n.compatibleSftpDownloadsOnlySupportFiles,
-      );
-    }
-    if (!_isTerminalTabOpen(tab)) {
-      bytes.fillRange(0, bytes.length, 0);
-      throw StateError(currentL10n.sshSessionClosed);
-    }
-    await saveAttachmentFile(
-      fileName: name,
-      mediaType: 'application/octet-stream',
-      bytes: bytes,
-    );
-  }
+  }) => _sftpSessions.downloadSftpFile(
+    name,
+    sessionId: sessionId,
+    remotePath: remotePath,
+    maximumBytes: maximumBytes,
+  );
+
+  late final _snippetExecution = SnippetExecutionService(
+    review: SnippetReview(
+      sessionFor: (id) => SnippetSession.fromTab(_fileOrSnippetTab(id)),
+      hostFor: (id) => hosts.where((item) => item.id == id).firstOrNull,
+      snippetFor: (id) => snippets.where((item) => item.id == id).firstOrNull,
+      credentialFor: (id) =>
+          credentials.where((item) => item.id == id).firstOrNull,
+    ),
+    resolveCredential: (host) => resolveHostCredential(
+      host: host,
+      groupId: host.groupId,
+      hostCredentialId: host.credentialId,
+    ).credential,
+    resolveRoute: _resolveJumpHostConnection,
+    fingerprint: _fingerprintConnectionCredential,
+    isTrusted: (proof) async =>
+        await knownHostTrustStatus(
+          host: proof.host,
+          port: proof.port,
+          algorithm: proof.algorithm,
+          fingerprint: proof.fingerprint,
+        ) ==
+        KnownHostTrustStatus.trusted,
+    friendlyError: friendlyError,
+    showTerminal: () => page = WorkspacePage.terminal,
+    onChanged: notifyListeners,
+  );
 
   PreparedSnippetExecution prepareSnippetExecution(
     SnippetRecord snippet, {
     String? terminalTabId,
-  }) {
-    final tab = terminalTabId == null
-        ? activeTerminalTab
-        : _terminalTabs[terminalTabId];
-    final connection = tab?.connection;
-    final host = tab?.host;
-    if (tab == null ||
-        tab.closed ||
-        tab.state != 'connected' ||
-        connection == null ||
-        host == null) {
-      throw StateError(currentL10n.connectToAnSshHostFirst);
-    }
-    validateSnippetDefinition(snippet);
-    final credentialSnapshots = <String, CredentialRecord>{};
-    final referencedParameterNames = snippet.arguments
-        .map((argument) => argument.parameter)
-        .whereType<String>()
-        .toSet();
-    for (final parameter in snippet.parameters) {
-      if (parameter.type != SnippetParameterType.credentialSecret ||
-          !referencedParameterNames.contains(parameter.name)) {
-        continue;
-      }
-      final credential = credentials
-          .where((item) => item.id == parameter.credentialId)
-          .firstOrNull;
-      if (credential == null ||
-          credential.kind != AuthKind.password ||
-          (credential.secret ?? '').isEmpty) {
-        throw FormatException(
-          currentL10n.credentialReferenceNameIsMissingOr(parameter.name),
-        );
-      }
-      credentialSnapshots[credential.id] = credential;
-    }
-    if (snippet.executionMode == SnippetExecutionMode.script &&
-        snippet.body.trim().isEmpty) {
-      throw FormatException(currentL10n.snippetScriptIsEmpty);
-    }
-    return PreparedSnippetExecution(
-      snippetId: snippet.id,
-      terminalTabId: tab.id,
-      connectionIdentity: connection,
-      hostId: host.id,
-      hostName: host.name,
-      endpoint: host.endpoint,
-      shell: snippet.shell,
-      hostSnapshot: canonicalJson(host.toJson()),
-      definitionSnapshot: canonicalJson(snippet.toJson()),
-      credentialSnapshots: credentialSnapshots,
-    );
-  }
+  }) => _snippetExecution.review.prepare(snippet, terminalTabId: terminalTabId);
 
   SnippetInvocationPreview previewSnippetExecution(
     SnippetRecord snippet, {
     Map<String, String> values = const {},
-  }) {
-    final availableCredentialParameters = <String>{};
-    for (final parameter in snippet.parameters) {
-      if (parameter.type != SnippetParameterType.credentialSecret) continue;
-      final credential = credentials
-          .where((item) => item.id == parameter.credentialId)
-          .firstOrNull;
-      if (credential != null &&
-          credential.kind == AuthKind.password &&
-          (credential.secret ?? '').isNotEmpty) {
-        availableCredentialParameters.add(parameter.name);
-      }
-    }
-    return previewSnippetInvocation(
-      snippet,
-      values: values,
-      credentialParametersAvailable: availableCredentialParameters,
-    );
-  }
+  }) => _snippetExecution.review.preview(snippet, values: values);
 
   Future<List<SnippetBatchTargetOutcome>> executeSnippetBatch({
     required SnippetRecord snippet,
@@ -19417,388 +14546,14 @@ class AppController extends ChangeNotifier
     Map<String, String> values = const {},
     required SshExecCancellation cancellation,
     void Function(int index, PreparedSnippetExecution target)? onTargetStarted,
-  }) async {
-    if (snippet.executionMode != SnippetExecutionMode.bashCommand) {
-      throw StateError(currentL10n.batchExecutionIsOnlySupportedFor);
-    }
-    final reviewedTargets = List<PreparedSnippetExecution>.unmodifiable(
-      targets,
-    );
-    final reviewedValues = Map<String, String>.unmodifiable(values);
-    if (reviewedTargets.length < 2) {
-      throw StateError(currentL10n.chooseAtLeastTwoConnectedHosts);
-    }
-    final tabIds = reviewedTargets
-        .map((target) => target.terminalTabId)
-        .toSet();
-    final hostIds = reviewedTargets.map((target) => target.hostId).toSet();
-    if (tabIds.length != reviewedTargets.length ||
-        hostIds.length != reviewedTargets.length) {
-      throw StateError(currentL10n.batchTargetsMustBeDistinctConnected);
-    }
-    try {
-      for (final target in reviewedTargets) {
-        if (cancellation.isCancelled) {
-          throw const _SnippetBatchPreflightCancelled();
-        }
-        await _validateSnippetBatchTarget(
-          snippet,
-          target,
-          confirmedPreview: confirmedPreview,
-          values: reviewedValues,
-          cancellation: cancellation,
-        );
-      }
-    } on _SnippetBatchPreflightCancelled {
-      for (final target in reviewedTargets) {
-        target.discard();
-      }
-      return List<SnippetBatchTargetOutcome>.unmodifiable(
-        reviewedTargets.map(
-          (target) => _skippedSnippetBatchTarget(
-            target,
-            currentL10n.notStartedBecauseBatchCancellationWas,
-          ),
-        ),
-      );
-    } catch (_) {
-      for (final target in reviewedTargets) {
-        target.discard();
-      }
-      rethrow;
-    }
-
-    final outcomes = <SnippetBatchTargetOutcome>[];
-    for (var index = 0; index < reviewedTargets.length; index++) {
-      final target = reviewedTargets[index];
-      if (cancellation.isCancelled) {
-        for (final skipped in reviewedTargets.skip(index)) {
-          skipped.discard();
-          outcomes.add(
-            _skippedSnippetBatchTarget(
-              skipped,
-              currentL10n.notStartedBecauseBatchCancellationWas2,
-            ),
-          );
-        }
-        break;
-      }
-      onTargetStarted?.call(index, target);
-      var remoteDispatchStarted = false;
-      try {
-        await _validateSnippetBatchConnectionCredentials(target);
-        final result = await executeSnippet(
-          snippet,
-          prepared: target,
-          confirmedPreview: confirmedPreview,
-          values: reviewedValues,
-          cancellation: cancellation,
-          onRemoteExecDispatch: () => remoteDispatchStarted = true,
-        );
-        if (result == null) {
-          throw StateError(currentL10n.theHostDidNotReturnA);
-        }
-        outcomes.add(
-          SnippetBatchTargetOutcome(
-            hostId: target.hostId,
-            hostName: target.hostName,
-            endpoint: target.endpoint,
-            result: result,
-          ),
-        );
-        final completedSuccessfully =
-            result.exitCode == 0 &&
-            result.exitSignal == null &&
-            !result.cancelled &&
-            !result.timedOut &&
-            !result.outputTruncated &&
-            !result.bashUnavailable &&
-            !result.execOpenPending;
-        if (!completedSuccessfully) {
-          for (final skipped in reviewedTargets.skip(index + 1)) {
-            skipped.discard();
-            outcomes.add(
-              _skippedSnippetBatchTarget(
-                skipped,
-                currentL10n.notStartedBecauseThePreviousHost,
-              ),
-            );
-          }
-          break;
-        }
-      } catch (error) {
-        target.discard();
-        outcomes.add(
-          SnippetBatchTargetOutcome(
-            hostId: target.hostId,
-            hostName: target.hostName,
-            endpoint: target.endpoint,
-            error: remoteDispatchStarted
-                ? currentL10n.theSshExecRequestFailedAfter
-                : friendlyError(error),
-            completionUnknown: remoteDispatchStarted,
-          ),
-        );
-        for (final skipped in reviewedTargets.skip(index + 1)) {
-          skipped.discard();
-          outcomes.add(
-            _skippedSnippetBatchTarget(
-              skipped,
-              currentL10n.notStartedBecauseThePreviousHost2,
-            ),
-          );
-        }
-        break;
-      }
-    }
-    return List.unmodifiable(outcomes);
-  }
-
-  SnippetBatchTargetOutcome _skippedSnippetBatchTarget(
-    PreparedSnippetExecution prepared,
-    String reason,
-  ) => SnippetBatchTargetOutcome(
-    hostId: prepared.hostId,
-    hostName: prepared.hostName,
-    endpoint: prepared.endpoint,
-    error: reason,
-    skipped: true,
+  }) => _snippetExecution.executeSnippetBatch(
+    snippet: snippet,
+    targets: targets,
+    confirmedPreview: confirmedPreview,
+    values: values,
+    cancellation: cancellation,
+    onTargetStarted: onTargetStarted,
   );
-
-  Future<void> _validateSnippetBatchTarget(
-    SnippetRecord snippet,
-    PreparedSnippetExecution prepared, {
-    required SnippetInvocationPreview confirmedPreview,
-    required Map<String, String> values,
-    required SshExecCancellation cancellation,
-  }) async {
-    void checkCancellation() {
-      if (cancellation.isCancelled) {
-        throw const _SnippetBatchPreflightCancelled();
-      }
-    }
-
-    checkCancellation();
-    final tab = _terminalTabs[prepared.terminalTabId];
-    final connection = tab?.connection;
-    final host = tab?.host;
-    final currentSnippet = snippets
-        .where((item) => item.id == prepared.snippetId)
-        .firstOrNull;
-    if (tab == null ||
-        tab.closed ||
-        tab.state != 'connected' ||
-        connection == null ||
-        !identical(connection, prepared.connectionIdentity) ||
-        host == null ||
-        host.id != prepared.hostId ||
-        host.name != prepared.hostName ||
-        host.endpoint != prepared.endpoint ||
-        canonicalJson(host.toJson()) != prepared.hostSnapshot ||
-        hosts.every((item) => item.id != prepared.hostId) ||
-        canonicalJson(
-              hosts.firstWhere((item) => item.id == prepared.hostId).toJson(),
-            ) !=
-            prepared.hostSnapshot ||
-        snippet.id != prepared.snippetId ||
-        currentSnippet == null ||
-        canonicalJson(currentSnippet.toJson()) != prepared.definitionSnapshot ||
-        canonicalJson(snippet.toJson()) != prepared.definitionSnapshot) {
-      throw StateError(currentL10n.aSelectedHostConnectionOrSnippet);
-    }
-    if (connection.hasUnresolvedExecOpen) {
-      throw StateError(
-        '${prepared.hostName} has an unresolved SSH exec request. Reconnect before reviewing this batch.',
-      );
-    }
-
-    await _validateSnippetBatchConnectionCredentials(prepared);
-    checkCancellation();
-    final requiredEndpoints = <String>{
-      endpointKey(host: canonicalizeKnownHost(host.address), port: host.port),
-      for (final hop in _resolveJumpHostConnection(
-        host,
-        temporaryJumpHostId: tab.temporaryJumpHostId,
-      ))
-        endpointKey(
-          host: canonicalizeKnownHost(hop.host.address),
-          port: hop.host.port,
-        ),
-    };
-    final proofs = tab.verifiedHostKeys.values.toList(growable: false);
-    if (requiredEndpoints.any(
-      (endpoint) => proofs.every((proof) => proof.endpoint != endpoint),
-    )) {
-      throw StateError(
-        currentL10n.sshHostKeyVerificationEvidenceIs(prepared.hostName),
-      );
-    }
-    for (final proof in proofs) {
-      final trust = await knownHostTrustStatus(
-        host: proof.host,
-        port: proof.port,
-        algorithm: proof.algorithm,
-        fingerprint: proof.fingerprint,
-      );
-      checkCancellation();
-      if (trust != KnownHostTrustStatus.trusted) {
-        throw StateError(
-          currentL10n.sshHostKeyTrustChangedFor(prepared.hostName),
-        );
-      }
-    }
-
-    final referencedParameters = snippet.arguments
-        .map((argument) => argument.parameter)
-        .whereType<String>()
-        .toSet();
-    final availableCredentialParameters = <String>{};
-    for (final parameter in snippet.parameters) {
-      if (parameter.type != SnippetParameterType.credentialSecret ||
-          !referencedParameters.contains(parameter.name)) {
-        continue;
-      }
-      final credentialId = parameter.credentialId!;
-      final reviewedCredential = prepared.credentialSnapshot(credentialId);
-      final current = credentials
-          .where((item) => item.id == credentialId)
-          .firstOrNull;
-      if (reviewedCredential == null ||
-          current == null ||
-          canonicalJson(current.toJson()) !=
-              canonicalJson(reviewedCredential.toJson()) ||
-          reviewedCredential.kind != AuthKind.password ||
-          (reviewedCredential.secret ?? '').isEmpty) {
-        throw StateError(currentL10n.aReferencedSnippetCredentialChangedAfter);
-      }
-      availableCredentialParameters.add(parameter.name);
-    }
-    final preview = previewSnippetInvocation(
-      snippet,
-      values: values,
-      credentialParametersAvailable: availableCredentialParameters,
-    );
-    if (!preview.canExecute || !preview.matchesExactly(confirmedPreview)) {
-      throw StateError(
-        preview.blockedReason ??
-            currentL10n.snippetArgumentsChangedAfterReviewReview,
-      );
-    }
-  }
-
-  Future<void> _validateSnippetBatchConnectionCredentials(
-    PreparedSnippetExecution prepared,
-  ) async {
-    final tab = _terminalTabs[prepared.terminalTabId];
-    final host = tab?.host;
-    if (tab == null ||
-        tab.closed ||
-        tab.state != 'connected' ||
-        tab.connection == null ||
-        !identical(tab.connection, prepared.connectionIdentity) ||
-        host == null ||
-        host.id != prepared.hostId ||
-        canonicalJson(host.toJson()) != prepared.hostSnapshot ||
-        hosts.every((item) => item.id != prepared.hostId) ||
-        canonicalJson(
-              hosts.firstWhere((item) => item.id == prepared.hostId).toJson(),
-            ) !=
-            prepared.hostSnapshot) {
-      throw StateError(
-        currentL10n.theReviewedSshSessionForHostname(prepared.hostName),
-      );
-    }
-    final currentCredential = resolveHostCredential(
-      host: host,
-      groupId: host.groupId,
-      hostCredentialId: host.credentialId,
-    ).credential;
-    if (currentCredential == null) {
-      throw StateError(
-        currentL10n.sshCredentialForHostnameChangedBefore(prepared.hostName),
-      );
-    }
-    final currentCredentialSnapshot = canonicalJson(currentCredential.toJson());
-    final targetFingerprint = await _fingerprintConnectionCredential(
-      currentCredential,
-    );
-    final jumpRoute = _resolveJumpHostConnection(
-      host,
-      temporaryJumpHostId: tab.temporaryJumpHostId,
-    );
-    final jumpRouteHostSnapshots = jumpRoute
-        .map((hop) => canonicalJson(hop.host.toJson()))
-        .toList(growable: false);
-    final jumpRouteCredentialSnapshots = jumpRoute
-        .map((hop) => canonicalJson(hop.credential.toJson()))
-        .toList(growable: false);
-    final jumpRouteFingerprints = <String, String>{};
-    for (final hop in jumpRoute) {
-      jumpRouteFingerprints[hop.host.id] =
-          await _fingerprintConnectionCredential(hop.credential);
-    }
-
-    // Hashing is asynchronous. Re-resolve both effective credentials and the
-    // route after every await so a credential replacement during hashing
-    // cannot validate an obsolete immutable CredentialRecord instance.
-    final latestTab = _terminalTabs[prepared.terminalTabId];
-    final latestHost = latestTab?.host;
-    if (latestTab == null ||
-        latestTab.closed ||
-        latestTab.state != 'connected' ||
-        !identical(latestTab.connection, prepared.connectionIdentity) ||
-        latestHost == null ||
-        canonicalJson(latestHost.toJson()) != prepared.hostSnapshot ||
-        hosts.every((item) => item.id != prepared.hostId) ||
-        canonicalJson(
-              hosts.firstWhere((item) => item.id == prepared.hostId).toJson(),
-            ) !=
-            prepared.hostSnapshot) {
-      throw StateError(
-        currentL10n.theReviewedSshSessionForHostname(prepared.hostName),
-      );
-    }
-    final latestCredential = resolveHostCredential(
-      host: latestHost,
-      groupId: latestHost.groupId,
-      hostCredentialId: latestHost.credentialId,
-    ).credential;
-    if (latestCredential == null ||
-        canonicalJson(latestCredential.toJson()) != currentCredentialSnapshot ||
-        latestTab.connectionCredentialFingerprints[latestHost.id] !=
-            targetFingerprint) {
-      throw StateError(
-        currentL10n.sshCredentialForHostnameChangedBefore(prepared.hostName),
-      );
-    }
-    final latestJumpResolution = _resolveJumpHostConnection(
-      latestHost,
-      temporaryJumpHostId: latestTab.temporaryJumpHostId,
-    );
-    if (latestJumpResolution.length != jumpRoute.length ||
-        List<String>.generate(
-              latestJumpResolution.length,
-              (index) =>
-                  canonicalJson(latestJumpResolution[index].host.toJson()),
-            ).join('\u0000') !=
-            jumpRouteHostSnapshots.join('\u0000')) {
-      throw StateError(
-        currentL10n.jumpHostRoutingForHostnameChanged(prepared.hostName),
-      );
-    }
-    for (var index = 0; index < jumpRoute.length; index++) {
-      final latestHop = latestJumpResolution[index];
-      final latestFingerprint =
-          latestTab.connectionCredentialFingerprints[latestHop.host.id];
-      if (canonicalJson(latestHop.credential.toJson()) !=
-              jumpRouteCredentialSnapshots[index] ||
-          latestFingerprint != jumpRouteFingerprints[latestHop.host.id]) {
-        throw StateError(
-          currentL10n.jumpHostCredentialForHostnameChanged(prepared.hostName),
-        );
-      }
-    }
-  }
 
   Future<SshExecResult?> executeSnippet(
     SnippetRecord snippet, {
@@ -19807,174 +14562,14 @@ class AppController extends ChangeNotifier
     Map<String, String> values = const {},
     SshExecCancellation? cancellation,
     void Function()? onRemoteExecDispatch,
-  }) async {
-    final tab = _terminalTabs[prepared.terminalTabId];
-    final connection = tab?.connection;
-    final host = tab?.host;
-    if (tab == null ||
-        tab.closed ||
-        tab.state != 'connected' ||
-        connection == null ||
-        !identical(connection, prepared.connectionIdentity) ||
-        host == null ||
-        host.id != prepared.hostId ||
-        host.name != prepared.hostName ||
-        host.endpoint != prepared.endpoint ||
-        canonicalJson(host.toJson()) != prepared.hostSnapshot ||
-        hosts.every((item) => item.id != prepared.hostId) ||
-        canonicalJson(
-              hosts.firstWhere((item) => item.id == prepared.hostId).toJson(),
-            ) !=
-            prepared.hostSnapshot ||
-        snippet.id != prepared.snippetId) {
-      throw StateError(currentL10n.sshConnectionOrHostChangedAfter);
-    }
-    final currentSnippet = snippets
-        .where((item) => item.id == prepared.snippetId)
-        .firstOrNull;
-    if (currentSnippet == null ||
-        canonicalJson(currentSnippet.toJson()) != prepared.definitionSnapshot ||
-        canonicalJson(snippet.toJson()) != prepared.definitionSnapshot) {
-      throw StateError(currentL10n.snippetDefinitionChangedAfterPreviewReview);
-    }
-    final credentialSecrets = <String, String>{};
-    Uint8List? credentialInput;
-    late final String command;
-    late final String bashUnavailableMarker;
-    late final SnippetInvocationPreview preview;
-    try {
-      final referencedParameterNames = snippet.arguments
-          .map((argument) => argument.parameter)
-          .whereType<String>()
-          .toSet();
-      for (final parameter in snippet.parameters) {
-        if (parameter.type != SnippetParameterType.credentialSecret ||
-            !referencedParameterNames.contains(parameter.name)) {
-          continue;
-        }
-        final credentialId = parameter.credentialId!;
-        final reviewedCredential = prepared.credentialSnapshot(credentialId);
-        final currentCredential = credentials
-            .where((item) => item.id == credentialId)
-            .firstOrNull;
-        if (reviewedCredential == null ||
-            currentCredential == null ||
-            canonicalJson(currentCredential.toJson()) !=
-                canonicalJson(reviewedCredential.toJson()) ||
-            reviewedCredential.kind != AuthKind.password ||
-            (reviewedCredential.secret ?? '').isEmpty) {
-          throw StateError(
-            currentL10n.referencedCredentialChangedAfterPreviewReview,
-          );
-        }
-        credentialSecrets[parameter.name] = reviewedCredential.secret!;
-      }
-      preview = previewSnippetInvocation(
-        snippet,
-        values: values,
-        credentialParametersAvailable: credentialSecrets.keys.toSet(),
-      );
-      if (!preview.matchesExactly(confirmedPreview)) {
-        throw StateError(currentL10n.snippetArgumentsChangedAfterPreviewReview);
-      }
-      if (snippet.executionMode == SnippetExecutionMode.bashCommand &&
-          connection.hasUnresolvedExecOpen) {
-        throw StateError(currentL10n.aPreviousSshExecRequestIs);
-      }
-      if (!preview.canExecute) {
-        throw StateError(
-          preview.blockedReason ??
-              currentL10n.commandExecutionIsUnavailableNoCommand,
-        );
-      }
-      bashUnavailableMarker =
-          '__ATERMIUS_BASH_UNAVAILABLE_${_uuid.v4().replaceAll('-', '')}__';
-      command = snippet.executionMode == SnippetExecutionMode.bashCommand
-          ? buildBashExecRequest(
-              snippet,
-              values: values,
-              credentialSecrets: credentialSecrets,
-              bashUnavailableMarker: bashUnavailableMarker,
-            )
-          : buildSnippetCommand(snippet, values: values);
-      final input = buildSnippetCredentialInput(
-        snippet,
-        credentialSecrets: credentialSecrets,
-      );
-      if (input.isNotEmpty) credentialInput = input;
-      if (snippet.executionMode == SnippetExecutionMode.bashCommand &&
-          _snippetExecutionInProgress) {
-        throw StateError(currentL10n.aCommandSnippetIsAlreadyRunning);
-      }
-      if (snippet.executionMode == SnippetExecutionMode.bashCommand &&
-          cancellation == null) {
-        throw StateError(currentL10n.bashExecutionRequiresACancellationHandle);
-      }
-      if (!prepared.consume()) {
-        throw StateError(currentL10n.thisCommandPreviewHasAlreadyBeen);
-      }
-    } catch (_) {
-      credentialInput?.fillRange(0, credentialInput.length, 0);
-      credentialSecrets.clear();
-      rethrow;
-    }
-    if (snippet.executionMode == SnippetExecutionMode.bashCommand) {
-      final execCancellation = cancellation!;
-      _snippetExecutionInProgress = true;
-      try {
-        notifyListeners();
-        onRemoteExecDispatch?.call();
-        late final SshExecResult result;
-        try {
-          result = await connection.executeRemoteCommand(
-            command,
-            cancellation: execCancellation,
-            stdinData: credentialInput,
-            bashUnavailableMarker: bashUnavailableMarker,
-          );
-        } catch (_) {
-          throw const SnippetExecCompletionUnknownException();
-        }
-        return _redactSnippetCredentialOutput(result, credentialSecrets.values);
-      } finally {
-        credentialSecrets.clear();
-        credentialInput?.fillRange(0, credentialInput.length, 0);
-        _snippetExecutionInProgress = false;
-        notifyListeners();
-      }
-    }
-    credentialSecrets.clear();
-    connection.input('$command\n');
-    page = WorkspacePage.terminal;
-    notifyListeners();
-    return null;
-  }
-
-  SshExecResult _redactSnippetCredentialOutput(
-    SshExecResult result,
-    Iterable<String> secrets,
-  ) {
-    var stdout = result.stdout;
-    var stderr = result.stderr;
-    for (final secret in secrets) {
-      if (secret.isEmpty) continue;
-      final mask = List<String>.filled(secret.length, '*').join();
-      stdout = stdout.replaceAll(secret, mask);
-      stderr = stderr.replaceAll(secret, mask);
-    }
-    if (stdout == result.stdout && stderr == result.stderr) return result;
-    return SshExecResult(
-      stdout: stdout,
-      stderr: stderr,
-      exitCode: result.exitCode,
-      exitSignal: result.exitSignal,
-      cancelled: result.cancelled,
-      timedOut: result.timedOut,
-      outputTruncated: result.outputTruncated,
-      bashUnavailable: result.bashUnavailable,
-      execOpenPending: result.execOpenPending,
-    );
-  }
+  }) => _snippetExecution.executeSnippet(
+    snippet,
+    prepared: prepared,
+    confirmedPreview: confirmedPreview,
+    values: values,
+    cancellation: cancellation,
+    onRemoteExecDispatch: onRemoteExecDispatch,
+  );
 
   Future<void> logout() async {
     _endOfflineRestore();
@@ -20004,7 +14599,7 @@ class AppController extends ChangeNotifier
       _sessionLogScope.retire();
       _automaticSync.stop();
       _syncHints.stop();
-      _stopDeviceActivity();
+      _deviceActivity.stop();
       unawaited(remoteAccess.stop());
       if (client != null && endingSession != null && mobilePushSupported) {
         await _mobilePush.stopForSession(client: client, auth: endingSession);
@@ -20130,8 +14725,8 @@ class AppController extends ChangeNotifier
       _vaultLoadsBlocked = false;
       return false;
     }
-    _stopVaultPresenceHeartbeats(clearState: true);
-    _stopDeviceActivity();
+    _presence.stop(clearState: true);
+    _deviceActivity.stop();
     unawaited(remoteAccess.stop());
     _passwordChange.clear();
     accountPasswordChangeBusy = false;
@@ -20182,21 +14777,14 @@ class AppController extends ChangeNotifier
       _vaultLoadsBlocked = false;
       return false;
     }
-    final retiringVaultKeys = <Uint8List>{
-      ..._vaultKeys.values,
-      for (final versions in _vaultEpochKeys.values) ...versions.values,
-      for (final buffers in _pendingVaultKeyBufferWipes.values) ...buffers,
-    };
+    final retiringVaultKeys = _vaultKeyStore.detach();
     for (final key in retiringVaultKeys) {
       key.fillRange(0, key.length, 0);
     }
     _verifiedVaults = {};
-    _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
     _vaultSuccessions.clear();
     _vaultAuthority.clear();
-    _vaultEpochKeys.clear();
-    _pendingVaultKeyBufferWipes.clear();
     _accountKey?.fillRange(0, _accountKey!.length, 0);
     _accountKey = null;
     _clearRecoveryIdentity();
@@ -20218,7 +14806,6 @@ class AppController extends ChangeNotifier
     _shellHistorySyncEnabled = false;
     _shellHistorySyncEnableInProgress = false;
     _defaultWorkspaceAppliedForVault = false;
-    _resetDefaultSectionConflictRepair();
     _knownNames.clear();
     _vaultOrganizations = const {};
     _revisionIds.clear();
@@ -20231,16 +14818,13 @@ class AppController extends ChangeNotifier
     snippets.clear();
     shellHistoryRecords.clear();
     savedWorkspaces.clear();
-    _openWorkspaceRecords.clear();
+    _openWorkspace.records.clear();
     vaultRecordsLoadedFor = null;
-    activeSavedWorkspaceId = null;
-    _workspacePaneTerminalTabIds.clear();
+    _workspacePanes.reset();
     knownHosts.clear();
     pendingKnownHostRecordIds.clear();
-    preferences.clear();
+    _workspacePreferences.reset();
     wallpaperRecords.clear();
-    preferenceError = null;
-    _resetDefaultSectionConflictRepair();
     // These collections may come from immutable API/Drift snapshots. Replace
     // the references so logout/deletion cleanup works for fixed-size lists.
     devices = [];
@@ -20319,8 +14903,8 @@ class AppController extends ChangeNotifier
     _automaticSync.stop();
     _syncHints.stop();
     await _lockedReceive.drain();
-    _stopVaultPresenceHeartbeats(clearState: true);
-    _stopDeviceActivity();
+    _presence.stop(clearState: true);
+    _deviceActivity.stop();
     unawaited(remoteAccess.stop());
     _passwordChange.clear();
     cancelPreparedAccountRecovery(force: true);
@@ -20329,18 +14913,11 @@ class AppController extends ChangeNotifier
     final retiringRepository = _repository;
     _repository = null;
     _retireRepositoryAndTrack(retiringRepository);
-    final retiringVaultKeys = <Uint8List>{
-      ..._vaultKeys.values,
-      for (final versions in _vaultEpochKeys.values) ...versions.values,
-      for (final buffers in _pendingVaultKeyBufferWipes.values) ...buffers,
-    };
+    final retiringVaultKeys = _vaultKeyStore.detach();
     _verifiedVaults = {};
-    _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
     _vaultSuccessions.clear();
     _vaultAuthority.clear();
-    _vaultEpochKeys.clear();
-    _pendingVaultKeyBufferWipes.clear();
     final endingAccountKey = _accountKey;
     _accountKey = null;
     final endingRecoveryIdentity = _recoverySettings.detachIdentity();
@@ -20359,10 +14936,8 @@ class AppController extends ChangeNotifier
     final pendingRecoveryRefresh = _recoverySyncFuture;
     final cleanupBarriers = <Future<void>>[
       ..._retiredRepositoryDrains.values,
-      ..._vaultLoadCompletions.map(
-        (future) => future.then<void>((_) {}, onError: (_, _) {}),
-      ),
-      if (pendingArchive != null) pendingArchive,
+      ..._vaultKeyStore.loadBarriers,
+      ?pendingArchive,
       if (pendingRecoveryRefresh != null)
         pendingRecoveryRefresh.then<void>((_) {}, onError: (_, _) {}),
       terminalShutdown.then<void>((_) {}, onError: (_, _) {}),
@@ -20422,16 +14997,13 @@ class AppController extends ChangeNotifier
     snippets.clear();
     shellHistoryRecords.clear();
     savedWorkspaces.clear();
-    _openWorkspaceRecords.clear();
+    _openWorkspace.records.clear();
     vaultRecordsLoadedFor = null;
-    activeSavedWorkspaceId = null;
-    _workspacePaneTerminalTabIds.clear();
+    _workspacePanes.reset();
     knownHosts.clear();
     pendingKnownHostRecordIds.clear();
-    preferences.clear();
+    _workspacePreferences.reset();
     wallpaperRecords.clear();
-    preferenceError = null;
-    _resetDefaultSectionConflictRepair();
     devices = [];
     _recordHistoryDeviceNames.clear();
     _clearVaultDeviceRows();
@@ -20585,7 +15157,7 @@ class AppController extends ChangeNotifier
     errorMessage = null;
     _automaticSync.stop();
     _syncHints.stop();
-    _stopVaultPresenceHeartbeats();
+    _presence.stop();
     ++_repositoryBuildGeneration;
     ++_vaultLoadGeneration;
     _vaultLoadsBlocked = true;
@@ -20616,21 +15188,14 @@ class AppController extends ChangeNotifier
       }
     }
 
-    final retiringKeys = <Uint8List>{
-      ..._vaultKeys.values,
-      for (final versions in _vaultEpochKeys.values) ...versions.values,
-      for (final buffers in _pendingVaultKeyBufferWipes.values) ...buffers,
-    };
+    final retiringKeys = _vaultKeyStore.detach();
     for (final key in retiringKeys) {
       key.fillRange(0, key.length, 0);
     }
     _verifiedVaults = {};
-    _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
     _vaultSuccessions.clear();
     _vaultAuthority.clear();
-    _vaultEpochKeys.clear();
-    _pendingVaultKeyBufferWipes.clear();
     final accountKey = _accountKey;
     _accountKey = null;
     accountKey?.fillRange(0, accountKey.length, 0);
@@ -20779,20 +15344,14 @@ class AppController extends ChangeNotifier
       _repository = null;
       await _retireRepositoryAndTrack(retiringRepository);
       await _waitForRetiredRepositoryDrains();
-      final keys = <Uint8List>{
-        ..._vaultKeys.values,
-        for (final versions in _vaultEpochKeys.values) ...versions.values,
-        for (final buffers in _pendingVaultKeyBufferWipes.values) ...buffers,
-      };
+      final keys = _vaultKeyStore.detach();
       for (final key in keys) {
         key.fillRange(0, key.length, 0);
       }
       _verifiedVaults = {};
-      _vaultKeys.clear();
       _soloOwnedVaultIds.clear();
       _vaultSuccessions.clear();
       _vaultAuthority.clear();
-      _vaultEpochKeys.clear();
       _accountKey?.fillRange(0, _accountKey!.length, 0);
       _accountKey = null;
       identity?.dispose();
@@ -21069,14 +15628,14 @@ class AppController extends ChangeNotifier
     if (!databaseRecoveryRequired) return;
     _automaticSync.stop();
     _syncHints.stop();
-    _stopVaultPresenceHeartbeats(clearState: true);
+    _presence.stop(clearState: true);
     _passes.cancelFollowUp();
     errorMessage = const DatabaseRecoveryRequiredException().toString();
     notifyListeners();
   }
 
   String _vaultVersionKey(String epoch, String membershipVersion) =>
-      '$epoch:$membershipVersion';
+      vaultVersionKey(epoch, membershipVersion);
 
   Future<void> _disposeComplete = Future<void>.value();
 
@@ -21118,10 +15677,10 @@ class AppController extends ChangeNotifier
     databaseQuarantineRegistry.removeListener(_onDatabaseQuarantineChanged);
     _automaticSync.stop();
     _syncHints.stop();
-    _stopDeviceActivity();
-    remoteAccess.removeListener(_onRemoteAccessDeviceNameChanged);
+    _deviceActivity.stop();
+    remoteAccess.removeListener(_deviceActivity.nameChanged);
     _remoteAttachments.dispose();
-    _stopVaultPresenceHeartbeats(clearState: true);
+    _presence.stop(clearState: true);
     resetInstanceAdministration();
     final observerShutdown = _sessionCredentialsObserver.dispose();
     _sessionUpdateNotifier.dispose();
@@ -21133,18 +15692,11 @@ class AppController extends ChangeNotifier
     final retiredRepository = _repository;
     _repository = null;
     _retireRepositoryAndTrack(retiredRepository);
-    final retiredVaultKeys = <Uint8List>{
-      ..._vaultKeys.values,
-      for (final versions in _vaultEpochKeys.values) ...versions.values,
-      for (final buffers in _pendingVaultKeyBufferWipes.values) ...buffers,
-    };
+    final retiredVaultKeys = _vaultKeyStore.detach();
     _verifiedVaults = {};
-    _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
     _vaultSuccessions.clear();
     _vaultAuthority.clear();
-    _vaultEpochKeys.clear();
-    _pendingVaultKeyBufferWipes.clear();
     final retiredAccountKey = _accountKey;
     _accountKey = null;
     final retiredRecoveryIdentity = _recoverySettings.detachIdentity();
@@ -21162,10 +15714,8 @@ class AppController extends ChangeNotifier
       observerShutdown.then<void>((_) {}, onError: (_, _) {}),
       recoveryShutdown.then<void>((_) {}, onError: (_, _) {}),
       ..._retiredRepositoryDrains.values,
-      ..._vaultLoadCompletions.map(
-        (future) => future.then<void>((_) {}, onError: (_, _) {}),
-      ),
-      if (pendingArchive != null) pendingArchive,
+      ..._vaultKeyStore.loadBarriers,
+      ?pendingArchive,
       if (pendingRecoveryRefresh != null)
         pendingRecoveryRefresh.then<void>((_) {}, onError: (_, _) {}),
       terminalShutdown.then<void>((_) {}, onError: (_, _) {}),
@@ -21197,9 +15747,4 @@ class AppController extends ChangeNotifier
     }
     super.dispose();
   }
-}
-
-/// A version restore whose result equals the latest head; nothing to write.
-class _NothingToRestore implements Exception {
-  const _NothingToRestore();
 }

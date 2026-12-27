@@ -51,7 +51,12 @@ void main() {
         'cloud/host_writeback.dart',
         'cloud/vault_reference_catalog.dart',
         'desktop/rdp_certificate_persistence.dart',
-        'ssh/host_operating_system_persistence.dart',
+        'records',
+        'sftp',
+        'ssh',
+        'terminal',
+        'vault',
+        'workspace',
         'remote_access/attach/host_requester.dart',
         'remote_access/attach/opened_hosts.dart',
         'remote_access/attach/session_preview.dart',
@@ -61,7 +66,6 @@ void main() {
         'sync/sync_hint_dispatcher.dart',
         'sync/sync_now.dart',
         'sync/sync_pass_scheduler.dart',
-        'terminal/terminal_tab_session.dart',
       ];
       for (final file in sources.expand(_files)) {
         for (final path in _dependencies(file)) {

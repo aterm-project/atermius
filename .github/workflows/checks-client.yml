@@ -8,6 +8,14 @@ on:
       - apps/client/pubspec.*
       - apps/client/l10n.yaml
       - apps/client/test/workspace_dependencies_test.dart
+      - apps/client/test/controller_modules/**
+      - apps/client/test/open_workspace_snapshot_test.dart
+      - apps/client/test/workspace_layout_test.dart
+      - apps/client/test/workspace_tmux_controller_test.dart
+      - apps/client/test/saved_workspace_controller_test.dart
+      - apps/client/test/record_history_test.dart
+      - apps/client/test/vault_preference_controller_test.dart
+      - apps/client/test/vault_presence_controller_test.dart
       - apps/client/test/auth_*_test.dart
       - apps/client/test/cloud_workspace_components_test.dart
       - apps/client/test/local_profile_components_test.dart
@@ -46,6 +54,14 @@ on:
       - apps/client/pubspec.*
       - apps/client/l10n.yaml
       - apps/client/test/workspace_dependencies_test.dart
+      - apps/client/test/controller_modules/**
+      - apps/client/test/open_workspace_snapshot_test.dart
+      - apps/client/test/workspace_layout_test.dart
+      - apps/client/test/workspace_tmux_controller_test.dart
+      - apps/client/test/saved_workspace_controller_test.dart
+      - apps/client/test/record_history_test.dart
+      - apps/client/test/vault_preference_controller_test.dart
+      - apps/client/test/vault_presence_controller_test.dart
       - apps/client/test/auth_*_test.dart
       - apps/client/test/cloud_workspace_components_test.dart
       - apps/client/test/local_profile_components_test.dart

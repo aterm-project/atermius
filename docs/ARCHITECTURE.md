@@ -28,6 +28,23 @@
 
 [Cloud workspace](../apps/client/lib/ui/cloud_workspace/) and [local profile](../apps/client/lib/ui/local_profile/) hold page and dialog implementations. Keep navigation and window ownership in the shell. The [dependency test](../apps/client/test/workspace_dependencies_test.dart) checks the direction of imports and exports. 组件接收动作回调，避免反向引用外壳。远程会话中需要访问控制器私有状态的适配器留在 [app_adapters.dart](../apps/client/lib/remote_access/attach/app_adapters.dart)。
 
+## Vault, transport and workspace services / Vault、连接与工作区服务
+
+The controller assembles these services and publishes changes to the UI. Each asynchronous operation captures a repository, account, connection or Vault selection. Check that identity again after waiting, before publishing results. 主控制器负责装配与通知。异步操作返回后，先确认发起时的账号、Vault 或连接仍然有效，再更新当前页面。
+
+| Workflow / 流程 | Follow the code / 代码入口 | Lifetime / 有效范围 |
+| --- | --- | --- |
+| Opening a Vault / 打开 Vault | [Device approval](../apps/client/lib/vault/device_approval.dart) · [Hydration](../apps/client/lib/vault/vault_hydrator.dart) · [Keys](../apps/client/lib/vault/vault_key_store.dart) | Online and cached records use the same verification rules. 旧密钥等读取者退出后再清理，重叠加载不能清掉下一次加载仍在使用的密钥。 |
+| Vault management / Vault 管理 | [Lifecycle](../apps/client/lib/vault/vault_lifecycle.dart) · [Migration](../apps/client/lib/vault/vault_migration.dart) · [Presence](../apps/client/lib/vault/vault_presence.dart) · [Device activity](../apps/client/lib/vault/device_activity.dart) | Polling the member list does not renew the device lease. 切换后，旧列表请求不能替代新请求。 |
+| Record changes / 记录变更 | [Write store](../apps/client/lib/records/record_write_store.dart) · [Hosts](../apps/client/lib/records/host_record_writer.dart) · [References](../apps/client/lib/records/reference_writer.dart) · [Version restore](../apps/client/lib/records/version_restore.dart) · [Recycle bin](../apps/client/lib/records/recycle_bin.dart) | Writes check the saved revision and references. 恢复旧版本仍需校验关联记录，永久清理单独检查权限和截止时间。 |
+| Direct SSH / 直连 SSH | [Route](../apps/client/lib/ssh/ssh_route.dart) · [Connection](../apps/client/lib/ssh/native_ssh_connection.dart) · [Trust](../apps/client/lib/ssh/known_host_trust.dart) · [Host key review](../apps/client/lib/ssh/ssh_host_key_verifier.dart) | A trust decision belongs to its endpoint and connection attempt. 跳板与最终主机分别检查，取消后不能沿用之前的确认。 |
+| Server Sync / 服务端会话 | [Windows](../apps/client/lib/ssh/cloud_ssh_windows.dart) · [Session lifecycle](../apps/client/lib/terminal/cloud_ssh_sessions.dart) · [Shared size](../apps/client/lib/terminal/cloud_ssh_size.dart) | Joining an existing window and starting a new connection require different permissions. 退出共享窗口与结束服务器会话是两个操作。 |
+| Files and commands / 文件与命令 | [SFTP](../apps/client/lib/sftp/sftp_session_service.dart) · [Review](../apps/client/lib/terminal/snippet_review.dart) · [Execution](../apps/client/lib/terminal/snippet_execution_service.dart) | A tab may reconnect with a different transport. 文件结果和批量命令都要复核连接身份。 |
+| Saved layouts / 保存的布局 | [Catalog](../apps/client/lib/workspace/workspace_catalog.dart) · [Layouts](../apps/client/lib/workspace/workspace_layouts.dart) · [Panes](../apps/client/lib/workspace/workspace_panes.dart) · [tmux](../apps/client/lib/workspace/workspace_tmux.dart) | Saved layouts describe intent. 窗格与终端的运行时绑定仅保留在内存中。 |
+| Preferences and browser tabs / 偏好与浏览器标签 | [State](../apps/client/lib/workspace/preference_state.dart) · [Repair](../apps/client/lib/workspace/preference_repair.dart) · [Snapshots](../apps/client/lib/workspace/open_workspace_sync.dart) | A repair requires verified readback of the retained record. 快照排队时绑定账号和 Vault，切换后旧请求不能写入新工作区。 |
+
+[Module tests](../apps/client/test/controller_modules/) exercise the services directly. The [shared client check](../.github/checks/client.sh) runs these alongside the controller and widget regressions. 模块单测与控制器、界面回归共同验证行为。
+
 ## Server and tools / 服务端与工具
 
 - [Instance capabilities](../server/src/instance_capabilities.rs) report the available transports. [Router registration](../server/src/lib.rs) and the PostgreSQL allowlist still enforce runtime scope. [Cloud routes](../server/src/cloud_routes.rs) are SQLite-only. 服务端按实际配置公布能力，路由和授权分别检查。

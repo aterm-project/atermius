@@ -349,6 +349,36 @@ void main() {
       }
     });
 
+    test('a queued snapshot never follows the user to another account', () async {
+      final (app, database) = await _vaultApp(sodium);
+      try {
+        final queued = app.saveOpenWorkspaceSnapshot(_snapshot(_layout()));
+        final original = app.session!;
+        app.session = AuthSession(
+          accountId: '55555555-5555-4555-8555-555555555555',
+          accessToken: 'another',
+          expiresIn: 3600,
+          refreshToken: 'another',
+          deviceId: original.deviceId,
+          vaults: const [],
+        );
+        expect(await queued, isFalse);
+        expect(
+          await database.cachedEnvelopes(
+            _vaultId,
+            instanceId: _instanceId,
+            serverSpaceId: _serverSpaceId,
+          ),
+          isEmpty,
+        );
+        app.session = original;
+        expect(await app.saveOpenWorkspaceSnapshot(_snapshot(_layout())), isTrue);
+      } finally {
+        app.dispose();
+        await database.close();
+      }
+    });
+
     test('two browsers storing at the same time never put a conflict in '
         'front of the user', () async {
       final (app, database) = await _vaultApp(sodium);

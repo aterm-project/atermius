@@ -7,6 +7,14 @@ cd "$(dirname "$0")/../../apps/client"
 unset RA_WRITE_VECTORS
 tests=(
   test/workspace_dependencies_test.dart
+  test/controller_modules
+  test/open_workspace_snapshot_test.dart
+  test/workspace_layout_test.dart
+  test/workspace_tmux_controller_test.dart
+  test/saved_workspace_controller_test.dart
+  test/record_history_test.dart
+  test/vault_preference_controller_test.dart
+  test/vault_presence_controller_test.dart
   test/auth_full_account_recovery_test.dart
   test/auth_session_refresh_service_test.dart
   test/cloud_workspace_components_test.dart
