@@ -22381,4 +22381,15 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get onlineRedeemAudit => 'Регистрация по коду пользователя';
+
+  @override
+  String get registrationEnterCode => 'Введите код приглашения.';
+
+  @override
+  String get registrationInvalidBootstrap =>
+      'Одноразовый код настройки не принят. Скопируйте его целиком и повторите попытку.';
+
+  @override
+  String get registrationInvalidInvite =>
+      'Проверьте код приглашения и имя пользователя. Если код истёк или уже использован, запросите новый.';
 }

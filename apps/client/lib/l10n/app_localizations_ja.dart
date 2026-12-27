@@ -21021,4 +21021,15 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get onlineRedeemAudit => '招待コードで登録しました';
+
+  @override
+  String get registrationEnterCode => '招待コードを入力してください。';
+
+  @override
+  String get registrationInvalidBootstrap =>
+      '初期設定のワンタイムトークンが無効です。トークン全体をコピーして再度お試しください。';
+
+  @override
+  String get registrationInvalidInvite =>
+      '招待コードとユーザー名を確認してください。期限切れまたは使用済みの場合は、新しいコードを依頼してください。';
 }

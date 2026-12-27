@@ -35467,6 +35467,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Registered with a member code'**
   String get onlineRedeemAudit;
+
+  /// No description provided for @registrationEnterCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an invitation code.'**
+  String get registrationEnterCode;
+
+  /// No description provided for @registrationInvalidBootstrap.
+  ///
+  /// In en, this message translates to:
+  /// **'The one-time setup token was rejected. Copy the full token and try again.'**
+  String get registrationInvalidBootstrap;
+
+  /// No description provided for @registrationInvalidInvite.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the invitation code and username. If the code has expired or was used, ask for a new one.'**
+  String get registrationInvalidInvite;
 }
 
 class _AppLocalizationsDelegate

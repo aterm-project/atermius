@@ -5965,5 +5965,8 @@
   "onlinePolicyAudit": "オンラインサービス設定を更新しました",
   "onlineRevokeAudit": "招待コードを取り消しました",
   "onlineCopyOnce": "今すぐコードをコピーしてください。この画面を離れると再取得できません。",
-  "onlineRedeemAudit": "招待コードで登録しました"
+  "onlineRedeemAudit": "招待コードで登録しました",
+  "registrationEnterCode": "招待コードを入力してください。",
+  "registrationInvalidBootstrap": "初期設定のワンタイムトークンが無効です。トークン全体をコピーして再度お試しください。",
+  "registrationInvalidInvite": "招待コードとユーザー名を確認してください。期限切れまたは使用済みの場合は、新しいコードを依頼してください。"
 }

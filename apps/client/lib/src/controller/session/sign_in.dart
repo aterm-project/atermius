@@ -48,23 +48,30 @@ mixin AccountSignIn on WorkspaceContext
     String deviceName = 'Atermius Web',
     String vaultName = 'Personal vault',
   }) async {
-    final client = requireApi();
-    final instanceInfo = instance ?? await client.fetchInstance();
-    if (password.length < 12) {
-      throw FormatException(currentL10n.theMasterPasswordMustBeAt2);
-    }
-    if (instanceInfo.setupRequired &&
-        (bootstrapToken?.trim().isEmpty ?? true)) {
-      throw FormatException(currentL10n.enterTheBootstrapToken);
-    }
-    if (!instanceInfo.setupRequired &&
-        (instanceInvitationToken?.trim().isEmpty ?? true)) {
-      throw FormatException(currentL10n.enterTheAccountInvitationTokenIssued);
-    }
-    setBusy(true);
+    // The form displays errorMessage after a failed submission. Keep input
+    // validation in the same error path as account creation.
     noticeMessage = null;
+    errorMessage = null;
+    setBusy(true);
     RegisteredAccount? registration;
+    var creatingOwner = false;
     try {
+      final client = requireApi();
+      final instanceInfo = instance ?? await client.fetchInstance();
+      creatingOwner = instanceInfo.setupRequired;
+      if (password.length < 12) {
+        throw FormatException(currentL10n.theMasterPasswordMustBeAt2);
+      }
+      if (creatingOwner && (bootstrapToken?.trim().isEmpty ?? true)) {
+        throw FormatException(currentL10n.enterTheBootstrapToken);
+      }
+      if (!creatingOwner && (instanceInvitationToken?.trim().isEmpty ?? true)) {
+        throw FormatException(
+          instanceInfo.capabilities.contains('online_center_v1')
+              ? currentL10n.registrationEnterCode
+              : currentL10n.enterTheAccountInvitationTokenIssued,
+        );
+      }
       registration = await registerAccount(
         client: client,
         crypto: crypto,
@@ -132,7 +139,15 @@ mixin AccountSignIn on WorkspaceContext
       await rememberAuthenticatedSession(username, registered, client);
       showNotice(currentL10n.thePersonalVaultWasGeneratedAnd);
     } catch (error) {
-      errorMessage = friendlyError(error);
+      errorMessage = switch (error) {
+        ApiException(statusCode: 401, code: 'AUTH_REQUIRED')
+            when creatingOwner && registration == null =>
+          currentL10n.registrationInvalidBootstrap,
+        ApiException(code: 'ACCOUNT_INVITATION_INVALID')
+            when !creatingOwner && registration == null =>
+          currentL10n.registrationInvalidInvite,
+        _ => friendlyError(error),
+      };
       rethrow;
     } finally {
       registration?.dispose();

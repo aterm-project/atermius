@@ -22284,4 +22284,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get onlineRedeemAudit => 'Registered with a member code';
+
+  @override
+  String get registrationEnterCode => 'Enter an invitation code.';
+
+  @override
+  String get registrationInvalidBootstrap =>
+      'The one-time setup token was rejected. Copy the full token and try again.';
+
+  @override
+  String get registrationInvalidInvite =>
+      'Check the invitation code and username. If the code has expired or was used, ask for a new one.';
 }

@@ -20110,4 +20110,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get onlineRedeemAudit => '已通过用户邀请码注册';
+
+  @override
+  String get registrationEnterCode => '请输入邀请码。';
+
+  @override
+  String get registrationInvalidBootstrap => '引导令牌无效。请完整复制一次性引导令牌后重试。';
+
+  @override
+  String get registrationInvalidInvite => '请检查邀请码和用户名。如果邀请码已过期或已使用，请索取新码。';
 }

@@ -17472,5 +17472,8 @@
   "onlinePolicyAudit": "Online service settings updated",
   "onlineRevokeAudit": "Member invitation revoked",
   "onlineCopyOnce": "Copy the code now. It cannot be retrieved after leaving this page.",
-  "onlineRedeemAudit": "Registered with a member code"
+  "onlineRedeemAudit": "Registered with a member code",
+  "registrationEnterCode": "Enter an invitation code.",
+  "registrationInvalidBootstrap": "The one-time setup token was rejected. Copy the full token and try again.",
+  "registrationInvalidInvite": "Check the invitation code and username. If the code has expired or was used, ask for a new one."
 }

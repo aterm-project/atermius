@@ -5965,5 +5965,8 @@
   "onlinePolicyAudit": "在线服务设置已更新",
   "onlineRevokeAudit": "用户邀请码已撤销",
   "onlineCopyOnce": "请立即复制邀请码，离开本页后无法再次获取。",
-  "onlineRedeemAudit": "已通过用户邀请码注册"
+  "onlineRedeemAudit": "已通过用户邀请码注册",
+  "registrationEnterCode": "请输入邀请码。",
+  "registrationInvalidBootstrap": "引导令牌无效。请完整复制一次性引导令牌后重试。",
+  "registrationInvalidInvite": "请检查邀请码和用户名。如果邀请码已过期或已使用，请索取新码。"
 }
