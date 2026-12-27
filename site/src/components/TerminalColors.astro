@@ -1,0 +1,25 @@
+<!-- Limit the tint to pixels whose green value exceeds both red and blue.
+     The source captures, neutral text and navy background stay intact. -->
+<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+  <defs>
+    <filter id="terminal-colors" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%">
+      <feColorMatrix in="SourceGraphic" result="aboveRed" values="
+        -1 1 0 0 0
+        -1 1 0 0 0
+        -1 1 0 0 0
+         0 0 0 1 0" />
+      <feColorMatrix in="SourceGraphic" result="aboveBlue" values="
+        0 1 -1 0 0
+        0 1 -1 0 0
+        0 1 -1 0 0
+        0 0  0 1 0" />
+      <feBlend in="aboveRed" in2="aboveBlue" mode="darken" result="excess"/>
+      <feColorMatrix in="excess" result="periwinkle" values="
+        1.15 0 0 0 0
+        0    0 0 0 0
+        1.55 0 0 0 0
+        0    0 0 1 0" />
+      <feComposite in="SourceGraphic" in2="periwinkle" operator="arithmetic" k2="1" k3="1" />
+    </filter>
+  </defs>
+</svg>

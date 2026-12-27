@@ -1,6 +1,5 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import '../styles/palette.css';
 import { storyScrollStops } from './story-motion';
 
 const paletteTokens = ['--tone', '--tone-next', '--tone-third', '--wash'] as const;

@@ -1,0 +1,20 @@
+---
+import Icon from './Icon.astro';
+import { copy, localizedPath, platforms, type Lang } from '../i18n';
+import { site, basePath } from '../../astro.config.mjs';
+const { lang, hosted = false } = Astro.props as { lang: Lang; hosted?: boolean };
+const home = localizedPath(hosted ? site + basePath : basePath, lang);
+const t = copy[lang];
+---
+<section class="platform-band" aria-label={t.platformLabel} data-palette-stop="mobile">
+  <div class="frame platform-row">
+    <span>{t.platformLabel}</span>
+    <ul role="list" data-stagger>
+      {platforms.map(({ name, icon }) => (
+        <li><a href={home+'download/'+name.toLowerCase()+'/'}>
+          <Icon name={icon} size={19} />{name === 'Web' && lang === 'zh' ? '网页端' : name}
+        </a></li>
+      ))}
+    </ul>
+  </div>
+</section>

@@ -125,6 +125,15 @@ function reveal(page: HTMLElement, initial: boolean, wide: boolean, context: gsa
     if (visual) entrance.from(visual, { opacity: 0.5, y: wide ? 32 : 15, duration: 0.84 }, 0.12);
   }
 
+  const ambient = stage?.querySelector<HTMLElement>('[data-ambient]');
+  if (stage && ambient) {
+    gsap.to(ambient, {
+      yPercent: wide ? 17 : 7,
+      scale: wide ? 1.07 : 1.03,
+      ease: 'none',
+      scrollTrigger: { trigger: stage, start: 'top top', end: 'bottom top', scrub: true },
+    });
+  }
   const foreground = stage?.querySelector<HTMLElement>('.view-screen, .screenshot');
   if (stage && foreground) {
     gsap.to(foreground, {
@@ -138,7 +147,7 @@ function reveal(page: HTMLElement, initial: boolean, wide: boolean, context: gsa
   if (!items.length) return;
   // scrollIntoView measures the current transform. Keep anchors stationary
   // while their contents are entering so the header never covers a link target.
-  gsap.set(items, { opacity: 0.46, y: (_, item: Element) => item.id ? 0 : wide ? 30 : 14 });
+  gsap.set(items, { opacity: 0.46, y: (_, item: Element) => (item.id ? 0 : wide ? 30 : 14) });
   const play = context.add('revealBatch', (elements: Element[]) => {
     gsap.to(elements, {
       opacity: 1,

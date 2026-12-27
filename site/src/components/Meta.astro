@@ -28,12 +28,12 @@ const schema=JSON.stringify({'@context':'https://schema.org','@graph':graph}).re
 <title>{title}</title>
 <meta name="description" content={description} />
 <meta name="robots" content="index,follow,max-image-preview:large" />
-<meta name="theme-color" content="#faf8f3" />
+<meta name="theme-color" content={hosted?'#faf8f3':'#0b0c1b'} />
 <link rel="canonical" href={canonical} />
 <link rel="alternate" hreflang="en" href={location(page,'en')} />
 <link rel="alternate" hreflang="zh-CN" href={location(page,'zh')} />
 <link rel="alternate" hreflang="x-default" href={location(page,'en')} />
-<link rel="icon" type="image/svg+xml" href={base+'favicon.svg'} />
+<link rel="icon" type="image/svg+xml" href={base+(hosted?'cloud-icon.svg':'favicon.svg')} />
 <meta property="og:type" content={article?'article':'website'} />
 <meta property="og:site_name" content={name} />
 <meta property="og:locale" content={lang==='zh'?'zh_CN':'en_US'} />

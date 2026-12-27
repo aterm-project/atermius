@@ -101,7 +101,7 @@
 .reader-body h2 span { font:500 15px var(--mono); color:var(--tone); }
 .reader-body section p { color:var(--muted); font-size:17px; line-height:1.9; margin-top:14px; text-wrap:pretty; }
 .reader-body section+section { margin-top:42px; }
-.reader pre { display:block; margin-top:22px; padding:20px; border-radius:14px; overflow:auto; background:var(--ink); color:#ffdbaf; }
+.reader pre { display:block; margin-top:22px; padding:20px; border-radius:14px; overflow:auto; background:var(--ink); color:var(--on-ink); }
 .reader code { font:450 14px/1.8 var(--mono); }
 .takeaway,.offer-line { display:flex; align-items:baseline; gap:12px; line-height:1.8; padding:20px 21px; border-radius:15px; background:var(--wash); margin-top:34px; }
 .takeaway svg { align-self:start; margin-top:4px; }

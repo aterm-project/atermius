@@ -1,0 +1,14 @@
+---
+import Icon from './Icon.astro';
+import {copy, type Lang} from '../i18n';
+const {lang}=Astro.props as {lang:Lang};
+const t=copy[lang];
+---
+<dialog class="lightbox" aria-label={t.expand} data-lightbox>
+  <div class="lightbox-bar">
+    <a data-original data-no-swup class="text-link">{t.openOriginal}<Icon name="external" size={17} /></a>
+    <button type="button" class="icon-link" aria-label={t.close} data-close autofocus><Icon name="close" size={22} /></button>
+  </div>
+  <p class="lightbox-status" role="status" data-shot-status data-loading={t.loadingShot} data-error={t.shotError} hidden></p>
+  <img data-lightbox-image alt="" />
+</dialog>

@@ -1,0 +1,143 @@
+:root {
+  color-scheme: dark;
+  --bg: #0b0c1b;
+  --surface: #181a30;
+  --raised: #252844;
+  --text: #f6f4ff;
+  --muted: #c3c5da;
+  --quiet: #a5a9c4;
+  --tone: #9ab7ff;
+  --tone-next: #ac9bff;
+  --tone-third: #ffb5da;
+  --wash: #202150;
+  --on-tone: #12132c;
+  --icon-color: #83b9ff;
+  --mark-glyph: #101027;
+  --ink: #10151d;
+  --on-ink: #dae4ff;
+  --paper: #181a30;
+  --lift: 0 16px 44px #0405126b;
+}
+
+[data-tone="connect"] { --tone: #9ec9fc; --tone-next: #a3b5ff; --tone-third: #c8c1ff; --wash: #152c56; }
+[data-tone="work"] { --tone: #b2b8ff; --tone-next: #92b8f5; --tone-third: #e4cfff; --wash: #252a55; }
+[data-tone="cloud"] { --tone: #d2b2ff; --tone-next: #ffadcf; --tone-third: #ffbeaa; --wash: #382153; }
+[data-tone="files"] { --tone: #92b8f5; --tone-next: #adcaff; --tone-third: #c9c1f6; --wash: #1c2d56; }
+[data-tone="desktop"] { --tone: #ffbd92; --tone-next: #f3a9d1; --tone-third: #ffe29c; --wash: #493045; }
+[data-tone="mobile"] { --tone: #f5ceff; --tone-next: #a4cbff; --tone-third: #ffb3b6; --wash: #2d2957; }
+[data-tone="mcp"] { --tone: #a6aaff; --tone-next: #acbffc; --tone-third: #f4b8ff; --wash: #29275e; }
+[data-tone="download"] { --tone: #ffd68d; --tone-next: #ffb4a2; --tone-third: #ffadd9; --wash: #3b2345; }
+
+.button-primary { --icon-color: #2054a6; background: linear-gradient(125deg, var(--tone), var(--tone-next)); color: var(--on-tone); box-shadow: 0 9px 28px color-mix(in srgb, var(--tone-next) 24%, transparent); }
+.button-primary:hover { box-shadow: 0 13px 38px color-mix(in srgb, var(--tone-next) 44%, transparent); }
+.button-secondary, .button-compact { background-color: color-mix(in srgb, var(--wash) 66%, var(--surface)); }
+.button-secondary:hover, .button-compact:hover { background-color: color-mix(in srgb, var(--tone) 17%, var(--raised)); }
+.hero-backdrop {
+  position: absolute;
+  z-index: -1;
+  inset: -13% -7% 0;
+  background:
+    radial-gradient(ellipse 46% 57% at 20% 57%, #224f9dba, transparent 74%),
+    radial-gradient(ellipse 43% 56% at 78% 45%, #922a8baf, transparent 74%),
+    radial-gradient(ellipse 48% 40% at 52% 74%, #236e9bb0, transparent 76%),
+    radial-gradient(ellipse 54% 69% at 50% 55%, #30276b 18%, transparent 89%);
+  pointer-events: none;
+}
+.hero-backdrop::after {
+  position: absolute;
+  inset: 12% 7%;
+  content: '';
+  opacity: .57;
+  background: conic-gradient(from 215deg at 50% 76%, #a6baff56, transparent 12%, #a18cff64 20%, transparent 27%, #f69ff248 38%, transparent 45%, #db6cbe3a 53%, transparent 67%);
+  filter: blur(20px);
+  mask-image: radial-gradient(ellipse at 50% 54%, black 16%, transparent 76%);
+}
+@supports (background-clip: text) {
+  .accent-text {
+    background-image: linear-gradient(105deg, var(--tone) 9%, var(--tone-next) 58%, var(--tone-third) 96%);
+    background-clip: text;
+    color: transparent;
+  }
+  .accent-text .copy-clause { padding-bottom: .1em; margin-bottom: -.1em; background-image: inherit; background-clip: text; }
+}
+.stage-light {
+  position: absolute;
+  z-index: -1;
+  inset: -16% -15% -8%;
+  background:
+    radial-gradient(ellipse 38% 67% at 15% 54%, #64d6f675, transparent 78%),
+    radial-gradient(ellipse 40% 68% at 86% 40%, #fd6fda85, transparent 76%),
+    radial-gradient(ellipse 68% 57% at 56% 46%, #8867feb8, transparent 78%);
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, black 46%, transparent 100%);
+  pointer-events: none;
+}
+
+.header { background: #101027f2; }
+.header-download { color: var(--text); }
+.header .header-download:hover { background: var(--raised); color: var(--tone); }
+.button-secondary, .button-compact { --icon-color: #83b9ff; }
+.hero-intro { color: #deddf4; }
+.view-screen .shot-link { box-shadow: 0 27px 94px #080618a8, 0 10px 50px #31208682; }
+.shot-link img, .lightbox img { filter: url("#terminal-colors"); }
+.shot-expand { background: var(--surface); }
+.platform-band { background: linear-gradient(100deg, #141f3d, #222045 47%, #2a1d40); }
+.paths a,.topic-grid a { padding: clamp(20px,2vw,29px); border-radius: 18px; background: #cddfff0b; }
+.paths,.topic-grid { gap: 16px; }
+.paths a:last-child { background-color: #5981fe14; }
+.paths a:hover,.topic-grid a:hover { background: #9fa4ff1a; }
+.topic-grid a { position: relative; }
+.topic-grid a > svg { position: static; }
+.footer { background: linear-gradient(100deg, #171d39, #201b35 62%, #2b1b3b); }
+.ownership-points article { padding: 17px; background: #16133180; border-radius: 15px; }
+.product-guide-links a { padding: clamp(17px,2.4vw,28px); background: var(--surface); border-radius: var(--radius); }
+.product-guide-links { gap: 12px; }
+.tour-heading > p:not(.section-label) { color: #e1def5; }
+.story-nav button[aria-current] { color: var(--on-tone); }
+@media (forced-colors: active) {
+  .accent-text { background: none; color: CanvasText; }
+  .shot-link img, .lightbox img { filter: none; }
+}
+
+.mcp-demo {
+  --demo-surface: #181831;
+  --demo-text: #f0eaff;
+  --demo-muted: #d5d0ed;
+  --demo-raised: #262848;
+  --demo-hover: #423b70;
+  --demo-active: #c5b7ff;
+  --demo-accent: #bcb7ff;
+  --demo-step-ink: #171532;
+  --demo-client: #10131d;
+  --demo-pane: #171a2a;
+  --demo-pane-raised: #222638;
+  --demo-pane-selected: #30385a;
+  --demo-pane-label: #ecf1ff;
+  --demo-pane-note: #a9b2cc;
+  --demo-pane-button: #95afeb;
+  --demo-terminal: #0f1425;
+  --demo-output: #c5d4fc;
+  --demo-input: #e6b9f6;
+  --demo-info: #a0c1fc;
+  --demo-chat-ink: #282d46;
+  --demo-chat-label: #4e5185;
+  --demo-chat-muted: #525875;
+  --demo-chat-surface: #f4f6fa;
+  --demo-chat-bubble: #eff0fd;
+  --demo-chat-tool: #e4e8fa;
+  --demo-send: #4d5187;
+  --demo-send-text: #d7e9ff;
+  --demo-bar: #303350;
+  --demo-bar-text: #eeecfc;
+}
+
+.mcp-stage-surface {
+  background:
+    radial-gradient(ellipse at 93% 10%, #76459865, transparent 58%),
+    radial-gradient(ellipse at 16% 110%, #364f9672, transparent 64%),
+    linear-gradient(124deg, #282456, #181831 75%);
+}
+.mcp-snap-zone { background: #56609a; }
+.mcp-chat { --tone:#4e5185; --wash:#e6ebff; }
+.mcp-step[data-mcp-step="connect"][aria-current="step"] { background-color: #a4c6ff; }
+.mcp-step[data-mcp-step="run"][aria-current="step"] { background-color: #b1bfff; }
+.mcp-step[data-mcp-step="result"][aria-current="step"] { background-color: #e0bbff; }

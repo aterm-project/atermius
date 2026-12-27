@@ -1,21 +1,4 @@
-/* Oat paper, charcoal type and fired clay. Reuse on both public sites. */
 :root {
-  color-scheme: light;
-  --bg: #faf8f3;
-  --surface: #f2eee6;
-  --raised: #ebe4d9;
-  --text: #27231f;
-  --muted: #574f48;
-  --quiet: #70655b;
-  --tone: #ad421f;
-  --tone-next: #903517;
-  --tone-third: #804825;
-  --wash: #f4e7d9;
-  --on-tone: #fffaf5;
-  --ink: #25211f;
-  --paper: #fffefb;
-  --icon-color: var(--tone);
-  --lift: 0 22px 48px -22px #43251142, 0 4px 12px -6px #43251120;
   --font: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
   --ease: cubic-bezier(.2, .7, .25, 1);
@@ -24,11 +7,6 @@
   --radius: 16px;
   --section-space: clamp(68px, 9vw, 128px);
 }
-
-[data-tone="connect"], [data-tone="desktop"] { --tone: #9c4024; --tone-next: #823d25; --wash: #f5e6dc; }
-[data-tone="work"], [data-tone="files"] { --tone: #975024; --tone-next: #76381b; --wash: #f0e6d6; }
-[data-tone="cloud"], [data-tone="mobile"] { --tone: #a03e2d; --tone-next: #802d25; --wash: #f3e4dc; }
-[data-tone="mcp"], [data-tone="download"] { --tone: #984521; --tone-next: #7b3b1e; --wash: #f5e7d6; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { background: var(--bg); scroll-padding-top: 88px; }
@@ -72,7 +50,7 @@ html.is-changing.is-animating .transition-page { opacity: 0; }
   z-index: 3;
   position: sticky;
   top: 0;
-  background: #faf8f3eb;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
   backdrop-filter: blur(18px);
 }
 .header-inner { display: flex; align-items: center; min-height: 68px; gap: 32px; }
@@ -113,7 +91,7 @@ html.is-changing.is-animating .transition-page { opacity: 0; }
   padding: 7px;
   border-radius: 15px;
   background: var(--paper);
-  box-shadow: 0 12px 34px #371e0c1c;
+  box-shadow: var(--lift);
 }
 .topic-links { left: 0; width: max-content; min-width: 190px; }
 .topic-links a, .mobile-nav nav a {
@@ -175,9 +153,9 @@ html.is-changing.is-animating .transition-page { opacity: 0; }
 .button-primary { --icon-color: currentColor; color: var(--on-tone); background: var(--tone); }
 .button-primary:hover { background: var(--tone-next); }
 .button-secondary, .button-compact { --icon-color: currentColor; background: var(--raised); }
-.button-secondary:hover, .button-compact:hover { color: var(--tone-next); background: #e5d9cb; }
-.button-compact.button-primary, .header-download { background: var(--ink); color: var(--paper); }
-.button-compact.button-primary:hover, .header-download:hover { background: var(--tone-next); color: var(--paper); }
+.button-secondary:hover, .button-compact:hover { color: var(--tone-next); background: color-mix(in srgb, var(--tone) 10%, var(--raised)); }
+.button-compact.button-primary, .header-download { background: var(--ink); color: var(--on-ink); }
+.button-compact.button-primary:hover, .header-download:hover { background: var(--tone-next); color: var(--on-tone); }
 .button-compact { min-height: 36px; padding: 7px 11px; font-size: 12px; }
 .text-link { display: inline-flex; width: fit-content; min-height: 24px; align-items: center; gap: 8px; color: var(--tone); font-size: 14px; font-weight: 610; }
 .text-link:hover { color: var(--tone-next); text-decoration: underline; text-underline-offset: 4px; }
@@ -187,7 +165,7 @@ html.is-changing.is-animating .transition-page { opacity: 0; }
   position: absolute;
   inset: -15% -5%;
   z-index: -1;
-  background: radial-gradient(ellipse at 83% 54%, #efdcc786, transparent 58%);
+  background: radial-gradient(ellipse at 83% 54%, var(--wash), transparent 58%);
   pointer-events: none;
 }
 .hero-inner { padding-block: clamp(65px, 8vw, 111px) 43px; text-align: center; }
@@ -221,9 +199,7 @@ html.is-changing.is-animating .transition-page { opacity: 0; }
   box-shadow: var(--lift);
   transition: box-shadow .25s var(--ease);
 }
-.shot-link:hover { box-shadow: 0 25px 56px -22px #45270f52; }
-/* Warm the inline previews without changing the original captures or downloads. */
-.shot-link img, .lightbox img { filter: grayscale(1) sepia(.32) brightness(1.1); }
+.shot-link:hover { box-shadow: var(--lift); }
 .shot-link img { width: 100%; }
 .shot-toolbar {
   display: flex;
@@ -232,11 +208,11 @@ html.is-changing.is-animating .transition-page { opacity: 0; }
   min-height: 40px;
   padding-inline: 15px;
   background: var(--ink);
-  color: var(--paper);
+  color: var(--on-ink);
   font-size: 12px;
   font-weight: 555;
 }
-.shot-toolbar { --icon-color: #e6c3ab; }
+.shot-toolbar { --icon-color: var(--on-ink); }
 .shot-toolbar > span { display: inline-flex; align-items: center; gap: 8px; }
 .shot-expand {
   position: absolute;
@@ -259,6 +235,8 @@ html.is-changing.is-animating .transition-page { opacity: 0; }
 .platform-row > span { flex: none; color: var(--quiet); font-size: 13px; font-weight: 570; }
 .platform-row ul { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; flex: 1; gap: 14px 23px; }
 .platform-row li { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px; font-weight: 610; }
+.platform-row a { display: inline-flex; align-items: center; gap: 8px; }
+.platform-row a:hover { color: var(--tone); }
 .platform-row li:nth-child(3n + 1) svg { color: var(--tone); }
 .platform-row li:nth-child(3n + 2) svg { color: var(--tone-next); }
 .platform-row li:nth-child(3n) svg { color: var(--tone-third); }
@@ -378,10 +356,10 @@ html.is-changing.is-animating .transition-page { opacity: 0; }
   border: 0;
   border-radius: var(--radius);
   background: var(--paper);
-  box-shadow: 0 18px 80px #291d16a1;
+  box-shadow: 0 18px 80px #08050c99;
   color: var(--text);
 }
-.lightbox::backdrop { background: #1e1814de; backdrop-filter: blur(12px); }
+.lightbox::backdrop { background: #090710dc; backdrop-filter: blur(12px); }
 .lightbox-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 4px 8px 4px 15px; }
 .lightbox-status { padding: 4px 15px 9px; color: var(--muted); font-size: 13px; }
 .lightbox img { width: 100%; max-height: calc(100dvh - 75px); object-fit: contain; }

@@ -55,6 +55,15 @@ for (const hosted of [false, true]) {
       assert.equal(matches.length, 1, url + ' ' + regexp);
       return matches[0][1];
     };
+    assert.equal(one(/<meta name="theme-color" content="([^"]+)"/g), hosted ? '#faf8f3' : '#0b0c1b');
+    if (['index.html', 'zh/index.html'].includes(file)) {
+      one(/data-mcp-demo(?=[ >])/g);
+      one(/data-lightbox(?=[ >])/g);
+      assert.equal([...html.matchAll(/data-story-chapter(?=[ >])/g)].length, 5);
+      for (const platform of ['macos', 'windows', 'linux', 'ios', 'android', 'web']) {
+        assert.ok(html.includes('/download/' + platform + '/"'), url + ' missing ' + platform);
+      }
+    }
     if (hosted && ['index.html', 'zh/index.html'].includes(file)) {
       assert.equal([...html.matchAll(/class="route-scene"/g)].length, 3);
       const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
@@ -63,7 +72,10 @@ for (const hosted of [false, true]) {
         assert.ok(ids.includes(match[1]), url + ' missing diagram component ' + match[1]);
       }
     }
-    assert.ok(html.includes('id="swup" data-site-base="' + new URL(prefix).pathname + '"'), url + ' missing navigation root');
+    assert.ok(
+      html.includes('id="swup" data-site-base="' + new URL(prefix).pathname + '"'),
+      url + ' missing navigation root',
+    );
     one(/data-reading-progress(?=[ >])/g);
     one(/data-stage(?=[ >])/g);
     const title = one(/<title>([^<]+)<\/title>/g);
