@@ -81,6 +81,8 @@ class _FakeMcpService extends ChangeNotifier implements McpService {
   @override
   bool get workspaceReady => unlocked;
   @override
+  String? get plannerScope => unlocked ? 'settings-test' : null;
+  @override
   McpListenSettings get listenSettings => settings;
   @override
   bool get settingsLoaded => loaded;
@@ -378,6 +380,7 @@ void main() {
         size: const Size(900, 1400),
         platform: TargetPlatform.windows,
       );
+      expect(find.text('Open Skydive'), findsOneWidget);
       expect(_chosenBind(tester), McpBindMode.loopback);
       semantics.dispose();
       expect(find.byKey(const ValueKey('mcp_bind_warning')), findsNothing);

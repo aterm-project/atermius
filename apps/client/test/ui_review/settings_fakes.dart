@@ -68,6 +68,8 @@ class ReviewMcpService extends ChangeNotifier implements McpService {
   @override
   bool get workspaceReady => unlocked;
   @override
+  String? get plannerScope => unlocked ? 'review' : null;
+  @override
   McpListenSettings get listenSettings => settings;
   @override
   bool get settingsLoaded => loaded;
