@@ -12191,6 +12191,12 @@ abstract class AppLocalizations {
   /// **'Off-site encrypted backup copies'**
   String get offSiteEncryptedBackupCopies;
 
+  /// No description provided for @cachedServerWorkspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · Using the cached server workspace'**
+  String get cachedServerWorkspace;
+
   /// No description provided for @offlineHostDirectory.
   ///
   /// In en, this message translates to:

@@ -6,10 +6,11 @@ import '../auth/session_credentials.dart';
 import '../auth/session_startup.dart';
 import '../domain/models.dart';
 import 'offline_host_directory.dart';
+import 'offline_vault_catalog.dart';
 import 'secure_store.dart';
 
-/// Best-effort, display-only projection. Never takes ownership of an account
-/// key. Session changes and key revocation share the same lock as writes.
+/// Coordinates the display directory and signed Vault catalog. Neither cache
+/// holds decrypted keys. Writes share the lock used by session changes.
 class OfflineHostDirectoryCache {
   OfflineHostDirectoryCache(this._store, this._lock);
 
@@ -18,6 +19,7 @@ class OfflineHostDirectoryCache {
   int _read = 0;
   int _write = 0;
   Object? _lastWrite;
+  Object? _lastCatalog;
   OfflineHostDirectory? _visible;
   OfflineHostDirectory? get visible => _visible;
 
@@ -32,6 +34,7 @@ class OfflineHostDirectoryCache {
     hide();
     ++_write;
     _lastWrite = null;
+    _lastCatalog = null;
   }
 
   Future<void> read(String? baseUrl, void Function() onLoaded) async {
@@ -77,7 +80,10 @@ class OfflineHostDirectoryCache {
             latest.credentials?.accountId == hint.accountId &&
             latest.credentials?.deviceId == hint.deviceId &&
             latest.credentials?.refreshToken == expectedRefreshToken) {
-          await _store.clearOfflineHosts(baseUrl);
+          await Future.wait([
+            _store.clearOfflineVaults(baseUrl),
+            _store.clearOfflineHosts(baseUrl),
+          ]);
         }
       });
     } on Object {
@@ -95,6 +101,7 @@ class OfflineHostDirectoryCache {
     required List<HostRecord> hosts,
     required Future<Map<String, Object>?> Function() binding,
     required bool Function() isCurrent,
+    OfflineVaultCatalog? catalog,
     bool force = false,
   }) async {
     final write = ++_write;
@@ -107,7 +114,10 @@ class OfflineHostDirectoryCache {
           ? null
           : base64Encode((await Sha256().hash(utf8.encode(directory))).bytes);
       final marker = (baseUrl, hint.accountId, hint.deviceId, scope, digest);
-      if (!current() || (!force && marker == _lastWrite)) return;
+      final saveCatalog = catalog != null && (force || _lastCatalog != scope);
+      if (!current() || (!force && !saveCatalog && marker == _lastWrite)) {
+        return;
+      }
       final keyBinding = await binding();
       if (keyBinding == null || !current()) return;
       await _lock.run(() async {
@@ -126,6 +136,24 @@ class OfflineHostDirectoryCache {
             latest?.deviceId != hint.deviceId ||
             latest?.refreshToken != refreshToken) {
           return;
+        }
+        if (saveCatalog) {
+          _lastCatalog = null;
+          try {
+            await _store.saveOfflineVaults(
+              baseUrl,
+              binding: keyBinding,
+              catalog: catalog,
+            );
+            if (current()) _lastCatalog = scope;
+          } catch (_) {
+            // Keep the lightweight directory available if the catalog cannot
+            // be persisted, but do not offer an obsolete set of Vaults.
+            try {
+              await _store.clearOfflineVaults(baseUrl);
+            } catch (_) {}
+          }
+          if (!current()) return;
         }
         // A newer edit can restore the previous contents during storage I/O.
         // It must not deduplicate against the value being overwritten.

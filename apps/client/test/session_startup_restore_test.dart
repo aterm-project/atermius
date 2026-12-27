@@ -406,6 +406,35 @@ void main() {
   );
 
   testWidgets(
+    'offline server startup never opens or advertises a local profile',
+    (tester) async {
+      final mode = _ModeStore()..value = WorkspaceMode.server;
+      var localStarts = 0;
+      api.offline = TimeoutException('offline');
+      await tester.pumpWidget(
+        AtermiusApp(
+          controller: controller,
+          modeStore: mode,
+          enableProfileModeSelection: true,
+          crypto: VaultCrypto(sodium),
+          localProfileCatalogInitializer: () async {
+            localStarts++;
+            return LocalProfileCatalog.forTesting(NativeDatabase.memory());
+          },
+        ),
+      );
+      await tester.pump();
+      expect(find.byKey(const ValueKey('offline_workspace')), findsOneWidget);
+      expect(find.textContaining('Local mode'), findsNothing);
+      await tester.pump(const Duration(seconds: 4));
+      expect(mode.value, WorkspaceMode.server);
+      expect(localStarts, 0);
+      await tester.runAsync(() => controller.closeWorkspace());
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'cancel stops offline retries without erasing the saved session',
     (tester) async {
       api.offline = TimeoutException('connection lost');

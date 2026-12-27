@@ -5,11 +5,16 @@ import 'dart:io';
 
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
+import 'package:aterm_client/main.dart';
+import 'package:aterm_client/ui/app_shell.dart';
+import 'package:aterm_client/ui/offline_workspace_screen.dart';
+import 'package:flutter/material.dart';
 import 'package:aterm_client/auth/session_credentials.dart';
 import 'package:aterm_client/auth/session_startup.dart';
 import 'package:aterm_client/crypto/vault_crypto.dart';
 import 'package:aterm_client/crypto/jcs.dart';
 import 'package:aterm_client/storage/client_database.dart';
+import 'package:aterm_client/sync/sync_repository.dart';
 import 'package:aterm_client/storage/secure_store.dart';
 import 'package:aterm_client/domain/models.dart';
 import 'package:aterm_client/storage/offline_host_directory.dart';
@@ -22,14 +27,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium_sumo.dart';
 import 'support/l10n_fixture.dart';
 
+const _account = '11111111-aaaa-4aaa-8aaa-111111111111';
+const _instance = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const _space = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const _device = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const _base = 'https://example.test/tenant';
 const _info = InstanceInfo(
-  instanceId: 'instance',
-  serverSpaceId: 'space',
-  generation: '1',
+  instanceId: _instance,
+  serverSpaceId: _space,
+  generation: _instance,
   protocolVersion: 1,
   setupRequired: false,
   capabilities: [],
+  signingPublicKey: 'test-pin',
 );
 
 class _Api extends ApiClient {
@@ -43,8 +53,8 @@ class _Api extends ApiClient {
   };
   @override
   Future<AuthSession> refresh(String token) async => const AuthSession(
-    accountId: 'account',
-    deviceId: 'device',
+    accountId: _account,
+    deviceId: _device,
     accessToken: 'access',
     refreshToken: 'refresh',
     expiresIn: 900,
@@ -57,8 +67,8 @@ class _Api extends ApiClient {
     await gate?.future;
     if (revoked) throw StateError('revoked');
     return AccountProfile(
-      accountId: 'account',
-      deviceId: 'device',
+      accountId: _account,
+      deviceId: _device,
       accountKeyEnvelopeVersion: version,
       accountKeyEnvelope: envelope,
     );
@@ -67,8 +77,23 @@ class _Api extends ApiClient {
   @override
   Future<List<VaultDescriptor>> vaults() async {
     if (vaultsError case final error?) throw error;
-    return [];
+    return descriptors;
   }
+
+  Object? connectError;
+  final descriptors = <VaultDescriptor>[];
+  final manifests = <String, Map<String, dynamic>>{};
+  List<Map<String, dynamic>> signers = [];
+  @override
+  Future<List<Map<String, dynamic>>> vaultDevices(String vaultId) async =>
+      signers;
+  @override
+  Future<Map<String, dynamic>> membership(
+    String vaultId, {
+    int from = 0,
+  }) async => {
+    'manifests': [manifests[vaultId]!],
+  };
 
   Object? vaultsError;
   @override
@@ -112,17 +137,23 @@ class _Lock implements SessionRefreshLock {
 }
 
 class _Controller extends AppController {
-  _Controller(SodiumSumo sodium, ClientSecureStore store, this.client)
-    : super(
-        sodium: sodium,
-        secureStore: store,
-        database: ClientDatabase.forTesting(NativeDatabase.memory()),
-        sessionRefreshLockForTesting: _Lock(),
-      );
+  _Controller(
+    SodiumSumo sodium,
+    ClientSecureStore store,
+    this.client, {
+    ClientDatabase? db,
+    super.sshConnectorForTesting,
+  }) : super(
+         sodium: sodium,
+         secureStore: store,
+         database: db ?? ClientDatabase.forTesting(NativeDatabase.memory()),
+         sessionRefreshLockForTesting: _Lock(),
+       );
   final _Api client;
   InstanceInfo info = _info;
   @override
   Future<void> configureServer(String value, {bool showBusy = true}) async {
+    if (client.connectError case final error?) throw error;
     api = client;
     instance = info;
     stage = ClientStage.login;
@@ -157,10 +188,10 @@ void main() {
     api = _Api();
     controller = _Controller(sodium, store, api);
     binding = {
-      'instance_id': 'instance',
-      'server_space_id': 'space',
-      'account_id': 'account',
-      'device_id': 'device',
+      'instance_id': _instance,
+      'server_space_id': _space,
+      'account_id': _account,
+      'device_id': _device,
       'envelope_version': 1,
       'envelope_sha256': base64Encode(
         (await crypto.Sha256().hash(utf8.encode('{}'))).bytes,
@@ -171,16 +202,16 @@ void main() {
       _base,
       const SessionResumeHint(
         username: 'alice',
-        accountId: 'account',
-        deviceId: 'device',
+        accountId: _account,
+        deviceId: _device,
       ),
     );
     await store.saveSessionCredentials(
       _base,
       'alice',
       SessionCredentials(
-        accountId: 'account',
-        deviceId: 'device',
+        accountId: _account,
+        deviceId: _device,
         accessToken: 'access',
         refreshToken: 'refresh',
         accessExpiresAt: DateTime.now().toUtc().add(
@@ -189,7 +220,7 @@ void main() {
       ),
     );
     final identity = DeviceIdentity(
-      deviceId: 'device',
+      deviceId: _device,
       signing: sodium.crypto.sign.keyPair(),
       encryption: sodium.crypto.box.keyPair(),
     );
@@ -206,8 +237,8 @@ void main() {
     await temp.delete(recursive: true);
   });
   const pin = ServerIdentityPin(
-    instanceId: 'instance',
-    serverSpaceId: 'space',
+    instanceId: _instance,
+    serverSpaceId: _space,
     signingPublicKey: 'test-pin',
   );
 
@@ -234,6 +265,327 @@ void main() {
       'gateway.test',
     );
   }
+
+  Future<String> addVault(String name) async {
+    final identity = (await store.loadDevice(_base, controller.crypto))!;
+    try {
+      final material = await controller.crypto.createInitialVault(
+        accountId: _account,
+        name: name,
+        identity: identity,
+      );
+      final id = material.vaultId;
+      api.descriptors.add(
+        VaultDescriptor(
+          id: id,
+          role: 'owner',
+          activeKeyEpoch: '1',
+          membershipVersion: '1',
+          keyEnvelopes: [
+            Map<String, dynamic>.from(material.payload['key_envelope'] as Map),
+          ],
+        ),
+      );
+      api.manifests[id] = Map<String, dynamic>.from(
+        material.payload['membership'] as Map,
+      );
+      api.signers = [
+        {
+          'device_id': _device,
+          'user_id': _account,
+          'signing_public_key': encodeBase64Url(identity.signing.publicKey),
+        },
+      ];
+      material.vaultKey.fillRange(0, material.vaultKey.length, 0);
+      return id;
+    } finally {
+      identity.dispose();
+    }
+  }
+
+  Future<void> waitUntil(bool Function() check) async {
+    for (var i = 0; i < 200 && !check(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(check(), isTrue);
+  }
+
+  Future<void> prepareCache({SshConnectorForTesting? connector}) async {
+    await store.saveServerIdentityPin(_base, pin);
+    await addVault('Personal');
+    final team = await addVault('Operations');
+    await controller.setAutomaticSyncEnabled(false);
+    await controller.restoreLastServer();
+    expect(controller.workspaceLocked, isFalse);
+    await controller.selectVault(team);
+    await controller.saveCredential(
+      const CredentialRecord(
+        id: '11111111-1111-4111-8111-111111111111',
+        name: 'Production login',
+        username: 'user',
+        secret: 'private-test-value',
+      ),
+    );
+    await controller.saveGroup(
+      const GroupRecord(
+        id: '22222222-2222-4222-8222-222222222222',
+        name: 'Routers',
+      ),
+    );
+    await controller.saveHost(
+      const HostRecord(
+        id: '33333333-3333-4333-8333-333333333333',
+        name: 'Gateway',
+        address: 'gateway.test',
+        username: 'user',
+        credentialId: '11111111-1111-4111-8111-111111111111',
+        groupId: '22222222-2222-4222-8222-222222222222',
+      ),
+    );
+    await controller.approveKnownHost(
+      host: 'gateway.test',
+      port: 22,
+      algorithm: 'ssh-ed25519',
+      fingerprint: 'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+    );
+    await waitUntil(
+      () => values.entries.any(
+        (e) => e.key.endsWith('.offline-vaults.v1') && e.value.contains(team),
+      ),
+    );
+    final saved = (await store.offlineVaults(_base))!;
+    expect(saved.catalog.selected, team);
+    expect(saved.grant, isNot(contains('private-test-value')));
+    expect(saved.grant, isNot(contains('gateway.test')));
+    final db = controller.database;
+    controller.dispose();
+    api.connectError = TimeoutException('offline');
+    controller = _Controller(
+      sodium,
+      store,
+      api,
+      db: db,
+      sshConnectorForTesting: connector,
+    );
+    await controller.setAutomaticSyncEnabled(false);
+  }
+
+  test('cold start opens encrypted server records and preserves offline edits on reconnect', () async {
+    await prepareCache();
+    await controller.restoreLastServer();
+    await waitUntil(() => controller.cachedWorkspace != null);
+    final cached = controller.cachedWorkspace!;
+    expect(controller.session, isNull);
+    expect(cached.session, isNull);
+    expect(cached.authenticated, isFalse);
+    expect(cached.api!.accessToken, isNull);
+    await expectLater(
+      cached.api!.accountProfile(),
+      throwsA(isA<ApiTransportException>()),
+    );
+    expect(cached.syncDisplayStatus, 'offline');
+    expect(cached.currentVaultName, 'Operations');
+    expect(cached.hosts.single.name, 'Gateway');
+    expect(cached.credentials.single.secret, 'private-test-value');
+    expect(cached.groups.single.name, 'Routers');
+    expect(
+      await cached.knownHostTrustStatus(
+        host: 'gateway.test',
+        port: 22,
+        algorithm: 'ssh-ed25519',
+        fingerprint: 'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      ),
+      KnownHostTrustStatus.trusted,
+    );
+    await cached.selectVault(api.descriptors.first.id);
+    expect(cached.currentVaultName, 'Personal');
+    expect(cached.hosts, isEmpty);
+    expect(cached.credentials, isEmpty);
+    await cached.saveSnippet(
+      const SnippetRecord(
+        id: '44444444-4444-4444-8444-444444444444',
+        title: 'Status',
+        body: 'uptime',
+      ),
+    );
+    await controller.restoreLastServer();
+    expect(controller.cachedWorkspace, same(cached));
+    api.connectError = null;
+    await controller.restoreLastServer();
+    expect(controller.authenticated, isTrue);
+    expect(controller.cachedWorkspace, isNull);
+    expect(cached.identity, isNull);
+    expect(controller.currentVaultName, 'Personal');
+    expect(controller.snippets.single.title, 'Status');
+    expect(controller.pendingCount, greaterThan(0));
+  });
+
+  testWidgets('offline startup shows the server shell and the cached host', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await prepareCache();
+      await controller.restoreLastServer();
+      await waitUntil(() => controller.cachedWorkspace != null);
+    });
+    await tester.pumpWidget(AtermiusApp(controller: controller));
+    await tester.pump();
+    expect(find.byType(CachedWorkspaceView), findsOneWidget);
+    expect(find.byType(AppShell), findsOneWidget);
+    expect(find.text('Gateway'), findsWidgets);
+    expect(find.byType(OfflineWorkspaceScreen), findsNothing);
+    await tester.runAsync(() => controller.closeWorkspace());
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  test(
+    'direct SSH uses the cached credential and still checks the saved key',
+    () async {
+      var trusted = false;
+      final stop = StateError('stop at the SSH authentication boundary');
+      await prepareCache(
+        connector:
+            ({
+              required host,
+              required credential,
+              required verifyHostKey,
+            }) async {
+              expect(credential.secret, 'private-test-value');
+              trusted = await verifyHostKey(
+                'ssh-ed25519',
+                'SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+              );
+              throw stop;
+            },
+      );
+      await controller.restoreLastServer();
+      await waitUntil(() => controller.cachedWorkspace != null);
+      final cached = controller.cachedWorkspace!;
+      await expectLater(
+        cached.openTerminalTab(cached.hosts.single),
+        throwsA(same(stop)),
+      );
+      expect(trusted, isTrue);
+    },
+  );
+
+  test(
+    'logout from the cache removes the saved session and stops retries',
+    () async {
+      await prepareCache();
+      await controller.restoreLastServer();
+      await waitUntil(() => controller.cachedWorkspace != null);
+      await controller.cachedWorkspace!.logout();
+      expect(controller.waitingForSessionRestore, isFalse);
+      expect(controller.cachedWorkspace, isNull);
+      expect(await store.sessionResumeHint(_base), isNull);
+      expect(
+        await store.readSessionCredentials(_base, 'alice', _device),
+        isNull,
+      );
+      expect(await store.offlineVaults(_base), isNull);
+    },
+  );
+
+  test('an offline check cannot publish after another window locks', () async {
+    await prepareCache();
+    platform.deviceGate = Completer<void>();
+    await controller.restoreLastServer();
+    await platform.deviceRead.future.timeout(const Duration(seconds: 3));
+    await store.clearRememberedAccountKey(
+      _base,
+      accountId: _account,
+      deviceId: _device,
+    );
+    platform.deviceGate!.complete();
+    await pumpEventQueue(times: 100);
+    expect(controller.cachedWorkspace, isNull);
+    expect(controller.session, isNull);
+  });
+
+  test(
+    'a changed server pin or device owner invalidates the catalog',
+    () async {
+      await prepareCache();
+      await store.saveServerIdentityPin(
+        _base,
+        const ServerIdentityPin(
+          instanceId: _instance,
+          serverSpaceId: _space,
+          signingPublicKey: 'replacement',
+        ),
+      );
+      expect(await store.offlineVaults(_base), isNull);
+      await store.saveServerIdentityPin(_base, pin);
+      await store.saveDeviceAccountId(_base, 'another-account');
+      expect(await store.offlineVaults(_base), isNull);
+    },
+  );
+
+  test('a damaged signed membership cannot unlock any cached Vault', () async {
+    await prepareCache();
+    final key = values.keys.singleWhere(
+      (key) => key.endsWith('.offline-vaults.v1'),
+    );
+    final first = api.descriptors.first;
+    final signature = api.manifests[first.id]!['signature'] as String;
+    expect(values[key], contains(signature));
+    values[key] = values[key]!.replaceFirst(signature, 'invalid');
+    platform.deviceGate = Completer<void>();
+    await controller.restoreLastServer();
+    await platform.deviceRead.future.timeout(const Duration(seconds: 3));
+    platform.deviceGate!.complete();
+    await pumpEventQueue(times: 100);
+    expect(controller.cachedWorkspace, isNull);
+    expect(controller.identity, isNull);
+    expect(controller.session, isNull);
+  });
+
+  test('an HTTP denial cannot open the saved Vaults', () async {
+    await prepareCache();
+    api.connectError = const ApiException(
+      statusCode: 403,
+      code: 'NETWORK_BLOCKED',
+      message: '',
+    );
+    await controller.restoreLastServer();
+    await pumpEventQueue(times: 50);
+    expect(controller.cachedWorkspace, isNull);
+    expect(controller.offlineHosts, isNull);
+    expect(controller.identity, isNull);
+  });
+
+  test(
+    'locking a cached workspace revokes the cache and the next auto-unlock',
+    () async {
+      await prepareCache();
+      await controller.restoreLastServer();
+      await waitUntil(() => controller.cachedWorkspace != null);
+      await controller.cachedWorkspace!.lock();
+      expect(controller.cachedWorkspace, isNull);
+      expect(await store.offlineVaults(_base), isNull);
+      expect(await store.offlineHosts(_base), isNull);
+      api.connectError = null;
+      await controller.restoreLastServer();
+      expect(controller.workspaceLocked, isTrue);
+      expect(controller.identity, isNull);
+    },
+  );
+
+  test(
+    'server rejection retires an open cache and the stored catalog',
+    () async {
+      await prepareCache();
+      await controller.restoreLastServer();
+      await waitUntil(() => controller.cachedWorkspace != null);
+      api.connectError = null;
+      api.revoked = true;
+      await controller.restoreLastServer();
+      expect(controller.session, isNull);
+      expect(controller.cachedWorkspace, isNull);
+      expect(await store.offlineVaults(_base), isNull);
+    },
+  );
 
   test('loss during Vault hydration retires partial keys and retries without a new login', () async {
     await saveDirectory();
@@ -263,8 +615,8 @@ void main() {
     await store.saveServerIdentityPin(
       _base,
       const ServerIdentityPin(
-        instanceId: 'instance',
-        serverSpaceId: 'space',
+        instanceId: _instance,
+        serverSpaceId: _space,
         signingPublicKey: 'other-pin',
       ),
     );
@@ -288,8 +640,8 @@ void main() {
       platform.failDelete = true;
       await store.clearRememberedAccountKey(
         _base,
-        accountId: 'account',
-        deviceId: 'device',
+        accountId: _account,
+        deviceId: _device,
       );
       expect(await store.offlineHosts(_base), isNull);
     },
@@ -299,7 +651,7 @@ void main() {
     await controller.restoreLastServer();
     expect(controller.workspaceLocked, false);
     expect(controller.stage, ClientStage.workspace);
-    expect(controller.identity?.deviceId, 'device');
+    expect(controller.identity?.deviceId, _device);
     expect(controller.restoringStoredSession, false);
     await controller.closeWorkspace();
     expect(
@@ -312,8 +664,8 @@ void main() {
     () async {
       await store.clearRememberedAccountKey(
         _base,
-        accountId: 'account',
-        deviceId: 'device',
+        accountId: _account,
+        deviceId: _device,
       );
       api.params = KdfParameters.defaults(sodium);
       api.envelope = Map<String, dynamic>.from(
@@ -415,8 +767,8 @@ void main() {
       _base,
       'alice',
       SessionCredentials(
-        accountId: 'account',
-        deviceId: 'device',
+        accountId: _account,
+        deviceId: _device,
         accessToken: 'new-access',
         refreshToken: 'new-refresh',
         accessExpiresAt: DateTime.now().toUtc().add(
@@ -432,7 +784,7 @@ void main() {
       (await store.readSessionCredentials(
         _base,
         'alice',
-        'device',
+        _device,
       ))?.refreshToken,
       'new-refresh',
     );
@@ -455,8 +807,8 @@ void main() {
   test('changed instance fails closed to manual unlock', () async {
     controller.info = const InstanceInfo(
       instanceId: 'replacement',
-      serverSpaceId: 'space',
-      generation: '1',
+      serverSpaceId: _space,
+      generation: _instance,
       protocolVersion: 1,
       setupRequired: false,
       capabilities: [],

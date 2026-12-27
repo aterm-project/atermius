@@ -5,6 +5,71 @@ import '../domain/models.dart';
 import '../l10n/l10n.dart';
 import '../storage/offline_host_directory.dart';
 
+/// Keep dialogs and navigation scoped to this cache. A fresh login or a
+/// rejected session removes the entire view, including any open dialogs.
+class CachedWorkspaceView extends StatelessWidget {
+  const CachedWorkspaceView({
+    required this.onRetry,
+    required this.onLock,
+    required this.child,
+    super.key,
+  });
+
+  final VoidCallback? onRetry;
+  final VoidCallback onLock;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final colors = Theme.of(context).colorScheme;
+    return Material(
+      color: colors.secondaryContainer,
+      child: Column(
+        children: [
+          SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 16, end: 4),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.cloud_off_outlined,
+                    color: colors.onSecondaryContainer,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l10n.cachedServerWorkspace,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(color: colors.onSecondaryContainer),
+                    ),
+                  ),
+                  TextButton(onPressed: onRetry, child: Text(l10n.retry)),
+                  IconButton(
+                    tooltip: l10n.lockWorkspace,
+                    onPressed: onLock,
+                    icon: const Icon(Icons.lock_outline),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Expanded(
+            child: Navigator(
+              onGenerateRoute: (_) =>
+                  MaterialPageRoute<void>(builder: (_) => child),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Remains interactive while the server workspace reconnects. No authenticated
 /// controller or credentials are handed to the cached directory.
 class OfflineWorkspaceScreen extends StatefulWidget {
@@ -12,16 +77,12 @@ class OfflineWorkspaceScreen extends StatefulWidget {
     required this.directory,
     required this.onRetry,
     required this.onCancel,
-    required this.onLocal,
-    this.localError,
     super.key,
   });
 
   final OfflineHostDirectory? directory;
   final VoidCallback? onRetry;
   final VoidCallback? onCancel;
-  final VoidCallback? onLocal;
-  final String? localError;
 
   @override
   State<OfflineWorkspaceScreen> createState() => _OfflineWorkspaceScreenState();
@@ -96,18 +157,12 @@ class _OfflineWorkspaceScreenState extends State<OfflineWorkspaceScreen> {
                             onPressed: widget.onRetry,
                             child: Text(l10n.retry),
                           ),
-                          if (widget.onLocal != null)
-                            OutlinedButton(
-                              onPressed: widget.onLocal,
-                              child: Text(l10n.localMode),
-                            ),
                           TextButton(
                             onPressed: widget.onCancel,
                             child: Text(l10n.cancel2),
                           ),
                         ],
                       ),
-                      if (widget.localError case final error?) Text(error),
                       if (directory != null) ...[
                         const Divider(height: 36),
                         Text(

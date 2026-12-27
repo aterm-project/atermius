@@ -23,13 +23,13 @@
 
 ## Working offline / 离线使用
 
-If the server cannot be reached at startup, Atermius shows **Offline** and retries in the background. After one successful online unlock with this version, a device that remembers the unlock can show a read-only directory of the last active Vault. Search the cached host names and copy addresses while the account reconnects. The directory contains names, addresses, ports and protocols only. Locking the workspace or signing out removes access to it. Native clients can also open local mode temporarily. A browser needs HTTPS and a previously downloaded, verified app bundle to start without a network.
+After an online unlock, a device that remembers the unlock can reopen the **server workspace** from its encrypted cache when the server is unreachable. You can switch between cached Vaults, use saved hosts, groups, credentials and snippets, and queue edits in writable Vaults. Atermius retries in the background. After it verifies the account and device again, pending changes upload through automatic sync or **Sync now**. Server Relay, shared sessions and account management need a live server.
 
-An already unlocked workspace keeps working from its encrypted local records. Pending edits stay queued and upload when automatic sync succeeds or you use **Sync now**.
+Locking the workspace or signing out disables cached access. If only an older host directory is available, you can still search it and copy addresses while reconnecting. A browser needs HTTPS and a previously downloaded, verified app bundle to start without a network. Local profiles remain separate and are opened only by an explicit workspace choice.
 
-启动时连不上服务器，Atermius 会进入**离线**页面并在后台重连。使用此版本联网解锁一次后，保留自动解锁记录的设备可以查看上次使用的保险库的只读主机目录，搜索主机、复制地址。目录只包含名称、地址、端口和协议。锁定工作区或退出登录后，离线页无法再读取目录。原生客户端也可临时进入本地模式。浏览器离线启动需要通过 HTTPS 访问过本站并已下载、校验完整的应用资源。
+联网解锁一次后，保留自动解锁记录的设备在启动时连不上服务器，会从加密缓存打开原来的**在线工作区**。可以切换已缓存的保险库，使用主机、分组、凭据和片段。可写保险库的修改会保存在待同步队列中。客户端会在后台重连，重新验证账号和设备后，通过自动同步或“立即同步”上传修改。服务器中继、共享会话和账号管理仍需连接服务器。
 
-工作区解锁后断网，可以继续使用本地加密记录。待同步的修改会保留在队列中，联网后通过自动同步或“立即同步”上传。
+锁定工作区或退出登录后，无法再从缓存打开工作区。若设备只有旧版主机目录，仍可在等待重连时搜索主机和复制地址。浏览器离线启动需要通过 HTTPS 访问过本站并已下载、校验完整的应用资源。本地工作区独立保存，断网不会触发切换。
 
 ## Offline SSH trust / 离线 SSH 信任
 

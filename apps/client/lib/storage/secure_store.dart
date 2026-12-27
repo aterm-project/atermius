@@ -13,6 +13,7 @@ import '../auth/session_credentials.dart';
 import '../auth/session_startup.dart';
 import '../crypto/vault_crypto.dart';
 import 'offline_host_directory.dart';
+import 'offline_vault_catalog.dart';
 
 /// Returns a stable namespace for credentials belonging to one server base URL.
 /// Path prefixes matter because one origin can reverse-proxy multiple tenants.
@@ -301,6 +302,71 @@ class ClientSecureStore {
     };
   }
 
+  // Separate from the display directory. A Vault with no Hosts can still
+  // have credentials, snippets and other encrypted records.
+  Future<void> saveOfflineVaults(
+    String baseUrl, {
+    required Map<String, Object> binding,
+    required OfflineVaultCatalog catalog,
+  }) async {
+    final hint = catalog.hint;
+    final scope = await _directoryScope(baseUrl, hint.accountId, hint.deviceId);
+    if (scope == null ||
+        scope['signing_public_key'] != catalog.instance.signingPublicKey ||
+        binding.entries.any((e) => scope[e.key] != e.value)) {
+      return;
+    }
+    final data = jsonEncode({'scope': scope, 'catalog': catalog.encode()});
+    if (catalog.vaults.isEmpty || data.length > _maxCatalogLength) {
+      await clearOfflineVaults(baseUrl);
+      return;
+    }
+    await _storage.write(key: _key(baseUrl, 'offline-vaults.v1'), value: data);
+  }
+
+  static const _maxCatalogLength = 2 * 1024 * 1024;
+
+  Future<void> clearOfflineVaults(String baseUrl) =>
+      _storage.delete(key: _key(baseUrl, 'offline-vaults.v1'));
+
+  /// Recheck the grant under the session lock after opening encrypted
+  /// records and before handing the workspace to the UI.
+  Future<({OfflineVaultCatalog catalog, String grant})?> offlineVaults(
+    String baseUrl,
+  ) async {
+    final hint = await sessionResumeHint(baseUrl);
+    if (hint == null) return null;
+    final owner = await deviceAccountId(baseUrl);
+    if (owner != null && owner != hint.accountId) return null;
+    final snapshot = await readSessionSnapshot(
+      baseUrl,
+      hint.username,
+      hint.deviceId,
+    );
+    if (snapshot.credentials?.accountId != hint.accountId ||
+        snapshot.credentials?.deviceId != hint.deviceId ||
+        (snapshot.status != SessionSnapshotStatus.ready &&
+            snapshot.rotationSecret == null)) {
+      return null;
+    }
+    final value = await _storage.read(key: _key(baseUrl, 'offline-vaults.v1'));
+    if (value == null || value.length > _maxCatalogLength) return null;
+    final stored = jsonDecode(value) as Map;
+    final scope = await _directoryScope(baseUrl, hint.accountId, hint.deviceId);
+    if (scope == null ||
+        !mapEquals(scope, (stored['scope'] as Map).cast<String, Object>())) {
+      return null;
+    }
+    return (
+      catalog: OfflineVaultCatalog.decode(
+        stored['catalog'] as String,
+        hint,
+        scope,
+      ),
+      grant: value,
+    );
+  }
+
   Future<void> saveOfflineHosts(
     String baseUrl, {
     required Map<String, Object> binding,
@@ -332,6 +398,8 @@ class ClientSecureStore {
   Future<OfflineHostDirectory?> offlineHosts(String baseUrl) async {
     final hint = await sessionResumeHint(baseUrl);
     if (hint == null) return null;
+    final owner = await deviceAccountId(baseUrl);
+    if (owner != null && owner != hint.accountId) return null;
     final snapshot = await readSessionSnapshot(
       baseUrl,
       hint.username,
@@ -414,7 +482,7 @@ class ClientSecureStore {
       }
     }
     try {
-      await clearOfflineHosts(baseUrl);
+      await Future.wait([clearOfflineVaults(baseUrl), clearOfflineHosts(baseUrl)]);
     } catch (_) {
       // Revocation or removal of the remembered record already denies access.
     }

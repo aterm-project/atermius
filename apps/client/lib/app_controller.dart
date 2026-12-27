@@ -114,6 +114,7 @@ import 'storage/database_quarantine.dart';
 import 'storage/secure_store.dart';
 import 'storage/offline_host_directory.dart';
 import 'storage/offline_host_directory_cache.dart';
+import 'storage/offline_vault_catalog.dart';
 import 'api/browser_offline_signal.dart';
 import 'storage/sync_preference_store.dart';
 import 'sync/auto_sync.dart';
@@ -194,6 +195,7 @@ export 'auth/instance_trust.dart'
         PendingInstanceReplacement;
 export 'auth/password_keyring.dart' show PasswordVaultKeyUnavailableException;
 
+part 'cloud/offline_workspace.dart';
 part 'remote_access/attach/app_adapters.dart';
 
 const _uuid = Uuid();
@@ -2028,7 +2030,8 @@ class AppController extends ChangeNotifier
   bool canInstance(String capability) => instanceAccess.can(capability);
   bool get instanceRolesAvailable =>
       instance?.capabilities.contains('instance_roles_v1') ?? false;
-  String? get currentAccountId => account?.accountId ?? session?.accountId;
+  String? get currentAccountId =>
+      account?.accountId ?? _vaultPrincipal?.accountId;
 
   String? get hostSortScope => hostSortScopeFor(activeVault?.id);
 
@@ -2752,11 +2755,29 @@ class AppController extends ChangeNotifier
     _sessionRefreshLock,
   );
   OfflineHostDirectory? get offlineHosts => _offlineDirectory.visible;
+  late final _offlineRestore = _OfflineWorkspaceRestore(this);
+  AppController? get cachedWorkspace => _offlineRestore.visible;
+  OfflineVaultCatalog? get _cacheSource => null;
+  bool get usingCachedWorkspace => _cacheSource != null;
+
+  // Local Vault and SSH checks need an owner, never a bearer session.
+  ({String accountId, String deviceId})? get _vaultPrincipal {
+    final live = session;
+    if (live != null) {
+      return (accountId: live.accountId, deviceId: live.deviceId);
+    }
+    final hint = _cacheSource?.hint;
+    if (hint == null || _controllerDisposed || workspaceLocked) return null;
+    return (accountId: hint.accountId, deviceId: hint.deviceId);
+  }
+
+  Map<String, CachedVault> _verifiedVaults = {};
 
   void _showOfflineRestore(String? base) {
     if (_controllerDisposed) return;
     _restoreOffline = true;
     unawaited(_offlineDirectory.read(base, _notifyListenersIfAlive));
+    if (session == null) unawaited(_offlineRestore.show(base));
     notifyListeners();
   }
 
@@ -2767,6 +2788,7 @@ class AppController extends ChangeNotifier
     _restoreRetry = null;
     _restoreRetrySeconds = 3;
     _restoreOffline = false;
+    _offlineRestore.hide();
     _offlineDirectory.hide();
   }
 
@@ -2872,7 +2894,11 @@ class AppController extends ChangeNotifier
           (resumeBase != null || serverHostedClient) &&
           _serverUnavailable(error)) {
         // An HTTP denial is not permission to display the cached directory.
-        _waitForSessionRestore(isConnectionFailure(error) ? resumeBase : null);
+        final unavailable =
+            isConnectionFailure(error) ||
+            (error is ApiException &&
+                (error.statusCode >= 500 || error.statusCode == 408));
+        _waitForSessionRestore(unavailable ? resumeBase : null);
         return;
       }
       // Keep implementation or platform details out of user-visible startup
@@ -2956,8 +2982,10 @@ class AppController extends ChangeNotifier
       }
       client.accessToken = null;
       if (_serverUnavailable(error)) rethrow;
-      // An explicit rejection or an identity mismatch must also retire the
-      // last directory. A newer login in another window owns its own cache.
+      // Stop showing records immediately, before the secure-store cleanup.
+      _offlineRestore.hide();
+      _offlineDirectory.hide();
+      _notifyListenersIfAlive();
       await _offlineDirectory.discard(
         client.baseUrl,
         hint,
@@ -2970,11 +2998,22 @@ class AppController extends ChangeNotifier
       return;
     }
     if (verifiedProfile != null) {
+      final cached = cachedWorkspace;
+      final preferred = cached?.currentAccountId == hint.accountId &&
+              cached?.identity?.deviceId == hint.deviceId &&
+              cached?.api?.baseUrl == client.baseUrl
+          ? cached?.currentVaultId
+          : null;
+      _offlineRestore.hide();
+      if (cached != null) _notifyListenersIfAlive();
+      await _offlineRestore.drained;
+      if (_controllerDisposed || _authContextGeneration != authGeneration) return;
       await _restoreRememberedWorkspace(
         client,
         verifiedProfile,
         authGeneration,
         hint,
+        preferred,
       );
     }
   }
@@ -2999,8 +3038,8 @@ class AppController extends ChangeNotifier
     };
   }
 
-  // Only a verified, unlocked workspace can replace the directory. Keep
-  // credentials, private keys and SSH trust out of this display cache.
+  // Only a verified, unlocked workspace can replace the signed catalog and
+  // fallback directory. Neither contains decrypted Vault records or keys.
   Future<void> _cacheOfflineHosts({bool force = false}) async {
     final client = api;
     final profile = account;
@@ -3024,16 +3063,24 @@ class AppController extends ChangeNotifier
     final generation = authScopeToken;
     final vault = activeVault;
     final selection = _vaultSelectionGeneration;
+    final hint = SessionResumeHint(
+      username: username,
+      accountId: auth.accountId,
+      deviceId: auth.deviceId,
+    );
+    final verified = _verifiedVaults;
+    final descriptors = _vaultDescriptors;
     await _offlineDirectory.write(
       baseUrl: client.baseUrl,
-      hint: SessionResumeHint(
-        username: username,
-        accountId: auth.accountId,
-        deviceId: auth.deviceId,
-      ),
+      hint: hint,
+      catalog: OfflineVaultCatalog(hint, info, {
+        for (final item in descriptors)
+          if (verified[item.id] case final cached? when cached.matches(item))
+            item.id: cached,
+      }, vault?.id),
       refreshToken: auth.refreshToken,
       signingPublicKey: info.signingPublicKey,
-      scope: (generation, vault?.id),
+      scope: (generation, vault?.id, verified, descriptors),
       vaultName: currentVaultName,
       hosts: vault?.status == 'active' ? hosts : const [],
       binding: () => _rememberedKeyBinding(profile),
@@ -3042,6 +3089,8 @@ class AppController extends ChangeNotifier
           authScopeToken == generation &&
           _vaultSelectionGeneration == selection &&
           identical(activeVault, vault) &&
+          identical(_verifiedVaults, verified) &&
+          identical(_vaultDescriptors, descriptors) &&
           identical(session, auth) &&
           identical(api, client) &&
           !workspaceLocked,
@@ -3100,6 +3149,7 @@ class AppController extends ChangeNotifier
     AccountProfile profile,
     int generation,
     SessionResumeHint hint,
+    String? preferredVaultId,
   ) async {
     final auth = session;
     if (auth == null) return;
@@ -3161,7 +3211,7 @@ class AppController extends ChangeNotifier
       });
       if (!current()) return;
       _vaultLoadsBlocked = false;
-      await _loadVaults(auth);
+      await _loadVaults(auth, preferredVaultId: preferredVaultId);
       if (!current()) return;
       accountRecoveryStatus = profile.recoveryStatus;
       await _finishUnlockedWorkspace();
@@ -4175,7 +4225,7 @@ class AppController extends ChangeNotifier
     signingPublicKey: signingPublicKey,
   );
 
-  Future<void> _loadVaults(AuthSession auth, {String? preferredVaultId}) {
+  Future<void> _loadVaults(AuthSession? auth, {String? preferredVaultId}) {
     if (_controllerDisposed || _vaultLoadsBlocked) {
       return Future<void>.error(
         StateError(currentL10n.vaultKeysAreBeingCleared),
@@ -4207,7 +4257,7 @@ class AppController extends ChangeNotifier
   }
 
   Future<void> _loadVaultsAndReplaceKeys(
-    AuthSession auth, {
+    AuthSession? auth, {
     String? preferredVaultId,
     required int loadGeneration,
     required int authContextGeneration,
@@ -4215,6 +4265,15 @@ class AppController extends ChangeNotifier
     required int selectionGeneration,
   }) async {
     final client = _requireApi();
+    final source = _cacheSource;
+    final principal = _vaultPrincipal;
+    if (principal == null ||
+        (auth == null && source == null) ||
+        (auth != null &&
+            (auth.accountId != principal.accountId ||
+                auth.deviceId != principal.deviceId))) {
+      throw const _VaultLoadSuperseded();
+    }
     final currentIdentity = identity;
     if (currentIdentity == null) throw const _VaultLoadSuperseded();
     bool loadIsCurrent() =>
@@ -4224,14 +4283,14 @@ class AppController extends ChangeNotifier
         authContextGeneration == _authContextGeneration &&
         apiGeneration == _apiGeneration &&
         selectionGeneration == _vaultSelectionGeneration &&
-        session?.accountId == auth.accountId &&
-        session?.deviceId == auth.deviceId &&
+        _vaultPrincipal == principal &&
         identical(identity, currentIdentity) &&
         identical(api, client);
     void requireCurrentLoad() {
       if (!loadIsCurrent()) throw const _VaultLoadSuperseded();
     }
 
+    final verifiedVaults = <String, CachedVault>{};
     final loadedVaultKeys = <String, Uint8List>{};
     final loadedSoloOwnedVaultIds = <String>{};
     final loadedSuccessions = <String, List<MembershipSuccession>>{};
@@ -4251,13 +4310,18 @@ class AppController extends ChangeNotifier
         duringUnlock: _lockedReceive.unlocking,
         requireCurrentLoad: requireCurrentLoad,
       );
-      var listed = await listVaults();
+      var listed = source == null
+          ? await listVaults()
+          : [for (final v in source.vaults.values) v.descriptor];
       requireCurrentLoad();
       // An existing device can predate a team Vault. Restore only this
       // account's missing envelopes, then verify the normal signed chain.
       final accountKey = _accountKey;
-      if (accountKey != null && account?.accountId == auth.accountId &&
-          (instance?.capabilities.contains('password_device_enrollment') ?? false)) {
+      if (auth != null &&
+          accountKey != null &&
+          account?.accountId == auth.accountId &&
+          (instance?.capabilities.contains('password_device_enrollment') ??
+              false)) {
         final missing = <String>{
           for (final vault in listed)
             if (vault.organizationId != null && vault.status == 'active' &&
@@ -4288,7 +4352,7 @@ class AppController extends ChangeNotifier
                 serverBaseUrl: client.baseUrl,
                 serverSpaceId: signerCacheInstance.serverSpaceId,
                 instanceId: signerCacheInstance.instanceId,
-                accountId: auth.accountId,
+                accountId: principal.accountId,
                 vaultId: vault.id,
               );
         if (signerCacheScope != null) {
@@ -4300,11 +4364,13 @@ class AppController extends ChangeNotifier
         }
       }
 
-      final allDevices = await _withVaultHydrationAuthRetry(
-        () => client.devices(),
-        duringUnlock: _lockedReceive.unlocking,
-        requireCurrentLoad: requireCurrentLoad,
-      );
+      final allDevices = source != null
+          ? const <Map<String, dynamic>>[]
+          : await _withVaultHydrationAuthRetry(
+              () => client.devices(),
+              duringUnlock: _lockedReceive.unlocking,
+              requireCurrentLoad: requireCurrentLoad,
+            );
       requireCurrentLoad();
       final signerKeys = <String, Uint8List>{};
       for (final device in allDevices) {
@@ -4317,11 +4383,14 @@ class AppController extends ChangeNotifier
       final opened = <VaultDescriptor>[];
       for (final vault in listed) {
         requireCurrentLoad();
-        final vaultDevices = await _withVaultHydrationAuthRetry(
-          () => client.vaultDevices(vault.id),
-          duringUnlock: _lockedReceive.unlocking,
-          requireCurrentLoad: requireCurrentLoad,
-        );
+        final cached = source?.vaults[vault.id];
+        final vaultDevices = cached != null
+            ? cached.devices
+            : await _withVaultHydrationAuthRetry(
+                () => client.vaultDevices(vault.id),
+                duringUnlock: _lockedReceive.unlocking,
+                requireCurrentLoad: requireCurrentLoad,
+              );
         requireCurrentLoad();
         final vaultDirectoryRows = [...allDevices, ...vaultDevices];
         final directory = <String, Map<String, dynamic>>{};
@@ -4332,11 +4401,13 @@ class AppController extends ChangeNotifier
           directory[id] = device;
           signerKeys[id] = decodeBase64Url(key);
         }
-        final membershipResponse = await _withVaultHydrationAuthRetry(
-          () => client.membership(vault.id),
-          duringUnlock: _lockedReceive.unlocking,
-          requireCurrentLoad: requireCurrentLoad,
-        );
+        final membershipResponse = cached != null
+            ? {'manifests': cached.memberships}
+            : await _withVaultHydrationAuthRetry(
+                () => client.membership(vault.id),
+                duringUnlock: _lockedReceive.unlocking,
+                requireCurrentLoad: requireCurrentLoad,
+              );
         requireCurrentLoad();
         final rawMemberships =
             (membershipResponse['manifests'] ??
@@ -4365,7 +4436,15 @@ class AppController extends ChangeNotifier
             identity: currentIdentity,
             devices: vaultDirectoryRows,
           );
+          if (source == null && vault.status == 'active') {
+            verifiedVaults[vault.id] = CachedVault(
+              vault,
+              directory.values.toList(growable: false),
+              memberships,
+            );
+          }
         } on FormatException {
+          if (source != null) rethrow;
           // A malformed directory entry that was irrelevant to membership
           // verification must not become an offline decryption authority.
           // The repository can still retry an online refresh later.
@@ -4378,7 +4457,7 @@ class AppController extends ChangeNotifier
             currentL10n.vaultIdLatestSignedMembershipEpoch(vault.id),
           );
         }
-        final currentAccountId = account?.accountId ?? auth.accountId;
+        final currentAccountId = account?.accountId ?? principal.accountId;
         final currentMember = (latestMembership.manifest['members'] as List)
             .any(
               (member) =>
@@ -4597,7 +4676,7 @@ class AppController extends ChangeNotifier
               serverBaseUrl: client.baseUrl,
               serverSpaceId: infoForSignerScope.serverSpaceId,
               instanceId: infoForSignerScope.instanceId,
-              accountId: auth.accountId,
+              accountId: principal.accountId,
               vaultId: entry.key,
             ),
             generation: signerCacheGeneration,
@@ -4624,6 +4703,7 @@ class AppController extends ChangeNotifier
       _knownNames
         ..clear()
         ..addAll(nextKnownNames);
+      _verifiedVaults = verifiedVaults;
       _vaultDescriptors = opened;
       activeVault = nextActiveVault;
       _defaultHomeSource();
@@ -4640,7 +4720,7 @@ class AppController extends ChangeNotifier
       await loadShellHistorySyncPreference(isCurrent: loadIsCurrent);
       requireCurrentLoad();
       _passes.recordMembershipRefresh();
-      unawaited(_refreshRecoveryContextsAndUpload());
+      if (source == null) unawaited(_refreshRecoveryContextsAndUpload());
     } finally {
       if (!keysTransferred) {
         for (final key in openedKeyBuffers) {
@@ -4900,7 +4980,7 @@ class AppController extends ChangeNotifier
     final buildGeneration = ++_repositoryBuildGeneration;
     final buildSelectionGeneration = _vaultSelectionGeneration;
     final previousRepository = _repository;
-    final auth = session;
+    final auth = _vaultPrincipal;
     final currentIdentity = identity;
     final buildApi = api;
     final buildAuthContextGeneration = _authContextGeneration;
@@ -4919,8 +4999,7 @@ class AppController extends ChangeNotifier
         buildAuthContextGeneration == _authContextGeneration &&
         buildApiGeneration == _apiGeneration &&
         identical(api, buildApi) &&
-        session?.accountId == auth.accountId &&
-        session?.deviceId == auth.deviceId &&
+        _vaultPrincipal == auth &&
         identical(identity, currentIdentity) &&
         (expectedVaultSelectionGeneration == null ||
             expectedVaultSelectionGeneration == _vaultSelectionGeneration);
@@ -4971,7 +5050,7 @@ class AppController extends ChangeNotifier
   SyncRepository _vaultRepository(
     VaultDescriptor vault,
     ApiClient buildApi,
-    AuthSession auth,
+    ({String accountId, String deviceId}) auth,
     DeviceIdentity currentIdentity,
     InstanceInfo info, {
     bool homeOnly = false,
@@ -5241,7 +5320,7 @@ class AppController extends ChangeNotifier
     final request = _homeRequest;
     await waitForMembershipRefresh();
     await _waitForRetiredRepositoryDrains(vaultId: vault.id);
-    final auth = session;
+    final auth = _vaultPrincipal;
     final client = api;
     final device = identity;
     final info = instance;
@@ -5271,7 +5350,7 @@ class AppController extends ChangeNotifier
       info,
       homeOnly: true,
     );
-    final loading = reader.loadHomeRecords(pull: pull);
+    final loading = reader.loadHomeRecords(pull: pull && !usingCachedWorkspace);
     // The operation already owns its lease. Seal the reader immediately so
     // selection, lock and key replacement all wait for the very same drain.
     unawaited(_retireRepositoryAndTrack(reader));
@@ -6907,7 +6986,7 @@ class AppController extends ChangeNotifier
       );
     }
     final deadline = Stopwatch()..start();
-    final initialSession = session;
+    final initialSession = _vaultPrincipal;
     final initialAccountId = initialSession?.accountId;
     final initialDeviceId = initialSession?.deviceId;
     final initialVaultId = activeVault?.id;
@@ -6961,7 +7040,7 @@ class AppController extends ChangeNotifier
     KnownHostApprovalSource approvalSource =
         KnownHostApprovalSource.interactiveConfirmation,
   }) async {
-    final initialSession = session;
+    final initialSession = _vaultPrincipal;
     final initialAccountId = initialSession?.accountId;
     final initialDeviceId = initialSession?.deviceId;
     final initialVaultId = activeVault?.id;
@@ -7078,7 +7157,7 @@ class AppController extends ChangeNotifier
     required String? deviceId,
     required String? vaultId,
   }) {
-    final currentSession = session;
+    final currentSession = _vaultPrincipal;
     if (accountId == null ||
         deviceId == null ||
         vaultId == null ||
@@ -7090,14 +7169,14 @@ class AppController extends ChangeNotifier
   }
 
   void _ensureKnownHostDecisionCurrent() {
-    if (authenticated &&
+    if (_vaultPrincipal != null &&
         stage == ClientStage.workspace &&
         _repository == null &&
         _repositoryBuildsActive > 0) {
       // Being rebuilt, not locked: say what is true, and what a retry fixes.
       throw StateError(currentL10n.theVaultIsRestoringOrChanging);
     }
-    if (!authenticated ||
+    if (_vaultPrincipal == null ||
         stage != ClientStage.workspace ||
         _repository == null) {
       throw StateError(currentL10n.theCurrentVaultIsLockedSo);
@@ -10629,6 +10708,7 @@ class AppController extends ChangeNotifier
   }
 
   void _startSyncHints() {
+    if (usingCachedWorkspace) return;
     unawaited(remoteAccess.start());
     _mobilePush.reconcile();
     _startDeviceActivity();
@@ -12384,6 +12464,7 @@ class AppController extends ChangeNotifier
           .map((item) => item.id == updated.id ? updated : item)
           .toList(growable: false);
       activeVault = updated;
+      unawaited(_cacheOfflineHosts());
       await _buildRepository();
       await refreshSyncStatus();
       _setNotice(currentL10n.invitationCreatedGiveTheOneTime);
@@ -14028,6 +14109,27 @@ class AppController extends ChangeNotifier
       _vaultVersionKey('1', '1'): material.vaultKey,
     };
     _knownNames[material.vaultId] = name.trim();
+    _verifiedVaults = {
+      ..._verifiedVaults,
+      descriptor.id: CachedVault(
+        descriptor,
+        [
+          {
+            'device_id': currentIdentity.deviceId,
+            'user_id': currentAccount.accountId,
+            'signing_public_key': encodeBase64Url(
+              currentIdentity.signing.publicKey,
+            ),
+          },
+        ],
+        [
+          {
+            ...Map<String, dynamic>.from(payload['membership'] as Map),
+            'signer_device_id': currentIdentity.deviceId,
+          },
+        ],
+      ),
+    };
     _vaultDescriptors = [..._vaultDescriptors, descriptor];
     unawaited(_refreshRecoveryContextsAndUpload());
     _setNotice(currentL10n.vaultCreatedItsKeyWasGenerated);
@@ -14749,7 +14851,8 @@ class AppController extends ChangeNotifier
         deletionPending: currentVault.status == 'deleting',
       );
     }
-    notifyListeners();
+    await _cacheOfflineHosts();
+    _notifyListenersIfAlive();
   }
 
   Future<VaultDescriptor> _changeVaultDeletionState({
@@ -14836,6 +14939,7 @@ class AppController extends ChangeNotifier
         }
       }
       _replaceVaultDescriptor(updated);
+      unawaited(_cacheOfflineHosts());
       if (activeVault?.id == updated.id) {
         await _repository?.updateVaultAccess(
           canWrite: updated.canWrite,
@@ -17484,7 +17588,7 @@ class AppController extends ChangeNotifier
         sourceOverride: sourceOverride,
       );
     }
-    final initialKnownHostAccountId = session?.accountId;
+    final initialKnownHostAccountId = _vaultPrincipal?.accountId;
     final initialKnownHostDeviceId = identity?.deviceId;
     final initialKnownHostVaultId = activeVault?.id;
     final resolution = resolveHostCredential(
@@ -17527,7 +17631,7 @@ class AppController extends ChangeNotifier
       } on StateError {
         return false;
       }
-      return session != null && identity != null;
+      return _vaultPrincipal != null && identity != null;
     }
 
     TerminalTabSession? earlyTab;
@@ -17604,7 +17708,7 @@ class AppController extends ChangeNotifier
       }
       _checkSshTestConnectorRoute(jumpRoute);
       client = hasTestConnector ? api : _requireApi();
-      if (session == null || identity == null) {
+      if (_vaultPrincipal == null || identity == null) {
         throw StateError(currentL10n.unlockTheVaultFirst2);
       }
     } catch (error) {
@@ -17966,9 +18070,9 @@ class AppController extends ChangeNotifier
               verifiedProof.generation == _knownHostDecisionGeneration;
           final scopeStillCurrent =
               verifiedProof.hostKey.proofKey == presentedProof.proofKey &&
-              verifiedProof.accountId == session?.accountId &&
+              verifiedProof.accountId == _vaultPrincipal?.accountId &&
               verifiedProof.deviceId == identity?.deviceId &&
-              verifiedProof.deviceId == session?.deviceId &&
+              verifiedProof.deviceId == _vaultPrincipal?.deviceId &&
               verifiedProof.vaultId == activeVault?.id;
           void requestFreshDecision() {
             hostKeyDecisionToResolve = KnownHostApprovalRequest(
@@ -18022,9 +18126,9 @@ class AppController extends ChangeNotifier
                   algorithm: type,
                   fingerprint: fingerprint,
                 );
-            if (verifiedProof.accountId != session?.accountId ||
+            if (verifiedProof.accountId != _vaultPrincipal?.accountId ||
                 verifiedProof.deviceId != identity?.deviceId ||
-                verifiedProof.deviceId != session?.deviceId ||
+                verifiedProof.deviceId != _vaultPrincipal?.deviceId ||
                 verifiedProof.vaultId != activeVault?.id) {
               verifiedHostKeyProofs.remove(presentedProof.proofKey);
               throw StateError(currentL10n.sshHostKeyApprovalProofAccount);
@@ -18286,7 +18390,7 @@ class AppController extends ChangeNotifier
             hostKey: verifiedProof,
             repository: decision.repository,
             generation: decision.generation,
-            accountId: session?.accountId,
+            accountId: _vaultPrincipal?.accountId,
             deviceId: identity?.deviceId,
             vaultId: activeVault?.id,
           );
@@ -20086,6 +20190,7 @@ class AppController extends ChangeNotifier
     for (final key in retiringVaultKeys) {
       key.fillRange(0, key.length, 0);
     }
+    _verifiedVaults = {};
     _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
     _vaultSuccessions.clear();
@@ -20229,6 +20334,7 @@ class AppController extends ChangeNotifier
       for (final versions in _vaultEpochKeys.values) ...versions.values,
       for (final buffers in _pendingVaultKeyBufferWipes.values) ...buffers,
     };
+    _verifiedVaults = {};
     _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
     _vaultSuccessions.clear();
@@ -20518,6 +20624,7 @@ class AppController extends ChangeNotifier
     for (final key in retiringKeys) {
       key.fillRange(0, key.length, 0);
     }
+    _verifiedVaults = {};
     _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
     _vaultSuccessions.clear();
@@ -20680,6 +20787,7 @@ class AppController extends ChangeNotifier
       for (final key in keys) {
         key.fillRange(0, key.length, 0);
       }
+      _verifiedVaults = {};
       _vaultKeys.clear();
       _soloOwnedVaultIds.clear();
       _vaultSuccessions.clear();
@@ -21030,6 +21138,7 @@ class AppController extends ChangeNotifier
       for (final versions in _vaultEpochKeys.values) ...versions.values,
       for (final buffers in _pendingVaultKeyBufferWipes.values) ...buffers,
     };
+    _verifiedVaults = {};
     _vaultKeys.clear();
     _soloOwnedVaultIds.clear();
     _vaultSuccessions.clear();
@@ -21046,6 +21155,7 @@ class AppController extends ChangeNotifier
     final pendingArchive = _archiveOperationDrained?.future;
     final pendingRecoveryRefresh = _recoverySyncFuture;
     final cleanupBarriers = <Future<void>>[
+      _offlineRestore.drained,
       if (pendingSync != null)
         pendingSync.then<void>((_) {}, onError: (_, _) {}),
       pushShutdown.then<void>((_) {}, onError: (_, _) {}),

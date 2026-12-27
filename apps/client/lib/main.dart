@@ -1491,24 +1491,21 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
         if (controller.waitingForSessionRestore) {
           if (kIsWeb) reportSplashAuthResolution('anon');
           final checking = controller.restoringStoredSession;
-          final localAvailable =
-              !serverHostedClient &&
-              widget.filesLaunch == null &&
-              widget.movedTab == null &&
-              widget.crypto != null &&
-              (_localCatalog != null ||
-                  widget.localProfileCatalogInitializer != null);
+          final cached = controller.cachedWorkspace;
+          if (cached != null) {
+            return CachedWorkspaceView(
+              key: ObjectKey(cached),
+              onRetry: checking ? null : controller.restoreLastServer,
+              onLock: cached.lock,
+              child: AppShell(controller: cached),
+            );
+          }
           return _withModeSettings(
             context,
             OfflineWorkspaceScreen(
               directory: controller.offlineHosts,
               onRetry: checking ? null : controller.restoreLastServer,
               onCancel: checking ? null : controller.cancelSessionRestoreRetry,
-              // A temporary fallback must not change the default on next launch.
-              onLocal: localAvailable
-                  ? () => _enterLocalMode(remember: false)
-                  : null,
-              localError: _localError,
             ),
           );
         }
