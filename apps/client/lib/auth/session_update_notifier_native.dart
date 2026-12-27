@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+
 import 'package:crypto/crypto.dart';
+
 import '../platform/native_coordination.dart';
 import 'session_credentials.dart';
 
@@ -14,9 +16,9 @@ class _NativeSessionUpdateNotifier
   Timer? _timer;
   String? _generation;
   bool _baseline = true;
-  bool _reading = false;
+  Completer<void>? _reading;
   bool _disposed = false;
-  Future<void> _writes = Future<void>.value();
+  Future<void>? _writes;
 
   Future<File> _file(SessionScope scope) async {
     final digest = sha256.convert(
@@ -25,7 +27,6 @@ class _NativeSessionUpdateNotifier
       ),
     );
     final directory = await coordinationDirectory();
-    await directory.create(recursive: true);
     return File('${directory.path}${Platform.pathSeparator}$digest.event');
   }
 
@@ -47,12 +48,12 @@ class _NativeSessionUpdateNotifier
 
   Future<void> _poll() async {
     final scope = _scope;
-    if (scope == null || _reading || _disposed) return;
-    _reading = true;
+    if (scope == null || _reading != null || _disposed) return;
+    final reading = _reading = Completer<void>();
     try {
       final file = await _file(scope);
       if (!await file.exists()) {
-        _baseline = false;
+        if (!_disposed && scope == _scope) _baseline = false;
         return;
       }
       if (await file.length() > 512) return;
@@ -78,7 +79,8 @@ class _NativeSessionUpdateNotifier
     } catch (_) {
       // Platform support-folder availability may be transient during startup.
     } finally {
-      _reading = false;
+      _reading = null;
+      reading.complete();
     }
   }
 
@@ -95,13 +97,28 @@ class _NativeSessionUpdateNotifier
       'kind': event.kind.name,
       'generation': generation,
     });
-    _writes = _writes
-        .then((_) async {
-          await (await _file(event.scope)).writeAsString(message, flush: true);
-        })
-        .catchError((Object _) {
-          /* Secure-store operations still revalidate. */
-        });
+    final previous = _writes;
+    final pending = () async {
+      if (previous != null) await previous;
+      try {
+        final file = await _file(event.scope);
+        await file.parent.create(recursive: true);
+        await file.writeAsString(message, flush: true);
+      } on Object {
+        // Secure-store operations still revalidate.
+      }
+    }();
+    _writes = pending;
+    unawaited(
+      pending.then((_) {
+        if (identical(_writes, pending)) _writes = null;
+      }),
+    );
+  }
+
+  @override
+  Future<void> get drained async {
+    await Future.wait<void>([?_reading?.future, ?_writes]);
   }
 
   @override

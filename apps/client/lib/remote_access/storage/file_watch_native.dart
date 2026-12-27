@@ -50,29 +50,37 @@ Stream<void> watchRemoteScopeFile(
     tick();
   }
 
-  controller = StreamController<void>(
-    onListen: () {
-      var watching = false;
-      if (eventsSupported ?? FileSystemEntity.isWatchSupported) {
-        try {
-          events = directory.watch().listen(
-            (event) {
-              if (concerns(event)) tick();
-            },
-            onError: (Object _) => fallBack(),
-            onDone: fallBack,
-          );
-          watching = true;
-        } on Object {
-          events = null;
+  void startWatching() {
+    if (eventsSupported ?? FileSystemEntity.isWatchSupported) {
+      try {
+        // FSEvents can accept a missing path without ever emitting an event
+        // or an error. Poll until the directory exists, then use events.
+        if (!directory.existsSync()) {
+          timer?.cancel();
+          timer = Timer.periodic(pollInterval, (_) {
+            tick();
+            if (directory.existsSync()) startWatching();
+          });
+          return;
         }
+        events = directory.watch().listen(
+          (event) {
+            if (concerns(event)) tick();
+          },
+          onError: (Object _) => fallBack(),
+          onDone: fallBack,
+        );
+        schedule(safetyInterval > pollInterval ? safetyInterval : pollInterval);
+        return;
+      } on Object {
+        events = null;
       }
-      schedule(
-        watching && safetyInterval > pollInterval
-            ? safetyInterval
-            : pollInterval,
-      );
-    },
+    }
+    schedule(pollInterval);
+  }
+
+  controller = StreamController<void>(
+    onListen: startWatching,
     onCancel: () {
       timer?.cancel();
       timer = null;

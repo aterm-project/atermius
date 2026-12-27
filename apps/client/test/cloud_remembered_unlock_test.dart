@@ -358,7 +358,7 @@ void main() {
     expect(saved.grant, isNot(contains('private-test-value')));
     expect(saved.grant, isNot(contains('gateway.test')));
     final db = controller.database;
-    controller.dispose();
+    await controller.disposeAndDrain();
     api.connectError = TimeoutException('offline');
     controller = _Controller(
       sodium,

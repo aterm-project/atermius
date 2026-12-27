@@ -67,8 +67,7 @@ class _CachedWorkspace extends AppController {
   Future<void> closeWorkspace() {
     workspaceLocked = true;
     _clearVaultWorkspaceProjection();
-    dispose();
-    return _disposeComplete;
+    return disposeAndDrain();
   }
 }
 

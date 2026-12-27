@@ -121,6 +121,7 @@ import 'remote_access/core/remote_security_suite.dart';
 import 'remote_access/egress/remote_egress_socket.dart';
 import 'remote_access/egress/server_desktop_via_remote.dart';
 import 'remote_access/egress/server_source_ack.dart';
+import 'remote_access/egress/server_source_ack_queue.dart';
 import 'remote_access/egress/source_router.dart';
 import 'sftp/sftp_session_service.dart';
 import 'sftp/sftp_text_editor_service.dart';
@@ -489,10 +490,10 @@ class AppController extends ChangeNotifier
   RemoteAccessRequester get _sourceRequester =>
       remoteEgressRequesterForTesting ?? remoteAccess;
   final ServerSourceAckStore? _serverSourceAckStoreOverride;
-  late final ServerSourceAckStore _serverSourceAcks =
-      _serverSourceAckStoreOverride ??
-      ServerSourceAckStore.platform(_remoteAccessHost.storagePath);
-  Future<void> _serverSourceAckSeeding = Future.value();
+  late final _serverSourceAcks = ServerSourceAckQueue(
+    _serverSourceAckStoreOverride ??
+        ServerSourceAckStore.platform(_remoteAccessHost.storagePath),
+  );
   final _serverSourceConfirmations =
       <(Object, int, String?, String), Future<bool>>{};
 
@@ -11506,16 +11507,7 @@ class AppController extends ChangeNotifier
   Future<bool> isServerSourceAcknowledged(HostRecord host) async {
     final scope = _serverSourceAckScopeNow();
     if (scope == null) return false;
-    try {
-      await _serverSourceAckSeeding;
-    } on Object {
-      // Seeding failed: nothing was acknowledged by it.
-    }
-    try {
-      return await _serverSourceAcks.isAcknowledged(scope, host.id);
-    } on Object {
-      return _serverSourceAcks.isAcknowledgedCached(scope, host.id);
-    }
+    return _serverSourceAcks.isAcknowledged(scope, host.id);
   }
 
   /// Records that the user chose or confirmed Server for [host] on this
@@ -11523,11 +11515,7 @@ class AppController extends ChangeNotifier
   Future<void> acknowledgeServerSource(HostRecord host) async {
     final scope = _serverSourceAckScopeNow();
     if (scope == null) return;
-    try {
-      await _serverSourceAcks.acknowledge(scope, host.id);
-    } on Object {
-      // Kept in memory for this process; asked again after a restart.
-    }
+    await _serverSourceAcks.acknowledge(scope, host.id);
   }
 
   Future<_ServerSourceAck> _serverSourceAcknowledgement(
@@ -11571,21 +11559,17 @@ class AppController extends ChangeNotifier
     final scope = _serverSourceAckScopeNow();
     final vaultId = activeVault?.id;
     if (scope == null || vaultId == null) return;
-    final serverHosts = [
-      for (final host in hosts)
-        if (HostConnectionSource.ofHost(host) == HostConnectionSource.server)
-          host.id,
-    ];
-    final previous = _serverSourceAckSeeding;
-    _serverSourceAckSeeding = () async {
-      try {
-        await previous;
-      } on Object {
-        // Independent of an earlier Vault's seeding.
-      }
-      await _serverSourceAcks.seed(scope, vaultId, serverHosts);
-    }();
-    _serverSourceAckSeeding.ignore();
+    _serverSourceAcks.seed(
+      scope,
+      vaultId,
+      hosts
+          .where(
+            (host) =>
+                HostConnectionSource.ofHost(host) ==
+                HostConnectionSource.server,
+          )
+          .map((host) => host.id),
+    );
   }
 
   /// [host] as it is saved in the current scope, as its view for the same
@@ -13335,9 +13319,15 @@ class AppController extends ChangeNotifier
   Future<void>? _workspaceClose;
   Future<void> closeWorkspace() => _workspaceClose ??= _closeWorkspace();
   Future<void> _closeWorkspace() async {
-    dispose();
-    await _disposeComplete;
+    await disposeAndDrain();
     await database.close();
+  }
+
+  /// Retire this controller without closing the database shared with a
+  /// replacement workspace. Await this before handing off its storage.
+  Future<void> disposeAndDrain() {
+    dispose();
+    return _disposeComplete;
   }
 
   @override
@@ -13377,7 +13367,8 @@ class AppController extends ChangeNotifier
     _presence.stop(clearState: true);
     resetInstanceAdministration();
     final observerShutdown = _sessionCredentialsObserver.dispose();
-    _sessionUpdateNotifier.dispose();
+    final notifier = _sessionUpdateNotifier;
+    notifier.dispose();
     final terminalShutdown = disconnectAllTerminalTabs();
     final recoveryShutdown = cancelPreparedAccountRecovery(
       force: true,
@@ -13389,6 +13380,9 @@ class AppController extends ChangeNotifier
         if (signOut != null) signOut.then<void>((_) {}),
         pushShutdown,
         observerShutdown,
+        if (notifier is ScopedSessionUpdateNotifier)
+          (notifier as ScopedSessionUpdateNotifier).drained,
+        _serverSourceAcks.close(),
         recoveryShutdown,
         terminalShutdown,
         _lockedReceive.drain(),

@@ -82,6 +82,45 @@ void main() {
   }, skip: events ? false : 'no file-system events on this platform');
 
   test(
+    'a late directory recovers event delivery and stops fast polling',
+    () async {
+      final lateDirectory = Directory(p.join(directory.path, 'late'));
+      final first = Completer<void>();
+      final second = Completer<void>();
+      var count = 0;
+      final subscription =
+          watchRemoteScopeFile(
+            lateDirectory,
+            'settings.json',
+            pollInterval: const Duration(milliseconds: 25),
+          ).listen((_) {
+            count++;
+            if (!first.isCompleted) {
+              first.complete();
+            } else if (!second.isCompleted) {
+              second.complete();
+            }
+          });
+      addTearDown(subscription.cancel);
+      await first.future.timeout(const Duration(seconds: 1));
+      await lateDirectory.create();
+      await second.future.timeout(const Duration(seconds: 1));
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      final idle = count;
+      await Future<void>.delayed(const Duration(milliseconds: 180));
+      expect(count, idle);
+      await File(p.join(lateDirectory.path, 'settings.json'))
+          .writeAsString('{}', flush: true);
+      final deadline = DateTime.now().add(const Duration(seconds: 2));
+      while (count == idle && DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(count, greaterThan(idle));
+    },
+    skip: events ? false : 'no file-system events on this platform',
+  );
+
+  test(
     'settings.json written by another window arrives without polling',
     () async {
       final watched = NativeRemoteScopeStore(

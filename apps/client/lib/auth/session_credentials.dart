@@ -450,4 +450,7 @@ class SessionCredentialsObserver {
 /// Optional native subscription for the active credential scope.
 abstract interface class ScopedSessionUpdateNotifier {
   void watchScope(SessionScope? scope);
+
+  /// After dispose, waits for the last local notification file operation.
+  Future<void> get drained;
 }

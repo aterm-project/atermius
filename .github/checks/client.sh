@@ -26,6 +26,8 @@ tests=(
   test/instance_admin_restore_stage_test.dart
   test/instance_admin_backup_schedule_test.dart
   test/instance_admin_sync_policy_test.dart
+  test/account_deletion_controller_test.dart
+  test/account_deletion_widget_test.dart
   test/account_mfa_controller_test.dart
   test/account_password_change_controller_test.dart
   test/account_recovery_full_flow_test.dart
@@ -68,6 +70,7 @@ tests=(
   test/sync_read_transport_exception_test.dart
   test/auto_sync_test.dart
   test/session_startup_restore_test.dart
+  test/session_update_notifier_native_test.dart
   test/session_reconnect_cloud_widget_test.dart
   test/app_controller_session_race_test.dart
   test/home_all_vaults_test.dart

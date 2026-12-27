@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
+import 'package:aterm_client/auth/session_credentials.dart';
 import 'package:aterm_client/crypto/vault_crypto.dart';
 import 'package:aterm_client/main.dart';
 import 'package:aterm_client/storage/client_database.dart';
@@ -38,6 +39,7 @@ void main() {
             sodium: sodium,
             database: database,
             secureStore: _MemorySecureStore(),
+            sessionRefreshLockForTesting: _WidgetSessionLock(),
           )
           ..api = api
           ..stage = ClientStage.login;
@@ -87,6 +89,7 @@ void main() {
             sodium: sodium,
             database: database,
             secureStore: _MemorySecureStore(),
+            sessionRefreshLockForTesting: _WidgetSessionLock(),
           )
           ..stage = ClientStage.workspace
           ..page = WorkspacePage.settings;
@@ -329,8 +332,18 @@ Future<void> _restored(WidgetTester tester) async {
   }
 }
 
+// These widget tests drive frames with a virtual clock. The native process
+// lock waits on platform file I/O, exercised by the coordination tests.
+class _WidgetSessionLock implements SessionRefreshLock {
+  @override
+  Future<T> run<T>(Future<T> Function() action) => action();
+}
+
 class _MemorySecureStore extends ClientSecureStore {
   final List<String> deletedRefreshTokens = [];
+
+  @override
+  Future<String?> readRefreshToken(String baseUrl, String username) async => null;
 
   @override
   Future<void> deleteRefreshToken(String baseUrl, String username) async {
@@ -343,7 +356,7 @@ class _NamedController extends AppController {
     required super.sodium,
     required super.database,
     required super.secureStore,
-  });
+  }) : super(sessionRefreshLockForTesting: _WidgetSessionLock());
 
   @override
   String? get authenticatedUsername => 'user@example.test';
