@@ -22205,4 +22205,83 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get resetInvalid =>
       'Check the account, device and reset code. If the code has expired or was used, ask an administrator for a new one.';
+
+  @override
+  String get onlineCenter => 'Online service';
+
+  @override
+  String get onlineInvites => 'Member invitations';
+
+  @override
+  String get onlineNotice => 'Service announcement';
+
+  @override
+  String get onlineActive => 'Enabled accounts';
+
+  @override
+  String get onlineNew => 'New accounts · 7 days';
+
+  @override
+  String get onlineIssued => 'Codes issued · 7 days';
+
+  @override
+  String get onlineJoined => 'Joined by code · 7 days';
+
+  @override
+  String get onlineRemaining => 'Codes remaining today (UTC)';
+
+  @override
+  String get onlineLimit => 'Codes per user per day';
+
+  @override
+  String get onlineTotalLimit => 'Site-wide daily limit';
+
+  @override
+  String get onlineLifetime => 'Validity in days';
+
+  @override
+  String get onlineOff => 'Member invitations are disabled.';
+
+  @override
+  String get onlineDisableWarning =>
+      'Setting the user limit to 0 revokes all unused member codes. Limits reset at midnight UTC.';
+
+  @override
+  String get onlineInvitationHint =>
+      'Send the code and server address privately. The code registers one new account and grants no access to your Vaults.';
+
+  @override
+  String get onlineEnterCode =>
+      'With a member code, choose a username without @. With an admin invitation, enter the assigned username or email.';
+
+  @override
+  String get onlineCode => 'Invitation code';
+
+  @override
+  String get onlineFilter => 'Search inviter or recipient';
+
+  @override
+  String get onlineNoResults => 'No matching invitations';
+
+  @override
+  String get onlineRange => 'Enter a number in the indicated range.';
+
+  @override
+  String get onlineChanged => 'Settings changed. Refresh before editing again.';
+
+  @override
+  String get onlineLimitReached => 'No invitation allowance left today.';
+
+  @override
+  String get onlinePolicyAudit => 'Online service settings updated';
+
+  @override
+  String get onlineRevokeAudit => 'Member invitation revoked';
+
+  @override
+  String get onlineCopyOnce =>
+      'Copy the code now. It cannot be retrieved after leaving this page.';
+
+  @override
+  String get onlineRedeemAudit => 'Registered with a member code';
 }

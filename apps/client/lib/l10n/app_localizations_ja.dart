@@ -20943,4 +20943,82 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get resetInvalid =>
       'アカウント、端末、リセットコードを確認してください。期限切れや使用済みの場合は管理者に再発行を依頼してください。';
+
+  @override
+  String get onlineCenter => 'オンラインサービス';
+
+  @override
+  String get onlineInvites => 'メンバーの招待';
+
+  @override
+  String get onlineNotice => 'サービスのお知らせ';
+
+  @override
+  String get onlineActive => '有効なアカウント';
+
+  @override
+  String get onlineNew => '新規アカウント · 7日';
+
+  @override
+  String get onlineIssued => '発行数 · 7日';
+
+  @override
+  String get onlineJoined => '招待登録 · 7日';
+
+  @override
+  String get onlineRemaining => '本日の残り招待数（UTC）';
+
+  @override
+  String get onlineLimit => '1人あたりの1日の発行上限';
+
+  @override
+  String get onlineTotalLimit => 'サイト全体の1日の上限';
+
+  @override
+  String get onlineLifetime => '有効日数';
+
+  @override
+  String get onlineOff => 'メンバーの招待は無効です。';
+
+  @override
+  String get onlineDisableWarning =>
+      '1人の上限を0にすると未使用の招待コードはすべて無効になります。上限はUTC 0時にリセットされます。';
+
+  @override
+  String get onlineInvitationHint =>
+      'コードとサーバーアドレスを個別に送信してください。登録は1回限りで、保管庫は共有されません。';
+
+  @override
+  String get onlineEnterCode =>
+      '招待コードでは @ を含まないユーザー名を選択してください。管理者の招待では指定されたユーザー名かメールを入力してください。';
+
+  @override
+  String get onlineCode => '招待コード';
+
+  @override
+  String get onlineFilter => '招待元・招待先を検索';
+
+  @override
+  String get onlineNoResults => '該当する招待はありません';
+
+  @override
+  String get onlineRange => '範囲内の整数を入力してください。';
+
+  @override
+  String get onlineChanged => '設定が変更されました。更新してください。';
+
+  @override
+  String get onlineLimitReached => '本日の発行上限に達しました。';
+
+  @override
+  String get onlinePolicyAudit => 'オンラインサービス設定を更新しました';
+
+  @override
+  String get onlineRevokeAudit => '招待コードを取り消しました';
+
+  @override
+  String get onlineCopyOnce => '今すぐコードをコピーしてください。この画面を離れると再取得できません。';
+
+  @override
+  String get onlineRedeemAudit => '招待コードで登録しました';
 }

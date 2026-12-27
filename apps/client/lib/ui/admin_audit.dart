@@ -28,6 +28,8 @@ AdminPanelSection adminAuditSection() => AdminPanelSection(
 );
 
 String _instanceAdminAuditActionLabel(String action) => switch (action) {
+  'instance.online_settings_updated' => currentL10n.onlinePolicyAudit,
+  'instance.online_invitation_revoked' => currentL10n.onlineRevokeAudit,
   'admin.metrics_credential_rotated' =>
     currentL10n.anAdministratorRotatedThePrometheusScrape,
   'admin.metrics_credential_revoked' =>

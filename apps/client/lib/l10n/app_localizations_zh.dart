@@ -20035,4 +20035,79 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get resetInvalid => '请检查账户、设备和重置码。若重置码已过期或用过，请联系管理员重新生成。';
+
+  @override
+  String get onlineCenter => '在线服务';
+
+  @override
+  String get onlineInvites => '用户邀请';
+
+  @override
+  String get onlineNotice => '服务公告';
+
+  @override
+  String get onlineActive => '正常账户';
+
+  @override
+  String get onlineNew => '近 7 天新增账户';
+
+  @override
+  String get onlineIssued => '近 7 天发码';
+
+  @override
+  String get onlineJoined => '近 7 天受邀注册';
+
+  @override
+  String get onlineRemaining => '今日剩余邀请数（UTC）';
+
+  @override
+  String get onlineLimit => '每人每天可发码数';
+
+  @override
+  String get onlineTotalLimit => '全站每日发码上限';
+
+  @override
+  String get onlineLifetime => '邀请码有效天数';
+
+  @override
+  String get onlineOff => '用户邀请已关闭。';
+
+  @override
+  String get onlineDisableWarning => '每人限额设为 0 将撤销所有未使用的用户邀请码。额度在 UTC 零点重置。';
+
+  @override
+  String get onlineInvitationHint => '请私下发送邀请码和服务器地址。每个码仅可注册一个新账户，不会共享你的保险库。';
+
+  @override
+  String get onlineEnterCode => '使用用户邀请码时，请自选不含 @ 的用户名。使用管理员邀请时，填写指定用户名或邮箱。';
+
+  @override
+  String get onlineCode => '邀请码';
+
+  @override
+  String get onlineFilter => '搜索邀请人或受邀人';
+
+  @override
+  String get onlineNoResults => '没有符合条件的邀请';
+
+  @override
+  String get onlineRange => '请在标注范围内填写整数。';
+
+  @override
+  String get onlineChanged => '设置已变更，请刷新后重试。';
+
+  @override
+  String get onlineLimitReached => '今日邀请额度已用完。';
+
+  @override
+  String get onlinePolicyAudit => '在线服务设置已更新';
+
+  @override
+  String get onlineRevokeAudit => '用户邀请码已撤销';
+
+  @override
+  String get onlineCopyOnce => '请立即复制邀请码，离开本页后无法再次获取。';
+
+  @override
+  String get onlineRedeemAudit => '已通过用户邀请码注册';
 }

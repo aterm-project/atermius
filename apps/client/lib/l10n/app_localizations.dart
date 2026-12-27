@@ -35317,6 +35317,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check the account, device and reset code. If the code has expired or was used, ask an administrator for a new one.'**
   String get resetInvalid;
+
+  /// No description provided for @onlineCenter.
+  ///
+  /// In en, this message translates to:
+  /// **'Online service'**
+  String get onlineCenter;
+
+  /// No description provided for @onlineInvites.
+  ///
+  /// In en, this message translates to:
+  /// **'Member invitations'**
+  String get onlineInvites;
+
+  /// No description provided for @onlineNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Service announcement'**
+  String get onlineNotice;
+
+  /// No description provided for @onlineActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled accounts'**
+  String get onlineActive;
+
+  /// No description provided for @onlineNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New accounts · 7 days'**
+  String get onlineNew;
+
+  /// No description provided for @onlineIssued.
+  ///
+  /// In en, this message translates to:
+  /// **'Codes issued · 7 days'**
+  String get onlineIssued;
+
+  /// No description provided for @onlineJoined.
+  ///
+  /// In en, this message translates to:
+  /// **'Joined by code · 7 days'**
+  String get onlineJoined;
+
+  /// No description provided for @onlineRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'Codes remaining today (UTC)'**
+  String get onlineRemaining;
+
+  /// No description provided for @onlineLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Codes per user per day'**
+  String get onlineLimit;
+
+  /// No description provided for @onlineTotalLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Site-wide daily limit'**
+  String get onlineTotalLimit;
+
+  /// No description provided for @onlineLifetime.
+  ///
+  /// In en, this message translates to:
+  /// **'Validity in days'**
+  String get onlineLifetime;
+
+  /// No description provided for @onlineOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Member invitations are disabled.'**
+  String get onlineOff;
+
+  /// No description provided for @onlineDisableWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Setting the user limit to 0 revokes all unused member codes. Limits reset at midnight UTC.'**
+  String get onlineDisableWarning;
+
+  /// No description provided for @onlineInvitationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Send the code and server address privately. The code registers one new account and grants no access to your Vaults.'**
+  String get onlineInvitationHint;
+
+  /// No description provided for @onlineEnterCode.
+  ///
+  /// In en, this message translates to:
+  /// **'With a member code, choose a username without @. With an admin invitation, enter the assigned username or email.'**
+  String get onlineEnterCode;
+
+  /// No description provided for @onlineCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Invitation code'**
+  String get onlineCode;
+
+  /// No description provided for @onlineFilter.
+  ///
+  /// In en, this message translates to:
+  /// **'Search inviter or recipient'**
+  String get onlineFilter;
+
+  /// No description provided for @onlineNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching invitations'**
+  String get onlineNoResults;
+
+  /// No description provided for @onlineRange.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a number in the indicated range.'**
+  String get onlineRange;
+
+  /// No description provided for @onlineChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings changed. Refresh before editing again.'**
+  String get onlineChanged;
+
+  /// No description provided for @onlineLimitReached.
+  ///
+  /// In en, this message translates to:
+  /// **'No invitation allowance left today.'**
+  String get onlineLimitReached;
+
+  /// No description provided for @onlinePolicyAudit.
+  ///
+  /// In en, this message translates to:
+  /// **'Online service settings updated'**
+  String get onlinePolicyAudit;
+
+  /// No description provided for @onlineRevokeAudit.
+  ///
+  /// In en, this message translates to:
+  /// **'Member invitation revoked'**
+  String get onlineRevokeAudit;
+
+  /// No description provided for @onlineCopyOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy the code now. It cannot be retrieved after leaving this page.'**
+  String get onlineCopyOnce;
+
+  /// No description provided for @onlineRedeemAudit.
+  ///
+  /// In en, this message translates to:
+  /// **'Registered with a member code'**
+  String get onlineRedeemAudit;
 }
 
 class _AppLocalizationsDelegate

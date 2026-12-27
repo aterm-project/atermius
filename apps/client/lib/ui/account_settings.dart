@@ -13,6 +13,7 @@ import 'app_density.dart';
 import 'app_motion.dart';
 import 'insecure_server_widgets.dart';
 import 'ios_native/ios_native.dart';
+import 'online_center.dart';
 import 'settings_controls.dart';
 import 'settings_scaffold.dart';
 import 'sync_settings.dart';
@@ -98,6 +99,9 @@ class AccountSettingsPanel extends StatelessWidget {
       onOpenAdminConsole: app.instanceAccess.opensConsole
           ? () => app.showWorkspacePage(WorkspacePage.admin)
           : null,
+      onlineControls: onlineCenterAvailable(app)
+          ? OnlineCenter.forAccount(app)
+          : null,
       syncControls: SyncSettingsPanel(app: app),
       cloudAccessControls: cloudAccessControls,
       // credential-visibility: mode, escrow status and admin views.
@@ -114,6 +118,7 @@ class AccountSettingsView extends StatefulWidget {
     required this.describeError,
     this.busy = false,
     this.onOpenAdminConsole,
+    this.onlineControls,
     this.syncControls,
     this.cloudAccessControls,
     this.credentialVisibilityControls,
@@ -128,6 +133,8 @@ class AccountSettingsView extends StatefulWidget {
   final Future<void> Function() onSignOut;
   final String Function(Object error) describeError;
   final bool busy;
+
+  final Widget? onlineControls;
 
   /// SYNC worker: automatic sync switch and Sync now, between the identity
   /// and session cards.
@@ -288,6 +295,7 @@ class _AccountSettingsViewState extends State<AccountSettingsView> {
             ],
           ),
         ),
+        ?widget.onlineControls,
         ?widget.syncControls,
         ?widget.cloudAccessControls,
         SettingsCard(
@@ -482,6 +490,7 @@ class _AccountSettingsViewState extends State<AccountSettingsView> {
           ),
         ),
         ?widget.credentialVisibilityControls,
+        ?widget.onlineControls,
         ?widget.syncControls,
         ?widget.cloudAccessControls,
         SettingsCard(

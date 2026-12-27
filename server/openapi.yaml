@@ -75,8 +75,8 @@ paths:
       responses: {'200': {description: KDF details or shape-compatible decoy}, '429': {description: Rate limited; Retry-After is seconds to reset}}
   /auth/register:
     post:
-      summary: Create an account using the initial bootstrap or an operator-issued account invitation
-      description: The first account supplies bootstrap_token; later accounts supply instance_invitation_token bound to the normalized username. The invitation enrolls only the account and personal vault and does not grant membership in another vault. The initial top-level name_envelope must have the bounded v1 display envelope shape; new clients include the identical value at initial_vault.membership.manifest.display_name_envelope so it is owner-signed. Older initial manifests may omit that inner field.
+      summary: Create an account using bootstrap or a one-time registration invitation
+      description: The first account supplies bootstrap_token; later accounts supply instance_invitation_token. Operator invitations are name-bound. SQLite with online_center_v1 also accepts a member code for a new plain username outside the administrator allowlist and pending operator reservations. The invitation enrolls only the account and personal vault and does not grant membership in another vault. The initial top-level name_envelope must have the bounded v1 display envelope shape; new clients include the identical value at initial_vault.membership.manifest.display_name_envelope so it is owner-signed. Older initial manifests may omit that inner field.
       security: []
       x-operator-invitation-command: "atermius-server create-account-invite --username <email> [--expires-in-seconds N]"
       requestBody:
@@ -88,7 +88,7 @@ paths:
               required: [account_id, username, kdf, login_verifier, account_key_envelope, device, initial_vault]
               properties:
                 bootstrap_token: {type: string, description: One-time initial setup credential}
-                instance_invitation_token: {type: string, description: One-time username-bound account enrollment credential}
+                instance_invitation_token: {type: string, description: One-time operator invitation or online member code}
                 username: {type: string, minLength: 1, maxLength: 320, x-maxUtf8Bytes: 320, description: Trimmed and lowercased before validation; the normalized UTF-8 encoding is limited to 320 bytes. maxLength counts Unicode characters and does not enforce this byte limit by itself.}
                 account_id: {type: string, format: uuid}
                 kdf:
@@ -1938,6 +1938,98 @@ paths:
         '400': {description: Malformed or out-of-range pagination}
         '401': {description: AUTH_REQUIRED}
         '403': {description: INSTANCE_ADMIN_REQUIRED}
+  /online:
+    get:
+      summary: Read the signed-in member's notice, allowance and invitation history
+      description: SQLite with online_center_v1. Returns at most 20 records, newest first. Does not include recipient identity, token or hash.
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [pending, redeemed, expired, revoked]}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 1000000}}
+      responses:
+        '200':
+          description: Member center
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/OnlineHistory'}
+                  - type: object
+                    required: [remaining]
+                    properties:
+                      remaining: {type: integer, minimum: 0}
+  /online/invitations:
+    post:
+      summary: Issue a single-use member code within both UTC daily limits
+      responses:
+        '201':
+          description: Copy the token now. The server retains only its hash.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, token, expires]
+                properties:
+                  id: {type: string, format: uuid}
+                  token: {type: string}
+                  expires: {type: integer, description: Unix seconds}
+        '403': {description: Member invitations disabled or daily limit reached}
+  /online/invitations/{id}/revoke:
+    post:
+      summary: Revoke an own pending member code
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Revoked}
+        '404': {description: Missing, inaccessible or no longer pending}
+  /admin/online:
+    get:
+      summary: Read service totals, settings and member invitation history with accounts.read
+      description: Counts issued codes, redemptions and account creations independently over the last seven days. Active and pending counts are current.
+      parameters:
+        - {name: status, in: query, schema: {type: string, enum: [pending, redeemed, expired, revoked]}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, maximum: 1000000}}
+        - {name: search, in: query, schema: {type: string, maxLength: 320}, description: Literal substring of either current username}
+      responses:
+        '200':
+          description: Service dashboard
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/OnlineHistory'}
+                  - type: object
+                    required: [settings, active, new_accounts, issued, joined, pending]
+                    properties:
+                      settings: {$ref: '#/components/schemas/OnlineSettings'}
+                      active: {type: integer}
+                      new_accounts: {type: integer}
+                      issued: {type: integer}
+                      joined: {type: integer}
+                      pending: {type: integer}
+        '403': {description: Missing accounts.read}
+  /admin/online/settings:
+    put:
+      summary: Update the service notice and invitation policy as a root administrator
+      description: Setting member_daily to zero also revokes outstanding member codes. Operator invitations are independent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OnlineSettings'}
+      responses:
+        '200': {description: Updated revision}
+        '400': {description: Invalid settings}
+        '403': {description: Root required}
+        '409': {description: Revision changed. Reload before editing.}
+  /admin/online/invitations/{id}/revoke:
+    post:
+      summary: Revoke a pending member code with accounts.write
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Revoked}
+        '403': {description: Missing accounts.write}
+        '404': {description: Missing or no longer pending}
   /admin/account-invitations:
     get:
       summary: List account invitations for instance administrators
@@ -6309,6 +6401,40 @@ paths:
         '503': {description: ORGANIZATIONS_DISABLED}
 components:
   schemas:
+    OnlineSettings:
+      type: object
+      additionalProperties: false
+      required: [revision, member_daily, instance_daily, lifetime_days, notice]
+      properties:
+        revision: {type: integer, minimum: 1}
+        member_daily: {type: integer, minimum: 0, maximum: 100, default: 0}
+        instance_daily: {type: integer, minimum: 1, maximum: 10000, default: 50}
+        lifetime_days: {type: integer, minimum: 1, maximum: 30, default: 7}
+        notice: {type: string, maxLength: 1000}
+    OnlineHistory:
+      type: object
+      required: [notice, member_daily, lifetime_days, has_more, invitations]
+      properties:
+        notice: {type: string}
+        member_daily: {type: integer}
+        lifetime_days: {type: integer}
+        has_more: {type: boolean}
+        invitations:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            description: Times are Unix seconds. Only administrators see the issuer and recipient fields.
+            required: [id, status, created, expires, redeemed, revoked]
+            properties:
+              id: {type: string, format: uuid}
+              status: {type: string, enum: [pending, redeemed, expired, revoked]}
+              created: {type: integer}
+              expires: {type: integer}
+              redeemed: {type: [integer, 'null']}
+              revoked: {type: [integer, 'null']}
+              issuer: {type: string}
+              recipient: {type: [string, 'null']}
     ShareGatewayKeys:
       type: object
       required: [keys]

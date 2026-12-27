@@ -22302,4 +22302,83 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get resetInvalid =>
       'Проверьте аккаунт, устройство и код сброса. Если код уже использован или истёк, запросите новый у администратора.';
+
+  @override
+  String get onlineCenter => 'Онлайн-сервис';
+
+  @override
+  String get onlineInvites => 'Приглашения пользователей';
+
+  @override
+  String get onlineNotice => 'Объявление';
+
+  @override
+  String get onlineActive => 'Включённые аккаунты';
+
+  @override
+  String get onlineNew => 'Новые за 7 дней';
+
+  @override
+  String get onlineIssued => 'Коды за 7 дней';
+
+  @override
+  String get onlineJoined => 'Регистрации по коду за 7 дней';
+
+  @override
+  String get onlineRemaining => 'Осталось на сегодня (UTC)';
+
+  @override
+  String get onlineLimit => 'Кодов в день на человека';
+
+  @override
+  String get onlineTotalLimit => 'Общий лимит кодов в день';
+
+  @override
+  String get onlineLifetime => 'Срок действия в днях';
+
+  @override
+  String get onlineOff => 'Приглашения отключены.';
+
+  @override
+  String get onlineDisableWarning =>
+      'Лимит 0 на человека отзывает все неиспользованные коды. Лимиты сбрасываются в 00:00 UTC.';
+
+  @override
+  String get onlineInvitationHint =>
+      'Передайте код и адрес сервера лично. Код создаёт один аккаунт без доступа к вашим хранилищам.';
+
+  @override
+  String get onlineEnterCode =>
+      'С кодом пользователя выберите имя без @. С приглашением администратора укажите назначенное имя или почту.';
+
+  @override
+  String get onlineCode => 'Код приглашения';
+
+  @override
+  String get onlineFilter => 'Поиск по отправителю или получателю';
+
+  @override
+  String get onlineNoResults => 'Приглашения не найдены';
+
+  @override
+  String get onlineRange => 'Введите целое число в указанном диапазоне.';
+
+  @override
+  String get onlineChanged => 'Настройки изменились. Обновите страницу.';
+
+  @override
+  String get onlineLimitReached => 'Сегодняшний лимит исчерпан.';
+
+  @override
+  String get onlinePolicyAudit => 'Настройки сервиса обновлены';
+
+  @override
+  String get onlineRevokeAudit => 'Код приглашения отозван';
+
+  @override
+  String get onlineCopyOnce =>
+      'Скопируйте код сейчас. После ухода со страницы получить его снова нельзя.';
+
+  @override
+  String get onlineRedeemAudit => 'Регистрация по коду пользователя';
 }

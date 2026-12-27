@@ -82,6 +82,9 @@ pub(crate) fn advertised(state: &AppState, credential_visibility: bool) -> Vec<&
         c.push("admin_org_members_v1");
     }
     if !state.pg_sync_only {
+        if state.online_enabled {
+            c.push("online_center_v1");
+        }
         c.push("instance_roles_v1");
         c.push("membership_roles_v2");
         c.push(account_names::CAPABILITY);

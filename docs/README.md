@@ -63,6 +63,7 @@ SQLite cloud functionality and restricted PostgreSQL sync-core have different su
 - [Integration tests (API + Web), for reference / 集成测试（仅供参考）](INTEGRATION.md)
 - [Browser fixture reference](../integration/web/README.md)
 - [Current cloud implementation decisions](cloud-collaboration-design/IMPLEMENTATION-ADR.md)
+- [Online service, member invitations and operations / 在线服务、用户邀请与运营后台](ONLINE.zh-CN.md)
 - [Team administrators and shared-machine sync (design, Chinese)](TEAM-ADMIN-DESIGN.zh-CN.md)
 - [Original cloud proposal](cloud-collaboration-design/DESIGN.md) · [API](cloud-collaboration-design/API.yaml) · [schema](cloud-collaboration-design/schema.sql) · [rollout](cloud-collaboration-design/ROLLOUT.md)
 - [Proposal acceptance plan](cloud-collaboration-design/ACCEPTANCE-TESTS.md)

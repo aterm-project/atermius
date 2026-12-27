@@ -42,6 +42,7 @@ mod mobile_push;
 mod network_protection;
 mod notifications;
 mod object_store;
+mod online;
 mod object_store_migration;
 mod objects;
 mod redaction_capabilities;
@@ -274,6 +275,7 @@ pub struct AppState {
     pub(crate) pg_mobile_push: Option<pg_mobile_push::PgMobilePushRepository>,
     pub(crate) pg_auth_rate_limits: Option<pg_rate_limit::PgAuthRateLimitRepository>,
     pub(crate) pg_sync_only: bool,
+    pub(crate) online_enabled: bool,
     pub(crate) maintenance_repository: Arc<dyn maintenance_repository::MaintenanceRepository>,
     pub instance: Arc<InstanceInfo>,
     pub signing_key: Arc<SigningKey>,
@@ -582,6 +584,8 @@ pub(crate) async fn open_state_with_restore_policy(
         remote_links,
         sync_repository,
         pg_sync_only: pg_sync_pool.is_some(),
+        online_enabled: pg_sync_pool.is_none()
+            && std::env::var("ATERMIUS_ONLINE_ENABLED").as_deref() == Ok("true"),
         pg_sync_auth,
         pg_redaction_capabilities,
         pg_auth_lifecycle,
@@ -1260,6 +1264,9 @@ pub async fn router(state: AppState) -> Router {
                 get(pg_sync_policy::get_admin_policy).put(pg_sync_policy::update_admin_policy),
             );
     } else {
+        if state.online_enabled {
+            app = online::routes(app);
+        }
         app = cloud_routes::register(app);
         app = credential_visibility::routes(app);
         app = app

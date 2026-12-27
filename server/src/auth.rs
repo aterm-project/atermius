@@ -217,6 +217,7 @@ pub(crate) async fn prune_account_invitations(
 ) -> Result<(), ApiError> {
     let retention_seconds = state.config.audit_retention_days.saturating_mul(86_400);
     let cutoff_epoch = now_epoch.saturating_sub(retention_seconds);
+    crate::online::prune(state, cutoff_epoch, max_batches).await?;
     let cutoff = chrono::DateTime::<Utc>::from_timestamp(cutoff_epoch, 0)
         .ok_or_else(|| ApiError::internal("account invitation retention cutoff is invalid"))?
         .to_rfc3339();
@@ -368,7 +369,7 @@ pub(crate) fn random_token() -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
-fn account_invitation_invalid() -> ApiError {
+pub(crate) fn account_invitation_invalid() -> ApiError {
     ApiError::new(
         axum::http::StatusCode::UNAUTHORIZED,
         "ACCOUNT_INVITATION_INVALID",
@@ -938,6 +939,7 @@ pub async fn register(
         .await
         .map_err(ApiError::internal)?;
     let account_invitation_id: Option<String>;
+    let mut online_invitation = None;
     let names: AccountNames;
     let mut invitation_credential_visibility: Option<String> = None;
     let mut bootstrap_token_hash: Option<String> = None;
@@ -964,6 +966,15 @@ pub async fn register(
         bootstrap_token_hash = Some(expected);
         account_invitation_id = None;
         names = AccountNames::new(&username, None)?;
+    } else if let Some(token) = request.instance_invitation_token.as_deref()
+        && token.starts_with(crate::online::PREFIX)
+    {
+        if !state.online_enabled || request.bootstrap_token.is_some() {
+            return Err(account_invitation_invalid());
+        }
+        names = AccountNames::new(&username, None)?;
+        online_invitation = Some(crate::online::validate_tx(&mut tx, &state, token, &names).await?);
+        account_invitation_id = None;
     } else {
         if request.bootstrap_token.is_some() {
             return Err(ApiError::bad_request(
@@ -1094,6 +1105,9 @@ pub async fn register(
     sqlx::query("INSERT INTO membership_manifests(vault_id,membership_version,previous_digest,manifest_json,digest,signer_device_id,signature,created_at) VALUES(?,1,NULL,?,?,?,?,?)")
         .bind(&vault_id).bind(manifest_json).bind(manifest_digest).bind(&request.device.device_id).bind(&mm.signature).bind(&now).execute(&mut *tx).await.map_err(ApiError::internal)?;
     let session = insert_session(&mut tx, &user_id, &request.device.device_id).await?;
+    if let Some(id) = online_invitation {
+        crate::online::redeem_tx(&mut tx, &state, &id, &user_id, &request.device.device_id).await?;
+    }
     if let Some(invitation_id) = account_invitation_id {
         let consumed = sqlx::query("UPDATE account_invitations SET consumed_at=?,consumed_user_id=? WHERE invitation_id=? AND username=? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>?")
             .bind(&now)

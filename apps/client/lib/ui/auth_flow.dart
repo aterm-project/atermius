@@ -729,6 +729,9 @@ class _AuthFlowState extends State<AuthFlow> {
 
   Widget _registerForm() {
     final isBootstrap = app.instance?.setupRequired ?? false;
+    final online =
+        !isBootstrap &&
+        (app.instance?.capabilities.contains('online_center_v1') ?? false);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -736,7 +739,7 @@ class _AuthFlowState extends State<AuthFlow> {
         CredentialVisibilityRegistrationNotice(instance: app.instance),
         _text(
           _username,
-          isBootstrap
+          isBootstrap || online
               ? context.l10n.emailOrUsername
               : context.l10n.accountNameOrEmailOnInvitation,
           icon: Icons.alternate_email_rounded,
@@ -758,9 +761,18 @@ class _AuthFlowState extends State<AuthFlow> {
           _bootstrap,
           isBootstrap
               ? context.l10n.oneTimeBootstrapToken
+              : online
+              ? context.l10n.onlineCode
               : context.l10n.instanceInvitationToken,
           icon: Icons.key_rounded,
         ),
+        if (online) ...[
+          const SizedBox(height: 6),
+          Text(
+            context.l10n.onlineEnterCode,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
         const SizedBox(height: 12),
         LayoutBuilder(
           builder: (context, bounds) {

@@ -621,6 +621,9 @@ class _AuditInlineNotice extends StatelessWidget {
 
 String _auditActionLabel(String action) => switch (action) {
   'account.created' => currentL10n.accountCreated,
+  'account.online_invitation_issued' => currentL10n.accountInvitationCreated,
+  'account.online_invitation_redeemed' => currentL10n.onlineRedeemAudit,
+  'account.online_invitation_revoked' => currentL10n.onlineRevokeAudit,
   'account.deletion_requested' => currentL10n.accountDeletionScheduled,
   'account.deletion_scheduled' => currentL10n.accountDeletionScheduled,
   'account.deletion_cancelled' => currentL10n.accountDeletionCancelled,

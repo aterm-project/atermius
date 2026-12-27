@@ -15,6 +15,7 @@ import 'admin_security_panel.dart';
 import 'admin_vaults.dart';
 import 'admin_workspace_agents.dart';
 import 'credential_visibility/credential_visibility_admin_ui.dart';
+import 'online_center.dart';
 import 'settings_scaffold.dart';
 
 export 'admin_overview.dart' show adminHomeSection;
@@ -29,6 +30,16 @@ List<AdminPanelSection> adminPanelSections(
   ValueChanged<QuickConnectRequest> onQuickConnect,
 ) => [
   adminOverviewSection(),
+  AdminPanelSection(
+    id: 'online',
+    icon: Icons.public_outlined,
+    title: (l10n) => l10n.onlineCenter,
+    wide: true,
+    available: (app) =>
+        onlineCenterAvailable(app) &&
+        app.canInstance(InstanceCapability.accountsRead),
+    builder: (_, app) => OnlineCenter.forAccount(app, admin: true),
+  ),
   adminAccountsSection(),
   AdminPanelSection(
     id: 'roles',
