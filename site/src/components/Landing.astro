@@ -56,7 +56,7 @@ const go = (group: string) => localizedPath(base, lang, group);
     </div>
   </section>
 
-  <section class="frame paths">
+  <section class="frame paths" data-stagger>
     <a href={go('guides/ssh')}><Icon name="terminal"/><h2>{zh?'本机直连':'Connect locally'}</h2><p>{zh?'从第一条 SSH 连接开始，主机和密钥留在自己的设备。':'Start with a direct SSH connection. Keep hosts and keys on your device.'}</p><span>{zh?'首次连接':'First connection'} →</span></a>
     <a href={go('guides/self-host')}><Icon name="server"/><h2>{zh?'自己部署':'Host it yourself'}</h2><p>{zh?'在自有服务器上用 Docker 部署，自己管理账户、存储和访问路径。':'Run the server on Docker and manage your own accounts, storage and routes.'}</p><span>{zh?'查看部署指南':'Deployment guide'} →</span></a>
     <a href={cloud}><Icon name="cloud"/><h2>Atermius Cloud</h2><p>{zh?'从免费密钥同步开始，按需增加跨设备互联、云端 SSH 和团队席位。':'Start with free key sync. Add remote access, hosted SSH and team seats as needed.'}</p><span>{zh?'探索云服务':'Explore Cloud'} ↗</span></a>

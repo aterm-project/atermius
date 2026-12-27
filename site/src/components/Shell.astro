@@ -34,7 +34,7 @@ topics.push({href:localizedPath(base,lang,'guides'),page:'guides',label:lang==='
     <Meta {lang} {base} {title} {description} {assets} {page} {shot} />
   </head>
   <body>
-    <div id="swup" class="transition-page" data-tone={page || 'overview'} data-palette-page lang={t.locale}>
+    <div id="swup" data-site-base={base} class="transition-page" data-tone={page || 'overview'} data-palette-page lang={t.locale}>
       <a href="#main" class="skip-link">{t.skip}</a>
       <header class="header">
         <div class="reading-progress" data-reading-progress aria-hidden="true"></div>

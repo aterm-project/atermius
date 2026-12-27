@@ -63,6 +63,9 @@ for (const hosted of [false, true]) {
         assert.ok(ids.includes(match[1]), url + ' missing diagram component ' + match[1]);
       }
     }
+    assert.ok(html.includes('id="swup" data-site-base="' + new URL(prefix).pathname + '"'), url + ' missing navigation root');
+    one(/data-reading-progress(?=[ >])/g);
+    one(/data-stage(?=[ >])/g);
     const title = one(/<title>([^<]+)<\/title>/g);
     const description = one(/<meta name="description" content="([^"]+)"/g);
     one(/<h1[ >]/g);
