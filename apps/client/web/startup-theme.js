@@ -3,18 +3,18 @@
 (() => {
   const palettes = {
     "dark": {
-      "ocean": ["#0c0e11", "#eef2f6", "#b9a6ff", "#ffb55e"],
-      "violet": ["#0f0d10", "#f3f0f5", "#df96ec", "#ffb55e"],
-      "rose": ["#110d0e", "#f6f0f2", "#ff8dad", "#ffb55e"],
-      "amber": ["#0f0e0a", "#f4f1ec", "#e1ae00", "#ffb55e"],
-      "graphite": ["#0e0e0f", "#f1f1f4", "#b6b4c1", "#ffb55e"]
+      "ocean": ["#1c2027", "#e3e8f0", "#b9a6ff", "#ffb55e"],
+      "violet": ["#221e25", "#ebe5ed", "#df96ec", "#ffb55e"],
+      "rose": ["#261d20", "#efe4e8", "#ff8dad", "#ffb55e"],
+      "amber": ["#241f18", "#ece7df", "#e1ae00", "#ffb55e"],
+      "graphite": ["#1f1f23", "#e7e7ec", "#b6b4c1", "#ffb55e"]
     },
     "light": {
-      "ocean": ["#f0f2f5", "#181f27", "#49339f", "#9e4b00"],
-      "violet": ["#f3f1f4", "#221c25", "#6e178f", "#9e4b00"],
-      "rose": ["#f5f1f2", "#261b1f", "#8b004e", "#9e4b00"],
-      "amber": ["#f3f2ef", "#231d14", "#644500", "#9e4b00"],
-      "graphite": ["#f2f2f3", "#1e1e23", "#4a4a59", "#9e4b00"]
+      "ocean": ["#dce1e8", "#252d39", "#49339f", "#934300"],
+      "violet": ["#e3dfe6", "#312935", "#6e178f", "#934300"],
+      "rose": ["#e7dee1", "#37282d", "#8b004e", "#934300"],
+      "amber": ["#e4e0d9", "#332b1e", "#644500", "#934300"],
+      "graphite": ["#e0e0e4", "#2c2c33", "#4a4a59", "#934300"]
     }
   };
 

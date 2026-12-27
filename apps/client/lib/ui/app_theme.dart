@@ -10,13 +10,13 @@ import 'visual_platform.dart';
 import 'whole_words.dart';
 
 abstract final class AppColors {
-  static const background = Color(0xFF0C0E11);
-  static const surface = Color(0xFF1D1D25);
-  static const surfaceRaised = Color(0xFF272731);
-  static const surfaceSoft = Color(0xFF32323F);
-  static const line = Color(0xFF454551);
-  static const text = Color(0xFFEEF2F6);
-  static const muted = Color(0xFF9DA7B2);
+  static const background = Color(0xFF1C2027);
+  static const surface = Color(0xFF292E37);
+  static const surfaceRaised = Color(0xFF333944);
+  static const surfaceSoft = Color(0xFF3B414C);
+  static const line = Color(0xFF515967);
+  static const text = Color(0xFFE3E8F0);
+  static const muted = Color(0xFFB0BBC9);
 
   /// Indigo app emphasis. `accent` fills large controls (filled
   /// buttons, switches, selection borders) and always pairs with [onAccent];
@@ -36,7 +36,7 @@ abstract final class AppColors {
   static const teal = accentSoft;
   static const online = Color(0xFF8862E4);
   static const orange = Color(0xFFFFB55E);
-  static const red = Color(0xFFFF7379);
+  static const red = Color(0xFFFF8F94);
 }
 
 /// App color scheme: the accent and the tint of the neutral surfaces that go
@@ -313,17 +313,19 @@ class AppPalette extends ThemeExtension<AppPalette> {
     base ?? surface,
   );
 
+  /// Keep the canvas above near-black, with a separate step for each block
+  /// so dense grids remain legible without outlines.
   static const dark = AppPalette(
     brightness: Brightness.dark,
     background: AppColors.background,
     surface: AppColors.surface,
     surfaceRaised: AppColors.surfaceRaised,
     surfaceSoft: AppColors.surfaceSoft,
-    rail: Color(0xFF262431),
+    rail: Color(0xFF303540),
     line: AppColors.line,
     text: AppColors.text,
     muted: AppColors.muted,
-    hint: Color(0xFF98A3AF),
+    hint: Color(0xFFABB5C2),
     accent: AppColors.accent,
     onAccent: AppColors.onAccent,
     accentContainer: AppColors.accentContainer,
@@ -332,32 +334,32 @@ class AppPalette extends ThemeExtension<AppPalette> {
     onAccentText: AppColors.onAccentText,
     accentSoft: AppColors.accentSoft,
     info: Color(0xFFC3AEFF),
-    hostBlue: Color(0xFFAC90FF),
+    hostBlue: Color(0xFFB9A3FF),
     orange: AppColors.orange,
     red: AppColors.red,
     errorContainer: Color(0xFF4F2224),
     onErrorContainer: Color(0xFFFFFFFF),
     warningContainer: Color(0xFF332919),
-    codeBackground: Color(0xFF0B0D10),
+    codeBackground: Color(0xFF20242C),
     codeText: Color(0xFFCED9E5),
     tooltipBackground: Color(0xFF24232E),
     tooltipText: Color(0xFFFFFFFF),
   );
 
-  /// Porcelain-grey canvas with white blocks on it, dark readable text and the
+  /// Cool grey canvas with off-white blocks, dark readable text and the
   /// indigo app accent. Text-role colors meet WCAG AA (>= 4.5:1) on the
   /// canvas and on every block level.
   static const light = AppPalette(
     brightness: Brightness.light,
-    background: Color(0xFFF0F2F5),
-    surface: Color(0xFFFFFFFF),
-    surfaceRaised: Color(0xFFF4F3F8),
-    surfaceSoft: Color(0xFFEBE9F2),
-    rail: Color(0xFFFCFBFF),
-    line: Color(0xFFDDDCE5),
-    text: Color(0xFF181F27),
-    muted: Color(0xFF56606B),
-    hint: Color(0xFF596370),
+    background: Color(0xFFDCE1E8),
+    surface: Color(0xFFEFF2F6),
+    surfaceRaised: Color(0xFFE5E9EF),
+    surfaceSoft: Color(0xFFD8DEE7),
+    rail: Color(0xFFE8ECF2),
+    line: Color(0xFFC7CDD7),
+    text: Color(0xFF252D39),
+    muted: Color(0xFF4D5866),
+    hint: Color(0xFF505B6A),
     accent: AppColors.accent,
     onAccent: AppColors.onAccent,
     accentContainer: Color(0xFFEAE5FF),
@@ -367,12 +369,12 @@ class AppPalette extends ThemeExtension<AppPalette> {
     accentSoft: Color(0xFF5A44B4),
     info: Color(0xFF5742A5),
     hostBlue: Color(0xFF6043BB),
-    orange: Color(0xFF9E4B00),
-    red: Color(0xFFBE2331),
+    orange: Color(0xFF934300),
+    red: Color(0xFFB4202F),
     errorContainer: Color(0xFFFDE8EA),
     onErrorContainer: Color(0xFF75151E),
     warningContainer: Color(0xFFFFF4E0),
-    codeBackground: Color(0xFFF4F6F9),
+    codeBackground: Color(0xFFE8ECF2),
     codeText: Color(0xFF232D38),
     tooltipBackground: Color(0xFF1D232A),
     tooltipText: Color(0xFFFFFFFF),
@@ -611,6 +613,14 @@ ThemeData buildAppTheme({
             inversePrimary: p.accentText,
             surfaceTint: Colors.transparent,
             surface: p.surface,
+            onSurface: p.text,
+            onSurfaceVariant: p.muted,
+            surfaceContainerLowest: p.background,
+            surfaceContainerLow: p.surface,
+            surfaceContainer: p.surface,
+            surfaceContainerHigh: p.surfaceRaised,
+            surfaceContainerHighest: p.surfaceSoft,
+            outlineVariant: p.line,
             error: p.red,
           )
         : ColorScheme.light(

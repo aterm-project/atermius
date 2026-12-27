@@ -368,7 +368,11 @@ void main() {
 
   group('chrome readability over the wallpaper', () {
     test('scrim stays at the floor for suitable images and rises for clashing ones', () {
-      for (final palette in [AppPalette.dark, AppPalette.light]) {
+      for (final palette in [
+        for (final accent in AppAccent.values)
+          for (final brightness in Brightness.values)
+            AppPalette.resolve(accent, brightness),
+      ]) {
         // Suitable: dark image under dark UI, bright image under light UI.
         final suitable = palette.isDark
             ? const WallpaperLuminance(0, .02)
@@ -397,7 +401,7 @@ void main() {
               expect(
                 _contrastOf(ink, surface),
                 greaterThanOrEqualTo(4.5),
-                reason: '${palette.brightness} pane=$pane over $backdrop',
+                reason: '${palette.scheme} ${palette.brightness} pane=$pane over $backdrop',
               );
             }
           }

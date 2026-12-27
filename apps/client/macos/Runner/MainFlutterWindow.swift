@@ -261,7 +261,7 @@ class MainFlutterWindow: NSWindow, NSWindowDelegate {
     NSWindow.allowsAutomaticWindowTabbing = false
     self.tabbingMode = .disallowed
     self.appearance = NSAppearance(named: .darkAqua)
-    self.backgroundColor = NSColor(srgbRed: 0x0C / 255.0, green: 0x0E / 255.0, blue: 0x11 / 255.0, alpha: 1.0)
+    self.backgroundColor = NSColor(srgbRed: 0x1C / 255.0, green: 0x20 / 255.0, blue: 0x27 / 255.0, alpha: 1.0)
     if Self.launchHidden {
       // The nib shows the window at launch; it must not appear even briefly.
       self.alphaValue = 0

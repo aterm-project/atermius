@@ -4,7 +4,7 @@
 // and an Android phone, and what is painted is sampled from the raster.
 //
 // The wallpaper is a solid #3366CC image without blur, so every surface has
-// one color: the terminal's overlay over it is #121A31 in both themes.
+// one color: the terminal's overlay over it is #141C33 in both themes.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -55,13 +55,13 @@ const _imageColor = Color(0xFF3366CC);
 /// The terminal's overlay over [_imageColor] at the automatic opacity: what
 /// the Android reference shows behind its status bar, its tab bar, its
 /// terminal and its keybar (asserted on Android below).
-const _terminalOverlay = Color(0xFF121A31);
+const _terminalOverlay = Color(0xFF141C33);
 
 /// The window's overlay over [_imageColor] at the automatic opacity: what the
 /// Android reference shows behind every other page (asserted below too).
 Color _windowOverlay(Brightness brightness) => brightness == Brightness.dark
-    ? const Color(0xFF1C3360)
-    : const Color(0xFFD0DAEE);
+    ? const Color(0xFF263D6C)
+    : const Color(0xFFC3CFE4);
 
 typedef _Device = ({
   String name,

@@ -341,9 +341,9 @@ Win32Window::MessageHandler(HWND hwnd, UINT const message, WPARAM const wparam,
 
   case WM_ERASEBKGND: {
     if (background_brush_ == nullptr) {
-      // Matches macOS MainFlutterWindow (`#0C0E11`) and the background of the
+      // Matches macOS MainFlutterWindow (`#1C2027`) and the background of the
       // default (ocean) dark palette.
-      background_brush_ = CreateSolidBrush(RGB(0x0C, 0x0E, 0x11));
+      background_brush_ = CreateSolidBrush(RGB(0x1C, 0x20, 0x27));
     }
     if (background_brush_ != nullptr) {
       RECT rc{};

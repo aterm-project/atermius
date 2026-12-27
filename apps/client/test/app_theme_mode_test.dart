@@ -19,7 +19,7 @@ void main() {
       final theme = buildAppTheme();
       final ocean = AppPalette.resolve(AppAccent.ocean, Brightness.dark);
       expect(theme.brightness, Brightness.dark);
-      expect(theme.scaffoldBackgroundColor, const Color(0xFF0C0E11));
+      expect(theme.scaffoldBackgroundColor, const Color(0xFF1C2027));
       expect(theme.scaffoldBackgroundColor, ocean.background);
       expect(theme.colorScheme.primary, ocean.accent);
       expect(theme.colorScheme.surface, ocean.surface);
@@ -29,7 +29,7 @@ void main() {
       expect(theme.extension<AppDensity>(), isNotNull);
     });
 
-    test('light theme: grey canvas, white blocks, readable text roles', () {
+    test('light theme: grey canvas, off-white blocks, readable text roles', () {
       final theme = buildAppTheme(brightness: Brightness.light);
       final p = theme.extension<AppPalette>()!;
       expect(theme.brightness, Brightness.light);
@@ -37,11 +37,8 @@ void main() {
       expect(theme.scaffoldBackgroundColor, p.background);
       expect(theme.scaffoldBackgroundColor, isNot(const Color(0xFFFFFFFF)));
       // Blocks are told apart from the canvas by fill, not by an outline.
-      expect(theme.cardTheme.color, const Color(0xFFFFFFFF));
-      expect(
-        (theme.cardTheme.shape! as OutlinedBorder).side,
-        BorderSide.none,
-      );
+      expect(theme.cardTheme.color, p.surface);
+      expect((theme.cardTheme.shape! as OutlinedBorder).side, BorderSide.none);
       expect(
         theme.colorScheme.primary,
         AppPalette.resolve(defaultAppAccent, Brightness.dark).accent,
@@ -135,9 +132,44 @@ void main() {
             greaterThanOrEqualTo(4.5),
           );
           expect(theme.scaffoldBackgroundColor, p.background);
-          for (final surface in [p.background, p.surface, p.surfaceRaised]) {
-            for (final role in [p.text, p.muted, p.accentText, p.accentSoft]) {
-              expect(_contrast(role, surface), greaterThanOrEqualTo(4.5));
+          final canvas = p.background.computeLuminance();
+          final card = p.blockFill(1).computeLuminance();
+          // Limit glare on a full grid, and keep the card visible on the canvas.
+          expect(canvas, p.isDark ? greaterThan(.01) : lessThan(.8));
+          expect(card, p.isDark ? lessThan(.05) : lessThan(.91));
+          expect(_contrast(p.surface, p.background), greaterThan(1.12));
+          expect(card, greaterThan(canvas));
+          // A live session tints its host card, including behind the address.
+          for (final fill in [p.surface, p.tinted(p.hostBlue)]) {
+            expect(_contrast(p.text, fill), greaterThanOrEqualTo(7));
+            expect(_contrast(p.muted, fill), greaterThanOrEqualTo(5));
+          }
+          expect(theme.colorScheme.onSurface, p.text);
+          expect(theme.colorScheme.onSurfaceVariant, p.muted);
+          for (final surface in [
+            p.background,
+            p.rail,
+            p.surface,
+            p.surfaceRaised,
+            p.surfaceSoft,
+          ]) {
+            expect(_contrast(p.controlOff, surface), greaterThanOrEqualTo(3));
+            for (final role in [
+              p.text,
+              p.muted,
+              p.hint,
+              p.accentText,
+              p.accentSoft,
+              p.info,
+              p.hostBlue,
+              p.red,
+              p.orange,
+            ]) {
+              expect(
+                _contrast(role, surface),
+                greaterThanOrEqualTo(4.5),
+                reason: '$role on $surface',
+              );
             }
           }
           expect(_contrast(p.onAccent, p.accent), greaterThanOrEqualTo(4.5));
