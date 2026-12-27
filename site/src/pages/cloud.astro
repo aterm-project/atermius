@@ -60,7 +60,7 @@ const featured=['features/vault-sync','features/headless','features/cloud-ssh','
             <div><span><Icon name="terminal" size={24}/></span>{e.terminal}</div>
           </div>
           <div class="console-tail">
-            <p><b>ops@{e.terminal}</b> ~ $ {i===0?'pwd':i===1?'tail -f build.log':'hostname'}</p>
+            <p><b>ops<span>@</span>{e.terminal}</b> ~ $ {i===0?'pwd':i===1?'tail -f build.log':'hostname'}</p>
             <p>{i===0?'/home/ops':i===1?'[build] compiling…':e.terminal}</p>
             <p><b>›</b> <i></i></p>
           </div>

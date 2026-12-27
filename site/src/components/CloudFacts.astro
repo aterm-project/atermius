@@ -1,0 +1,64 @@
+---
+import Icon from './Icon.astro';
+import {plans,type Topic} from '../content/core';
+import {localizedPath,type Lang} from '../i18n';
+const {article,lang,base}=Astro.props as {article:Topic;lang:Lang;base:string};
+const tr=(en:string,cn:string)=>lang==='zh'?cn:en;
+const [group,slug]=article.slug.split('/');
+const go=(page:string)=>localizedPath(base,lang,page);
+const selection=plans.filter(p=>slug.split('-vs-').includes(p.key));
+const attributes: [string,(p:typeof plans[number])=>string|number][]=[
+  [tr('30 days','30 天'),(p)=>'USD '+p.price],
+  [tr('365 days','365 天'),(p)=>'USD '+p.price*10],
+  [tr('Vaults','保险库'),(p)=>p.vaults],
+  [tr('Web relay slots','Web 中继并发'),(p)=>p.links],
+  ['Headless',(p)=>p.nodes],
+  [tr('Seats','席位'),(p)=>p.seats],
+];
+
+const workflow:Record<string,string[]> = {
+  'vault-sync':['key',tr('New SSH login','新建 SSH 登录资料'),tr('Encrypted personal Vault','加密个人保险库'),tr('Second authorized device','第二台已授权设备')],
+  'device-access':['git-branch',tr('Native SSH client','原生 SSH 客户端'),tr('Office Linux device','办公室 Linux 设备'),tr('Private server','内网服务器')],
+  'headless':['server','Linux · amd64 / arm64',tr('Cloud account authorization','云账户授权'),tr('First publication uses one slot','首次发布占用一个名额')],
+  'web-relay':['globe',tr('Browser workspace','浏览器工作区'),tr('Server relay','服务端中继'),tr('Reachable SSH endpoint','中继可达的 SSH 端点')],
+  'cloud-ssh':['terminal',tr('Start a hosted session','启动云端会话'),tr('Close the first client','关闭第一台客户端'),tr('Reattach from a second device','从另一台设备接回')],
+  'node-checks':['activity',tr('Every 5–1440 minutes','每 5 至 1440 分钟'),tr('Online and accepting connections?','在线并接受连接？'),tr('Review recent results','查看近期记录')],
+  'cloud-mcp':['cpu',tr('Bearer token · 1–90 days','Bearer 令牌 · 1 至 90 天'),'nodes_list · '+tr('availability','可用性'),'node_checks · '+tr('history','历史记录')],
+  'vm':['box',tr('Region, compute and duration','区域、配置与周期'),tr('Separate quote and review','独立报价与审核'),tr('Manual provisioning and delivery','人工开通与交付')],
+  'regional-bastion':['map-pin',tr('Specify region and destination','指定区域与目标'),tr('Confirm quote and network scope','确认费用与网络范围'),tr('Test the delivered SSH route','验证交付的 SSH 路径')],
+  'team-seats':['users',tr('One owner','一名持有人'),tr('Two members accept invitations','两位成员接受邀请'),tr('20 shared node slots','共用 20 台节点额度')],
+  'team-mcp':['check-square',tr('Member requests access','成员申请访问'),tr('Owner approves shared scope','持有人审批共享范围'),tr('Review read-only activity','审计只读查询')],
+  'collaboration':['monitor',tr('Start an SSH terminal','发起 SSH 终端'),tr('Approve a teammate','核准同事加入'),tr('End shared access','结束本次协作')],
+  'personal':['smartphone',tr('Save a login on your laptop','笔记本保存凭据'),tr('Authorize your phone','授权手机'),tr('Test using mobile data','验证移动网络直连')],
+  'home-lab':['home',tr('Laptop on the road','出差用的笔记本'),tr('Home Linux node','家中 Linux 节点'),'NAS · SSH / SFTP'],
+  'multi-site':['map',tr('3 offices · 3 nodes','3 间办公室 · 3 台节点'),tr('Basic + 2 extra slots','Basic 加 2 个名额'),tr('USD 5 for 30 days','30 天 USD 5')],
+  'long-jobs':['clock',tr('Build runs on the target','构建在目标机执行'),tr('Hosted SSH stays connected','云端 SSH 保持连接'),tr('Resume and inspect the log','接回会话检查日志')],
+  'status-reports':['list',tr('Scheduled observations','按时巡检'),tr('Read-only MCP queries','只读 MCP 查询'),tr('Morning status report','节点状态晨报')],
+  'on-call':['users',tr('Test individual logins','验证个人登录'),tr('Approve a shared terminal','批准终端协作'),tr('Review and hand off','复核并交班')],
+  'advertisers':['briefcase',tr('Apply with your channel','提供推广渠道'),tr('Approval and campaign links','审核并创建广告链接'),tr('Separate reward review','分别审核注册与订单奖励')],
+  'affiliate':['link',tr('Create a channel link','创建渠道专属链接'),tr('Last valid click · 30 days','最近一次有效点击 · 30 天'),tr('Invitation required at sign-up','注册仍需有效邀请')],
+  'invitations':['mail',tr('Registration invitation','获取注册邀请'),tr('Create a personal account','注册个人账户'),tr('Accept a seat if invited','按需接受团队席位')],
+  'renewal':['calendar',tr('Pick 30 or 365 days','选择 30 天或 365 天'),tr('Check active plan and expiry','核对当前档位和到期日'),tr('Renew same tier to extend','同档续费顺延')],
+};
+const compare:Record<string,string[][]>={
+  'node-packs':[[tr('Extra nodes','加购节点'),tr('30 days','30 天')],['+ 1','USD 1'],['+ 5','USD 4'],['+ 10','USD 7']],
+  'relay-vs-device':[[tr('Source','连接来源'),tr('Reachable from','目标可达范围')],[tr('Web relay','网页中继'),tr('Relay server','中继服务器')],[tr('Device','设备互联'),tr('Selected device','所选设备')]],
+  'hosted-ssh-vs-vm':[[tr('Resource','资源'),tr('Execution','执行位置')],[tr('Cloud SSH','云端 SSH'),tr('Existing host','已有主机')],['VM',tr('New virtual machine','新虚拟机')]],
+  'cloud-vs-local-mcp':[['MCP',tr('Scope','能力范围')],[tr('Local','本机'),tr('Authorized SSH and files','已授权终端与文件')],[tr('Cloud','云端'),tr('Read-only node status','只读节点状态')]],
+};
+const flow=workflow[slug];
+const table=compare[slug];
+const heading=selection.length?tr('Included limits','价格与额度'):flow?(group==='solutions'?tr('Example workflow','场景示例'):tr('How it works','工作流程')):tr('At a glance','快速对照');
+const cta=group==='partners'?'partners':selection.length>1?'plans':article.plan&&group!=='plans'?'plans/'+article.plan:'pricing';
+---
+<section class="facts">
+  <h2><Icon name={flow?.[0]??'layers'} size={18}/>{heading}</h2>
+  {selection.length>0?<table>
+    <thead><tr><th scope="col">{tr('Plan','档位')}</th>{selection.map(p=><th scope="col">{p.name}</th>)}</tr></thead>
+    <tbody>{attributes.map(([name,read])=><tr><th scope="row">{name}</th>{selection.map(p=><td>{read(p)}</td>)}</tr>)}</tbody>
+  </table>:table?<table>
+    <thead><tr>{table[0].map(v=><th scope="col">{v}</th>)}</tr></thead>
+    <tbody>{table.slice(1).map(([k,v])=><tr><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody>
+  </table>:<ol>{flow.slice(1).map((step,i)=><li><span>0{i+1}</span>{step}</li>)}</ol>}
+  <a href={go(cta)}>{group==='partners'?tr('All partner guides','推广与邀请指南'):cta.startsWith('plans/')?plans.find(p=>p.key===article.plan)?.name+' · '+tr('Plan details','套餐详情'):tr('Compare subscriptions','对比订阅方案')}<Icon name="arrow" size={18}/></a>
+</section>
