@@ -221,6 +221,36 @@ class AppDensity extends ThemeExtension<AppDensity> {
       profile == AppDensityProfile.windows ? 38 : (isCompact ? 36 : 48);
   double get menuIconSize => glyphSize(isCompact ? 16 : 18);
 
+  /// Both navigation columns use the same label and row rhythm. Reserve two
+  /// scaled lines in compact windows. Touch targets scroll instead of shrinking.
+  static const navigationLabel = TextStyle(
+    fontSize: 13,
+    height: 1.15,
+    letterSpacing: .1,
+  );
+
+  double get navigationGap => isCompact ? 10 : 12;
+
+  ({double height, double gap}) navigationRows(
+    BuildContext context, {
+    double available = double.infinity,
+    int count = 1,
+  }) {
+    final touch = !isDesktopClassContext(context);
+    final scaled = MediaQuery.textScalerOf(context)
+        .scale(navigationLabel.fontSize!);
+    final minimum = math.max(
+      touch ? 48.0 : 30.0,
+      (scaled * navigationLabel.height! * 2).ceilToDouble(),
+    );
+    final normal = math.max(minimum, 38.0);
+    if (count == 0 || count * (normal + 4) <= available) {
+      return (height: normal, gap: 2.0);
+    }
+    final fitted = (available / count - 2).floorToDouble();
+    return (height: fitted.clamp(minimum, normal), gap: 1.0);
+  }
+
   /// A dialog body width that never exceeds the available screen width minus
   /// the dialog inset, so narrow windows and phones do not overflow.
   double dialogWidth(BuildContext context, double preferred) {

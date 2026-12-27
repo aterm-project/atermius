@@ -26,6 +26,22 @@ PopupMenuItem<T> appMenuItem<T>(
   child: child,
 );
 
+/// Checked items already contain a ListTile with vertical padding.
+CheckedPopupMenuItem<T> appCheckedMenuItem<T>(
+  BuildContext context, {
+  Key? key,
+  required T value,
+  required bool checked,
+  required Widget child,
+}) => CheckedPopupMenuItem<T>(
+  key: key,
+  value: value,
+  checked: checked,
+  height: appMenuItemHeight(context),
+  padding: const EdgeInsets.symmetric(horizontal: 10),
+  child: child,
+);
+
 class AppMenuLabel extends StatelessWidget {
   const AppMenuLabel(
     this.icon,

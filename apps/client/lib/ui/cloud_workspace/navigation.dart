@@ -81,7 +81,6 @@ class CloudSideNavigation extends StatelessWidget {
       _ => false,
     };
     final phone = MediaQuery.sizeOf(context).width < 600;
-    final itemHeight = touch ? 48.0 : 38.0;
     final density = AppDensity.of(context);
     // A floating glass block beside the pages; the phone rail stays flush
     // with the window edge. Rows sit itemInset in, with the concentric radius.
@@ -237,9 +236,6 @@ class CloudSideNavigation extends StatelessWidget {
                 child: _SideNavScrollArea(
                   itemCount:
                       items.length + (app.instanceAccess.opensConsole ? 1 : 0),
-                  itemHeight: itemHeight,
-                  // Touch rows keep their full tap target; they scroll instead.
-                  minItemHeight: touch ? itemHeight : 30,
                   selectedIndex: items.indexWhere(
                     (item) =>
                         app.page == item.page ||
@@ -318,7 +314,7 @@ class CloudSideNavigation extends StatelessWidget {
                                       backgroundColor: context.palette.orange,
                                       child: Icon(
                                         item.icon,
-                                        size: 19,
+                                        size: density.iconMd,
                                         color: selected
                                             ? context.palette.onAccent
                                             : homeNavigationColor(
@@ -328,7 +324,7 @@ class CloudSideNavigation extends StatelessWidget {
                                       ),
                                     ),
                                     if (wide) ...[
-                                      const SizedBox(width: 12),
+                                      SizedBox(width: density.navigationGap),
                                       Expanded(
                                         child: Text(
                                           item.label(context.l10n),
@@ -336,9 +332,7 @@ class CloudSideNavigation extends StatelessWidget {
                                           // instead of being cut.
                                           maxLines: 2,
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            height: 1.15,
+                                          style: AppDensity.navigationLabel.copyWith(
                                             color: selected
                                                 ? context.palette.onAccent
                                                 : context
@@ -412,7 +406,7 @@ class CloudSideNavigation extends StatelessWidget {
                             ? controller.close()
                             : controller.open(),
                         child: SizedBox(
-                          height: itemHeight,
+                          height: density.navigationRows(context).height,
                           child: Row(
                             mainAxisAlignment: wide
                                 ? MainAxisAlignment.start
@@ -421,19 +415,17 @@ class CloudSideNavigation extends StatelessWidget {
                               if (wide) const SizedBox(width: 11),
                               Icon(
                                 Icons.import_export_rounded,
-                                size: 19,
+                                size: density.iconMd,
                                 color: context.palette.muted,
                               ),
                               if (wide) ...[
-                                const SizedBox(width: 12),
+                                SizedBox(width: density.navigationGap),
                                 Expanded(
                                   child: Text(
                                     context.l10n.r7NavImportExport,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      height: 1.15,
+                                    style: AppDensity.navigationLabel.copyWith(
                                       color: context.palette.muted,
                                     ),
                                   ),
@@ -588,6 +580,7 @@ class _AdminConsoleNavRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final density = AppDensity.of(context);
     return Semantics(
       button: true,
       label: context.l10n.adminSiteOpen,
@@ -613,19 +606,17 @@ class _AdminConsoleNavRow extends StatelessWidget {
                 children: [
                   Icon(
                     Icons.admin_panel_settings_outlined,
-                    size: 19,
+                    size: density.iconMd,
                     color: palette.complement,
                   ),
                   if (wide) ...[
-                    const SizedBox(width: 12),
+                    SizedBox(width: density.navigationGap),
                     Expanded(
                       child: Text(
                         context.l10n.adminSiteTitle,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 13,
-                          height: 1.15,
+                        style: AppDensity.navigationLabel.copyWith(
                           color: palette.muted,
                         ),
                       ),
@@ -646,27 +637,18 @@ class _AdminConsoleNavRow extends StatelessWidget {
   }
 }
 
-/// Scroll area of the sidebar destinations. On a tall window it lays rows out
-/// at [itemHeight] with the regular gap. When the rows do not fit, they are
-/// compacted down to [minItemHeight]; if that is still not enough the list
-/// scrolls with an always-visible scrollbar, so the pinned footer (import or
-/// export, user card) never pushes destinations out of reach unnoticed.
+/// Fit the destinations between the header and pinned footer. If the rows
+/// still overflow, show a scrollbar and reveal the selected destination.
 class _SideNavScrollArea extends StatefulWidget {
   const _SideNavScrollArea({
     required this.itemCount,
-    required this.itemHeight,
-    required this.minItemHeight,
     required this.selectedIndex,
     required this.builder,
   });
 
   static const double bottomPadding = 8;
-  static const double _gap = 2;
-  static const double _denseGap = 1;
 
   final int itemCount;
-  final double itemHeight;
-  final double minItemHeight;
 
   /// The open page's row, or -1. A scrolling list keeps it in full view.
   final int selectedIndex;
@@ -713,15 +695,11 @@ class _SideNavScrollAreaState extends State<_SideNavScrollArea> {
       final count = widget.itemCount;
       final available =
           constraints.maxHeight - _SideNavScrollArea.bottomPadding;
-      var height = widget.itemHeight;
-      var gap = _SideNavScrollArea._gap;
-      if (count > 0 && count * (height + 2 * gap) > available) {
-        gap = _SideNavScrollArea._denseGap;
-        height = (available / count - 2 * gap)
-            .floorToDouble()
-            .clamp(widget.minItemHeight, widget.itemHeight)
-            .toDouble();
-      }
+      final (:height, :gap) = AppDensity.of(context).navigationRows(
+        context,
+        available: available,
+        count: count,
+      );
       final overflows = count * (height + 2 * gap) > available;
       final row = height + 2 * gap;
       final wanted = (widget.selectedIndex, row, constraints.maxHeight);

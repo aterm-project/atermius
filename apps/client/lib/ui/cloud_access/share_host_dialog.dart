@@ -13,6 +13,7 @@ import '../../credential_visibility/sensitive_clipboard.dart';
 import '../../domain/models.dart';
 import '../../l10n/l10n.dart';
 import '../app_density.dart';
+import '../app_menu.dart';
 import '../app_notice.dart';
 import '../page_kit.dart';
 import '../app_theme.dart';
@@ -410,12 +411,14 @@ class _LinkTile extends StatelessWidget {
             _ => null,
           },
           itemBuilder: (context) => [
-            PopupMenuItem(
+            appMenuItem(
+              context,
               value: 'activity',
               child: Text(l10n.cloudAccessActivity),
             ),
             if (live)
-              PopupMenuItem(
+              appMenuItem(
+                context,
                 value: 'pause',
                 child: Text(
                   status == 'paused'
@@ -424,12 +427,14 @@ class _LinkTile extends StatelessWidget {
                 ),
               ),
             if (status != 'revoked')
-              PopupMenuItem(
+              appMenuItem(
+                context,
                 value: 'rotate',
                 child: Text(l10n.cloudAccessRotate),
               ),
             if (status != 'revoked')
-              PopupMenuItem(
+              appMenuItem(
+                context,
                 value: 'revoke',
                 child: Text(
                   l10n.cloudAccessRevoke,
@@ -1434,7 +1439,7 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
               ),
               itemBuilder: (context) => [
                 for (final (value, label) in choices)
-                  PopupMenuItem(value: value, child: Text(label)),
+                  appMenuItem(context, value: value, child: Text(label)),
               ],
             ),
             children: [

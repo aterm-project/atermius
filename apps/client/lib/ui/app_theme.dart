@@ -672,8 +672,18 @@ ThemeData buildAppTheme({
     ),
     listTileTheme: ListTileThemeData(
       contentPadding: density.listTilePadding,
-      horizontalTitleGap: density.space5,
-      minLeadingWidth: density.iconLg,
+      // Menus with a checkmark contain a ListTile. Give those and the rows
+      // in panels and dialogs the same minimum, allowing subtitles to grow.
+      minTileHeight: density.menuItemHeight,
+      minVerticalPadding: density.isCompact ? 6 : 8,
+      horizontalTitleGap: density.navigationGap,
+      minLeadingWidth: density.iconDefault,
+      titleTextStyle: density.isCompact
+          ? textTheme.bodyMedium?.copyWith(fontFamilyFallback: fallback)
+          : null,
+      subtitleTextStyle: density.isCompact
+          ? textTheme.bodySmall?.copyWith(fontFamilyFallback: fallback)
+          : null,
       shape: RoundedRectangleBorder(borderRadius: radiusMd),
       // The plain accent is too dark for text on the tinted row.
       selectedColor: p.accentText,

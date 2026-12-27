@@ -269,9 +269,8 @@ class AppLanguageMenuButton extends StatelessWidget {
       onSelected: (language) => selectAppLanguage(language, using: languages),
       itemBuilder: (context) => [
         for (final language in AppLanguage.values)
-          CheckedPopupMenuItem<AppLanguage>(
-            height: appMenuItemHeight(context),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
+          appCheckedMenuItem<AppLanguage>(
+            context,
             key: ValueKey('app_language_menu_${language.code}'),
             value: language,
             checked: language == languages.preference,

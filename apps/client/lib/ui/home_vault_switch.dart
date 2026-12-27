@@ -8,6 +8,7 @@ import 'cloud_access/organizations_page.dart';
 import '../app_controller.dart';
 import '../l10n/l10n.dart';
 import 'app_density.dart';
+import 'app_menu.dart';
 import 'app_theme.dart';
 import 'home_toolbar.dart';
 import 'settings_controls.dart';
@@ -317,7 +318,8 @@ class HomeVaultSwitch extends StatelessWidget {
         _ => throw StateError('Unknown Vault selection'),
       },
       itemBuilder: (context) => [
-        CheckedPopupMenuItem(
+        appCheckedMenuItem(
+          context,
           key: const ValueKey('home_vault_all'),
           value: VaultScopeFilter.all,
           checked: all,
@@ -328,7 +330,8 @@ class HomeVaultSwitch extends StatelessWidget {
             VaultScopeFilter.personal,
             VaultScopeFilter.team,
           ])
-            CheckedPopupMenuItem<Object>(
+            appCheckedMenuItem<Object>(
+              context,
               key: ValueKey('home_scope_${scope.name}'),
               value: scope,
               checked: mixed && app.homeFilter == scope,
@@ -336,7 +339,8 @@ class HomeVaultSwitch extends StatelessWidget {
             ),
         const PopupMenuDivider(),
         for (final vault in app.vaults)
-          CheckedPopupMenuItem(
+          appCheckedMenuItem(
+            context,
             key: ValueKey('home_vault_${vault.id}'),
             value: vault.id,
             checked: !mixed && vault.id == current,

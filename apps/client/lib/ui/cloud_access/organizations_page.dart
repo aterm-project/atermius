@@ -13,6 +13,7 @@ import '../../credential_visibility/sensitive_clipboard.dart';
 import '../../l10n/l10n.dart';
 import '../admin_offboarding.dart';
 import '../app_density.dart';
+import '../app_menu.dart';
 import '../app_notice.dart';
 import '../app_theme.dart';
 import 'cloud_access_common.dart';
@@ -827,9 +828,10 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
             onSelected: (value) =>
                 value == 'rename' ? _renameOrg() : _deleteOrg(),
             itemBuilder: (context) => [
-              PopupMenuItem(value: 'rename', child: Text(l10n.orgManageRename)),
+              appMenuItem(context, value: 'rename', child: Text(l10n.orgManageRename)),
               if (o?['role'] == 'owner')
-                PopupMenuItem(
+                appMenuItem(
+                  context,
                   value: 'delete',
                   child: Text(
                     l10n.orgManageDeleteOrg,
@@ -979,7 +981,8 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                                       'editor',
                                     'admin',
                                   ])
-                                    PopupMenuItem(
+                                    appMenuItem(
+                                      context,
                                       value: role,
                                       child: Text(
                                         organizationRoleLabel(context, role),
@@ -988,7 +991,8 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                                   if (o['role'] == 'owner' &&
                                       member['role'] != 'owner') ...[
                                     const PopupMenuDivider(),
-                                    PopupMenuItem(
+                                    appMenuItem(
+                                      context,
                                       value: 'owner',
                                       child: Text(l10n.adminOrgMakeOwner),
                                     ),
@@ -996,7 +1000,8 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                                   if (service.app.instanceRolesAvailable &&
                                       (o['role'] == 'owner' ||
                                           member['role'] != 'owner'))
-                                    PopupMenuItem(
+                                    appMenuItem(
+                                      context,
                                       value: 'offboard',
                                       child: Text(
                                         l10n.offboardAction,
@@ -1094,15 +1099,18 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
                                   _ => _deleteTeam(team),
                                 },
                                 itemBuilder: (context) => [
-                                  PopupMenuItem(
+                                  appMenuItem(
+                                    context,
                                     value: 'members',
                                     child: Text(l10n.orgManageMembers),
                                   ),
-                                  PopupMenuItem(
+                                  appMenuItem(
+                                    context,
                                     value: 'rename',
                                     child: Text(l10n.orgManageRename),
                                   ),
-                                  PopupMenuItem(
+                                  appMenuItem(
+                                    context,
                                     value: 'delete',
                                     child: Text(
                                       l10n.orgManageDelete,

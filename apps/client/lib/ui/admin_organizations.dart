@@ -14,6 +14,7 @@ import '../l10n/l10n.dart';
 import 'admin_reauth.dart';
 import 'admin_table.dart';
 import 'app_density.dart';
+import 'app_menu.dart';
 import 'app_motion.dart';
 import 'app_theme.dart';
 import 'cloud_access/cloud_access_common.dart';
@@ -1281,7 +1282,8 @@ class _OrganizationDrawerState extends State<_OrganizationDrawer> {
             },
             itemBuilder: (_) => [
               for (final choice in _roleChoices(l10n).entries)
-                CheckedPopupMenuItem(
+                appCheckedMenuItem(
+                  context,
                   value: choice.key,
                   checked: choice.key == member.role,
                   child: Text(choice.value),

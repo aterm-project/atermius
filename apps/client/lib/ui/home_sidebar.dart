@@ -368,20 +368,13 @@ class HomeSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final mode =
         layout ?? homeSidebarLayoutFor(MediaQuery.sizeOf(context).width);
-    final platform = Theme.of(context).platform;
     final density = AppDensity.of(context);
     // A floating glass block beside Home; the phone rail stays flush with
     // the window edge.
     final floating = mode != HomeSidebarLayout.phoneRail;
-    final touch = switch (platform) {
-      TargetPlatform.android || TargetPlatform.iOS => true,
-      _ => false,
-    };
     final itemHeight = mode == HomeSidebarLayout.rail
         ? 56.0
-        : touch
-        ? 48.0
-        : 38.0;
+        : density.navigationRows(context).height;
     return Semantics(
       container: true,
       explicitChildNodes: true,
@@ -515,7 +508,7 @@ class _HomeSidebarItem extends StatelessWidget {
       label: Text('$badge'),
       child: Icon(
         icon,
-        size: 18,
+        size: AppDensity.of(context).iconMd,
         color: selected
             ? palette.onAccent
             : homeNavigationColor(palette, icon),
@@ -532,9 +525,7 @@ class _HomeSidebarItem extends StatelessWidget {
               label,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                height: 1.15,
+              style: AppDensity.navigationLabel.copyWith(
                 color: selected ? palette.onAccent : palette.navigationLabel,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
               ),
@@ -659,7 +650,7 @@ class _HomeSidebarFooterMenu extends StatelessWidget {
 
           final icon = Icon(
             Icons.import_export_rounded,
-            size: 18,
+            size: AppDensity.of(context).iconMd,
             color: context.palette.muted,
           );
           return Semantics(
@@ -700,9 +691,7 @@ class _HomeSidebarFooterMenu extends StatelessWidget {
                                     label,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      height: 1.15,
+                                    style: AppDensity.navigationLabel.copyWith(
                                       color: context.palette.muted,
                                     ),
                                   ),

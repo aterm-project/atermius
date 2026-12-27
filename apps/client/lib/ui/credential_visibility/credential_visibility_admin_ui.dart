@@ -18,6 +18,7 @@ import '../../domain/models.dart';
 import '../../l10n/l10n.dart';
 import '../../mcp/mcp_ui.dart';
 import '../app_density.dart';
+import '../app_menu.dart';
 import '../app_motion.dart';
 import '../app_notice.dart';
 import '../app_theme.dart';
@@ -769,7 +770,8 @@ class _CredentialVisibilityAdminAccountRowState
             },
             itemBuilder: (_) => [
               for (final value in CredentialVisibilityMode.values)
-                PopupMenuItem(
+                appMenuItem(
+                  context,
                   value: value,
                   child: Text(credentialVisibilityModeLabel(l10n, value)),
                 ),

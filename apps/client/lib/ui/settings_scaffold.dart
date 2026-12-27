@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
@@ -63,11 +65,15 @@ class SettingsSection {
   Color iconColor(AppPalette palette) => switch (id) {
     'sync' || 'data' || 'vaults' || 'updates' => palette.complement,
     'terminal' || 'mcp' || 'shortcuts' => palette.tools,
-    'security' || 'trust' || 'device-login' || 'remote-access' =>
-      palette.complement,
+    'security' ||
+    'trust' ||
+    'device-login' ||
+    'remote-access' => palette.complement,
     'appearance' || 'notifications' => palette.activity,
-    'workspace' || 'connections' || 'remote-desktop' || 'account' =>
-      palette.accentText,
+    'workspace' ||
+    'connections' ||
+    'remote-desktop' ||
+    'account' => palette.accentText,
     _ => palette.muted,
   };
 }
@@ -150,6 +156,29 @@ class SettingsScaffold extends StatefulWidget {
 
 class _SettingsScaffoldState extends State<SettingsScaffold> {
   final _contentKey = GlobalKey();
+  final _activeRow = GlobalKey();
+  (String?, Size, TextScaler)? _lastLayout;
+
+  // Navigation can also come from a deep link. Reveal the actual row after
+  // wrapping and scaling, without resetting a subsequent manual scroll.
+  void _revealSelection(Size size, TextScaler scaler) {
+    final layout = (_selectedId, size, scaler);
+    if (layout == _lastLayout) return;
+    _lastLayout = layout;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _activeRow.currentContext;
+      if (row == null || _lastLayout != layout) return;
+      final position = Scrollable.of(row).position;
+      final target = row.findRenderObject()!;
+      for (final policy in [
+        ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      ]) {
+        position.ensureVisible(target, alignmentPolicy: policy);
+      }
+    });
+  }
+
   final _visited = <String>{};
   String? _selectedId;
   String? _iosOpenId;
@@ -299,38 +328,42 @@ class _SettingsScaffoldState extends State<SettingsScaffold> {
                         // A form keeps a reading width and sits in the middle
                         // of the space beside the navigation.
                         child: Align(
-                        alignment: Alignment.topCenter,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: section.wide
-                                ? double.infinity
-                                : density.dialogXl,
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                section.title,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineSmall,
-                              ),
-                              if (section.description.isNotEmpty) ...[
-                                SizedBox(height: density.space3),
+                          alignment: Alignment.topCenter,
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: section.wide
+                                  ? double.infinity
+                                  : density.dialogXl,
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
                                 Text(
-                                  section.description,
-                                  style: TextStyle(
-                                    color: palette.muted,
-                                    height: 1.5,
-                                  ),
+                                  section.title,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .headlineSmall,
                                 ),
+                                if (section.description.isNotEmpty) ...[
+                                  SizedBox(height: density.space3),
+                                  Text(
+                                    section.description,
+                                    style: TextStyle(
+                                      color: palette.muted,
+                                      height: 1.5,
+                                    ),
+                                  ),
+                                ],
+                                SizedBox(
+                                  height: density.isCompact
+                                      ? density.space6
+                                      : density.space7,
+                                ),
+                                section.builder(context),
                               ],
-                              SizedBox(height: density.space7),
-                              section.builder(context),
-                            ],
+                            ),
                           ),
                         ),
-                      ),
                       ),
                     ),
             ),
@@ -341,6 +374,7 @@ class _SettingsScaffoldState extends State<SettingsScaffold> {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < AppBreakpoints.settingsNavigation) {
+          _lastLayout = null;
           final pickerField = DropdownButtonFormField<String>(
             key: ValueKey('settings_category_picker_$_selectedId'),
             initialValue: _selectedId,
@@ -383,10 +417,7 @@ class _SettingsScaffoldState extends State<SettingsScaffold> {
                   ),
             items: [
               for (final section in sections)
-                DropdownMenuItem(
-                  value: section.id,
-                  child: Text(section.title),
-                ),
+                DropdownMenuItem(value: section.id, child: Text(section.title)),
             ],
             onChanged: (id) {
               if (id != null) _select(id);
@@ -416,112 +447,179 @@ class _SettingsScaffoldState extends State<SettingsScaffold> {
             ],
           );
         }
-        // The category list is a block of its own beside the page; rows sit
-        // space4 in with the concentric radius. A gap, not a rule, separates
-        // it from the page.
-        final rowRadius = concentricRadius(density.radiusLg, density.space4);
+        final inset = density.blockInset;
+        final leading = apple ? 28.0 : density.iconMd;
+        final padding = apple ? density.space4 : density.space5;
+        final gap = apple ? density.space4 : density.navigationGap;
+        final width = _categoryWidth(
+          context,
+          constraints.maxWidth,
+          chrome: 8 + 2 * (inset + padding) + leading + gap,
+        );
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              width: density.isCompact ? 200 : 220,
+              width: width,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(8, 2, 0, 8),
                 child: Material(
-                color: palette.surface,
-                shape: appleSquircleBorder(
-                  BorderRadius.circular(density.radiusLg),
-                  platform: platform,
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    widget.navigationHeader ??
-                        Padding(
-                          padding: EdgeInsets.fromLTRB(
-                            density.space7,
-                            density.space7,
-                            density.space7,
-                            density.space5,
-                          ),
-                          child: Text(
-                            widget.title ?? context.l10n.settings,
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                    Expanded(
-                      child: ListView(
-                        key: const ValueKey('settings_category_navigation'),
-                        padding: EdgeInsets.fromLTRB(
-                          density.space4,
-                          0,
-                          density.space4,
-                          density.space7,
-                        ),
-                        children: [
-                          for (final section in sections)
-                            Padding(
-                              padding: EdgeInsets.only(bottom: density.space1),
-                              child: ListTile(
-                                key: ValueKey(
-                                  'settings_category_${section.id}',
-                                ),
-                                selected: section.id == _selectedId,
-                                selectedColor: palette.onAccent,
-                                selectedTileColor: palette.accent,
-                                shape: appleSquircleBorder(
-                                  BorderRadius.circular(rowRadius),
-                                  platform: platform,
-                                ),
-                                leading: apple
-                                    ? _SettingsCategoryIconBadge(
-                                        icon: section.icon,
-                                        selected: section.id == _selectedId,
-                                        tone: section.iconColor(palette),
-                                      )
-                                    : Icon(
-                                        section.icon,
-                                        size: density.iconMd,
-                                        color: section.id == _selectedId
-                                            ? palette.onAccent
-                                            : section.iconColor(palette),
-                                      ),
-                                minLeadingWidth: apple ? 28 : density.iconMd,
-                                horizontalTitleGap: apple
-                                    ? density.space4
-                                    : null,
-                                contentPadding: EdgeInsets.symmetric(
-                                  horizontal: apple
-                                      ? density.space4
-                                      : density.space5,
-                                ),
-                                title: Text(
-                                  section.title,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight:
-                                        section.id == _selectedId
-                                        ? FontWeight.w600
-                                        : null,
-                                  ),
-                                ),
-                                onTap: () => _select(section.id),
-                              ),
+                  color: palette.surface,
+                  shape: appleSquircleBorder(
+                    BorderRadius.circular(density.radiusLg),
+                    platform: platform,
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      widget.navigationHeader ??
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              inset + padding,
+                              density.space6,
+                              inset + padding,
+                              density.space4,
                             ),
-                        ],
+                            child: Text(
+                              widget.title ?? context.l10n.settings,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder: (context, bounds) {
+                            _revealSelection(
+                              bounds.biggest,
+                              MediaQuery.textScalerOf(context),
+                            );
+                            final (:height, :gap) = density.navigationRows(
+                              context,
+                              available: bounds.maxHeight - inset,
+                              count: sections.length,
+                            );
+                            return SingleChildScrollView(
+                              key: const ValueKey(
+                                'settings_category_navigation',
+                              ),
+                              primary: false,
+                              padding: EdgeInsets.fromLTRB(
+                                inset,
+                                0,
+                                inset,
+                                inset,
+                              ),
+                              child: Column(
+                                children: [
+                                  for (final section in sections)
+                                    Padding(
+                                      key: section.id == _selectedId
+                                          ? _activeRow
+                                          : null,
+                                      padding: EdgeInsets.symmetric(
+                                        vertical: gap,
+                                      ),
+                                      child: _category(
+                                        context,
+                                        section,
+                                        height: height,
+                                        padding: padding,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
                       ),
-                    ),
-                    ?widget.navigationFooter,
-                  ],
+                      ?widget.navigationFooter,
+                    ],
+                  ),
                 ),
-              ),
               ),
             ),
             Expanded(child: content(false)),
           ],
         );
       },
+    );
+  }
+
+  /// Size to the widest selected title so switching sections never moves the
+  /// content. On small windows leave room for the form and let titles wrap.
+  double _categoryWidth(
+    BuildContext context,
+    double available, {
+    required double chrome,
+  }) {
+    final compact = AppDensity.of(context).isCompact;
+    final min = compact ? 200.0 : 220.0;
+    final max = (available * .30).clamp(min, 272.0);
+    if (min == max) return min;
+    final style = Theme.of(context).textTheme.bodyMedium!
+        .merge(AppDensity.navigationLabel)
+        .copyWith(fontWeight: FontWeight.w600);
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+      maxLines: 1,
+    );
+    var width = min;
+    for (final section in widget.sections) {
+      painter.text = TextSpan(text: section.title, style: style);
+      painter.layout();
+      width = math.max(width, chrome + painter.width.ceilToDouble());
+      if (width >= max) break;
+    }
+    painter.dispose();
+    return math.min(width, max);
+  }
+
+  Widget _category(
+    BuildContext context,
+    SettingsSection section, {
+    required double height,
+    required double padding,
+  }) {
+    final density = AppDensity.of(context);
+    final palette = _settingsPaletteOf(context);
+    final selected = section.id == _selectedId;
+    final apple = isAppleContext(context);
+    return ListTile(
+      key: ValueKey('settings_category_${section.id}'),
+      selected: selected,
+      selectedColor: palette.onAccent,
+      selectedTileColor: palette.accent,
+      shape: appleSquircleBorder(
+        BorderRadius.circular(density.radiusMd),
+        platform: Theme.of(context).platform,
+      ),
+      leading: apple
+          ? _SettingsCategoryIconBadge(
+              icon: section.icon,
+              selected: selected,
+              tone: section.iconColor(palette),
+            )
+          : Icon(
+              section.icon,
+              size: density.iconMd,
+              color: selected ? palette.onAccent : section.iconColor(palette),
+            ),
+      minLeadingWidth: apple ? 28 : density.iconMd,
+      horizontalTitleGap: apple ? density.space4 : null,
+      visualDensity: VisualDensity.standard,
+      minTileHeight: height,
+      minVerticalPadding: density.space2,
+      contentPadding: EdgeInsets.symmetric(horizontal: padding),
+      title: Text(
+        section.title,
+        style: AppDensity.navigationLabel.copyWith(
+          fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+        ),
+      ),
+      onTap: () => _select(section.id),
     );
   }
 }
@@ -556,9 +654,7 @@ class _SettingsCategoryIconBadge extends StatelessWidget {
               platform: Theme.of(context).platform,
             ),
           ),
-          child: Center(
-            child: Icon(icon, size: 16, color: iconColor),
-          ),
+          child: Center(child: Icon(icon, size: 16, color: iconColor)),
         ),
       ),
     );

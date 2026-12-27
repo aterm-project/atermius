@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../domain/host_sort.dart';
 import '../l10n/l10n.dart';
 import 'app_density.dart';
+import 'app_menu.dart';
 import 'home_toolbar.dart';
 
 String hostSortLabel(AppLocalizations l10n, HostSortOrder order) =>
@@ -44,20 +45,21 @@ class HostSortMenu extends StatelessWidget {
           onSelected: (order) => unawaited(controller.select(order)),
           itemBuilder: (context) => [
             for (final order in HostSortOrder.values)
-              CheckedPopupMenuItem(
+              appCheckedMenuItem(
+                context,
                 value: order,
                 checked: controller.order == order,
                 child: Text(hostSortLabel(context.l10n, order)),
               ),
             if (onMergeSameAddress case final merge?) ...[
               const PopupMenuDivider(),
-              PopupMenuItem<HostSortOrder>(
+              appMenuItem<HostSortOrder>(
+                context,
                 key: const ValueKey('home_host_merge_same_address'),
                 onTap: merge,
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.call_merge_rounded, size: 20),
-                  title: Text(context.l10n.mpUiMergeTitle),
+                child: AppMenuLabel(
+                  Icons.call_merge_rounded,
+                  context.l10n.mpUiMergeTitle,
                 ),
               ),
             ],
