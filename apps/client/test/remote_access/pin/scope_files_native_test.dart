@@ -81,11 +81,16 @@ void main() {
     final a = openRemoteScopeFiles(scope: scope, appSupportPath: root.path);
     final b = openRemoteScopeFiles(scope: scope, appSupportPath: root.path);
     final order = <String>[];
+    // Each instance prepares the directory asynchronously before locking.
+    // Establish who holds the lock before testing the other writer.
+    final entered = Completer<void>();
     final first = a.locked(RemoteLockName.pin, () async {
       order.add('a start');
+      entered.complete();
       await Future<void>.delayed(const Duration(milliseconds: 50));
       order.add('a end');
     });
+    await entered.future.timeout(const Duration(seconds: 5));
     final second = b.locked(RemoteLockName.pin, () async {
       order.add('b start');
       order.add('b end');

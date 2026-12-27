@@ -25,6 +25,7 @@ Daily builds, release tags and moving from the old repositories are covered in t
 
 - [Platform boundaries / 平台矩阵](FEATURES.md)
 - [Quick connect / 快捷连接](QUICK-CONNECT.md)
+- [Joining Server Sync and direct terminals](CLOUD-SHARING.md) · [申请加入会话](TEAM-ADMIN-DESIGN.zh-CN.md) · [Terminal collaboration v3](../protocol/TERMINAL-COLLABORATION.md)
 - [SSH tools sidebar / SSH 右侧工具栏](TERMINAL-SIDEBAR.md)
 - [Local shell / 本机 Shell](LOCAL-SHELL.md)
 - [Telnet](TELNET.md)
@@ -41,10 +42,12 @@ Daily builds, release tags and moving from the old repositories are covered in t
 - [Cloud organizations, member sharing and guest gateway / 云端与分享](CLOUD-SHARING.md)
 - [Credential visibility: private and administrator-visible accounts / 凭据可见性：私密加密与管理员可见](CREDENTIAL-VISIBILITY.md) · [中文](CREDENTIAL-VISIBILITY.zh-CN.md)
 - [Remote access: enabling, proxy and desktop bridge / 设备间远程访问：启用、代理与桌面桥接](REMOTE-ACCESS.md#for-operators) · [中文](REMOTE-ACCESS.zh-CN.md#运维说明)
+- [Workspace Agent, SSH access and offline migration / 工作区 Agent、SSH 访问与停机迁移](../workspace-agent/README.md)
 - [HTTPS edge and proxy](runbooks/https-edge-proxy.md)
 - [Instance backup and restore](runbooks/instance-backup-restore.md)
 - [MFA seed key rotation](runbooks/mfa-seed-key-rotation.md)
 - [Database encryption at rest (SQLCipher) / 数据库静态加密](runbooks/database-encryption.md)
+- [Record purge and recovery / 记录清理与恢复](DATA-AND-RECOVERY.md) · [Per-record consent and Maintenance / 逐条授权与维护扫描](../protocol/RECORD-REDACTION-v1.md)
 - [PostgreSQL maintenance](runbooks/postgres-maintenance.md)
 - [PostgreSQL schema/runtime upgrade](runbooks/postgres-runtime-upgrade.md)
 - [Attachment object-store migration](OBJECT-STORE-MIGRATION.md)
@@ -54,6 +57,7 @@ SQLite cloud functionality and restricted PostgreSQL sync-core have different su
 
 ## Development and review / 开发与审阅
 
+- [Architecture map / 架构导览](ARCHITECTURE.md)
 - [How changes are made, developer checks / 工作方式与开发检查](DEVELOPMENT.md)
 - [Encrypted data and recovery notes / 加密资料与恢复](DATA-AND-RECOVERY.md)
 - [Integration tests (API + Web), for reference / 集成测试（仅供参考）](INTEGRATION.md)
@@ -63,7 +67,7 @@ SQLite cloud functionality and restricted PostgreSQL sync-core have different su
 - [Original cloud proposal](cloud-collaboration-design/DESIGN.md) · [API](cloud-collaboration-design/API.yaml) · [schema](cloud-collaboration-design/schema.sql) · [rollout](cloud-collaboration-design/ROLLOUT.md)
 - [Proposal acceptance plan](cloud-collaboration-design/ACCEPTANCE-TESTS.md)
 - [Remote access design](REMOTE-ACCESS-DESIGN.md) · [wire protocol](../protocol/REMOTE-ACCESS-PROTOCOL.md)
-- [Online sandbox and egress proposal (not implemented) / 在线沙箱与出口设计提案（未实现）](design/online-sandbox.md)
+- [General egress selection and assignment proposal / 通用出口选择与分配提案（工作区 Agent 已实现）](design/online-sandbox.md)
 
 The proposal directory contains design history, not a promise that every proposed feature shipped. Use CLOUD-SHARING and the implementation ADR for current behavior. / 设计提案不是已交付功能清单，以当前实现说明为准。
 

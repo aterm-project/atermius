@@ -13,7 +13,7 @@ Atermius cloud access. Design background: `docs/cloud-collaboration-design/`
 | Share Hosts with members/teams | Encrypted Vaults stay the unit. "Share only this Host" creates a dedicated sharing Vault with a copy of the selected Host and the dependencies the owner approves. Grants are *desired* access; the Vault key reaches a recipient only after the Vault owner confirms the recipient's device fingerprint (existing signed invitation, token sealed to the device). | grants, membership metadata; never Vault keys or Host records |
 | Temporary browser links | `/s/<slug>#s1.<secret>` (secret only in the fragment). Guests connect through the server's **trusted gateway** (guacd) to an owner-selected SSH or RDP Host. | link metadata; **the gateway can open the sealed Host login and see the session** |
 
-Remote access between one account's own devices (a host's **Connection source** set to another device, **Remote devices**) is a separate feature: the server only routes end-to-end encrypted device links on `/remote/`. See [REMOTE-ACCESS.md](REMOTE-ACCESS.md).
+Remote access between one account's own devices (a host's **Connection source** set to another device, **Remote devices**) is a separate feature: device links use end-to-end encryption. Browser RDP/VNC also uses a trusted server desktop bridge that can see the login and session. See [REMOTE-ACCESS.md](REMOTE-ACCESS.md).
 
 ### Team Vaults
 
@@ -89,9 +89,18 @@ server that advertises `organizations_v2`.
   when, never a name, address or command. Reports lapse after 90 seconds and
   are not logged. `ATERMIUS_HOST_ACTIVITY_ENABLED=false` turns this off
   (`host_activity_v1`).
-* **Joining a session.** A member can ask to join a colleague's Server Sync
+* **Joining Server Sync.** A member can ask to join a colleague's Server Sync
   session. Its owner lets them in, one person types at a time, and the owner
   can take the keyboard back or remove them (`cloud_ssh_join_v1`).
+* **Joining a directly connected terminal.** On SQLite with a public origin,
+  the client looks for both `terminal_join_v1` and `host_activity_v1`. A member
+  with write access can offer a connected, saved SSH or Telnet Host from
+  their unlocked workspace. Other Vault members can ask to join through Host
+  activity. The host approves each guest, who starts as an observer. A guest
+  with write access can request the single controller lease. The host can
+  take it back. The connection stays on the host device and the collaboration
+  server routes encrypted terminal frames. See [protocol v3](../protocol/TERMINAL-COLLABORATION.md).
+  Set `ATERMIUS_TERMINAL_COLLABORATION_ENABLED=false` to disable collaboration.
 
 ### Trust model of temporary links (not end-to-end encrypted)
 

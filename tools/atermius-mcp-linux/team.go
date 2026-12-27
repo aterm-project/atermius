@@ -441,6 +441,14 @@ func (s *vaultState) capabilities(ctx context.Context) (map[string]bool, error) 
 	return set, nil
 }
 
+func requireVaultDeviceEnvelopes(capabilities map[string]bool) error {
+	if !capabilities[vaultDeviceEnvelopes] {
+		return errors.New("this Atermius server cannot seal a new Vault to your other devices yet, so creating it here " +
+			"would leave them unable to load their Vaults; update the server, or create the Vault in an Atermius app")
+	}
+	return nil
+}
+
 // createTeamVault creates an empty Vault owned by this account, sealed to
 // all of its devices, and attaches it to an organization. It never attaches
 // a Vault it did not create itself.
@@ -464,9 +472,8 @@ func (s *vaultState) createTeamVault(ctx context.Context, in fields) (map[string
 	if err != nil {
 		return nil, err
 	}
-	if !capabilities[vaultDeviceEnvelopes] {
-		return nil, errors.New("this Atermius server cannot seal a new Vault to your other devices yet, so creating it here " +
-			"would leave them unable to load their Vaults; update the server, or create the Vault in an Atermius app")
+	if err := requireVaultDeviceEnvelopes(capabilities); err != nil {
+		return nil, err
 	}
 	detail, err := s.org(ctx, orgID)
 	if err != nil {

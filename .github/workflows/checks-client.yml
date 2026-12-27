@@ -1,0 +1,80 @@
+# These VM tests are shared by all platforms. Run once per change on Linux.
+name: Client connection and recovery checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/client/lib/**
+      - apps/client/pubspec.*
+      - apps/client/l10n.yaml
+      - apps/client/test/remote_access/**
+      - apps/client/test/remote_*.dart
+      - apps/client/test/terminal_*.dart
+      - apps/client/test/sync_*.dart
+      - apps/client/test/auto_sync_test.dart
+      - apps/client/test/session_*.dart
+      - apps/client/test/app_controller_*.dart
+      - apps/client/test/home_all_vaults_test.dart
+      - apps/client/test/cloud_remembered_unlock_test.dart
+      - apps/client/test/cloud_host_writeback_test.dart
+      - apps/client/test/offline_host_directory*.dart
+      - apps/client/test/host_operating_system*.dart
+      - apps/client/test/rdp_certificate_persistence_test.dart
+      - apps/client/test/mcp_*.dart
+      - apps/client/test/vault_creation_interop_test.dart
+      - apps/client/test/support/**
+      - apps/client/test/ui_review/support.dart
+      - packages/**
+      - protocol/test-vectors/remote-access-v1.json
+      - protocol/test-vectors/vault-creation-v1.json
+      - tools/install_flutter_linux.sh
+      - .github/checks/client.sh
+      - .github/workflows/checks-client.yml
+  pull_request:
+    paths:
+      - apps/client/lib/**
+      - apps/client/pubspec.*
+      - apps/client/l10n.yaml
+      - apps/client/test/remote_access/**
+      - apps/client/test/remote_*.dart
+      - apps/client/test/terminal_*.dart
+      - apps/client/test/sync_*.dart
+      - apps/client/test/auto_sync_test.dart
+      - apps/client/test/session_*.dart
+      - apps/client/test/app_controller_*.dart
+      - apps/client/test/home_all_vaults_test.dart
+      - apps/client/test/cloud_remembered_unlock_test.dart
+      - apps/client/test/cloud_host_writeback_test.dart
+      - apps/client/test/offline_host_directory*.dart
+      - apps/client/test/host_operating_system*.dart
+      - apps/client/test/rdp_certificate_persistence_test.dart
+      - apps/client/test/mcp_*.dart
+      - apps/client/test/vault_creation_interop_test.dart
+      - apps/client/test/support/**
+      - apps/client/test/ui_review/support.dart
+      - packages/**
+      - protocol/test-vectors/remote-access-v1.json
+      - protocol/test-vectors/vault-creation-v1.json
+      - tools/install_flutter_linux.sh
+      - .github/checks/client.sh
+      - .github/workflows/checks-client.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: bash tools/install_flutter_linux.sh
+      - run: flutter pub get --enforce-lockfile
+        working-directory: apps/client
+      - run: bash .github/checks/client.sh

@@ -2337,3 +2337,119 @@ async fn key_status_counts_what_owner_and_recipient_have_to_do() {
     );
     assert_eq!(status_of(&bob).await.1["pending_deliveries"], 0);
 }
+
+#[tokio::test]
+async fn a_new_vault_can_reach_every_device_of_its_creator_and_no_one_else() {
+    let world = World::new().await;
+    let owner = world.account("maker@example.test").await;
+    let stranger = world.account("stranger@example.test").await;
+    let second = Uuid::new_v4().to_string();
+    sqlx::query("INSERT INTO devices(device_id,user_id,name,signing_public_key,encryption_public_key,created_at) VALUES(?,?,'second',?,?,?)")
+        .bind(&second)
+        .bind(&owner.user_id)
+        .bind(URL_SAFE_NO_PAD.encode(SigningKey::generate(&mut rand::rngs::OsRng).verifying_key().as_bytes()))
+        .bind(URL_SAFE_NO_PAD.encode([6_u8; 32]))
+        .bind(crate::now_rfc3339())
+        .execute(&world.state.db)
+        .await
+        .unwrap();
+
+    let sign = |value: &Value| {
+        URL_SAFE_NO_PAD.encode(
+            owner
+                .signing
+                .sign(&serde_jcs::to_vec(value).unwrap())
+                .to_bytes(),
+        )
+    };
+    let envelope = |vault: &str, device: &str| {
+        let body = json!({"version":1,"suite":"crypto_box_seal","ciphertext":URL_SAFE_NO_PAD.encode([7_u8; 80])});
+        let signature = sign(
+            &json!({"vault_id":vault,"recipient_device_id":device,"key_epoch":1,"membership_version":1,"envelope":body}),
+        );
+        json!({"recipient_device_id":device,"key_epoch":1,"membership_version":1,"envelope":body,"signature":signature})
+    };
+    let request = |vault: &str, devices: &[&str]| {
+        let name = json!({"version":1,"nonce":URL_SAFE_NO_PAD.encode([1_u8; 24]),"ciphertext":URL_SAFE_NO_PAD.encode([2_u8; 32])});
+        let manifest = json!({"key_epoch":1,"display_name_envelope":name,"signer_device_id":owner.device_id,
+            "members":[{"user_id":owner.user_id,"role":"owner","state":"active",
+                "encryption_key_fingerprint":URL_SAFE_NO_PAD.encode(sha2::Sha256::digest([5_u8; 32]))}]});
+        let signature = sign(
+            &json!({"vault_id":vault,"membership_version":1,"previous_digest":null,"manifest":manifest}),
+        );
+        json!({"vault_id":vault,"name_envelope":name,"key_epoch":1,"membership_version":1,
+            "key_envelope":envelope(vault, &owner.device_id),
+            "membership":{"membership_version":1,"previous_digest":null,"manifest":manifest,"signature":signature},
+            "device_key_envelopes":devices.iter().map(|device| envelope(vault, device)).collect::<Vec<_>>()})
+    };
+    let count = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM vaults")
+            .fetch_one(&world.state.db)
+            .await
+            .unwrap()
+    };
+
+    // Another account's device, a repeated device and an incomplete list are
+    // refused and leave nothing behind.
+    for devices in [
+        vec![],
+        vec![second.as_str(), stranger.device_id.as_str()],
+        vec![stranger.device_id.as_str()],
+        vec![second.as_str(), second.as_str()],
+        vec![owner.device_id.as_str()],
+    ] {
+        let vault = Uuid::new_v4().to_string();
+        let (status, body) = world
+            .bearer(
+                &owner,
+                Method::POST,
+                "/api/v1/vaults",
+                Some(request(&vault, &devices)),
+            )
+            .await;
+        if devices == [second.as_str(), second.as_str()] {
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        } else {
+            assert_eq!(status, StatusCode::CONFLICT, "{body}");
+            assert_eq!(body["error"]["code"], "VAULT_DEVICE_SET_CHANGED");
+        }
+    }
+    assert_eq!(count().await, 0);
+
+    let vault = Uuid::new_v4().to_string();
+    let (status, body) = world
+        .bearer(
+            &owner,
+            Method::POST,
+            "/api/v1/vaults",
+            Some(request(&vault, &[&second])),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let recipients: Vec<(String, String)> = sqlx::query_as(
+        "SELECT recipient_device_id,recipient_user_id FROM vault_key_envelopes WHERE vault_id=? ORDER BY recipient_device_id",
+    )
+    .bind(&vault)
+    .fetch_all(&world.state.db)
+    .await
+    .unwrap();
+    let mut expected = vec![
+        (owner.device_id.clone(), owner.user_id.clone()),
+        (second.clone(), owner.user_id.clone()),
+    ];
+    expected.sort();
+    assert_eq!(recipients, expected);
+
+    // Legacy clients omit the field. An explicit [] above instead made an
+    // assertion about the current set of devices and had to be rejected.
+    let vault = Uuid::new_v4().to_string();
+    let mut legacy = request(&vault, &[]);
+    legacy
+        .as_object_mut()
+        .unwrap()
+        .remove("device_key_envelopes");
+    let (status, body) = world
+        .bearer(&owner, Method::POST, "/api/v1/vaults", Some(legacy))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}

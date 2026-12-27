@@ -1,4 +1,4 @@
-import '../app_controller.dart';
+import '../cloud/host_writeback.dart';
 import '../domain/host_operating_system.dart';
 import '../domain/models.dart';
 import '../storage/local_host_repository.dart';
@@ -80,31 +80,24 @@ class HostOperatingSystemPersistence {
   }
 
   static Future<HostRecord?> saveCloud({
-    required AppController controller,
+    required CloudHostWriteback controller,
     required HostRecord connectedHost,
     required HostOperatingSystem? observation,
     bool bannerFallback = false,
     required String vaultId,
     required bool Function() isCurrentConnection,
   }) async {
-    if (observation == null ||
-        !isCurrentConnection() ||
-        controller.activeVault?.id != vaultId) {
-      return null;
-    }
+    if (observation == null || !isCurrentConnection()) return null;
+    final scope = controller.hostWritebackScope;
+    if (scope == null || scope.vaultId != vaultId) return null;
+    bool currentConnection() =>
+        isCurrentConnection() && controller.hostWritebackScope == scope;
     try {
-      final accountId = controller.session?.accountId;
-      final deviceId = controller.identity?.deviceId;
-      final current = _view(
-        controller.hosts.where((h) => h.id == connectedHost.id).firstOrNull,
-        connectedHost,
-      );
-      if (accountId == null ||
-          deviceId == null ||
-          current == null ||
+      final current = controller.savedHostFor(connectedHost);
+      if (current == null ||
           current.revisionId == null ||
           !_sameEndpoint(current, connectedHost) ||
-          !isCurrentConnection()) {
+          !currentConnection()) {
         return null;
       }
       if (_keepExisting(
@@ -116,35 +109,18 @@ class HostOperatingSystemPersistence {
       }
       // saveHostAtRevision also checks the cached head inside its serialized
       // mutation before encrypting, preserving concurrent editor changes.
-      if (controller.activeVault?.id != vaultId ||
-          controller.session?.accountId != accountId ||
-          controller.identity?.deviceId != deviceId ||
-          !isCurrentConnection()) {
-        return null;
-      }
       await controller.saveHostAtRevision(
         current.copyWithDetectedOperatingSystem(observation),
         expectedRevisionId: current.revisionId!,
-        isCurrentContext: () =>
-            isCurrentConnection() &&
-            controller.activeVault?.id == vaultId &&
-            controller.session?.accountId == accountId &&
-            controller.identity?.deviceId == deviceId,
+        isCurrentContext: currentConnection,
       );
-      if (controller.activeVault?.id != vaultId ||
-          controller.session?.accountId != accountId ||
-          controller.identity?.deviceId != deviceId) {
-        return null;
-      }
-      final saved = _view(
-        controller.hosts.where((h) => h.id == connectedHost.id).firstOrNull,
-        connectedHost,
-      );
+      if (controller.hostWritebackScope != scope) return null;
+      final saved = controller.savedHostFor(connectedHost);
       // The write happened whether or not this connection is still there:
       // open tabs that held the record from before it keep matching the
       // saved Host.
       if (saved != null) controller.followHostObservationSave(current, saved);
-      return isCurrentConnection() ? saved : null;
+      return currentConnection() ? saved : null;
     } on Object {
       return null;
     }

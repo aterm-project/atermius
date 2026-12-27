@@ -1,0 +1,42 @@
+name: Linux MCP checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - tools/atermius-mcp-linux/**/*.go
+      - tools/atermius-mcp-linux/headless/rdp_worker.py
+      - tools/atermius-mcp-linux/go.mod
+      - tools/atermius-mcp-linux/go.sum
+      - protocol/test-vectors/remote-access-v1.json
+      - protocol/test-vectors/vault-creation-v1.json
+      - protocol/sync-fixtures/record-envelope-v1.json
+      - .github/checks/mcp-linux.sh
+      - .github/workflows/checks-mcp-linux.yml
+  pull_request:
+    paths:
+      - tools/atermius-mcp-linux/**/*.go
+      - tools/atermius-mcp-linux/headless/rdp_worker.py
+      - tools/atermius-mcp-linux/go.mod
+      - tools/atermius-mcp-linux/go.sum
+      - protocol/test-vectors/remote-access-v1.json
+      - protocol/test-vectors/vault-creation-v1.json
+      - protocol/sync-fixtures/record-envelope-v1.json
+      - .github/checks/mcp-linux.sh
+      - .github/workflows/checks-mcp-linux.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: go version
+        working-directory: tools/atermius-mcp-linux
+      - run: bash .github/checks/mcp-linux.sh

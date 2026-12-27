@@ -53,6 +53,38 @@ RemoteSourceContext _context({
 final _officeSource = HostConnectionSource.device(_office);
 
 void main() {
+  test('restricted PostgreSQL Relay remains usable without cloud SSH', () {
+    const caps = {'postgres_sync_core_restricted', 'relay'};
+    for (final protocol in HostProtocol.values) {
+      final transport = SourceRouter.serverTransport(
+        protocol,
+        caps,
+        allowCloudSsh: true,
+      );
+      expect(transport, protocol.isTerminal ? ServerTransport.relay : null);
+      final plan = SourceRouter.plan(
+        _host(protocol, source: HostConnectionSource.server),
+        _context(capabilities: caps),
+      );
+      expect(plan.available, transport != null);
+      expect(plan.serverSync, isFalse);
+      expect(plan.route, RemoteSourceRoute.server);
+      expect(plan.requiresServerAck, isTrue);
+    }
+  });
+
+  test('refused or unavailable devices never trigger an egress retry', () {
+    for (final code in [
+      RemoteErrorCode.deviceLocked,
+      RemoteErrorCode.targetOffline,
+      RemoteErrorCode.deviceNotFound,
+      RemoteErrorCode.remoteAccessOff,
+      'UNRECOGNIZED',
+    ]) {
+      expect(SourceRouter.spawnRefusalFallback(code), isNull);
+    }
+  });
+
   group('Local / unset', () {
     test('native connects itself for every protocol', () {
       for (final protocol in HostProtocol.values) {

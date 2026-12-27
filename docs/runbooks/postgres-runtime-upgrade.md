@@ -1,6 +1,6 @@
 # PostgreSQL runtime schema upgrade
 
-> **Current release:** migrations 0001 through 0032 and schema-32 readiness are
+> **Current release:** migrations 0001 through 0045 and schema-45 readiness are
 > required. Migration 0028 adds durable binding and discard lifecycle state
 > for isolated PostgreSQL restore stages. Migration 0029 adds the separate
 > signed redaction-capability report and retained invalidation watermark.
@@ -8,9 +8,8 @@
 > redaction compatibility, and 0032 stores a fixed restore deadline on each
 > delete revision. The runtime also includes the schema-27 SSH Relay tables
 > and scheduled backups.
-> Encrypted restore archives with markers 25 through 32 are supported; older
-> markers are upgraded on the isolated target through the bundled migration
-> chain.
+> Restore accepts archive markers 25 through 45 and upgrades older supported
+> schemas on the isolated target using the bundled migrations.
 
 The restricted PostgreSQL runtime does not apply migrations at startup. Apply
 the ordered SQL files under `server/migrations/postgres` to the configured
@@ -78,15 +77,18 @@ audit identity-sequence invariant is missing.
    advertised at upgrade time, while restored archives use the archived
    runtime-policy value. This preserves the cutoff visible immediately before
    upgrade; older schemas did not retain historical per-delete policy values.
-   Start the schema-32 release only after migrations 0001 through 0032 have
-   been applied and readiness checks pass.
+   Apply 0033–0034 for per-delete consent and scan progress, 0035 for
+   metrics credentials, 0036–0038 for replication and replica restore, and
+   0039 for push delivery aggregates. Continue through 0040–0045 for the
+   password keyring, device activity, sync policy, CLI login, security policy
+   and CLI device access.
 5. Start the new runtime release on every node. Readiness checks that the
    `audit_events.event_id` identity sequence is present, has cache size one,
    and has a last value at least as high as the table maximum. It also checks
    the push schema objects, the valid instance-audit index, the presence
    tables/indexes, the maintenance-job and backup/restore ledger constraints
    and indexes, the schedule row/constraints/indexes, Relay tables/constraints/
-   indexes and marker 32, including the restore-stage binding/discard checks
+   indexes and marker 45, including the restore-stage binding/discard checks
    and retry index, and both backup-pin tables. An invalid sequence or
    missing migration fails startup before the node serves traffic.
 6. Confirm every node is healthy before re-enabling scheduled database
@@ -138,7 +140,7 @@ lease; job state transitions and HMAC-only instance audit events commit in the
 same PostgreSQL transactions. The 30-second schedule worker uses the
 PostgreSQL clock and writes the scheduled backup job and next due time
 atomically. Readiness verifies the ledger constraints and indexes, schedule
-objects and marker 32, the redaction-capability report table, redaction ledger,
+objects and marker 45, the redaction-capability report table, redaction ledger,
 conflict-redaction compatibility, restore-deadline column, and both backup-pin
 tables before serving.
 `GET /api/v1/admin/jobs`
@@ -148,9 +150,10 @@ ready, while enabling a cadence also requires backup configuration and tools.
 Restore is advertised only when `ATERMIUS_PG_RESTORE_TARGET_URL` points to a
 distinct empty database and the runtime schema name is a dedicated application
 schema (not `public`, a PostgreSQL system schema, or the reserved
-`atermius_restore_control` schema). PG mode currently supports local archive
-sources only. PG scheduled backup is available through the shared job ledger;
-unfinished scheduled jobs are marked interrupted after lease expiry and are
+`atermius_restore_control` schema). A configured S3 provider additionally enables
+`restore_replica` under the same restore prerequisites. The replica must
+match a successful backup job. The shared job ledger tracks scheduled backups.
+Unfinished scheduled jobs are marked interrupted after lease expiry and are
 not replayed. The `restore_stage_discard` capability is advertised when the
 shared schema is ready, the restore target URL is configured, and the private
 archive/staging directory is available. Discard does not require the backup
@@ -180,14 +183,13 @@ from 30 seconds up to one hour; an owner can also retry from Settings. A fully
 completed replay returns the existing discard timestamp and does not add a
 second discard audit event. The configured target database itself remains in
 place. Discard removes only the isolated restore copy and staged files; it does
-not alter the source archive, live database, or active object store. The
-runtime still does not provide SQLite replication, remote replica restore, or
-online activation. A single-server, offline Compose cutover coordinator is
-documented in the [backup and restore runbook](instance-backup-restore.md).
+not alter the source archive, live database, or active object store. Both restore
+sources require a separate offline activation step. See the single-server
+Compose cutover procedure in the [backup and restore runbook](instance-backup-restore.md).
 The restore target's `activated_at` and `rollback_started_at` fields are
 created in its local `atermius_restore_control.stage_binding` table when the
-stage is built. They are not shared migrations, do not change schema marker
-28, and do not add migration 0029. Current stages require both nullable
+stage is built. These target-local columns do not change the shared schema
+marker. Current stages require both nullable
 `TIMESTAMPTZ` columns before activation or rollback fencing. A legacy marker
 missing either field remains eligible for fully validated discard; activation
 and fencing fail closed because the marker cannot safely arbitrate those

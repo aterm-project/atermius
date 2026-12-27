@@ -24,6 +24,8 @@ adb install -r build/app/outputs/flutter-apk/app-debug.apk
 
 仓库的 `release` Gradle 配置目前仍使用**调试签名**，仅执行 `flutter build apk --release` 不会得到正式签名发行包。先按 [Flutter Android 签名说明](https://docs.flutter.dev/deployment/android#sign-the-app)配置自己的 keystore 和 Gradle 签名，密钥/密码文件不提交 Git，后续更新保持签名身份。
 
+项目的[每日 APK 发布流程](../../.github/workflows/daily-android.yml)会另外[重签 APK 并核对签名证书和对齐](../../.github/daily-build/recipe/android_sign.sh)。本机直接运行 Gradle 构建不会执行这个发布步骤。
+
 完成签名配置后：
 
 ```sh

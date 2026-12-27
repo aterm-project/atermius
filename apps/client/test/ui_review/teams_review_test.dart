@@ -432,6 +432,13 @@ void main() {
               child: SingleChildScrollView(
                 child: CredentialReplacementPanel(
                   app: app,
+                  vaultName: (id) => teamVaultDisplayName(app, id),
+                  onEdit: (context, row) => editRecordOfOpenVault(
+                    context,
+                    app,
+                    recordId: row.recordId,
+                    hostProtocol: row.protocol,
+                  ),
                   userId: bea,
                   store: MemoryReplacementTicksStore(),
                   load: () async => ReplacementList(

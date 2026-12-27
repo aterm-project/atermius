@@ -26,7 +26,7 @@ export ATERMIUS_AGENT_BIND=0.0.0.0
 docker compose -f deploy/compose.yaml -f deploy/compose.agent.yaml up -d --build workspace-hub
 ```
 
-首次启用时，现有 `server` 服务也需要接入覆盖文件定义的 `workspace-relay` 网络。在实例维护窗口，用完整的 Compose 文件列表对 `server` 应用配置。默认 Hub 私网地址为 `172.30.83.2`，子网与地址可通过 `ATERMIUS_AGENT_RELAY_SUBNET`、`ATERMIUS_AGENT_RELAY_IP` 配置。按现有 Relay 配置和用户/组策略仅授权所选 Hub 地址和对应工作区端口。[Web Relay 部署说明](../docs/install/server.md)
+首次启用时，现有 `server` 服务也需要接入覆盖文件定义的 `workspace-relay` 网络。在实例维护窗口，用完整的 Compose 文件列表对 `server` 应用配置。默认 Hub 私网地址为 `172.30.83.2`，子网与地址可通过 `ATERMIUS_AGENT_RELAY_SUBNET`、`ATERMIUS_AGENT_RELAY_IP` 配置。在网络层限制 Server 能访问的 Hub 地址和 SSH 端口，避免把这些端口直接发布到公网。Relay 没有按用户或组配置目标的功能。[Web Relay 部署说明](../docs/install/server.md)
 
 也可以前台运行 Hub，便于本机验证。第二个地址参数是 **SSH 访问端口的绑定 IP**。使用环回地址时，SSH 入口供本机客户端验证。
 
@@ -66,7 +66,7 @@ sudo "$AGENT_BIN" hub "$INSTANCE/hub" 0.0.0.0:8443 127.0.0.1
 
 ## 网页 Admin 管理
 
-更新 Server、Web 和 Hub，并对 Server 与 Hub 应用同一份 `deploy/compose.agent.yaml`。实例管理员打开 **Admin → 工作区 Agent**，可以查看心跳和节点能力、停用或启用节点、创建 Docker 工作区、发布已有 SSH 服务、选择兼容节点迁移或取消迁移。进行中的迁移会自动刷新，显示源端、目标端、执行阶段、当前快照传输字节进度和旧卷清理数。新版节点会报告正在重试的任务。运行中的入口可打开现有 SSH 快速连接流程，沿用用户凭据和 Relay 访问策略。
+更新 Server、Web 和 Hub，并对 Server 与 Hub 应用同一份 `deploy/compose.agent.yaml`。实例管理员打开 **Admin → 工作区 Agent**，可以查看心跳和节点能力、停用或启用节点、创建 Docker 工作区、发布已有 SSH 服务、选择兼容节点迁移或取消迁移。进行中的迁移会自动刷新，显示源端、目标端、执行阶段、当前快照传输字节进度和旧卷清理数。新版节点会报告正在重试的任务。运行中的入口可打开现有 SSH 快速连接流程，仍需目标 SSH 服务认可的登录凭据。
 
 发证机执行上面的 `provision.py enroll` 时增加 `--prepare-only`，生成给目标机器的私有安装包和供管理员导入的 `.public.json`。在网页点击「登记节点」，选择公开 JSON 并核对证书指纹、工作区镜像及初始工作区。确认后，Hub 在同一事务内登记节点和可选的初始工作区。节点仍用私有安装包启动。CA 私钥、节点私钥和快照不进入浏览器或主 Server。
 
@@ -97,7 +97,9 @@ sudo "$AGENT_BIN" status "$INSTANCE/hub"
 - SSH 用户以 UID 1000 运行。工作区根文件系统只读，`/tmp` 和 `/run` 是临时文件系统。用户文件位于 `/workspace/home`，主机私钥位于独立的 root 私有目录。持久卷中可能有用户数据和私钥。迁移会在两端和受信 Hub 上处理这些数据，适宜使用加密磁盘。该状态目录独立于实例数据库备份。
 - 默认工作区使用 Docker `none` 网络。SSH 入口通过 Agent 内部固定通道进入容器。如果工作台需要访问批准的业务网络，管理员先在各候选节点配置出口防火墙和专用 Docker bridge，再在登记时传 `--network NAME`。Agent 要求 bridge 带 `com.atermius.workspace.egress=true` 标签并关闭 `com.docker.network.bridge.enable_icc`。同一 cluster 的迁移目标须具有相同网络配置名和镜像 ID。固定公网 IP 取决于出口的 NAT 配置，容器内出网策略由运维方执行。
 - 每个工作区限制 1 核、512 MiB 内存、128 个进程。每个 SSH 入口最多 16 个并发连接，Hub 合计 128 个。持久卷的**运行时磁盘硬配额由底层卷存储提供**，512 MiB 快照上限不是写入配额。普通 Docker 容器与节点共享内核。运行工作区的 Agent 有 Docker 管理权限，应部署在受信专用机器上。
-- 服务端提供原生 Admin API 和与 CLI 共用同一状态机的网页管理页面。节点端支持 Debian/systemd，示例镜像支持 Linux 工作区。已有 SSH 入口继续使用实例与组的 Relay 授权。将多个 cluster 分别授权给不同用户时使用不同 SSH 密钥，并按各自端口配置组策略。
+- **管理权限**由实例管理员 API 或 Hub 状态目录权限控制。普通账号看不到管理入口，仍可能通过 Relay 连接已发布的 SSH 端口。
+- **端口可达性**取决于 Relay 开关、公开来源、有效会话与票据、固定目标限制和网络连通性。Relay 不按用户、组或 Vault 分配端口。启用后，应按所有能使用该 Relay 的账号都可尝试连接可达端口来规划网络。
+- **SSH 登录**由目标服务验证。需要隔离时，为不同用户分配独立 cluster 和不同的授权公钥。同一 cluster 的多把公钥都登录同一个 `sandbox` 账户。发布已有 SSH 服务时，沿用该服务自己的账户和认证规则。
 - 状态目录由同一 Hub 实例持有。节点私钥及数据目录都应一机一份。迁移中保留当前状态目录，不要把旧的 Hub 备份恢复到仍在提供写服务的节点集群。
 
 ## 验证

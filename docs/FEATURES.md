@@ -4,7 +4,7 @@
 
 | Workflow / 功能 | Native clients / 原生客户端 | Browser / 浏览器 |
 | --- | --- | --- |
-| SSH + SFTP/SCP | Direct SSH; OS/network permissions apply / 直接连接 | Regular account workspace uses the server's Relay / 账户模式需 Relay |
+| SSH + SFTP/SCP | Direct SSH; OS/network permissions apply / 直接连接 | Server Sync for supported SSH hosts when enabled, Relay for regular SSH/SFTP, or a selected device / 支持的 SSH 主机可用 Server Sync，常规 SSH/SFTP 走 Relay，也可指定设备 |
 | Local encrypted profile / 加密本地资料 | Device-local persistence / 设备端保存 | Browser-origin storage; no direct OS TCP / 站点存储，无直接系统 TCP |
 | Encrypted sync / 加密同步 | Optional self-hosted account / 可选自托管账户 | Same Vault/device protocol / 同一 Vault 与设备协议 |
 | Local shell / 本机终端 | Windows, Linux and macOS; installed shell required / 桌面端，需已安装 Shell | Unavailable / 不支持 |
@@ -65,11 +65,25 @@ Closing a tab, exiting the app, losing connectivity, locking or signing out leav
 
 关闭本地标签页、退出应用、意外断网、锁定或退出登录后，云端会话继续运行。展开窗格顶部的小白条，在功能区第二行查看 Server Sync 状态或点击「结束 SSH」并确认，会结束各端共享的真实 SSH 会话。服务端通过 HTTPS 临时使用登录凭据，并在内存中保留有限的终端画面。服务端进程重启、远程 SSH 结束或账户失去 Vault 访问权限会结束会话。每账户最多 32 个窗口，每实例最多 128 个窗口，每窗口最多 8 个同时连接的客户端。重新进入窗口会恢复当前画面。一个窗口在所有设备上只有一个终端尺寸：在没有其他设备打开时打开它的设备决定尺寸，其他设备保持完全相同的行列，按比例缩小放进自己的窗口，不重新排版（Claude Code、vim、htop 这类全屏程序只按一个尺寸绘制）。在哪个窗口打字，就由哪个窗口为所有设备决定尺寸（同 tmux 的 `window-size latest`）；点右下角的尺寸标签或标签菜单里的「适配此窗口」也一样。断线重连的窗口不会把尺寸抢回去。决定尺寸的窗口在调整停下后才发送一次新尺寸，拖动过程中不连续发送。
 
+## Joining a colleague’s terminal / 加入同事的终端
+
+Members of a shared Vault can ask to join a Server Sync session or a terminal connected directly from a colleague’s device. The host approves observers and can grant one member with write access control at a time. In direct collaboration the connection stays on that device and the collaboration service relays encrypted frames. See [joining sessions](CLOUD-SHARING.md).
+
+同一共享仓库的成员可申请加入 Server Sync 会话或同事设备直连的终端。发起人批准后默认只看，可将控制权交给一位有写权限的成员并随时收回。直连会话仍在发起设备上运行，协作服务转发加密数据。详见[协作条件](TEAM-ADMIN-DESIGN.zh-CN.md)。
+
 ## Remote access between your devices / 设备间远程访问
 
-Devices signed in to the same account can use each other when the server offers `remote_access` and the target device turns on **Settings › Remote access & security › Remote access** (off by default). A host's **Connection source** can name another device: the connection then leaves from that device's network, while SSH, Telnet, RDP and VNC run end to end on this one and credentials never leave it. **Remote devices** in the workspace menu opens consoles and serial ports on another device and attaches to its running terminal and desktop sessions (view, or control under a single-controller lease); detaching never ends them. The target decides: an optional PIN checked only on the target (with lockout), or an Allow/Deny prompt there for each new device when no PIN is set, plus a persisted deny list. Locking the target's workspace suspends remote access. A PIN typed into the browser, and anything a browser device is allowed to do, are only as trustworthy as the server; browsers get limited access unless allowed on the target. **Background service** and **Auto start** (formerly MCP options) are in the same settings section and never turn Remote access on. Details, trust model and limits: [REMOTE-ACCESS.md](REMOTE-ACCESS.md).
+Devices signed in to the same account can use each other when the server offers `remote_access` and the target device turns on **Settings › Remote access & security › Remote access** (off by default). When **Connection source** names a device, native apps normally open a saved SSH or Telnet Host in a tab there, using that device’s Vault credentials. The requester attaches to it. Closing the attachment leaves the target tab running.
 
-同一账户已登录的设备可以互相借用：服务端提供 `remote_access` 能力，并在目标设备上打开「设置 › 远程访问与安全 › 远程访问」（默认关闭）。主机的「连接来源」可以选另一台设备：连接从那台设备的网络发出，SSH、Telnet、RDP、VNC 仍在本机端到端运行，登录凭据不离开本机。工作区菜单里的「远程设备」可以在另一台设备上打开 Console 和串口，或接入它正在运行的终端和远程桌面会话（查看，或在同一时间只有一个控制者的前提下控制）；断开接入不会结束会话。由目标设备做主：可选的 PIN 只在目标设备上校验（带锁定），没有 PIN 时每台新设备都要在目标设备上允许，拒绝名单会持久保存。锁定目标设备的工作区会暂停远程访问。在浏览器里输入的 PIN 以及浏览器设备被允许做的事，其可信程度取决于服务器本身；浏览器未经目标设备允许时只有受限权限。「后台服务」和「自动启动」（原 MCP 选项）也在这一设置分区里，它们都不会打开远程访问。详情、信任模型与限制见 [REMOTE-ACCESS.zh-CN.md](REMOTE-ACCESS.zh-CN.md)。
+Browser SSH/Telnet, file transfers, port forwarding and MCP connections run on the requester through the selected device. The same path is used if the target lacks session support, cannot open the Host or reaches its session limit. Denial, a wrong PIN or an offline target fails the connection without silently dialing directly. Native RDP/VNC uses a tunnel through the device. Browser RDP/VNC also requires a trusted server desktop bridge that can see credentials and session contents.
+
+**Remote devices** in the workspace menu opens consoles and serial ports on another device and attaches to its running terminal and desktop sessions (view, or control under a single-controller lease); detaching never ends them. The target decides: an optional PIN checked only on the target (with lockout), or an Allow/Deny prompt there for each new device when no PIN is set, plus a persisted deny list. Locking the target's workspace suspends remote access. A PIN typed into the browser, and anything a browser device is allowed to do, are only as trustworthy as the server; browsers get limited access unless allowed on the target. **Background service** and **Auto start** (formerly MCP options) are in the same settings section and never turn Remote access on. Details, trust model and limits: [REMOTE-ACCESS.md](REMOTE-ACCESS.md).
+
+同一账户已登录的设备可以互相借用：服务端提供 `remote_access` 能力，并在目标设备上打开「设置 › 远程访问与安全 › 远程访问」（默认关闭）。当「连接来源」选了另一台设备，原生应用通常让目标设备用自己保险库里的凭据打开已保存的 SSH 或 Telnet 主机。请求方接入那个标签，离开后目标标签继续运行。
+
+浏览器 SSH/Telnet、文件传输、端口转发和 MCP 连接在请求方运行，经指定设备转发。目标设备不支持开标签、无法打开该主机或会话已达上限时，也沿用这条路径。被拒绝、PIN 错误或设备离线时会报错，不会悄悄直连。原生 RDP/VNC 经设备隧道连接。浏览器 RDP/VNC 还需要受信任的服务端桌面桥接，服务器能看到凭据和会话内容。
+
+工作区菜单里的「远程设备」可以在另一台设备上打开 Console 和串口，或接入它正在运行的终端和远程桌面会话（查看，或在同一时间只有一个控制者的前提下控制）；断开接入不会结束会话。由目标设备做主：可选的 PIN 只在目标设备上校验（带锁定），没有 PIN 时每台新设备都要在目标设备上允许，拒绝名单会持久保存。锁定目标设备的工作区会暂停远程访问。在浏览器里输入的 PIN 以及浏览器设备被允许做的事，其可信程度取决于服务器本身；浏览器未经目标设备允许时只有受限权限。「后台服务」和「自动启动」（原 MCP 选项）也在这一设置分区里，它们都不会打开远程访问。详情、信任模型与限制见 [REMOTE-ACCESS.zh-CN.md](REMOTE-ACCESS.zh-CN.md)。
 
 ## Dialogs stay in their pane / 弹窗只盖住所在窗格
 

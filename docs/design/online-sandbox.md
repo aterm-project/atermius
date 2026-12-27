@@ -1,6 +1,7 @@
 # Atermius 在线沙箱与出口设计（提案）
 
-- 交付状态：主动回连 Agent、可选 Debian 工作区、跨节点停机迁移，以及实例管理员使用的 Server API 和网页管理页面已经实现。部署、公开登记文件和权限边界见[工作区 Agent 指南](../../workspace-agent/README.md)。通用出口选择和本文其他规划仍处于提案阶段。服务端已删除 Relay 策略链与 Relay 访问组（现状见 §2），S6、S7 以及后文依赖「有效 Relay 策略」「Relay 访问组」的规划在实施前需要重新设计。
+- **已交付**的[工作区 Agent](../../workspace-agent/README.md)通过 mTLS 主动回连 Hub，发布登记的本机 SSH 服务或可选的 Debian 工作区。实例管理员可通过 Server API 和网页管理节点，Docker 工作区支持跨节点停机迁移。同一工作区的授权公钥共用一个账户。网络层决定端口可达性，SSH 服务验证登录。
+- **仍属提案**的通用出口允许管理员按用户或组分配出口，指定默认或强制路径。现有[设备间连接来源](../REMOTE-ACCESS.zh-CN.md)也不提供这种分配。下文除 §2 现状外均为设计记录。涉及组、策略、票据版本的接口、表和验收条件均待重新设计，不能用作部署指引。
 - 日期：2026-11-18。
 - 范围：Web 客户端（`serverHostedClient == true`）经服务端发起的 SSH/SFTP/Telnet/RDP/VNC 连接，其**发起位置**（目标看到的源 IP）和**可用环境**（Linux 工具环境、Windows 环境）如何提供、如何共享、如何由实例管理员管理。
 - 安全门槛：沙箱是对外暴露的服务端执行与出网能力，按 [`../cloud-collaboration-design/DESIGN.md`](../cloud-collaboration-design/DESIGN.md) 头部同一条规则处理：对象级授权、目标策略复查、并发与速率上限、凭据与日志泄露防护以及对应的负向测试必须随功能一起交付，不归入「加固放最后」。
@@ -17,8 +18,8 @@
 | S3 | 「从出口 X 连接」对 SSH/SFTP/Telnet 仍然是**字节管道**：SSH 在浏览器与目标之间建立（`dartssh2`），Server 和出口转发 SSH 加密字节。Telnet 本身是明文，出口可见其内容。 | 现有 Relay 就是这个模型（`server/src/relay.rs` `relay_socket`，`apps/client/lib/ssh/ssh_service.dart:1083`）。换发起位置不需要改变信任边界。 |
 | S4 | 服务端 API **没有任何接收 Vault 明文或登录秘密并写入沙箱的接口**。打开沙箱终端用浏览器当场生成的一次性 SSH 密钥；用户要在沙箱里用自己的密钥，只能自己放进去（并被明确告知运营者可见）。 | 「服务端永远看不到 Vault 明文」的不变量不为沙箱开例外。沙箱是受信环境，运营者能看到里面的一切，这一点如实写在 UI 上。 |
 | S5 | 容器由独立的 **`sandbox-runner` 服务**创建和管理，只有它能接触 Docker；`server` 容器不挂 Docker socket。 | `server` 面向公网并解析不可信输入；把 Docker socket 给它等于把宿主机 root 给任何攻破它的人（§11）。 |
-| S6 | 目标策略**复用现有 Relay 策略链**（部署 ∩ 实例 ∩ 用户 ∩ 组，`effective_policy_for_user_tx`），出口只能在其上再收窄。容器自己的出网由 runner 在容器网络上用同一份有效策略落成防火墙规则。 | 容器里有 shell，用户可以绕过逐连接的票据检查直接拨号，所以策略必须在网络层再执行一次。 |
-| S7 | 出口与环境的授予沿用**服务端管理的 Relay 访问组**（`relay_access_groups`），不映射到 Vault 成员关系，也不与云端组织/团队合并。 | 沙箱是实例管理员的网络控制面，和 Relay 策略同一家族；Vault 内容对服务端是密文，无法也不应由它推导授权。 |
+| S6 | **待重设**。现有 Relay 只执行固定目标限制。通用出口还需要定义目标范围和容器出网规则。 | 容器内程序能直接拨号，需要网络层约束。 |
+| S7 | **待重设**。旧方案依赖的 Relay 访问组已撤掉。 | 要先定义授权对象、成员来源及撤销对未消费票据和已建立连接的影响。 |
 | S8 | 默认出口由**服务端**在签发票据时套用；管理员可把出口设为「必须」。旧客户端不带出口字段也会被正确路由。 | 强制出口是安全控制，不能依赖客户端配合。 |
 | S9 | Windows 环境第三阶段先做**登记式**：管理员登记已有的 Windows 主机并分配给用户，经现有 guacd 管线打开。服务端不创建、不保管 Windows 虚拟机和它的登录凭据。 | 自动化 Windows 虚拟机涉及授权、KVM、镜像体积，运维负担与本项目自托管小实例的定位不符。 |
 
@@ -50,19 +51,19 @@
 | --- | --- | --- |
 | Web 选传输 | `serverHostedClient => kIsWeb`；`SshService` 的 `_useRelay = useRelay ?? kIsWeb`。Web 上每条 SSH 连接先 `POST /api/v1/relay/tickets`，再用票据打开 `wss://…/relay/v1/connect`，其上跑完整的 SSH。Telnet、桌面走同一套票据。跳板链只有第一跳走 Relay，后面各跳是 SSH `direct-tcpip`。 | `apps/client/lib/platform/server_hosted.dart:8`、`lib/ssh/ssh_service.dart:862,1083-1124`、`lib/telnet/telnet_transport.dart:53`、`lib/desktop/desktop_session.dart:365` |
 | Relay 拨号 | 票据 30 秒、单次、只存哈希，目标加密存放，绑定会话/设备。消费后服务端 `TcpStream::connect(ip:port)`，所以**源 IP 就是 `server` 容器的出口 IP**。单连接上限 60 分钟、1 GiB，全局 256 条，每用户 `relay_max_connections_per_user` 条，每约 2 秒复查会话与目标。 | `server/src/relay.rs` `create_ticket`、`consume_ticket`、`relay_socket`（拨号处）、`relay_connection_active` |
-| 目标规则 | 部署设置 `ATERMIUS_RELAY_ENABLED=true` 且配置 `ATERMIUS_PUBLIC_ORIGIN` 时可用。任意端口、任意地址，只拒绝固定的环回、链路本地、未指定、组播、广播和云元数据地址（含 IPv4 映射形式），不可配置，私网段不受限制。 | `server/src/relay.rs` `is_forbidden_ip` |
+| 目标规则 | 需开启 `ATERMIUS_RELAY_ENABLED` 并配置 `ATERMIUS_PUBLIC_ORIGIN`。拒绝端口 0 和固定禁止地址，启用桌面桥接时还拒绝服务器面向 guacd 的地址。未普遍禁止私网，额外限制由网络层执行。 | `server/src/relay.rs` 的 `relay_target_allowed` |
 | 管理 API | 没有 Relay 策略或 Relay 组的管理接口。旧的 `instance_relay_policy`、`user_relay_policies`、`relay_access_group*`、`relay_user_authorization_versions` 表仍在 schema 中，但不再读写；逐用户授权版本已删除，已建立的连接只在会话、设备或账户撤销时由复查断开。 | 迁移 `0030`、`0042`、`0043` |
 | 桌面网关 | `/desktop/v1/connect` 用同一种票据；服务端连 guacd，浏览器首帧 `DesktopHello` 带**明文**用户名和密码，由服务端构造 guacd `connect`，目标 IP/端口取自票据。RDP/VNC 的凭据因此在传输中对服务端可见，这是已有且已写明的受信模式。 | `server/src/desktop.rs`、`relay.rs` `connect_desktop`(1705)、`deploy/compose.desktop.yaml` |
 | 分享网关 | 访客链接用网关 X25519 密钥解封胶囊，由 guacd 终止 SSH/RDP。有独立的 `ATERMIUS_SHARE_ALLOW_CIDRS` 和 `ATERMIUS_SHARE_DENY_CIDRS`（默认拒绝 `172.16.0.0/12`，即 compose 网络）。 | `server/src/share_gateway.rs`、`deploy/compose.share.yaml` |
-| 实例管理员 | `ATERMIUS_ADMIN_USERNAMES` 列出的账户。 | `server/src/audit.rs:660`、`cloud_orgs.rs:338` |
-| PostgreSQL 模式 | 路由按精确路径白名单开放，新路由默认关闭。 | `server/src/lib.rs` `pg_sync_route_is_supported` |
+| 实例管理员 | 管理工作区节点和入口，SSH 认证由目标服务执行。 | `server/src/workspace_admin.rs` |
+| PostgreSQL 模式 | 与 SQLite 一样，启用 Relay 并配置公开来源后公布 `relay`，额外配置 guacd 时公布 `server_desktop`。旧服缺少对应能力时，显式选择服务器来源的客户端会报告不可用。PG 仍不提供 Server Sync 或设备间远程访问。 | `server/src/instance_capabilities.rs`、`apps/client/lib/remote_access/egress/source_router.dart` |
 | 部署 | `server` 容器无 Docker 权限，`no-new-privileges`，非 root 用户；guacd 不发布端口。 | `deploy/compose.yaml`、`server/Dockerfile` |
 | 浏览器本机 Shell | 不存在；浏览器和移动端只显示「需要桌面应用」。 | `docs/LOCAL-SHELL.md` |
 
-两个结论直接决定了设计：
+对后续设计的影响如下。
 
-- Relay 是字节管道，换一个拨号位置不触碰凭据。所以「出口」可以做得很轻。
-- 当前只有一个拨号点（`TcpStream::connect`）和一条固定的目标规则。**普通票据的出口选择**加在这两处即可，不需要第二套授权体系。
+- 普通 SSH Relay 只转发 SSH 密文。Telnet、桌面网关和 Server Sync 的凭据可见性需要分别评估。
+- 现有普通 Relay 只有固定的目标限制。引入多个拨号位置还需定义谁能选择哪个出口，以及何时撤销已有连接。
 - 有三处现有行为不能直接套用，是本设计必须新写的改动点，后文分别说明：
   1. **沙箱票据不能走普通票据的目标判定**。`consume_ticket` 和每约 2 秒一次的 `relay_connection_active` 只按固定禁止地址判定 `target.ip/target.port`，`relay_available` 要求部署开启 Relay。沙箱终端不应依赖部署是否开启 Relay，所以沙箱票据要走单独的授权分支（§9.3）。普通票据目前不拒绝私有 Docker 网络，§7.3 要求的该网段拒绝需要另行实现。
   2. **没有授权版本**。出口、分配、模板出网模式的变更需要新的失效路径（§7.2）。
@@ -83,7 +84,7 @@
 
 **推荐默认**：
 
-- 普通 SSH/SFTP 沿用既有 Relay。管理员可单独接入外挂节点并授权给团队，无需启用 Docker。
+- 普通 SSH/SFTP 沿用既有 Relay。接入节点已登记的 SSH 服务无需 Docker，登录由该 SSH 服务验证。
 - 个人 Linux 工作台是可选项，默认关闭。管理员启用后，用户首次点击「打开沙箱」才分配容器和独立主目录。镜像由 Debian slim 和项目工具包构成。
 
 **分阶段**：
@@ -133,10 +134,10 @@
 一个用户**可用**的出口和模板，是下面三处授予的**并集**：
 
 1. 授予全实例的；
-2. 授予该用户所在任一 Relay 访问组的（`relay_access_group_members`）；
+2. 授予该用户所在组的（组来源待定，见 Q6）；
 3. 直接授予该用户的。
 
-注意这与 Relay 策略的方向相反：策略是逐层**收窄**（交集），出口和模板是逐层**授予**（并集）。两者不冲突，因为拿到一个出口不等于能连任何目标，目标仍然受 §7.2 的策略约束。
+旧方案区分资源授予和目标限制。用户即使获准使用某个出口，仍要满足 §7.2 拟议的目标限制。
 
 ### 5.2 默认与必须
 
@@ -149,8 +150,8 @@
 | 概念 | 是否参与沙箱授权 | 说明 |
 | --- | --- | --- |
 | 账户 | 是 | 沙箱和票据都绑定账户、设备、会话，账户停用或会话吊销立即断开。 |
-| Relay 访问组 | 是 | 唯一的组来源。管理面板的用户编辑里已经在维护它，沙箱分配直接引用 `group_id`。 |
-| 云端组织 / 团队 | 否 | 由组织所有者管理，不是实例管理员的控制面。管理员想让一个团队共用出口，就建一个同名 Relay 访问组。合并两套组是更大的改动，列为 §13 Q6。 |
+| Relay 访问组 | 已撤掉 | 旧表不能用作授权来源。 |
+| 云端组织 / 团队 | 待定 | 由组织所有者管理，是否可用于实例级出口分配需另行决定。 |
 | Vault 成员关系 | 否 | Vault 是密码学单元，服务端只见密文，不从中推导授权。 |
 | 主机记录 | 仅携带偏好 | 主机可以记住「经哪个出口连接」（§10.2）。这是加密记录里的一个字段，是偏好不是授权；共享 Vault 的另一位成员若没有该出口，客户端提示并回落到他的默认出口，「必须」出口的用户则始终用自己的必须出口。 |
 
@@ -197,11 +198,11 @@
 
 达到实例运行上限时，新的启动请求返回 `429 SANDBOX_CAPACITY`，界面显示「实例的沙箱已满」，不排队。接入会话走 Relay，因此受 Relay 的全局 256 条、单连接 60 分钟与 1 GiB 上限约束（`relay.rs:44-49`）；这对长时间终端偏紧，P2 需要把沙箱接入的时长上限单独设为模板字段，默认 8 小时。
 
-**沙箱会话不占用每用户 Relay 连接数。** 该上限今天写死为 4（`server/src/lib.rs:688`，无环境变量），`acquire_connection`（`relay.rs:1971`）对用户的全部 Relay 连接一起计数，超限时直接关闭 WebSocket、不带错误体。如果沙箱会话也计入，用户开着两个主机标签和一个 SFTP 时第二个沙箱终端就会被无声关闭，「每沙箱 8 个会话」在个人沙箱里永远达不到。因此 P2 要做的是：
+当前工作区 SSH 经普通 Relay 时占用用户连接额度，默认每用户 64 条。P2 提议为沙箱会话单独计数。
 
 - 沙箱接入连接在 `acquire_connection` 里走单独的计数器，键是 `sandbox_id`，上限是模板的 `max_sessions`；仍占用全局连接槽。共享容器（P3）另加每用户每沙箱上限，默认 4，防止一名成员占满。
 - 超限在**签发票据时**就拒绝，返回 `429 SANDBOX_SESSION_LIMIT`，界面显示「这个沙箱的同时会话已满」；消费时再次检查，输掉竞争的一方收到带原因的关闭帧，而不是无说明的断开。
-- 普通 Relay 连接的每用户上限不在本设计里改动；把它做成可配置是独立的事项。
+- 普通 Relay 继续使用 `ATERMIUS_RELAY_MAX_CONNECTIONS_PER_USER`。
 
 主目录硬配额依赖宿主文件系统（如 XFS 项目配额）。不支持时 runner 周期性统计用量，超限后拒绝下次启动并在卡片上说明；这种情况下它是软配额，部署文档如实写明。
 
@@ -221,24 +222,24 @@
 - `runner_network`：runner 为每个出口建一个独立的 Docker bridge 网络，关闭容器间互通，并把该网络的出站流量 SNAT 到管理员选定的宿主机 IP（Docker 的 `com.docker.network.host_ipv4` 网络选项，或由 runner 自己写 nftables SNAT 规则；实现时在目标 Docker 版本上验证）。宿主机需要事先配好这些附加 IP。IPv6 出口同理，单独配置。
 - 管理界面的「测试」按钮经该出口向管理员给定的一个目标（必须通过当前策略）发起一次 TCP 连接，报告成功与耗时。它验证连通性，不验证对端看到的 IP；显示 IP 以管理员填写为准，并在界面上这样标注。
 
-### 7.2 目标策略：复用，不新增体系
+### 7.2 目标策略与撤销（旧方案，待重设）
 
-经任何出口发起的连接，允许的目标是：
+旧方案假设存在逐层收窄的策略。下面的公式和版本机制仅保留作设计参考。
 
 ```text
-effective_policy_for_user(用户)            # 现有：部署 ∩ 实例 ∩ 用户 ∩ 各组
+effective_policy_for_user(用户)            # 已撤掉：部署 ∩ 实例 ∩ 用户 ∩ 各组
   ∩ 出口自带的 allow_cidrs / allow_ports    # 可选，只能收窄，用 restrict_effective_policy
   − is_forbidden_ip                          # 现有永久禁止项
   − 内部网络拒绝表（§7.3）
 ```
 
-- 票据签发和票据消费两处都检查，和今天一样；域名在签发时解析，全部答案都必须被允许，拨号用已校验的 IP 字面量。
-- 出口不能放宽策略。想让某个出口可达一个私网段，管理员需要先在部署上限和实例策略里放开，再用用户/组策略把其他人收窄。这保持「部署环境变量是硬上限」的现有约定。
-- 出口、分配、模板出网模式的任何变更都必须使已建立的连接在约 2 秒内断开、未消费的票据作废。**这不是现有机制能直接给出的**：今天只有组成员和组策略变更推进 `relay_user_authorization_versions`；出口被停用或分配从「可用」改为「必须」时，目标 IP 和端口仍被 Relay 策略允许，现有复查会让连接继续从旧的源 IP 发流量。需要新写：
+- 当前 Relay 在签发时选择首个允许的解析地址，消费时检查固定的 IP 和端口。旧方案要求所有解析结果都允许才签发，这项额外限制仍属提案。
+- 旧方案要求出口只能收窄目标范围。当前部署应在网络层限制 Relay 出站范围。
+- 原目标是出口、分配、模板出网模式变更后约 2 秒内断开相应连接并作废未消费票据。当前没有逐用户授权版本。原方案提出以下机制。
   - 新增单行表 `relay_egress_revision(revision)`。任何出口的启用、停用、地址或自带策略变更，任何范围（实例、组、用户）的分配变更，任何模板出网模式变更，都在同一事务里把它加一。用一个全局版本而不是逐用户推进，是因为实例范围的变更没有「受影响用户」列表可遍历，而这类变更很少发生。
-  - `relay_tickets` 增加 `egress_revision` 列，签发时写入；`RelayTarget` 带上它。`consume_ticket` 与 `relay_connection_active` 在现有的授权版本比较旁边再比较它，不相等即丢弃票据或断开连接（`session_inactive`）。
+  - `relay_tickets` 增加 `egress_revision` 列，签发时写入。消费票据和复查连接时检查版本，不相等即丢弃票据或断开连接。
   - 代价是一次出口变更会断开实例上全部经 Relay 的连接，客户端的自动重连会按新的解析结果重新取票据。如果以后觉得太粗，再细化为按出口或按用户的版本；先保证正确。
-  - 组成员变化仍走现有的逐用户版本，不重复推进。
+  - 成员变更也需要定义失效规则，不能依赖已撤掉的逐用户版本。
 
 ### 7.3 容器自己的出网
 
@@ -376,7 +377,7 @@ CREATE TABLE sandbox_egresses (
 
 CREATE TABLE sandbox_assignments (
     principal_type TEXT NOT NULL CHECK (principal_type IN ('instance', 'group', 'user')),
-    principal_id TEXT NOT NULL,         -- instance 时为 ''；group 引用 relay_access_groups；user 引用 users
+    principal_id TEXT NOT NULL,         -- instance 时为 ''；group 的授权来源待定；user 引用 users
     resource_type TEXT NOT NULL CHECK (resource_type IN ('egress', 'template')),
     resource_id TEXT NOT NULL,          -- 'server' 表示内置出口
     mode TEXT NOT NULL CHECK (mode IN ('available', 'default', 'required')),
@@ -491,13 +492,13 @@ Windows 登记式环境（P3）在 `sandbox_templates` 里用 `kind='windows_hos
 | `DELETE /api/v1/sandboxes/{sandbox_id}` | 销毁自己的沙箱，`?delete_home=true` |
 | `POST /api/v1/sandboxes/{sandbox_id}/tickets` | `{"device_id": …, "public_key": "ssh-ed25519 …"}` → `{"ticket", "expires_at", "host_key_sha256", "username"}`。票据在现有 `/relay/v1/connect` 端点上消费，但走下述沙箱分支；服务端经 runner 接到该容器的 sshd，目标不可由请求指定。 |
 
-对象级授权：每个带 `sandbox_id` 的请求都核对调用者是该沙箱范围内的成员；不是则统一返回 404。沙箱票据与普通票据一样绑定会话、设备、授权版本和出口版本，并且每约 2 秒复查。
+对象级授权：每个带 `sandbox_id` 的请求都核对调用者是该沙箱范围内的成员；不是则统一返回 404。沙箱票据拟在会话和设备之外绑定授权版本与出口版本，并每约 2 秒复查。
 
 **沙箱票据的授权分支（第三个改动点）。** `sandbox_id` 非空的票据不存 `target_ip/target_port`，也不经过 `effective_target_allowed`：
 
-- `consume_ticket`：会话、设备、账户状态的 SQL 条件不变；授权版本和出口版本照常比较；目标策略判定换成「调用者此刻仍是该沙箱范围内的成员，且沙箱处于 `running`」。通过后由 runner 返回该容器 sshd 的连接端点，server 只对这一次连接使用，不写回票据，也不出现在任何用户可见的字段里。
+- `consume_ticket`：会话、设备、账户状态的 SQL 条件不变；校验拟议的授权版本和出口版本；目标策略判定换成「调用者此刻仍是该沙箱范围内的成员，且沙箱处于 `running`」。通过后由 runner 返回该容器 sshd 的连接端点，server 只对这一次连接使用，不写回票据，也不出现在任何用户可见的字段里。
 - `relay_connection_active`：同样按 `sandbox_id` 分支，复查会话、设备、两个版本、沙箱成员资格与沙箱状态（停止、重置、销毁即断开），不调用 `effective_target_allowed`。
-- `relay_available` 对沙箱票据不要求部署 Relay 白名单非空，只要求沙箱功能开启且 runner 在线；用户的 Relay 策略为 `enabled=false` 时仍可接入自己的沙箱终端（容器的出网另由 §7.3 按该策略限制，即全部拒绝）。
+- 旧方案设想沙箱票据与普通 Relay 开关分别控制。当前工作区通过普通 Relay 连接，仍需满足其启用条件。
 - 绝不采用的做法：把容器网段加进任何用户、组或实例的 Relay 策略。那会让同一用户用普通票据拨到其他容器和 compose 服务，直接破坏 §7.3。
 - 普通票据的路径不变：`sandbox_id` 为空的票据若解析到容器网段，仍被 §7.3 的拒绝表挡住。
 
@@ -511,7 +512,7 @@ Windows 登记式环境（P3）在 `sandbox_templates` 里用 `kind='windows_hos
 
 ### 10.1 管理面板分区「沙箱与出口」
 
-作为管理面板分区注册表里的一个分区，与「用户」「Relay 策略」并列。分为五页：
+提议在管理面板内增加以下五页。
 
 | 页 | 管理员配置什么 | 管理员看到什么 |
 | --- | --- | --- |
@@ -613,7 +614,7 @@ volumes:
 8. 伪造的 runner 请求（无密钥、错误密钥）被拒绝；带任意镜像名或额外容器参数的创建请求被拒绝。
 9. 账户停用即停止其沙箱并断开会话；账户删除在宽限期结束时删除主目录。
 10. 日志、审计、错误响应里不出现代理口令、公钥对应的私钥材料或任何会话内容。
-11. 用户已有 4 条普通 Relay 连接时仍能打开沙箱终端；第 `max_sessions + 1` 个沙箱会话在签发票据时得到 `429 SANDBOX_SESSION_LIMIT`，界面有明确提示。
+11. 用户已用完个人普通 Relay 额度且全局仍有余量时仍能打开沙箱终端；第 `max_sessions + 1` 个沙箱会话在签发票据时得到 `429 SANDBOX_SESSION_LIMIT`，界面有明确提示。
 
 外挂节点另验收三种行为。关闭沙箱且未部署 runner 时，两名获准用户能经同一节点建立各自的 SSH/SFTP 会话。撤销其中一名用户的授权后，另一名用户的会话继续。节点掉线时，设有必须出口的连接按原策略失败，节点恢复后新会话可重新授权连接。
 
@@ -628,7 +629,7 @@ volumes:
 | Q3 | 容器的默认出网范围？ | (a) 与 Relay 策略一致；(b) 开放公网 | **(a) 为默认**，(b) 由管理员按模板打开。默认开放公网等于把服务器变成任何账户都能用的通用出口。 |
 | Q4 | 容器隔离强度要到哪一级？ | (a) 标准容器加固；(b) 要求 gVisor 等沙箱运行时；(c) runner 独立机器 | 仅自己人使用的实例 **(a)** 即可；对外发放账户的实例至少 **(b)**，模板增加运行时字段，runner 检测到未安装时拒绝启动并说明。 |
 | Q5 | Windows 环境做到什么程度？ | (a) 登记已有 Windows 主机并分配（服务端不建机、不存凭据）；(b) runner 自动创建 Windows 虚拟机 | **(a)**，放在 P3。(b) 需要 KVM、Windows 授权和每台 4 GiB 以上内存，先不承诺；若确有需要，另写一份设计。 |
-| Q6 | 分配用的「组」取哪一套？ | (a) Relay 访问组；(b) 云端组织的团队；(c) 合并两者 | **(a)**。它已由实例管理员维护并承载 Relay 策略。(c) 是值得做的整理，但范围大于本功能，不应捆绑。 |
+| Q6 | 分配用的「组」取哪一套？ | 独立维护实例授权对象，或明确复用云端团队的条件 | **待定**。Relay 访问组已撤掉，需重新定义成员来源及撤销语义。 |
 | Q7 | 沙箱终端的接入方式？ | (a) 容器内 sshd，浏览器按普通 SSH 连接；(b) 服务端 `docker exec` 转发 | **(a)**。复用客户端全部 SSH 能力（SFTP、分屏、重连），不新增协议。 |
 | Q8 | 是否提供把 Vault 密钥带进沙箱的办法？ | (a) 不提供，用户自行放置并被告知风险；(b) P3 提供默认关闭的 agent 转发；(c) 服务端注入 | **(a) 加 (b)**。永不做 (c)，它直接违背「服务端不见 Vault 明文」。 |
 | Q9 | 原生客户端是否也能选「经服务端出口」？ | 是 / 否 | 第一阶段**否**。原生客户端直连是它的优点；等出口稳定后作为可选项加入，服务端接口不需要变化。 |

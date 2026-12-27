@@ -24,6 +24,8 @@ The application ID is `com.atermius.aterm_client`. The output path above is rela
 
 The checked-in `release` Gradle variant currently uses **debug signing**. Merely running `flutter build apk --release` does not create a production-signed distribution. Configure your own keystore/signing configuration following [Flutter Android signing](https://docs.flutter.dev/deployment/android#sign-the-app), keep keys/password files outside Git and preserve that identity for updates.
 
+The project’s [daily APK workflow](../../.github/workflows/daily-android.yml) separately [re-signs the APK and verifies its certificate and alignment](../../.github/daily-build/recipe/android_sign.sh). Local Gradle builds skip that workflow.
+
 After signing has been configured:
 
 ```sh

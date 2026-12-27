@@ -35,6 +35,7 @@ import 'attachments/attachment_upload_source.dart';
 import 'attachments/host_attachment_service.dart';
 import 'archive/portable_vault_archive.dart';
 import 'cloud/host_activity.dart';
+import 'cloud/host_writeback.dart';
 import 'cloud/host_activity_note.dart';
 import 'crypto/jcs.dart';
 import 'crypto/membership_rules.dart';
@@ -102,6 +103,7 @@ import 'storage/client_database.dart';
 import 'storage/database_quarantine.dart';
 import 'storage/secure_store.dart';
 import 'storage/offline_host_directory.dart';
+import 'storage/offline_host_directory_cache.dart';
 import 'api/browser_offline_signal.dart';
 import 'storage/sync_preference_store.dart';
 import 'sync/auto_sync.dart';
@@ -1092,7 +1094,7 @@ typedef HomeVaultHosts = ({
   List<CloudSshJoinable> joinable,
 });
 
-class AppController extends ChangeNotifier {
+class AppController extends ChangeNotifier implements CloudHostWriteback {
   /// Cloud session logs: sanitized lifecycle rows (and opt-in output
   /// transcripts) kept in memory only, bound to server/account/device/Vault.
   /// A scope change or retirement (lock, logout, credential cleanup, dispose)
@@ -2233,21 +2235,6 @@ class AppController extends ChangeNotifier {
     return null;
   }
 
-  /// Why a refused `spawn.session` lets the connection run here through
-  /// egress instead (design §7.7a), or null for a refusal that applies to
-  /// egress as well.
-  String? _remoteSpawnRefusalFallback(String code) {
-    final l10n = currentL10n;
-    return switch (code) {
-      RemoteErrorCode.unsupportedKind ||
-      RemoteErrorCode.featureOff => l10n.remoteSpawnReasonOlder,
-      RemoteErrorCode.hostNotFound => l10n.remoteSpawnReasonNotFound,
-      RemoteErrorCode.hostUnavailable => l10n.remoteSpawnReasonUnavailable,
-      RemoteErrorCode.channelLimit => l10n.remoteSpawnReasonLimit,
-      _ => null,
-    };
-  }
-
   /// The tab runs here through [deviceId]'s egress from now on: one line
   /// in its terminal says so and why (the source stays that device).
   void _noteRemoteSpawnFallback(
@@ -2410,7 +2397,7 @@ class AppController extends ChangeNotifier {
       final code = error is RemoteAccessException
           ? error.code
           : RemoteErrorCode.internal;
-      final reason = _remoteSpawnRefusalFallback(code);
+      final reason = SourceRouter.spawnRefusalFallback(code);
       if (reason != null) {
         _noteRemoteSpawnFallback(tab, deviceId, reason);
         return _openTerminalTab(host, reuseTab: tab, sourcePlan: plan);
@@ -4701,32 +4688,16 @@ class AppController extends ChangeNotifier {
   Timer? _restoreDeadline;
   bool _restoreOffline = false;
   bool get waitingForSessionRestore => _restoreOffline;
-  OfflineHostDirectory? offlineHosts;
-  int _directoryRead = 0;
+  late final _offlineDirectory = OfflineHostDirectoryCache(
+    secureStore,
+    _sessionRefreshLock,
+  );
+  OfflineHostDirectory? get offlineHosts => _offlineDirectory.visible;
 
   void _showOfflineRestore(String? base) {
     if (_controllerDisposed) return;
     _restoreOffline = true;
-    final read = ++_directoryRead;
-    if (base == null) {
-      offlineHosts = null;
-    } else {
-      unawaited(_readOfflineHosts(base, read));
-    }
-    notifyListeners();
-  }
-
-  Future<void> _readOfflineHosts(String base, int read) async {
-    OfflineHostDirectory? directory;
-    try {
-      directory = await secureStore.offlineHosts(base);
-    } on Object {
-      // A missing or damaged cache never prevents online verification.
-    }
-    if (_controllerDisposed || read != _directoryRead || !_restoreOffline) {
-      return;
-    }
-    offlineHosts = directory;
+    unawaited(_offlineDirectory.read(base, _notifyListenersIfAlive));
     notifyListeners();
   }
 
@@ -4737,8 +4708,7 @@ class AppController extends ChangeNotifier {
     _restoreRetry = null;
     _restoreRetrySeconds = 3;
     _restoreOffline = false;
-    ++_directoryRead;
-    offlineHosts = null;
+    _offlineDirectory.hide();
   }
 
   void cancelSessionRestoreRetry() {
@@ -4983,6 +4953,7 @@ class AppController extends ChangeNotifier {
             latest.credentials?.refreshToken != credentials.refreshToken) {
           throw const SessionRecoveryRequiredException();
         }
+        _offlineDirectory.hide();
         _authenticatedUsername = hint.username.trim().toLowerCase();
         session = AuthSession(
           accountId: credentials.accountId,
@@ -5014,7 +4985,12 @@ class AppController extends ChangeNotifier {
       if (_serverUnavailable(error)) rethrow;
       // An explicit rejection or an identity mismatch must also retire the
       // last directory. A newer login in another window owns its own cache.
-      await _discardOfflineHosts(client, hint, checkedToken);
+      await _offlineDirectory.discard(
+        client.baseUrl,
+        hint,
+        checkedToken,
+        isCurrent: isCurrent,
+      );
       if (!isCurrent()) return;
       noticeMessage = null;
       notifyListeners();
@@ -5027,29 +5003,6 @@ class AppController extends ChangeNotifier {
         authGeneration,
         hint,
       );
-    }
-  }
-
-  Future<void> _discardOfflineHosts(
-    ApiClient client,
-    SessionResumeHint hint,
-    String? expectedRefreshToken,
-  ) async {
-    if (expectedRefreshToken == null) return;
-    try {
-      await _sessionRefreshLock.run(() async {
-        final latest = await secureStore.readSessionSnapshot(
-          client.baseUrl,
-          hint.username,
-          hint.deviceId,
-        );
-        if (latest.credentials?.accountId == hint.accountId &&
-            latest.credentials?.refreshToken == expectedRefreshToken) {
-          await secureStore.clearOfflineHosts(client.baseUrl);
-        }
-      });
-    } on Object {
-      // Cache cleanup must not interfere with signing in again.
     }
   }
 
@@ -5072,9 +5025,6 @@ class AppController extends ChangeNotifier {
       'envelope_sha256': base64Encode(digest.bytes),
     };
   }
-
-  int _offlineWrite = 0;
-  Object? _lastOfflineWrite;
 
   // Only a verified, unlocked workspace can replace the directory. Keep
   // credentials, private keys and SSH trust out of this display cache.
@@ -5100,52 +5050,30 @@ class AppController extends ChangeNotifier {
     }
     final generation = authScopeToken;
     final vault = activeVault;
-    final write = ++_offlineWrite;
-    bool current() =>
-        !_controllerDisposed &&
-        write == _offlineWrite &&
-        authScopeToken == generation &&
-        identical(activeVault, vault) &&
-        identical(session, auth) &&
-        identical(api, client) &&
-        !workspaceLocked;
-    try {
-      final directory =
-          vault != null && vault.status == 'active' && hosts.isNotEmpty
-          ? OfflineHostDirectory.capture(currentVaultName, hosts).encode()
-          : null;
-      final digest = directory == null
-          ? null
-          : base64Encode(
-              (await cryptography.Sha256().hash(utf8.encode(directory))).bytes,
-            );
-      final marker = (generation, vault?.id, digest);
-      if (!current() || (!force && marker == _lastOfflineWrite)) return;
-      final binding = await _rememberedKeyBinding(profile);
-      if (binding == null || !current()) return;
-      await _sessionRefreshLock.run(() async {
-        if (!current()) return;
-        final latest = await secureStore.readSessionCredentials(
-          client.baseUrl,
-          username,
-          auth.deviceId,
-        );
-        if (!current() || latest?.refreshToken != auth.refreshToken) return;
-        if (directory == null) {
-          await secureStore.clearOfflineHosts(client.baseUrl);
-        } else {
-          await secureStore.saveOfflineHosts(
-            client.baseUrl,
-            binding: binding,
-            signingPublicKey: info.signingPublicKey,
-            directory: directory,
-          );
-        }
-        if (current()) _lastOfflineWrite = marker;
-      });
-    } on Object {
-      // This optional projection cannot prevent edits, unlock or sync.
-    }
+    final selection = _vaultSelectionGeneration;
+    await _offlineDirectory.write(
+      baseUrl: client.baseUrl,
+      hint: SessionResumeHint(
+        username: username,
+        accountId: auth.accountId,
+        deviceId: auth.deviceId,
+      ),
+      refreshToken: auth.refreshToken,
+      signingPublicKey: info.signingPublicKey,
+      scope: (generation, vault?.id),
+      vaultName: currentVaultName,
+      hosts: vault?.status == 'active' ? hosts : const [],
+      binding: () => _rememberedKeyBinding(profile),
+      isCurrent: () =>
+          !_controllerDisposed &&
+          authScopeToken == generation &&
+          _vaultSelectionGeneration == selection &&
+          identical(activeVault, vault) &&
+          identical(session, auth) &&
+          identical(api, client) &&
+          !workspaceLocked,
+      force: force,
+    );
   }
 
   Future<void> _rememberAccountKey() async {
@@ -5208,6 +5136,12 @@ class AppController extends ChangeNotifier {
         identical(session, auth) &&
         _authContextGeneration == generation &&
         workspaceLocked;
+    Future<void> discardDirectory() => _offlineDirectory.discard(
+      client.baseUrl,
+      hint,
+      auth.refreshToken,
+      isCurrent: current,
+    );
     var installedKey = false;
     var completed = false;
     DeviceIdentity? installedIdentity;
@@ -5222,13 +5156,13 @@ class AppController extends ChangeNotifier {
       );
       if (!current()) return;
       if (key == null) {
-        await _discardOfflineHosts(client, hint, auth.refreshToken);
+        await discardDirectory();
         return;
       }
       device = await secureStore.loadDevice(client.baseUrl, crypto);
       if (!current()) return;
       if (device == null || device.deviceId != auth.deviceId) {
-        await _discardOfflineHosts(client, hint, auth.refreshToken);
+        await discardDirectory();
         return;
       }
       // Recheck after keychain I/O under the same lock as logout and rotation.
@@ -5275,7 +5209,7 @@ class AppController extends ChangeNotifier {
         if (cleared) rethrow;
       }
       if (current()) {
-        await _discardOfflineHosts(client, hint, auth.refreshToken);
+        await discardDirectory();
       }
       // A missing or stale native record leaves manual unlock available.
     } finally {
@@ -5905,6 +5839,7 @@ class AppController extends ChangeNotifier {
       await _saveSessionCredentials(client.baseUrl, username, registered);
       _vaultLoadsBlocked = true;
       _verifiedSignerDirectoryCache.invalidate();
+      _offlineDirectory.invalidate();
       ++_authContextGeneration;
       ++_vaultLoadGeneration;
       await _waitForVaultLoadCompletions();
@@ -6091,6 +6026,7 @@ class AppController extends ChangeNotifier {
       await _saveSessionCredentials(client.baseUrl, username, loggedIn);
       _vaultLoadsBlocked = true;
       _verifiedSignerDirectoryCache.invalidate();
+      _offlineDirectory.invalidate();
       ++_authContextGeneration;
       ++_vaultLoadGeneration;
       await _waitForVaultLoadCompletions();
@@ -6196,6 +6132,7 @@ class AppController extends ChangeNotifier {
       await _saveSessionCredentials(client.baseUrl, username, loggedIn);
       _vaultLoadsBlocked = true;
       _verifiedSignerDirectoryCache.invalidate();
+      _offlineDirectory.invalidate();
       ++_authContextGeneration;
       ++_vaultLoadGeneration;
       await _waitForVaultLoadCompletions();
@@ -10351,10 +10288,35 @@ class AppController extends ChangeNotifier {
     );
   }
 
+  @override
+  HostWritebackScope? get hostWritebackScope {
+    final vaultId = activeVault?.id;
+    final accountId = session?.accountId;
+    final deviceId = identity?.deviceId;
+    if (_controllerDisposed ||
+        workspaceLocked ||
+        vaultId == null ||
+        accountId == null ||
+        deviceId == null) {
+      return null;
+    }
+    return (
+      vaultId: vaultId,
+      token: (
+        authScopeToken,
+        vaultSelectionToken,
+        accountId,
+        deviceId,
+        _lockedReceiveStopGeneration,
+      ),
+    );
+  }
+
   /// Saves an edited Host only if its encrypted revision still matches the
   /// revision the caller reviewed. Bulk import and refresh previews use this
   /// to avoid applying stale decisions after another device or editor changed
   /// the Host.
+  @override
   Future<void> saveHostAtRevision(
     HostRecord host, {
     required String expectedRevisionId,
@@ -10363,7 +10325,11 @@ class AppController extends ChangeNotifier {
     if (isCurrentContext != null && !isCurrentContext()) {
       throw StateError(currentL10n.theWorkspaceWasSwitchedTryAgain);
     }
-    return _saveHost(host, expectedRevisionId: expectedRevisionId);
+    return _saveHost(
+      host,
+      expectedRevisionId: expectedRevisionId,
+      isCurrentContext: isCurrentContext,
+    );
   });
 
   /// Equal values mean the same signed-in context: no sign-in, sign-out,
@@ -10622,6 +10588,7 @@ class AppController extends ChangeNotifier {
   /// [held] as it is saved now, for the protocol it was used with: the
   /// saved record re-projected with `tryForProtocol(held.protocol)`. Null
   /// when the Host is gone or no longer offers that protocol.
+  @override
   HostRecord? savedHostFor(HostRecord held) =>
       savedHostView(held.id, held.protocol);
 
@@ -10642,6 +10609,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> _saveHost(
     HostRecord host, {
+    bool Function()? isCurrentContext,
     String? expectedRevisionId,
     Object? expectedWriteScope,
     String? baseRevisionIdOverride,
@@ -10683,6 +10651,10 @@ class AppController extends ChangeNotifier {
         groups: catalog.groups,
         credentials: catalog.credentials,
       );
+    }
+    // Loading the reference catalog can outlive a connection or workspace.
+    if (isCurrentContext != null && !isCurrentContext()) {
+      throw StateError(currentL10n.theWorkspaceWasSwitchedTryAgain);
     }
     final referenceIssue = validatedReference(host);
     if (referenceIssue != null) throw FormatException(referenceIssue);
@@ -23643,19 +23615,12 @@ class AppController extends ChangeNotifier {
   /// Whether this server offers a Server source for [protocol] (design
   /// §7.9a): Server Sync or the relay for SSH, the relay for Telnet, the
   /// desktop gateway for RDP and VNC.
-  bool serverSourceAvailable(HostProtocol protocol) {
-    final capabilities = instance?.capabilities ?? const <String>[];
-    return switch (protocol) {
-      HostProtocol.ssh =>
-        capabilities.contains(remoteSourceRelayCapability) ||
-            (capabilities.contains(remoteSourceCloudSshCapability) &&
-                activeVault?.canWrite == true),
-      HostProtocol.telnet => capabilities.contains(remoteSourceRelayCapability),
-      HostProtocol.rdp || HostProtocol.vnc => capabilities.contains(
-        RemoteAccessProtocol.serverDesktopGatewayCapability,
-      ),
-    };
-  }
+  bool serverSourceAvailable(HostProtocol protocol) =>
+      SourceRouter.serverTransport(
+        protocol,
+        instance?.capabilities ?? const <String>[],
+        allowCloudSsh: activeVault?.canWrite == true,
+      ) != null;
 
   CloudSshApi _cloudApiFor(TerminalTabSession tab) {
     if (workspaceLocked ||
@@ -25230,6 +25195,7 @@ class AppController extends ChangeNotifier {
   /// saved Host (Snippets, Workspace tmux) would report a changed Host after
   /// every first connection. A tab that already differed, because the Host
   /// was really edited since it connected, is left alone.
+  @override
   void followHostObservationSave(HostRecord before, HostRecord saved) {
     if (before.id != saved.id) return;
     final previous = canonicalJson(before.toJson());
@@ -27866,6 +27832,7 @@ class AppController extends ChangeNotifier {
     }
 
     _verifiedSignerDirectoryCache.invalidate();
+    _offlineDirectory.invalidate();
     ++_authContextGeneration;
     ++_vaultLoadGeneration;
     final endingSession = session;
@@ -28094,6 +28061,7 @@ class AppController extends ChangeNotifier {
     _lockedReceiveStopping = true;
     _vaultLoadsBlocked = true;
     _verifiedSignerDirectoryCache.invalidate();
+    _offlineDirectory.invalidate();
     ++_authContextGeneration;
     ++_vaultLoadGeneration;
     _clearHomeVaults();
@@ -28329,6 +28297,7 @@ class AppController extends ChangeNotifier {
     if (recovery != null) await recovery;
     if (session == null || workspaceLocked) return;
 
+    _offlineDirectory.invalidate();
     final lockingSession = session!;
     final lockingAuthGeneration = _authContextGeneration;
     _clearHomeVaults();
@@ -29071,6 +29040,7 @@ class AppController extends ChangeNotifier {
     _sessionLogScope.dispose();
     _vaultLoadsBlocked = true;
     _verifiedSignerDirectoryCache.invalidate();
+    _offlineDirectory.invalidate();
     ++_authContextGeneration;
     ++_vaultLoadGeneration;
     _recoverySyncRequested = false;

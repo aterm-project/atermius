@@ -25,6 +25,28 @@ These are the repository's focused source-CI checks, not the entire suite. Full 
 
 After intentional schema/catalog edits, run the appropriate generator, review changes and check the affected platforms. Preserve platform ownership and upstream notices. The pre-merge `SOURCE_SNAPSHOT.json` / `SOURCE_PROVENANCE.json` import records are kept unchanged in [provenance](provenance/); Git records subsequent documentation/code changes. / 模型与翻译生成仅在对应改动后进行，并按影响范围验证各平台；保留平台归属和上游说明。合并前的导入记录原样保存在 [provenance](provenance/)。
 
+## Shared checks on Linux / Linux 上的共享检查
+
+Run the relevant commands from the repository root. The Flutter script uses `--no-pub` after the locked dependency install above. Linux MCP needs Go 1.25 or newer. The agent uses Rust 1.94.1 and `protoc` (`protobuf-compiler` on Debian). / 在仓库根目录按需执行。Flutter 脚本复用上面按锁文件安装的依赖，运行时使用 `--no-pub`。Linux MCP 需要 Go 1.25 或更高版本，工作区 Agent 使用 Rust 1.94.1 和 `protoc`（Debian 的 `protobuf-compiler`）。
+
+```sh
+bash .github/checks/client.sh
+bash .github/checks/mcp-linux.sh
+(cd workspace-agent && cargo +1.94.1 test --locked --jobs 2 -- --test-threads=2)
+```
+
+- `checks-client.yml` runs the shared Flutter tests once on Linux. They cover remote routing and attach, terminal joins, offline directory recovery, SSH and RDP host updates, MCP batch commands and file changes. / 共享 Flutter 测试在 Linux 上执行一次，覆盖远程连接路由与接入、终端加入、离线目录恢复、SSH 与 RDP 主机回写、MCP 批量命令和文件变更。
+- `checks-mcp-linux.yml` runs Go unit tests. Changes to the shared remote access and Vault creation vectors trigger both Go and Flutter checks. The two scripts exclude cases that start HTTP or SSH servers, require a native RDP engine or use a serial device. / Go 单元测试和 Flutter 测试都会随远程访问或 Vault 创建向量的改动运行。两个脚本均排除需启动 HTTP 或 SSH 服务、加载原生 RDP 引擎或连接串口的用例。
+- `checks-workspace-agent.yml` runs the agent's Rust tests. Changes to `workspace-agent/admin-protocol/` also trigger the server checks. / 工作区 Agent 独立运行 Rust 测试。修改共享管理协议还会触发服务端检查。
+
+These three workflows filter paths on pushes to `main` and pull requests. They also support manual runs and ignore tag pushes. Check path routing and workflow policy locally with PyYAML installed. / 这三项检查按路径响应 `main` 推送和拉取请求，也支持手动运行，忽略标签推送。安装 PyYAML 后可在本地检查触发路径与工作流规则。
+
+```sh
+python3 -I .github/daily-build/tests/test_inputs.py
+python3 -I .github/daily-build/tests/lint_workflows.py
+actionlint -shellcheck= .github/workflows/*.yml
+```
+
 ## Web build / Web 构建
 
 From `apps/client` / 在 `apps/client` 执行:

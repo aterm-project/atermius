@@ -1,0 +1,40 @@
+name: Workspace agent checks
+on:
+  push:
+    branches: [main]
+    paths:
+      - workspace-agent/src/**
+      - workspace-agent/build.rs
+      - workspace-agent/Cargo.*
+      - workspace-agent/proto/**
+      - workspace-agent/admin-protocol/**
+      - .github/workflows/checks-workspace-agent.yml
+  pull_request:
+    paths:
+      - workspace-agent/src/**
+      - workspace-agent/build.rs
+      - workspace-agent/Cargo.*
+      - workspace-agent/proto/**
+      - workspace-agent/admin-protocol/**
+      - .github/workflows/checks-workspace-agent.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install the agent toolchain and protoc
+        run: |
+          rustup toolchain install 1.94.1 --profile minimal
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends protobuf-compiler
+      - run: cargo +1.94.1 test --locked --jobs 2 -- --test-threads=2
+        working-directory: workspace-agent

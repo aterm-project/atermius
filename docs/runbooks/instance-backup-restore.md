@@ -15,8 +15,8 @@ encrypted during staging. See the
 
 ## PostgreSQL runtime backup and restore
 
-> **Current release:** PostgreSQL shared schema marker 39 and migrations
-> 0001–0039 are required. Restore-target control markers carry target-local
+> **Current release:** PostgreSQL shared schema marker 45 and migrations
+> 0001–0045 are required. Restore-target control markers carry target-local
 > activation and rollback-fence timestamps. Migration 0029 separately adds
 > device redaction-capability state. The marker-25 encrypted archive restore
 > and isolated discard path have passed focused PostgreSQL 17.11 acceptance;
@@ -24,9 +24,9 @@ encrypted during staging. See the
 > a live cutover.
 
 PostgreSQL uses the Settings job API, not the SQLite backup CLI flow below.
-Use a release with PostgreSQL migrations through 0039_mobile_push_delivery_daily.sql and matching schema-39 runtime readiness checks. Marker-25 encrypted archives upgrade through the current schema during isolated restore. Each serving node must share the same private ATERMIUS_BACKUP_ARCHIVE_DIR, backup key, PostgreSQL schema and external object-store bytes/configuration. Configure the archive directory as an owner-only mode-0700 directory outside ATERMIUS_DATA_DIR, and ATERMIUS_BACKUP_KEY_FILE as a service-owner-only file containing exactly 32 bytes outside ATERMIUS_DATA_DIR. These settings are separate from PostgreSQL connection secrets. Keep the archive volume and encryption key separately protected and retain the exact ATERMIUS_PG_INSTANCE_SIGNING_KEY_FILE and ATERMIUS_PG_AUTH_RATE_LIMIT_KEY_FILE values with recovery material. The MFA seed-encryption key remains separately managed as described above.
+Use a release with PostgreSQL migrations through `0045_cli_device_access.sql` and matching schema-45 runtime readiness checks. Isolated restore supports archive markers 25 through 45 and upgrades older supported schemas on the target. Each serving node must share the same private ATERMIUS_BACKUP_ARCHIVE_DIR, backup key, PostgreSQL schema and external object-store bytes/configuration. Configure the archive directory as an owner-only mode-0700 directory outside ATERMIUS_DATA_DIR, and ATERMIUS_BACKUP_KEY_FILE as a service-owner-only file containing exactly 32 bytes outside ATERMIUS_DATA_DIR. These settings are separate from PostgreSQL connection secrets. Keep the archive volume and encryption key separately protected and retain the exact ATERMIUS_PG_INSTANCE_SIGNING_KEY_FILE and ATERMIUS_PG_AUTH_RATE_LIMIT_KEY_FILE values with recovery material. The MFA seed-encryption key remains separately managed as described above.
 
-The PG capability list advertises backup only when the archive directory, key, schema-39 marker, backup-pin schema and compatible pg_dump/pg_restore tools are ready. An allowlisted administrator can request Run encrypted backup in Settings. The worker exports a repeatable-read snapshot, pins referenced object bytes against garbage collection and the delete queue, then creates an authenticated encrypted archive containing the PostgreSQL dump, external object bytes, and required instance keys. The API returns safe job/archive metadata; paths and key material stay on the server. PostgreSQL exposes local backup sources and a shared backup-status summary. This status is not proof that an archive remains present or has passed a restore drill. PG off-host replication runs when valid S3 provider settings are configured; remote replica restore is advertised only when those settings, compatible tools, the archive/key paths and the separate empty restore target are ready.
+The PG capability list advertises backup only when the archive directory, key, schema-45 marker, backup-pin schema and compatible pg_dump/pg_restore tools are ready. An allowlisted administrator can request Run encrypted backup in Settings. The worker exports a repeatable-read snapshot, pins referenced object bytes against garbage collection and the delete queue, then creates an authenticated encrypted archive containing the PostgreSQL dump, external object bytes, and required instance keys. The API returns safe job/archive metadata; paths and key material stay on the server. PostgreSQL exposes local backup sources and a shared backup-status summary. This status is not proof that an archive remains present or has passed a restore drill. PG off-host replication runs when valid S3 provider settings are configured; remote replica restore is advertised only when those settings, compatible tools, the archive/key paths and the separate empty restore target are ready.
 
 Migrations 0036_instance_backup_replications.sql and
 0037_instance_backup_replication_leases.sql store the shared replication
@@ -55,7 +55,7 @@ endpoint, region, prefix, or credentials. The archive volume and encryption
 key must be shared across serving nodes so whichever node claims a row can
 read the exact local archive. The focused PG/Chromium Settings acceptance passed
 on 2026-10-12 using the loopback S3 fixture and verified byte-exact replication
-from Node A as observed on Node B. At schema marker 39, PG lists only successful
+from Node A as observed on Node B. PG lists only successful
 replica objects whose outbox metadata exactly matches the succeeded backup job.
 Settings can prepare and discard an isolated restore stage from that replica
 when S3 configuration, backup/key paths, compatible tools and a separate empty
@@ -93,7 +93,8 @@ schema must be a dedicated schema name;
 `atermius_restore_control` name are rejected. The target must be reachable
 with the service's normal PostgreSQL connection settings. Restore is
 advertised only while this target is ready. An allowlisted administrator
-selects a local server-generated archive in **Admin → Instance restore**.
+selects a server-generated local archive or an eligible replica in
+**Admin → Instance restore**.
 The worker authenticates and validates the archive, restores it into that
 database, places external object bytes into a private filesystem store below
 `$ATERMIUS_BACKUP_ARCHIVE_DIR/restore-staging/atermius-pg-restore-<job-id>`,
@@ -103,22 +104,20 @@ completed restore makes the configured target nonempty. Before another restore,
 discard the previous stage and verify the target is empty, or configure a new
 isolated empty target.
 
-New backups from schema 29 record marker 29. The restore verifier accepts
-archive markers 25 through 29.
-After restoring the dump into the isolated empty target, the worker confirms
-that the restored schema marker matches the authenticated archive manifest,
-then applies only release-bundled static migrations needed to reach schema
-29: marker 25 applies 0026, 0027, 0028 and 0029; marker 26 applies 0027, 0028
-and 0029; marker 27 applies 0028 and 0029; marker 28 applies 0029; marker 29
-needs no upgrade. It verifies the complete schema-29 readiness contract
-before marking the restore stage ready. It never
-executes SQL supplied by an archive or migrates the live source database as
-part of restore. Migration failure leaves the restored
-target populated and unsuitable for retry; provision a new empty target before
-another attempt. The opt-in `test_pg_marker25_encrypted_archive_full_restore_acceptance`
+New backups carry schema marker 45. The worker checks the restored marker
+against the authenticated manifest and applies the bundled migrations after
+that marker through 0045 on the isolated target. It verifies the current
+schema before marking the stage ready. Restored legacy deletes use the
+archived retention policy to populate missing deadlines. Restore disables
+automatic purge consent and resets scan progress. Restoring an older backup
+can bring back ciphertext purged since that backup. The live database stays
+on its existing schema. A failed migration may leave a populated target.
+Use a separate empty target for another attempt.
+
+The opt-in `test_pg_marker25_encrypted_archive_full_restore_acceptance`
 fixture exercises an actual marker-25 PostgreSQL custom dump and authenticated
-XChaCha-encrypted archive through the production admin-job worker. When
-The 2026-10-10 validation passed: the archive reached marker 28; the test
+XChaCha-encrypted archive through the production admin-job worker.
+The 2026-10-10 run reached the then-current marker 28. That run
 checked the target marker/default schedule, restored object bytes and new store
 binding, session revocation, stage receipt/job digest, and unchanged live-source
 generation, signing key and session/object counts. The Settings discard then
@@ -418,7 +417,7 @@ not included in archives, while durable schedule/run records are.
 
 ## Replicate and restore from an S3-compatible target
 
-The replica restore workflow is supported by SQLite and by the restricted PostgreSQL runtime at schema marker 39. PostgreSQL uses the shared S3 upload and Settings status described above, then exposes only replicas whose outbox row matches the exact successful backup job. The existing Settings flow prepares and discards the replica restore as an isolated stage; it does not activate or replace live data. All PG serving nodes need the shared private archive volume and matching S3 configuration, while the isolated restore target remains separately configured.
+The replica restore workflow is supported by SQLite and by the restricted PostgreSQL runtime. PostgreSQL uses the shared S3 upload and Settings status described above, then exposes only replicas whose outbox row matches the exact successful backup job. The existing Settings flow prepares and discards the replica restore as an isolated stage; it does not activate or replace live data. All PG serving nodes need the shared private archive volume and matching S3 configuration, while the isolated restore target remains separately configured.
 
 Follow the [S3 replication deployment guide](../../deploy/README.md#replicate-encrypted-archives-to-s3-compatible-storage)
 to mount the private credentials JSON and configure one bucket, region, optional

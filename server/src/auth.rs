@@ -524,6 +524,52 @@ pub(crate) fn validate_display_name_envelope(envelope: &Value) -> Result<String,
     serde_json::to_string(envelope).map_err(ApiError::internal)
 }
 
+/// Checks the first Vault key a new Vault seals to its creator's other
+/// devices. `others` is every other active device of that account: the list
+/// must cover exactly these, so no device of the owner is left with a Vault it
+/// cannot open. It never names another account's device.
+pub(crate) fn validate_device_key_envelopes(
+    vault_id: &str,
+    creator: &DeviceInput,
+    others: &std::collections::BTreeSet<String>,
+    envelopes: &[InitialKeyEnvelope],
+) -> Result<(), ApiError> {
+    if envelopes.len() > 1000 {
+        return Err(ApiError::invalid_envelope("too many device key envelopes"));
+    }
+    let recipients: std::collections::BTreeSet<&str> = envelopes
+        .iter()
+        .map(|key| key.recipient_device_id.as_str())
+        .collect();
+    if recipients.len() != envelopes.len() {
+        return Err(ApiError::invalid_envelope(
+            "device key envelopes name a device twice",
+        ));
+    }
+    if recipients.len() != others.len() || !others.iter().all(|id| recipients.contains(id.as_str()))
+    {
+        return Err(ApiError::conflict(
+            "VAULT_DEVICE_SET_CHANGED",
+            "device key envelopes must cover every other active device of the account",
+        ));
+    }
+    for key in envelopes {
+        if key.password_envelope.is_some()
+            || key.key_epoch.as_i64() != Some(1)
+            || key.membership_version.as_i64() != Some(1)
+            || !key.envelope.is_object()
+            || key.envelope.to_string().len() > 64 * 1024
+        {
+            return Err(ApiError::invalid_envelope(
+                "device key envelope context is invalid",
+            ));
+        }
+        let payload = json!({"vault_id":vault_id,"recipient_device_id":key.recipient_device_id,"key_epoch":key.key_epoch,"membership_version":key.membership_version,"envelope":key.envelope});
+        verify_key_signature(&creator.signing_public_key, &key.signature, &jcs(&payload)?)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn validate_initial_vault(
     initial: &InitialVault,
     account_id: &str,
@@ -3129,7 +3175,7 @@ mod tests {
         vault.key_envelope.password_envelope = Some(wrap.clone());
         let vault_id = vault.vault_id.clone();
         let verifier = URL_SAFE_NO_PAD.encode([42;32]);
-        register(State(state.clone()), ConnectInfo("127.0.0.1:1234".parse().unwrap()), Json(RegisterRequest {
+        let _ = register(State(state.clone()), ConnectInfo("127.0.0.1:1234".parse().unwrap()), Json(RegisterRequest {
             account_id: account_id.clone(), username:"password-keyring@example.test".into(),
             bootstrap_token:Some(bootstrap), instance_invitation_token:None,
             kdf:KdfParams{id:"argon2id13".into(),salt:URL_SAFE_NO_PAD.encode([1;16]),mem_kib:65536,iterations:3,parallelism:1,version:1},

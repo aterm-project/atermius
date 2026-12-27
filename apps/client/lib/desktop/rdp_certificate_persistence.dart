@@ -1,4 +1,4 @@
-import '../app_controller.dart';
+import '../cloud/host_writeback.dart';
 import '../domain/models.dart';
 import '../storage/local_host_repository.dart';
 import 'desktop_resolution.dart';
@@ -53,27 +53,20 @@ class RdpCertificatePersistence {
   }
 
   static Future<HostRecord> saveCloud({
-    required AppController controller,
+    required CloudHostWriteback controller,
     required HostRecord reviewed,
     required String pin,
     required bool Function() isCurrent,
   }) async {
-    if (!isCurrent()) throw StateError(currentL10n.theWorkspaceChanged);
-    final current = controller.hosts
-        .where((h) => h.id == reviewed.id)
-        .firstOrNull;
-    final updated = _updated(current, reviewed, pin);
-    await controller.saveHostAtRevision(
-      updated,
-      expectedRevisionId: current!.revisionId!,
-      isCurrentContext: isCurrent,
+    final saved = await _saveCloudView(
+      controller,
+      reviewed,
+      isCurrent,
+      (current) => _updated(current, reviewed, pin),
     );
-    if (!isCurrent()) throw StateError(currentL10n.theWorkspaceChanged);
-    final saved = controller.hosts
-        .where((h) => h.id == reviewed.id)
-        .firstOrNull
-        ?.tryForProtocol(HostProtocol.rdp);
-    if (saved?.rdpCertificateSha256 != pin) throw StateError(currentL10n.couldntSaveTheCertificate);
+    if (saved?.rdpCertificateSha256 != pin) {
+      throw StateError(currentL10n.couldntSaveTheCertificate);
+    }
     return saved!;
   }
 }
@@ -146,7 +139,10 @@ class DesktopDisplayPersistence {
       case HostProtocol.ssh || HostProtocol.telnet:
         throw StateError(currentL10n.sshHostsDontHaveRemoteDesktop);
     }
-    return current.copyWith(manifest: manifest, clearManifest: manifest == null);
+    return current.copyWith(
+      manifest: manifest,
+      clearManifest: manifest == null,
+    );
   }
 
   static Future<HostRecord> saveLocal({
@@ -167,21 +163,43 @@ class DesktopDisplayPersistence {
   }
 
   static Future<HostRecord> saveCloud({
-    required AppController controller,
+    required CloudHostWriteback controller,
     required HostRecord updated,
     required bool Function() isCurrent,
     bool devices = false,
   }) async {
-    if (!isCurrent()) throw StateError(currentL10n.theWorkspaceChanged);
-    final current = controller.hosts.where((h) => h.id == updated.id).firstOrNull;
-    final merged = _merged(current, updated, devices: devices);
-    await controller.saveHostAtRevision(
-      merged,
-      expectedRevisionId: current!.revisionId!,
-      isCurrentContext: isCurrent,
+    final saved = await _saveCloudView(
+      controller,
+      updated,
+      isCurrent,
+      (current) => _merged(current, updated, devices: devices),
     );
-    if (!isCurrent()) throw StateError(currentL10n.theWorkspaceChanged);
-    final saved = controller.hosts.firstWhere((h) => h.id == updated.id);
-    return saved.tryForProtocol(updated.protocol) ?? saved;
+    if (saved == null) {
+      throw StateError(currentL10n.theHostChangedTheResolutionSetting);
+    }
+    return saved;
   }
+}
+
+Future<HostRecord?> _saveCloudView(
+  CloudHostWriteback controller,
+  HostRecord held,
+  bool Function() isCurrent,
+  HostRecord Function(HostRecord?) merge,
+) async {
+  final scope = controller.hostWritebackScope;
+  bool currentContext() =>
+      isCurrent() && controller.hostWritebackScope == scope;
+  if (scope == null || !currentContext()) {
+    throw StateError(currentL10n.theWorkspaceChanged);
+  }
+  final current = controller.savedHostFor(held);
+  final updated = merge(current);
+  await controller.saveHostAtRevision(
+    updated,
+    expectedRevisionId: current!.revisionId!,
+    isCurrentContext: currentContext,
+  );
+  if (!currentContext()) throw StateError(currentL10n.theWorkspaceChanged);
+  return controller.savedHostFor(held);
 }

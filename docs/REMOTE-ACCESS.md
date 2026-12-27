@@ -4,7 +4,7 @@
 
 Remote access lets one of your devices use another device signed in to the **same Atermius account**. The device you sit at is the **requester**; the device whose network, hardware or sessions you use is the **target**. From the requester you can:
 
-- **connect a saved host through the target.** A saved SSH or Telnet host is opened **on the target**, as an ordinary terminal tab of the target that you work in from the requester ([below](#ssh-and-telnet-sessions-run-on-the-target)). RDP, VNC and file transfers run on the requester, and the target only opens the network connection from its own network.
+- **connect a saved host through the target.** Native apps normally open a saved SSH or Telnet host **on the target**, as an ordinary terminal tab of the target that you work in from the requester ([below](#ssh-and-telnet-sessions-run-on-the-target)). File transfers and native RDP/VNC run on the requester through the target. Browser RDP/VNC also requires a trusted server desktop bridge.
 - **open a console or a serial port on the target**, for example a shell on your office PC or a USB-to-serial adapter plugged into it.
 - **view or take control of a session already running on the target**: a terminal (SSH, Telnet, local shell, serial) or a remote desktop. Leaving it never ends the session on the target.
 - **open the files of an SSH session you see on the target**, through the target's network, with your own credentials for that host.
@@ -167,10 +167,10 @@ The server routes remote access but cannot authorize it, and it cannot read devi
 
 | Path | The server sees | The target sees |
 | --- | --- | --- |
-| SSH, SFTP, SCP through a device | which devices are linked, sizes and timing | the destination host and port, and SSH ciphertext |
-| Telnet, VNC through a device | which devices are linked, sizes and timing | the plaintext protocol (neither has its own encryption) |
+| SSH, SFTP, SCP running on the requester through a device | which devices are linked, sizes and timing | the destination host and port, and SSH ciphertext |
+| Telnet and native VNC running on the requester through a device | which devices are linked, sizes and timing | the plaintext protocol (neither has its own encryption) |
 | RDP through a device (apps) | which devices are linked, sizes and timing | TLS ciphertext |
-| Attaching to a session on the target | which devices are linked, sizes and timing | everything (it is the target's own session) |
+| Opening a tab on the target or attaching to a session there | which devices are linked, sizes and timing | everything (it is the target's own session) |
 | Server source: Relay | the destination and the bytes: SSH ciphertext, Telnet plaintext | — |
 | Server source: Server Sync SSH, desktop gateway | **plaintext and credentials** | — |
 | Browser RDP/VNC through a device (bridge) | **plaintext and credentials** | the TCP connection to the host |

@@ -12,6 +12,9 @@ argument (`android`, `desktop`, `ios`, `web`) and per-platform files.
 | Workflow | Trigger | Replaces |
 | --- | --- | --- |
 | `checks-server.yml` | push / PR on `server/**`, `deploy/**`, `protocol/**` | server `checks.yml` (cargo test) |
+| `checks-client.yml` | push to main / PR on shared Flutter sources and selected tests | shared Linux VM tests for connections, recovery, host updates and MCP |
+| `checks-mcp-linux.yml` | push to main / PR on Linux MCP Go inputs and shared fixtures | Go unit tests |
+| `checks-workspace-agent.yml` | push to main / PR on workspace agent Rust and protobuf inputs | agent unit tests |
 | `checks-android.yml` | push / PR on shared client paths + Android paths | android `checks.yml` (Flutter tests, APK ABI checker self-test) |
 | `checks-desktop.yml` | push / PR on shared client paths + desktop paths | desktop `checks.yml` (Flutter tests) |
 | `checks-ios.yml` | push / PR on shared client paths + iOS paths | ios `checks.yml` (Flutter tests) |
@@ -31,8 +34,12 @@ argument (`android`, `desktop`, `ios`, `web`) and per-platform files.
 
 | Change under | Runs |
 | --- | --- |
-| `apps/client/lib/**`, `apps/client/test/**`, `apps/client/pubspec.*`, `apps/client/l10n.yaml`, `packages/**`, `tools/install_flutter_linux.sh` | all four client checks |
-| `protocol/**` | all four client checks and the server checks (server tests read `protocol/test-vectors`, `protocol/sync-fixtures`) |
+| `apps/client/lib/**`, `apps/client/pubspec.*`, `apps/client/l10n.yaml`, `packages/**`, `tools/install_flutter_linux.sh` | all four platform checks and the shared Flutter checks |
+| `apps/client/test/**` | all four platform checks, plus the shared Flutter checks for paths listed in `checks-client.yml` |
+| `protocol/**` | all four platform checks and the server checks. The remote access and Vault creation vectors also run shared Flutter and Linux MCP tests. The record envelope fixture also runs Linux MCP tests |
+| Linux MCP Go files, module files and embedded RDP worker | Linux MCP |
+| Workspace agent Rust, Cargo and protobuf files | workspace agent, plus server for `workspace-agent/admin-protocol/**` |
+| `.github/checks/client.sh`, `.github/checks/mcp-linux.sh` | corresponding shared Flutter or Linux MCP check and CI toolkit |
 | `apps/client/android/**`, `apps/client/native/desktop/android/**`, `integration/native/android_*` | Android |
 | `apps/client/{windows,macos,linux}/**`, `integration/native/**` (other than `android_*`), `scripts/build_macos.sh` | desktop |
 | `apps/client/ios/**` | iOS, iOS compile |
@@ -45,8 +52,9 @@ argument (`android`, `desktop`, `ios`, `web`) and per-platform files.
 | `server/**`, `deploy/**` | server |
 | `.github/**` | CI toolkit checks (and a check workflow's own file runs that check) |
 
-GitHub does not evaluate path filters for tag pushes, so a pushed tag still runs every check, as
-it did in each repository before. `tests/test_inputs.py` pins this table. Path-filtered workflows
+The shared Flutter, Linux MCP, workspace agent and iOS compile checks restrict pushes to
+`main`. The remaining checks run on tag pushes because GitHub ignores path filters for tags.
+`tests/test_inputs.py` pins this table. Path-filtered workflows
 cannot be required status checks (a PR that does not touch their paths would wait forever); see
 "Cutover".
 

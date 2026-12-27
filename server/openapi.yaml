@@ -18,8 +18,9 @@ info:
     redaction-capability report is only a support declaration; it does not prove that clients applied a
     redaction. SQLite and restricted PostgreSQL expose an owner-only, retention-gated record purge endpoint that
     independently verifies every active Vault device report and emits a signed redaction proof. Owners can also
-    persist default-off automatic-purge consent for an exact tombstone; no automatic purge worker or scheduler runs.
-    Unreferenced object bytes use the existing delayed object collector.
+    opt individual tombstones into automatic purge (off by default). Hourly and operator-triggered Maintenance
+    scans bounded batches on both runtimes. A restore deadline is the earliest possible purge time, not a
+    guaranteed deletion time. Object collection is delayed and earlier backups and offline copies can survive.
     The instance security policy applies temporary network blocks to application API requests and new gateway
     connections. Failed authentication attempts, invalid device codes, and authentication rate-limit errors count by
     IPv4 /24 or IPv6 /48. Normal device-code polling delays do not count. The server derives the network from the
@@ -30,11 +31,26 @@ servers:
   - url: /api/v1
 security:
   - bearerAuth: []
+tags:
+  - name: Temporary sharing
+    description: >-
+      SQLite only. Restricted PostgreSQL returns 503 PG_SYNC_SCOPE_LIMITED for these HTTP operations.
+      Check the share_links capability on /instance. It requires ATERMIUS_SHARE_LINKS_ENABLED=true,
+      valid sharing settings, an active key from ATERMIUS_SHARE_GATEWAY_KEY_FILE, ATERMIUS_PUBLIC_ORIGIN,
+      ATERMIUS_GUACD_ADDRESS and nonempty ATERMIUS_SHARE_ALLOW_CIDRS and ATERMIUS_SHARE_ALLOW_PORTS
+      (ports default to 22 and 3389). When unavailable, SQLite returns 503 GATEWAY_DISABLED on key
+      and management routes and 404 SHARE_LINK_UNAVAILABLE on guest routes. Management requires an active
+      bearer session and device. All Vault-scoped sharing operations require the active Vault owner.
+      Guest HTTP requests reject Authorization and require X-Atermius-Guest v1. Send exactly one matching
+      Origin on POST and, if supplied, on GET. Guest POST bodies must be application/json up to 16 KiB.
+      JSON extraction precedes handler checks. Malformed JSON, unsupported media types and schema errors
+      can return 400, 415 or 422 respectively before an API error body is available.
+      The trusted gateway can decrypt the separately sealed Host capsule during connection setup.
 paths:
   /instance:
     get:
       summary: Instance identity and enabled capabilities
-      description: Returns persistent instance/server-space IDs, generation, current Ed25519 signing public key, ordered old-key-signed transition chain, and effective record restore window. `restore_retention_days` is the tombstone restore window (default 30, configured with ATERMIUS_RECORD_RESTORE_RETENTION_DAYS); `capabilities` and `limits` describe server support only and never substitute for signed per-device reports. The first key is trust-on-first-use; clients must verify the complete transition chain from a pinned key when the key changes. notifications is present only if ATERMIUS_PUBLIC_ORIGIN is configured; terminal_collaboration is present only when ATERMIUS_TERMINAL_COLLABORATION_ENABLED=true and ATERMIUS_PUBLIC_ORIGIN is configured; cloud_ssh is present only when ATERMIUS_CLOUD_SSH_ENABLED=true on SQLite and ATERMIUS_PUBLIC_ORIGIN is configured; the origin is not returned. organizations is present on SQLite unless organizations are turned off or misconfigured; organizations_v2 is present exactly when organizations is (activity log, key status, administrator organization routes). instance_roles_v1 is present on SQLite (instance roles, offboarding, organization to-do). account_email_v1 is present on SQLite (accounts have an email beside the username). desktop_audio_v1 is present on SQLite with guacd configured (the DesktopHello of the desktop sockets accepts audio local or remote for RDP sound).
+      description: Returns persistent instance/server-space IDs, generation, current Ed25519 signing public key, ordered old-key-signed transition chain, and effective record restore window. `restore_retention_days` is the tombstone restore window (default 30, configured with ATERMIUS_RECORD_RESTORE_RETENTION_DAYS); `capabilities` and `limits` describe server support only and never substitute for signed per-device reports. The first key is trust-on-first-use; clients must verify the complete transition chain from a pinned key when the key changes. notifications is present only if ATERMIUS_PUBLIC_ORIGIN is configured; terminal_collaboration is present only when ATERMIUS_TERMINAL_COLLABORATION_ENABLED=true and ATERMIUS_PUBLIC_ORIGIN is configured; cloud_ssh is present only when ATERMIUS_CLOUD_SSH_ENABLED=true on SQLite and ATERMIUS_PUBLIC_ORIGIN is configured; the origin is not returned. share_links, share_gateway_ssh and share_gateway_rdp are advertised together when Temporary sharing is ready on SQLite. share_gateway_vnc additionally requires ATERMIUS_SHARE_VNC_ENABLED=true. organizations is present on SQLite unless organizations are turned off or misconfigured; organizations_v2 is present exactly when organizations is (activity log, key status, administrator organization routes). instance_roles_v1 is present on SQLite (instance roles, offboarding, organization to-do). account_email_v1 is present on SQLite (accounts have an email beside the username). desktop_audio_v1 is present on SQLite with guacd configured (the DesktopHello of the desktop sockets accepts audio local or remote for RDP sound).
       security: []
       responses:
         '200':
@@ -1741,11 +1757,12 @@ paths:
         Supported actions are reported as runtime capabilities. SQLite exposes
         maintenance, encrypted backup, restore, status, replication, schedule,
         and stage discard; replica restore is advertised only when configured.
-        PostgreSQL advertises backup when its archive path, key, schema and
-        tools are ready, and restore only when a distinct empty target is
-        ready. It does not currently advertise local backup status,
-        replication, scheduling, replica restore, or stage discard. The
-        response never includes internal
+        PostgreSQL advertises status, replication status and scheduling
+        when the shared schema is ready. Stage discard requires a configured
+        restore target and a valid stage archive directory. Backup requires
+        private storage, a key and compatible tools. Restore also requires
+        a distinct empty target, and replica restore additionally requires
+        replication settings. The response never includes internal
         errors, filesystem paths, or client data. For a successful restore job,
         the original creator sees its isolated
         stage lifecycle: ready, failed, interrupted, discarding, discarded,
@@ -1776,7 +1793,8 @@ paths:
         Persists a fixed job and returns HTTP 202. Only one job across all
         supported actions may be queued or running. Replaying the same
         request_id as the same requester returns the original job.
-        Maintenance runs the fixed retention and expired-object cleanup pass.
+        Maintenance runs retention and expired-object cleanup and scans a bounded batch of
+        tombstones with explicit owner consent for automatic purge.
         Backup requires ATERMIUS_BACKUP_ARCHIVE_DIR to name an existing
         service-owned mode-0700 directory outside ATERMIUS_DATA_DIR and
         ATERMIUS_BACKUP_KEY_FILE to name a service-owner-only 32-byte key file
@@ -1788,15 +1806,15 @@ paths:
         basenames, keys, or internal filesystem errors. Callers cannot supply
         commands, paths, keys, SQL, or cleanup parameters. Archive retention is
         managed by the operator. In PostgreSQL mode, encrypted backup and
-        local-archive restore are available only when their advertised
-        capabilities are ready; restore additionally requires a distinct
-        empty database configured by ATERMIUS_PG_RESTORE_TARGET_URL. PostgreSQL
-        does not accept replica restore sources. SQLite restore accepts only
+        restore are available only when their advertised capabilities are
+        ready. Restore requires a distinct empty database configured by
+        ATERMIUS_PG_RESTORE_TARGET_URL. Replica requests also require
+        restore_replica in supported_actions. Both backends accept only
         an archive_id and archive_source pair from the restore-sources catalog.
         Replica requests
         cannot provide an endpoint, bucket, key, or path. Local candidates are
         revalidated before acceptance. Replica acceptance checks only the
-        successful local outbox record and server configuration; the worker
+        successful replication outbox record and server configuration; the worker
         rechecks the remote object under the maintenance lock. A remote object
         removed or changed around submission may therefore make an accepted
         job finish with the fixed restore_failed result, without remote error
@@ -2574,7 +2592,7 @@ paths:
       responses: {'200': {description: Vault lifecycle state, required_record_schema, and key envelopes}}
     post:
       summary: Create a client-keyed vault
-      description: The top-level name_envelope must have the bounded v1 display envelope shape. New clients also sign the identical value at membership.manifest.display_name_envelope; older signed manifests may omit that inner field. The default account limit is 50 active membership Vaults (including deletion grace), configurable with ATERMIUS_MAX_VAULTS_PER_USER in the range 1–4096. The check runs in the creation transaction and returns USER_VAULT_LIMIT_REACHED without creating state when full.
+      description: The top-level name_envelope must have the bounded v1 display envelope shape. New clients also sign the identical value at membership.manifest.display_name_envelope; older signed manifests may omit that inner field. The default account limit is 50 active membership Vaults (including deletion grace), configurable with ATERMIUS_MAX_VAULTS_PER_USER in the range 1–4096. The check runs in the creation transaction and returns USER_VAULT_LIMIT_REACHED without creating state when full. device_key_envelopes (capability vault_create_device_envelopes) optionally carries the first Vault key for every other active device of the creating account, each signed by the creating device; it must name exactly those devices (VAULT_DEVICE_SET_CHANGED otherwise) and never another account's device.
       requestBody:
         required: true
         content:
@@ -2585,6 +2603,19 @@ paths:
               properties:
                 vault_id: {type: string, format: uuid}
                 name_envelope: {type: object}
+                device_key_envelopes:
+                  description: Omit for legacy creation. An empty array requires that the creator has no other active device.
+                  type: array
+                  maxItems: 1000
+                  items:
+                    type: object
+                    required: [recipient_device_id, key_epoch, membership_version, envelope, signature]
+                    properties:
+                      recipient_device_id: {type: string, format: uuid}
+                      key_epoch: {type: integer, const: 1}
+                      membership_version: {type: integer, const: 1}
+                      envelope: {type: object}
+                      signature: {type: string}
                 key_epoch: {type: integer, minimum: 1, description: Optional legacy duplicate of key_envelope.key_epoch}
                 membership_version: {type: integer, minimum: 1, description: Optional legacy duplicate of membership.membership_version}
                 key_envelope:
@@ -2606,7 +2637,8 @@ paths:
                     signature: {type: string}
       responses:
         '200': {description: Vault}
-        '409': {description: USER_VAULT_LIMIT_REACHED}
+        '409': {description: 'USER_VAULT_LIMIT_REACHED, VAULT_EXISTS or VAULT_DEVICE_SET_CHANGED'}
+        '422': {description: Invalid envelope, duplicate recipient or invalid signature}
   /vaults/{vault_id}/members:
     get:
       summary: List vault members
@@ -3213,7 +3245,7 @@ paths:
   /vaults/{vault_id}/records/{record_id}/purge:
     post:
       summary: Permanently purge an expired tombstone
-      description: Implemented for SQLite and the restricted PostgreSQL runtime. Requires the active Vault owner, the exact redaction marker, and a request naming the current deleted revision and sequence. The request is accepted only after the tombstone's persisted restore_until deadline, every active device of every active Vault member has a currently active signature-verified sync_redaction_version 1 report, and the record has no unresolved conflicts. The transaction shares the Vault writer fence with sync writes and snapshots, invalidates and erases persisted snapshot pages first, preserves the graveyard and idempotency receipts, keeps sequence positions while scrubbing revision/event/conflict envelopes, removes only exact revision references, and starts the configured object GC grace only for objects with no remaining Vault reference. An exact retry returns the original proof. Automatic time-based tombstone purge is disabled. This guarantees removal from active server state; earlier encrypted backups and offline copies are outside the guarantee.
+      description: Implemented for SQLite and the restricted PostgreSQL runtime. Requires the active Vault owner, the exact redaction marker, and a request naming the current deleted revision and sequence. The request is accepted only after the tombstone's persisted restore_until deadline, every active device of every active Vault member has a currently active signature-verified sync_redaction_version 1 report, and the record has no unresolved conflicts. The transaction shares the Vault writer fence with sync writes and snapshots, invalidates and erases persisted snapshot pages first, preserves the graveyard and idempotency receipts, keeps sequence positions while scrubbing revision/event/conflict envelopes, removes only exact revision references, and starts the configured object GC grace only for objects with no remaining Vault reference. An exact retry returns the original proof. Automatic purge is off by default. Maintenance can purge a due tombstone with explicit owner consent under the same retention, device, conflict and reference checks. This guarantees removal from active server state; earlier encrypted backups and offline copies are outside the guarantee.
       parameters:
         - {$ref: '#/components/parameters/ClientRedactionMarker'}
         - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -3248,10 +3280,14 @@ paths:
         disabled. Setting consent does not move the immutable restore_until deadline or purge the record immediately.
         A device with a published redaction-capability report must send exactly one canonical v1 redaction marker on
         this authenticated request under the usual marker rule. PostgreSQL additionally requires the caller's current
-        redaction-capability report when the Vault already contains a redacted record. Any future Maintenance purge
-        must recheck this exact policy, the current tombstone and due deadline, active-device reports, conflicts,
-        snapshots, object references, and the Vault writer fence in its purge transaction. No automatic purge worker
-        or scheduler currently runs. Consent cannot erase offline device copies
+        redaction-capability report when the Vault already contains a redacted record. On SQLite and restricted
+        PostgreSQL the hourly Maintenance task, admin Maintenance job and local maintenance command scan bounded
+        batches (up to 32 Vaults and four candidates per Vault). Under the Vault writer fence each purge rechecks
+        the active Vault, exact current tombstone, enabled consent, restore_until deadline, verified redaction v1
+        reports for every active device of every active member, unresolved conflicts and reference ownership.
+        A blocked record can remain past its deadline. A successful purge invalidates snapshot pages, scrubs
+        record content and retains a signed redaction proof. Only unreferenced objects enter delayed garbage
+        collection. Consent cannot erase offline device copies
         or earlier encrypted backups; restoring a pre-purge backup can restore ciphertext, and legacy backups without
         this exact consent state restore opted out.
       parameters:
@@ -4706,6 +4742,498 @@ paths:
         '403': {description: VAULT_READ_ONLY}
         '404': {description: Vault not found or not accessible}
         '503': {description: HOST_ACTIVITY_DISABLED}
+  /share-gateway/keys:
+    get:
+      tags: [Temporary sharing]
+      summary: Fetch the public gateway sealing key
+      description: >-
+        Verify the Ed25519 signature over the exact signed_payload bytes with the pinned instance signing key.
+        Check the instance ID, key ID and public key before sealing any Host credentials.
+      security: []
+      responses:
+        '200':
+          description: Active signed gateway key
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareGatewayKeys'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+  /vaults/{vault_id}/share-capsules:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Temporary sharing]
+      summary: List Host capsule metadata for the Vault owner
+      description: >-
+        Returns all capsules in creation order, including stale or revoked entries. Sealed bytes,
+        target addresses and credentials are omitted.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Capsule metadata
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareCapsules'}
+        '401': {description: 'AUTH_REQUIRED'}
+        '403': {description: 'VAULT_ROLE_REQUIRED or DEVICE_REVOKED'}
+        '404': {description: 'Vault or resource unavailable to caller'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+  /vaults/{vault_id}/hosts/{host_id}/gateway-capsule:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: host_id, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      tags: [Temporary sharing]
+      summary: Create or replace a Host capsule as Vault owner
+      description: >-
+        Bind the header to the path, current undeleted Host revision, active gateway key and calling user and device.
+        The server checks the signature, ciphertext digest and destination policy before saving. DNS resolution
+        allows two seconds and at most 32 answers. Any forbidden address or ATERMIUS_SHARE_DENY_CIDRS match
+        rejects the name. At least one permitted non-bridge address and an allowed port are required.
+        A successful replacement reactivates the capsule and increments its revision. The gateway checks inner
+        bindings only when opening a connection.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ClientRedactionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PutCapsuleRequest'}
+      responses:
+        '200':
+          description: Saved capsule metadata
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareCapsule'}
+        '400': {description: 'CAPSULE_BINDING_MISMATCH or INVALID_TARGET'}
+        '401': {description: 'AUTH_REQUIRED'}
+        '403': {description: 'TARGET_DENIED, VAULT_ROLE_REQUIRED, VAULT_READ_ONLY or DEVICE_REVOKED'}
+        '404': {description: 'Vault or resource unavailable to caller'}
+        '409': {description: 'GATEWAY_KEY_RETIRED, HOST_REVISION_CHANGED, CAPSULE_REVISION_CONFLICT or VAULT_DELETION_PENDING'}
+        '413': {description: 'PAYLOAD_TOO_LARGE for sealed data outside 64–307200 decoded bytes'}
+        '422': {description: 'HOST_SHARE_UNSUPPORTED, HOST_KEY_REQUIRED or INVALID_ENVELOPE'}
+        '426': {description: 'CLIENT_REDACTION_CAPABILITY_REQUIRED'}
+        '502': {description: 'TARGET_RESOLUTION_FAILED'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+    delete:
+      tags: [Temporary sharing]
+      summary: Delete a Host capsule as Vault owner
+      description: >-
+        Revokes all links targeting this Host, ends their guest sessions and deletes unused tickets
+        in the same transaction. Active connections receive a revocation notification.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Capsule deleted
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareCapsuleDeleted'}
+        '401': {description: 'AUTH_REQUIRED'}
+        '403': {description: 'VAULT_ROLE_REQUIRED or DEVICE_REVOKED'}
+        '404': {description: 'Vault or resource unavailable to caller'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+  /share-links:
+    get:
+      tags: [Temporary sharing]
+      summary: List links created by the caller
+      description: >-
+        Includes up to 500 retained links across Vaults where the caller still has active owner membership.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Links in descending creation order
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareLinks'}
+        '401': {description: 'AUTH_REQUIRED'}
+        '403': {description: 'DEVICE_REVOKED'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+  /share-slugs/{slug}/availability:
+    parameters:
+      - {name: slug, in: path, required: true, schema: {$ref: '#/components/schemas/ShareSlugInput'}}
+    get:
+      tags: [Temporary sharing]
+      summary: Check a link address as an authenticated user
+      description: >-
+        Checks the normalized slug without reserving it. Retained links block reuse. Link creation
+        prunes links expired or revoked for over 30 days and reserves released slugs for seven more days.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Normalized slug and current availability
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareSlugAvailability'}
+        '401': {description: 'AUTH_REQUIRED'}
+        '403': {description: 'DEVICE_REVOKED'}
+        '422': {description: 'SLUG_INVALID'}
+        '429': {description: 'RATE_LIMITED after 60 checks per user per minute, with Retry-After'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+  /vaults/{vault_id}/share-links:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Temporary sharing]
+      summary: List share links for the Vault owner
+      description: >-
+        Includes up to 500 retained links in this Vault, including expired and revoked entries.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Links in descending creation order
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareLinks'}
+        '401': {description: 'AUTH_REQUIRED'}
+        '403': {description: 'VAULT_ROLE_REQUIRED or DEVICE_REVOKED'}
+        '404': {description: 'Vault or resource unavailable to caller'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+    post:
+      tags: [Temporary sharing]
+      summary: Create a temporary link as Vault owner
+      description: >-
+        The client chooses link_id and the redemption secret. A valid retry with the same Vault,
+        creator and canonical request digest returns the current link. Each target needs a ready capsule
+        in this Vault. At most 200 unexpired, unrevoked links per Vault and 500 per creator are allowed.
+        Only the token hash is stored for redemption. Responses omit the token.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ClientRedactionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateLinkRequest'}
+      responses:
+        '200':
+          description: Existing link on a matching replay
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareLink'}
+        '201':
+          description: Link created
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareLink'}
+        '401': {description: 'AUTH_REQUIRED'}
+        '403': {description: 'VAULT_ROLE_REQUIRED, VAULT_READ_ONLY or DEVICE_REVOKED'}
+        '404': {description: 'Vault or resource unavailable to caller'}
+        '409': {description: 'IDEMPOTENCY_KEY_REUSED, SLUG_TAKEN, SHARE_LINK_LIMIT, CAPSULE_STALE or VAULT_DELETION_PENDING'}
+        '422': {description: 'SLUG_INVALID or SHARE_LINK_INVALID'}
+        '426': {description: 'CLIENT_REDACTION_CAPABILITY_REQUIRED'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+  /vaults/{vault_id}/share-links/{link_id}:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: link_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Temporary sharing]
+      summary: Read a link as Vault owner
+      description: >-
+        Returns status, counters and target readiness. A link ID from another Vault returns 404.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Current link metadata
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareLink'}
+        '401': {description: 'AUTH_REQUIRED'}
+        '403': {description: 'VAULT_ROLE_REQUIRED or DEVICE_REVOKED'}
+        '404': {description: 'Vault or resource unavailable to caller'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+    put:
+      tags: [Temporary sharing]
+      summary: Edit a link policy as Vault owner
+      description: >-
+        Only supplied fields change. The resulting time window must still satisfy creation rules
+        relative to the original creation time. Every success increments revision. Pausing, narrowing
+        the window or permissions, or lowering connection limits invalidates outstanding authorizations
+        and closes active connections. Changing max_redemptions alone leaves existing sessions intact.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ClientRedactionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/UpdateLinkRequest'}
+      responses:
+        '200':
+          description: Current link metadata
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareLink'}
+        '401': {description: 'AUTH_REQUIRED'}
+        '403': {description: 'VAULT_ROLE_REQUIRED, VAULT_READ_ONLY or DEVICE_REVOKED'}
+        '404': {description: 'Vault or resource unavailable to caller'}
+        '409': {description: 'SHARE_LINK_REVISION_CONFLICT, SHARE_LINK_NOT_EDITABLE or VAULT_DELETION_PENDING'}
+        '422': {description: 'SHARE_LINK_INVALID'}
+        '426': {description: 'CLIENT_REDACTION_CAPABILITY_REQUIRED'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+  /vaults/{vault_id}/share-links/{link_id}/revoke:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: link_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [Temporary sharing]
+      summary: Revoke a link as Vault owner
+      description: >-
+        Send an empty JSON object to skip revision matching. Revocation ends guest sessions, removes
+        unused tickets and signals active connections. Repeating it leaves the revoked revision unchanged.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ClientRedactionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RevokeRequest'}
+      responses:
+        '200':
+          description: Current link metadata
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareLink'}
+        '401': {description: 'AUTH_REQUIRED'}
+        '403': {description: 'VAULT_ROLE_REQUIRED, VAULT_READ_ONLY or DEVICE_REVOKED'}
+        '404': {description: 'Vault or resource unavailable to caller'}
+        '409': {description: 'SHARE_LINK_REVISION_CONFLICT or VAULT_DELETION_PENDING'}
+        '426': {description: 'CLIENT_REDACTION_CAPABILITY_REQUIRED'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+  /vaults/{vault_id}/share-links/{link_id}/rotate-secret:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: link_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [Temporary sharing]
+      summary: Rotate a link secret as Vault owner
+      description: >-
+        Requires a different secret and a non-revoked link. Increments secret_version and revision,
+        resets redemptions, preserves the connection count and ends existing guest sessions and tickets.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ClientRedactionMarker'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RotateRequest'}
+      responses:
+        '200':
+          description: Current link metadata
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareLink'}
+        '401': {description: 'AUTH_REQUIRED'}
+        '403': {description: 'VAULT_ROLE_REQUIRED, VAULT_READ_ONLY or DEVICE_REVOKED'}
+        '404': {description: 'Vault or resource unavailable to caller'}
+        '409': {description: 'SHARE_LINK_REVISION_CONFLICT, SHARE_LINK_NOT_EDITABLE or VAULT_DELETION_PENDING'}
+        '422': {description: 'SHARE_LINK_INVALID'}
+        '426': {description: 'CLIENT_REDACTION_CAPABILITY_REQUIRED'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+  /vaults/{vault_id}/share-links/{link_id}/activity:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: link_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Temporary sharing]
+      summary: Read link activity as Vault owner
+      description: >-
+        Returns the newest 200 sessions, 200 connections and 200 link-scoped events independently.
+        Session metadata uses a network prefix and browser family.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Link sessions, connections and audit metadata
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareActivity'}
+        '401': {description: 'AUTH_REQUIRED'}
+        '403': {description: 'VAULT_ROLE_REQUIRED or DEVICE_REVOKED'}
+        '404': {description: 'Vault or resource unavailable to caller'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+  /vaults/{vault_id}/share-links/{link_id}/guest-sessions/{guest_session_id}/terminate:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: link_id, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: guest_session_id, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      tags: [Temporary sharing]
+      summary: Terminate one guest session as Vault owner
+      description: >-
+        The session must belong to this link and Vault. Deletes unused session tickets and signals
+        active connections. A known session that already ended also returns success.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {$ref: '#/components/parameters/ClientRedactionMarker'}
+      responses:
+        '200':
+          description: Guest session terminated
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ShareGuestTerminated'}
+        '401': {description: 'AUTH_REQUIRED'}
+        '403': {description: 'VAULT_ROLE_REQUIRED, VAULT_READ_ONLY or DEVICE_REVOKED'}
+        '404': {description: 'Vault or resource unavailable to caller'}
+        '409': {description: 'VAULT_DELETION_PENDING'}
+        '426': {description: 'CLIENT_REDACTION_CAPABILITY_REQUIRED'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+  /vaults/{vault_id}/cloud-audit:
+    parameters:
+      - {name: vault_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [Temporary sharing]
+      summary: Read cloud audit metadata as Vault owner
+      description: >-
+        Returns up to 500 Vault-scoped cloud events in descending event ID order. Requires the
+        share_links capability even when reading events unrelated to a specific link.
+      security: [{bearerAuth: []}]
+      responses:
+        '200':
+          description: Vault cloud events
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CloudAudit'}
+        '401': {description: 'AUTH_REQUIRED'}
+        '403': {description: 'VAULT_ROLE_REQUIRED or DEVICE_REVOKED'}
+        '404': {description: 'Vault or resource unavailable to caller'}
+        '503': {description: 'GATEWAY_DISABLED or PG_SYNC_SCOPE_LIMITED'}
+  /guest/redeem:
+    post:
+      tags: [Temporary sharing]
+      summary: Exchange a link secret for a guest cookie
+      description: >-
+        No prior cookie is required. Atomically consumes one redemption and replaces the guest session
+        identified by any existing valid cookie. Invalid slugs, wrong tokens, revoked links and disabled
+        sharing return the same 404. More specific link errors require a verified secret. Rate limits
+        use the peer IP (default 10/minute and 60/hour, five failures/minute) and 600/minute globally.
+      security: []
+      parameters:
+        - {$ref: '#/components/parameters/GuestMarker'}
+        - {$ref: '#/components/parameters/GuestOrigin'}
+        - {$ref: '#/components/parameters/GuestFetchSite'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RedeemRequest'}
+      responses:
+        '200':
+          description: Guest view of the link and session
+          headers:
+            Set-Cookie:
+              description: __Host-atermius-guest with Max-Age bounded by session and link expiry. Path=/, Secure, HttpOnly, SameSite=Strict.
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GuestSession'}
+        '400': {description: 'GUEST_AUTH_DOMAIN'}
+        '403': {description: 'GUEST_ORIGIN_DENIED, GUEST_HEADER_REQUIRED, SHARE_LINK_NOT_YET_VALID or SHARE_LINK_SUSPENDED'}
+        '404': {description: 'SHARE_LINK_UNAVAILABLE'}
+        '410': {description: 'SHARE_LINK_EXPIRED or SHARE_LINK_EXHAUSTED'}
+        '413': {description: 'Guest request exceeds 16 KiB'}
+        '415': {description: Expected application/json (GUEST_CONTENT_TYPE if rejected by the guest guard)}
+        '422': {description: 'Invalid JSON fields'}
+        '429': {description: 'RATE_LIMITED with Retry-After'}
+        '503': {description: 'PG_SYNC_SCOPE_LIMITED'}
+  /guest/session:
+    get:
+      tags: [Temporary sharing]
+      summary: Refresh the guest session idle timer
+      description: >-
+        Requires exactly one live guest cookie bound to the requested slug and current secret version.
+        Missing, malformed or extra query fields and slug mismatches return 404. The absolute session
+        expiry does not move.
+      security: [{guestCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/GuestMarker'}
+        - {$ref: '#/components/parameters/GuestOptionalOrigin'}
+        - {$ref: '#/components/parameters/GuestFetchSite'}
+        - {name: slug, in: query, required: true, schema: {$ref: '#/components/schemas/ShareSlugInput'}}
+      responses:
+        '200':
+          description: Guest view of the link and session
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GuestSession'}
+        '400': {description: 'GUEST_AUTH_DOMAIN'}
+        '401': {description: 'GUEST_SESSION_REQUIRED or GUEST_SESSION_ENDED'}
+        '403': {description: 'GUEST_ORIGIN_DENIED, GUEST_HEADER_REQUIRED, SHARE_LINK_NOT_YET_VALID or SHARE_LINK_SUSPENDED'}
+        '404': {description: 'SHARE_LINK_UNAVAILABLE'}
+        '410': {description: 'SHARE_LINK_EXPIRED'}
+        '503': {description: 'PG_SYNC_SCOPE_LIMITED'}
+  /guest/logout:
+    post:
+      tags: [Temporary sharing]
+      summary: End the current guest session
+      description: >-
+        Send an empty JSON object. Revokes the session if found and always clears the cookie on success,
+        including when the cookie is absent or invalid.
+      security: [{}, {guestCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/GuestMarker'}
+        - {$ref: '#/components/parameters/GuestOrigin'}
+        - {$ref: '#/components/parameters/GuestFetchSite'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EmptyRequest'}
+      responses:
+        '200':
+          description: Guest cookie cleared
+          headers:
+            Set-Cookie:
+              description: Clears __Host-atermius-guest with Max-Age=0. Path=/, Secure, HttpOnly, SameSite=Strict.
+              schema: {type: string}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GuestLogout'}
+        '400': {description: 'GUEST_AUTH_DOMAIN'}
+        '403': {description: 'GUEST_ORIGIN_DENIED or GUEST_HEADER_REQUIRED'}
+        '404': {description: 'SHARE_LINK_UNAVAILABLE'}
+        '413': {description: 'Guest request exceeds 16 KiB'}
+        '415': {description: Expected application/json (GUEST_CONTENT_TYPE if rejected by the guest guard)}
+        '422': {description: 'Invalid JSON fields'}
+        '503': {description: 'PG_SYNC_SCOPE_LIMITED'}
+  /guest/connections:
+    post:
+      tags: [Temporary sharing]
+      summary: Request a one-use guest connection ticket
+      description: >-
+        The cookie, slug and target must refer to the same link. Rechecks authorization and destination
+        policy, enforces the link concurrency limit and at most two live connections per guest session,
+        and refreshes last_seen. Admission at the gateway consumes the connection budget. Ticket issuance
+        does not reserve a slot. Use the cookie and ticket at the returned WebSocket path.
+      security: [{guestCookie: []}]
+      parameters:
+        - {$ref: '#/components/parameters/GuestMarker'}
+        - {$ref: '#/components/parameters/GuestOrigin'}
+        - {$ref: '#/components/parameters/GuestFetchSite'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ConnectionRequest'}
+      responses:
+        '200':
+          description: One-use gateway ticket
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GuestTicket'}
+        '400': {description: 'GUEST_AUTH_DOMAIN'}
+        '401': {description: 'GUEST_SESSION_REQUIRED or GUEST_SESSION_ENDED'}
+        '403': {description: 'GUEST_ORIGIN_DENIED, GUEST_HEADER_REQUIRED, SHARE_LINK_NOT_YET_VALID or SHARE_LINK_SUSPENDED, SHARE_ACCESS_REVOKED or TARGET_DENIED'}
+        '404': {description: 'SHARE_LINK_UNAVAILABLE'}
+        '409': {description: 'CAPSULE_STALE'}
+        '410': {description: 'SHARE_LINK_EXPIRED or SHARE_LINK_EXHAUSTED'}
+        '413': {description: 'Guest request exceeds 16 KiB'}
+        '415': {description: Expected application/json (GUEST_CONTENT_TYPE if rejected by the guest guard)}
+        '422': {description: 'Invalid JSON fields'}
+        '429': {description: 'SHARE_CONCURRENCY_LIMIT or RATE_LIMITED (20 ticket requests per guest session per minute, with Retry-After)'}
+        '502': {description: 'TARGET_RESOLUTION_FAILED'}
+        '503': {description: 'PG_SYNC_SCOPE_LIMITED'}
   /orgs:
     get:
       summary: List the caller's organizations
@@ -5686,6 +6214,374 @@ paths:
         '503': {description: ORGANIZATIONS_DISABLED}
 components:
   schemas:
+    ShareGatewayKeys:
+      type: object
+      required: [keys]
+      properties:
+        keys:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: object
+            required: [key_id, public_key, signed_payload, signature, state]
+            properties:
+              key_id: {type: string, format: uuid}
+              public_key: {type: string, description: 32-byte crypto_box public key in unpadded base64url}
+              signed_payload:
+                type: string
+                description: >-
+                  JCS JSON text containing format atermius-share-gateway-key-v1, instance_id,
+                  key_id, public_key and created_at.
+              signature: {type: string, description: Ed25519 signature in unpadded base64url}
+              state: {type: string, const: active}
+    ShareProtocol:
+      type: string
+      enum: [ssh, rdp, vnc]
+      description: VNC requires the share_gateway_vnc capability.
+    CapsuleHeader:
+      type: object
+      additionalProperties: false
+      required: [format, vault_id, host_record_id, host_revision_id, gateway_key_id, protocol, target_host, target_port, sealed_sha256, sealer_user_id, sealer_device_id, created_at, signature]
+      properties:
+        format: {type: string, const: atermius-gateway-capsule-v1}
+        vault_id: {type: string, format: uuid}
+        host_record_id: {type: string, format: uuid}
+        host_revision_id: {type: string, format: uuid}
+        gateway_key_id: {type: string, format: uuid}
+        protocol: {$ref: '#/components/schemas/ShareProtocol'}
+        target_host: {type: string, maxLength: 254, description: IP literal or ASCII DNS name with optional final root dot}
+        target_port: {type: integer, minimum: 1, maximum: 65535}
+        host_identity:
+          type: [string, 'null']
+          description: >-
+            SSH requires SHA256: followed by the 32-byte host key digest in standard unpadded base64.
+            RDP requires a 64-hex-digit SHA-256 certificate digest. Omit or send null for VNC.
+        sealed_sha256: {type: string, pattern: '^[A-Za-z0-9_-]{43}$', description: SHA-256 of decoded sealed bytes in unpadded base64url}
+        sealer_user_id: {type: string, format: uuid}
+        sealer_device_id: {type: string, format: uuid}
+        created_at: {type: string, format: date-time, maxLength: 40}
+        signature:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{86}$'
+          description: >-
+            Unpadded base64url Ed25519 device signature over the JCS header with signature removed.
+            Include host_identity as null in the signed bytes when omitted.
+    PutCapsuleRequest:
+      type: object
+      additionalProperties: false
+      required: [header, sealed]
+      properties:
+        header: {$ref: '#/components/schemas/CapsuleHeader'}
+        sealed:
+          type: string
+          minLength: 86
+          maxLength: 409600
+          pattern: '^[A-Za-z0-9_-]+$'
+          description: >-
+            Unpadded base64url crypto_box sealed box (64–307200 bytes) containing JSON with format
+            atermius-gateway-capsule-inner-v1, record_kind host and matching vault_id, host_record_id,
+            host_revision_id, gateway_key_id, protocol, target_host, target_port and host_identity.
+            Include ssh_host_key_algorithm for SSH. Optional rdp_security accepts nla or tls.
+            Keep username, password, private_key and passphrase inside the sealed box.
+        expected_revision:
+          type: [integer, 'null']
+          format: int64
+          description: Compared only when a capsule already exists and a non-null revision is supplied.
+    ShareCapsule:
+      type: object
+      required: [capsule_id, host_record_id, host_revision_id, protocol, revision, status]
+      properties:
+        capsule_id: {type: string, format: uuid}
+        host_record_id: {type: string, format: uuid}
+        host_revision_id: {type: string, format: uuid}
+        protocol: {$ref: '#/components/schemas/ShareProtocol'}
+        revision: {type: integer, minimum: 1}
+        status: {type: string, enum: [active, revoked, stale_gateway_key, stale_host_revision, host_deleted, sealer_authority_lost]}
+    ShareCapsules:
+      type: object
+      required: [capsules]
+      properties:
+        capsules: {type: array, items: {$ref: '#/components/schemas/ShareCapsule'}}
+    ShareCapsuleDeleted:
+      type: object
+      required: [deleted]
+      properties:
+        deleted: {type: boolean, const: true}
+    ShareSlugInput:
+      type: string
+      maxLength: 192
+      description: >-
+        At most 192 UTF-8 bytes. After NFKC normalization and lowercasing, use 3–48 ASCII
+        letters or digits with optional single interior hyphens. Reserved names are rejected.
+    ShareSlug:
+      type: string
+      minLength: 3
+      maxLength: 48
+      pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+    ShareSlugAvailability:
+      type: object
+      required: [slug, available]
+      properties:
+        slug: {$ref: '#/components/schemas/ShareSlug'}
+        available: {type: boolean}
+    ShareToken:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{43}$'
+      description: Canonical unpadded base64url encoding of 32 random bytes.
+    ShareDisplayEnvelope:
+      type: string
+      minLength: 1
+      maxLength: 12288
+      pattern: '^[A-Za-z0-9_.-]+$'
+      description: Opaque encrypted display metadata returned to owners and redeemed guests.
+    TargetRequest:
+      type: object
+      additionalProperties: false
+      required: [target_id, host_record_id]
+      properties:
+        target_id: {type: string, format: uuid}
+        host_record_id: {type: string, format: uuid}
+    CreateLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [link_id, redeem_token, display_envelope, targets]
+      properties:
+        link_id: {type: string, format: uuid, description: Client-generated canonical lowercase UUID}
+        slug:
+          anyOf: [{$ref: '#/components/schemas/ShareSlugInput'}, {type: 'null'}]
+          description: Omit or send null for a random 12-character slug.
+        redeem_token: {$ref: '#/components/schemas/ShareToken'}
+        display_envelope: {$ref: '#/components/schemas/ShareDisplayEnvelope'}
+        valid_from:
+          type: [string, 'null']
+          format: date-time
+          maxLength: 40
+          description: Defaults to now. From 60 seconds before creation through 365 days from now.
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+          maxLength: 40
+          description: >-
+            Must be after both valid_from and now. Defaults to 24 hours after the later of the two.
+            ATERMIUS_SHARE_MAX_LINK_LIFETIME_SECONDS caps expiry relative to creation (default 30 days,
+            hard maximum 90 days).
+        max_redemptions: {type: [integer, 'null'], minimum: 1, maximum: 1000, default: 1, description: Explicit null means unlimited}
+        max_connections: {type: [integer, 'null'], minimum: 1, maximum: 100000, default: null, description: Null means unlimited}
+        max_concurrent: {type: [integer, 'null'], minimum: 1, maximum: 10, default: 1}
+        session_lifetime_seconds: {type: [integer, 'null'], minimum: 300, maximum: 43200, default: 7200}
+        clipboard_to_remote: {type: boolean, default: false}
+        clipboard_from_remote: {type: boolean, default: false}
+        view_only: {type: boolean, default: false}
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 8
+          description: All target and Host record IDs must be distinct canonical lowercase UUIDs across both fields.
+          items: {$ref: '#/components/schemas/TargetRequest'}
+    UpdateLinkRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_revision]
+      description: Omitted fields are preserved. Null clears either total limit and leaves other settings unchanged.
+      properties:
+        expected_revision: {type: integer, format: int64}
+        state: {type: [string, 'null'], enum: [active, paused, null]}
+        valid_from: {type: [string, 'null'], format: date-time, maxLength: 40}
+        expires_at: {type: [string, 'null'], format: date-time, maxLength: 40}
+        max_redemptions: {type: [integer, 'null'], minimum: 1, maximum: 1000}
+        max_connections: {type: [integer, 'null'], minimum: 1, maximum: 100000}
+        max_concurrent: {type: [integer, 'null'], minimum: 1, maximum: 10}
+        clipboard_to_remote: {type: [boolean, 'null']}
+        clipboard_from_remote: {type: [boolean, 'null']}
+        view_only: {type: [boolean, 'null']}
+    RotateRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_revision, redeem_token, display_envelope]
+      properties:
+        expected_revision: {type: integer, format: int64}
+        redeem_token: {$ref: '#/components/schemas/ShareToken'}
+        display_envelope: {$ref: '#/components/schemas/ShareDisplayEnvelope'}
+    RevokeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expected_revision: {type: [integer, 'null'], format: int64}
+    SharePermissions:
+      type: object
+      required: [clipboard_to_remote, clipboard_from_remote, view_only]
+      properties:
+        clipboard_to_remote: {type: boolean}
+        clipboard_from_remote: {type: boolean}
+        view_only: {type: boolean}
+    ShareLink:
+      type: object
+      required: [link_id, vault_id, slug, slug_custom, path, status, suspend_reason, valid_from, expires_at, max_redemptions, redemptions, max_connections, connections, max_concurrent, session_lifetime_seconds, permissions, secret_version, revision, created_at, active_sessions, active_connections, display_envelope, targets]
+      properties:
+        link_id: {type: string, format: uuid}
+        vault_id: {type: string, format: uuid}
+        slug: {$ref: '#/components/schemas/ShareSlug'}
+        slug_custom: {type: boolean}
+        path: {type: string, pattern: '^/s/[a-z0-9-]+$'}
+        status: {type: string, enum: [active, not_yet_valid, expired, paused, suspended, revoked]}
+        suspend_reason: {type: [string, 'null']}
+        valid_from: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+        max_redemptions: {type: [integer, 'null'], minimum: 1, maximum: 1000}
+        redemptions: {type: integer, minimum: 0}
+        max_connections: {type: [integer, 'null'], minimum: 1, maximum: 100000}
+        connections: {type: integer, minimum: 0}
+        max_concurrent: {type: integer, minimum: 1, maximum: 10}
+        session_lifetime_seconds: {type: integer, minimum: 300, maximum: 43200}
+        permissions: {$ref: '#/components/schemas/SharePermissions'}
+        secret_version: {type: integer, minimum: 1}
+        revision: {type: integer, minimum: 1}
+        created_at: {type: string, format: date-time}
+        active_sessions: {type: integer, minimum: 0, description: Unrevoked sessions before absolute expiry}
+        active_connections: {type: integer, minimum: 0, description: Open connections with a heartbeat in the last minute}
+        display_envelope: {$ref: '#/components/schemas/ShareDisplayEnvelope'}
+        targets:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            required: [target_id, host_record_id, protocol, status]
+            properties:
+              target_id: {type: string, format: uuid}
+              host_record_id: {type: string, format: uuid}
+              protocol: {$ref: '#/components/schemas/ShareProtocol'}
+              status: {type: string, enum: [ready, stale_host_revision, host_deleted, stale_gateway_key, revoked, sealer_authority_lost]}
+    ShareLinks:
+      type: object
+      required: [links]
+      properties:
+        links: {type: array, maxItems: 500, items: {$ref: '#/components/schemas/ShareLink'}}
+    ShareActivity:
+      type: object
+      required: [sessions, connections, events]
+      properties:
+        sessions:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [guest_session_id, created_at, expires_at, last_seen_at, ended_at, end_reason, active, ip_prefix, ua_family, live_connections]
+            properties:
+              guest_session_id: {type: string, format: uuid}
+              created_at: {type: string, format: date-time}
+              expires_at: {type: string, format: date-time}
+              last_seen_at: {type: string, format: date-time}
+              ended_at: {type: [string, 'null'], format: date-time}
+              end_reason: {type: [string, 'null']}
+              active: {type: boolean, description: Unrevoked and before absolute expiry. Idle timeout is checked separately on use.}
+              ip_prefix: {type: [string, 'null'], description: IPv4 /24 or IPv6 /48}
+              ua_family: {type: [string, 'null']}
+              live_connections: {type: integer, minimum: 0}
+        connections:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [connection_id, guest_session_id, target_id, protocol, started_at, ended_at, end_reason, bytes_to_guest, bytes_from_guest]
+            properties:
+              connection_id: {type: string, format: uuid}
+              guest_session_id: {type: string, format: uuid}
+              target_id: {type: string, format: uuid}
+              protocol: {$ref: '#/components/schemas/ShareProtocol'}
+              started_at: {type: string, format: date-time}
+              ended_at: {type: [string, 'null'], format: date-time}
+              end_reason: {type: [string, 'null']}
+              bytes_to_guest: {type: integer, format: int64, minimum: 0}
+              bytes_from_guest: {type: integer, format: int64, minimum: 0}
+        events: {type: array, maxItems: 200, items: {$ref: '#/components/schemas/ShareActivityEvent'}}
+    ShareActivityEvent:
+      type: object
+      required: [event_id, action, result, detail, guest_session_id, connection_id, occurred_at]
+      properties:
+        event_id: {type: integer, format: int64}
+        action: {type: string}
+        result: {type: string}
+        detail: {type: [string, 'null']}
+        guest_session_id: {type: [string, 'null'], format: uuid}
+        connection_id: {type: [string, 'null'], format: uuid}
+        occurred_at: {type: string, format: date-time}
+    CloudAudit:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          maxItems: 500
+          items:
+            allOf:
+              - {$ref: '#/components/schemas/ShareActivityEvent'}
+              - type: object
+                required: [link_id, actor_user_id]
+                properties:
+                  link_id: {type: [string, 'null'], format: uuid}
+                  actor_user_id: {type: [string, 'null'], format: uuid}
+    ShareGuestTerminated:
+      type: object
+      required: [terminated]
+      properties:
+        terminated: {type: boolean, const: true}
+    RedeemRequest:
+      type: object
+      additionalProperties: false
+      required: [slug, redeem_token]
+      properties:
+        slug: {$ref: '#/components/schemas/ShareSlugInput'}
+        redeem_token: {$ref: '#/components/schemas/ShareToken'}
+    GuestSession:
+      type: object
+      additionalProperties: false
+      required: [link_id, slug, secret_version, display_envelope, valid_from, expires_at, session_expires_at, idle_timeout_seconds, permissions, max_concurrent, targets]
+      properties:
+        link_id: {type: string, format: uuid}
+        slug: {$ref: '#/components/schemas/ShareSlug'}
+        secret_version: {type: integer, minimum: 1}
+        display_envelope: {$ref: '#/components/schemas/ShareDisplayEnvelope'}
+        valid_from: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time, description: Link expiry}
+        session_expires_at: {type: string, format: date-time, description: Earlier of link expiry and redemption time plus session lifetime}
+        idle_timeout_seconds: {type: integer, const: 900}
+        permissions: {$ref: '#/components/schemas/SharePermissions'}
+        max_concurrent: {type: integer, minimum: 1, maximum: 10}
+        targets:
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [target_id, protocol, available]
+            properties:
+              target_id: {type: string, format: uuid}
+              protocol: {$ref: '#/components/schemas/ShareProtocol'}
+              available: {type: boolean, description: Capsule readiness only. Connection policy is rechecked at use.}
+    EmptyRequest:
+      type: object
+      additionalProperties: false
+    GuestLogout:
+      type: object
+      required: [ended]
+      properties:
+        ended: {type: boolean, const: true}
+    ConnectionRequest:
+      type: object
+      additionalProperties: false
+      required: [slug, target_id]
+      properties:
+        slug: {$ref: '#/components/schemas/ShareSlugInput'}
+        target_id: {type: string, format: uuid, description: Canonical lowercase target UUID from the guest view}
+    GuestTicket:
+      type: object
+      additionalProperties: false
+      required: [ticket, expires_at, connect_path]
+      properties:
+        ticket: {$ref: '#/components/schemas/ShareToken'}
+        expires_at: {type: string, format: date-time, description: At most 30 seconds and capped by link and session expiry}
+        connect_path: {type: string, const: /gateway/v1/connect}
     OrgRole:
       type: string
       enum: [owner, admin, editor, member, viewer]
@@ -6990,7 +7886,7 @@ components:
           type: array
           uniqueItems: true
           items: {type: string, enum: [maintenance, backup, restore, backup_status, backup_replication, backup_schedule, restore_replica, restore_stage_discard]}
-          description: Runtime capabilities. PostgreSQL advertises backup_status after the shared jobs ledger is ready, backup/restore only when their operator settings and tools are ready, and does not support replication, schedules, replica restore or stage discard.
+          description: Runtime capabilities. PostgreSQL reports backup_status, backup_replication and backup_schedule when its shared schema is ready. Check each action independently before offering it.
     AdminJobReceipt:
       type: object
       additionalProperties: false
@@ -7396,7 +8292,8 @@ components:
           uniqueItems: true
           items:
             type: string
-            enum: [ciphertext_sync, instance_signing_key, instance_key_transitions, snapshots, revision_history, conflict_history, encrypted_objects, signed_membership, device_capability_reports, notifications, relay, web_static, credential_visibility, server_desktop, remote_access, remote_access_server_desktop, organizations, organizations_v2, instance_roles_v1, membership_roles_v2, account_email_v1]
+            description: Recognized capability names. Ignore unknown values from newer servers.
+            examples: [account_email_v1, admin_org_invitations_v1, admin_org_members_v1, audit_newest_first, ciphertext_sync, cloud_ssh, cloud_ssh_join_v1, conflict_history, credential_visibility, desktop_audio_v1, device_activity, device_capability_reports, device_redaction_capability_reports, encrypted_objects, host_activity_v1, instance_key_transitions, instance_roles_v1, instance_signing_key, membership_roles_v2, notifications, organizations, organizations_v2, password_device_enrollment, postgres_sync_core_restricted, refresh_retry_v1, relay, remote_access, remote_access_server_desktop, revision_history, server_desktop, share_gateway_rdp, share_gateway_ssh, share_gateway_vnc, share_links, signed_membership, snapshots, terminal_collaboration, terminal_join_v1, vault_create_device_envelopes, web_static, workspace_agent_admin_v1]
         credential_visibility_default:
           $ref: '#/components/schemas/CredentialVisibilityMode'
           description: Present only with the credential_visibility capability (SQLite runtime); the mode new accounts receive unless their invitation names one. Clients show the admin_visible notice before registration.
@@ -8024,6 +8921,28 @@ components:
               author_signing_public_key: {type: [string, 'null'], description: Ed25519 key of the authoring device, from the device row or the Vault-scoped device archive for a purged author; null only if neither exists.}
         next_after: {type: [string, 'null'], format: uuid}
   parameters:
+    GuestMarker:
+      name: X-Atermius-Guest
+      in: header
+      required: true
+      schema: {type: string, const: v1}
+    GuestOrigin:
+      name: Origin
+      in: header
+      required: true
+      description: Exactly one Origin matching ATERMIUS_PUBLIC_ORIGIN.
+      schema: {type: string}
+    GuestOptionalOrigin:
+      name: Origin
+      in: header
+      required: false
+      description: If present, exactly one Origin matching ATERMIUS_PUBLIC_ORIGIN.
+      schema: {type: string}
+    GuestFetchSite:
+      name: Sec-Fetch-Site
+      in: header
+      required: false
+      schema: {type: string, enum: [same-origin, none]}
     OrgId:
       {name: org_id, in: path, required: true, schema: {type: string, format: uuid}}
     OrgUserId:
@@ -8063,5 +8982,10 @@ components:
       description: Page size. Omitted means 500; values outside 1..500 return INVALID_LIMIT.
       schema: {type: integer, minimum: 1, maximum: 500, default: 500}
   securitySchemes:
+    guestCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-atermius-guest
+      description: One canonical 32-byte unpadded base64url guest token. Duplicate guest cookies are treated as absent.
     bearerAuth: {type: http, scheme: bearer}
     cliBearerAuth: {type: http, scheme: bearer}

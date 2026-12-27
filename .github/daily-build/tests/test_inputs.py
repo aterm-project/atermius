@@ -26,6 +26,8 @@ gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
 
 ALL = {"android", "desktop", "ios", "web"}
+SHARED = ALL | {"client"}
+UNIT_CHECKS = {"client", "mcp-linux", "workspace-agent"}
 NATIVE = {"android", "desktop", "ios"}
 NONE: set[str] = set()
 
@@ -91,16 +93,45 @@ DAILY = {
     ".github/daily-build/publish.sh": NONE,
     ".github/daily-build/inputs/android.txt": NONE,  # the rules enter the fingerprint in canonical form
     ".github/workflows/checks-android.yml": NONE,
+    **{f".github/workflows/checks-{name}.yml": NONE for name in UNIT_CHECKS},
+    ".github/checks/client.sh": NONE,
+    ".github/checks/mcp-linux.sh": NONE,
+    "tools/atermius-mcp-linux/team.go": NONE,
+    "workspace-agent/src/main.rs": NONE,
+    "protocol/test-vectors/vault-creation-v1.json": NONE,
     ".github/workflows/release-android.yml": NONE,
 }
 
 CHECKS = {
-    "apps/client/lib/main.dart": ALL,
+    "apps/client/lib/main.dart": SHARED,
+    "apps/client/lib/remote_access/egress/source_router.dart": SHARED,
+    "apps/client/test/remote_access/core/controller_test.dart": SHARED,
+    "apps/client/test/terminal_join_service_test.dart": SHARED,
+    "apps/client/test/offline_host_directory_cache_test.dart": SHARED,
+    "apps/client/test/cloud_host_writeback_test.dart": SHARED,
+    "apps/client/test/mcp_file_changes_test.dart": SHARED,
     "apps/client/test/desktop_protocol_test.dart": ALL,
-    "apps/client/pubspec.lock": ALL,
-    "packages/xterm/lib/xterm.dart": ALL,
-    "tools/install_flutter_linux.sh": ALL,
+    "apps/client/pubspec.lock": SHARED,
+    "packages/xterm/lib/xterm.dart": SHARED,
+    "tools/install_flutter_linux.sh": SHARED,
     "protocol/test-vectors/share-gateway-v1.json": ALL | {"server"},
+    "protocol/test-vectors/remote-access-v1.json": SHARED | {"server", "mcp-linux"},
+    "protocol/test-vectors/vault-creation-v1.json": SHARED | {"server", "mcp-linux"},
+    "protocol/sync-fixtures/record-envelope-v1.json": ALL | {"server", "mcp-linux"},
+    "tools/atermius-mcp-linux/go.sum": {"mcp-linux"},
+    "tools/atermius-mcp-linux/team.go": {"mcp-linux"},
+    "tools/atermius-mcp-linux/headless/rdp_worker.py": {"mcp-linux"},
+    "tools/atermius-mcp-linux/sshcore/sftp_changes_test.go": {"mcp-linux"},
+    "tools/atermius-mcp-linux/README.md": NONE,
+    "workspace-agent/build.rs": {"workspace-agent"},
+    "workspace-agent/Cargo.lock": {"workspace-agent"},
+    "workspace-agent/src/admin.rs": {"workspace-agent"},
+    "workspace-agent/proto/workspace.proto": {"workspace-agent"},
+    "workspace-agent/admin-protocol/src/lib.rs": {"workspace-agent", "server"},
+    "workspace-agent/README.md": NONE,
+    ".github/checks/client.sh": {"client", "ci"},
+    ".github/checks/mcp-linux.sh": {"mcp-linux", "ci"},
+    **{f".github/workflows/checks-{name}.yml": {name, "ci"} for name in UNIT_CHECKS},
     "apps/client/android/app/build.gradle.kts": {"android"},
     "apps/client/ios/Runner/Info.plist": {"ios", "ios-compile"},
     "apps/client/windows/runner/main.cpp": {"desktop"},
@@ -171,7 +202,43 @@ class CheckPathFilterTests(unittest.TestCase):
             self.filters[path.stem.removeprefix("checks-")] = on["push"]["paths"]
 
     def test_check_workflows(self):
-        self.assertEqual(sorted(self.filters), sorted(ALL | {"server", "ci", "ios-compile"}))
+        self.assertEqual(set(self.filters), ALL | UNIT_CHECKS | {"server", "ci", "ios-compile"})
+
+    def test_unit_checks_only_run_on_main_push_pr_or_dispatch(self):
+        for name in UNIT_CHECKS:
+            path = WORKFLOWS / f"checks-{name}.yml"
+            doc = yaml.safe_load(path.read_text())
+            on = doc.get("on", doc.get(True))
+            with self.subTest(name=name):
+                self.assertEqual(set(on), {"push", "pull_request", "workflow_dispatch"})
+                self.assertEqual(on["push"], {"branches": ["main"], "paths": on["pull_request"]["paths"]})
+
+    def test_shared_flutter_tests_trigger_once(self):
+        # The shared list contains files and directories. Existing platform
+        # commands also use globs, and Chrome runs are a separate target.
+        client = TOOLS.parents[1] / "apps/client"
+        script = (TOOLS.parent / "checks/client.sh").read_text()
+        shared = set()
+        for arg in script.split():
+            if not arg.startswith("test/"):
+                continue
+            path = client / arg
+            files = list(path.rglob("*_test.dart")) if path.is_dir() else [path]
+            self.assertTrue(files, arg)
+            for file in files:
+                relative = file.relative_to(client).as_posix()
+                self.assertTrue(file.is_file(), relative)
+                self.assertNotIn(relative, shared)
+                self.assertTrue(github_paths_match(self.filters["client"], f"apps/client/{relative}"), relative)
+                shared.add(relative)
+        self.assertTrue(shared)
+        for platform in ALL:
+            workflow = (WORKFLOWS / f"checks-{platform}.yml").read_text()
+            for line in workflow.splitlines():
+                if "flutter test" in line and "--platform chrome" not in line:
+                    args = [arg for arg in line.split() if arg.startswith("test/")]
+                    duplicates = {path for path in shared if github_paths_match(args, path)}
+                    self.assertFalse(duplicates, (platform, duplicates))
 
     def test_paths_run_exactly_their_checks(self):
         for path, expected in CHECKS.items():

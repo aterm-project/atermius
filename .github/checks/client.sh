@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Shared Flutter VM tests. Keep loopback servers, socat and device acceptance
+# out of this list, and leave tests already run by a platform to that workflow.
+set -euo pipefail
+cd "$(dirname "$0")/../../apps/client"
+
+unset RA_WRITE_VECTORS
+tests=(
+  test/remote_access/attach/app_controller_attach_test.dart
+  test/remote_access/attach/attach_link_test.dart
+  test/remote_access/attach/desktop_attach_test.dart
+  test/remote_access/attach/desktop_frame_codec_test.dart
+  test/remote_access/attach/remote_host_opened_notice_test.dart
+  test/remote_access/attach/session_reporter_test.dart
+  test/remote_access/attach/spawn_console_handler_test.dart
+  test/remote_access/attach/spawn_session_app_test.dart
+  test/remote_access/attach/spawn_session_handler_test.dart
+  test/remote_access/attach/terminal_attach_client_test.dart
+  test/remote_access/attach/terminal_attach_handler_test.dart
+  test/remote_access/attach/view_only_indicator_test.dart
+  test/remote_access/core
+  test/remote_access/crypto
+  test/remote_access/pin
+  test/remote_access/egress/egress_floor_test.dart
+  test/remote_access/egress/remote_egress_socket_test.dart
+  test/remote_access/egress/server_source_ack_test.dart
+  test/remote_access/egress/source_router_test.dart
+  test/remote_access_pin_dialogs_test.dart
+  test/remote_access_settings_test.dart
+
+  test/terminal_join_service_test.dart
+  test/terminal_collaboration_controller_test.dart
+  test/terminal_collaboration_crypto_test.dart
+
+  test/offline_host_directory_cache_test.dart
+  test/sync_repository_directory_test.dart
+  test/sync_repository_offline_test.dart
+  test/sync_outbox_recovery_test.dart
+  test/sync_read_transport_exception_test.dart
+  test/auto_sync_test.dart
+  test/session_startup_restore_test.dart
+  test/session_reconnect_cloud_widget_test.dart
+  test/app_controller_session_race_test.dart
+  test/home_all_vaults_test.dart
+  test/cloud_remembered_unlock_test.dart
+
+  test/cloud_host_writeback_test.dart
+  test/host_operating_system_test.dart
+  test/host_operating_system_persistence_test.dart
+  test/rdp_certificate_persistence_test.dart
+
+  test/mcp_ssh_run_test.dart
+  test/mcp_file_changes_test.dart
+  test/mcp_concurrency_test.dart
+  test/mcp_docs_test.dart
+  test/remote_devices_mcp_test.dart
+  test/vault_creation_interop_test.dart
+)
+exec flutter test --no-pub --concurrency=2 --reporter=expanded "${tests[@]}"

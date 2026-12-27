@@ -14,6 +14,7 @@ mod cli_device_login;
 mod cloud;
 mod cloud_orgs;
 mod cloud_orgs_admin;
+mod cloud_routes;
 #[cfg(test)]
 mod cloud_tests;
 mod collaboration;
@@ -33,6 +34,7 @@ mod device_activity;
 mod device_capabilities;
 mod error;
 mod instance_identity;
+mod instance_capabilities;
 mod maintenance_repository;
 mod mfa;
 mod mfa_key_rotation;
@@ -107,13 +109,13 @@ mod pg_account_deletion;
 // Client-encrypted PostgreSQL account Recovery lifecycle.
 mod pg_account_recovery;
 mod pg_recovery_context;
-// Shared PostgreSQL SSH Relay tickets, policy, access groups, and connection leases.
 mod pg_record_purge;
 mod pg_record_redaction;
 // Bounded automatic tombstone purge scanner, invoked by Maintenance only for
 // records with explicit per-tombstone Vault Owner consent.
 mod pg_record_auto_purge_scan;
 mod pg_redaction_capabilities;
+// Shared PostgreSQL SSH Relay tickets and connection leases.
 mod pg_relay;
 mod pg_sync_policy;
 mod record_purge;
@@ -157,6 +159,8 @@ mod relay;
 mod remote_access;
 // Remote access data plane: links, frame pump and the desktop bridge.
 mod remote_link;
+#[cfg(test)]
+mod vault_creation_interop_tests;
 mod vault_managers;
 #[cfg(test)]
 mod vault_managers_tests;
@@ -1660,6 +1664,7 @@ pub async fn router(state: AppState) -> Router {
         )
         .route("/remote/v1/link", get(remote_link::connect))
         .route("/remote/v1/desktop", get(remote_link::connect_desktop))
+        .route("/api/v1/relay/tickets", post(relay::create_ticket))
         .route("/api/v1/audit", get(audit::list_audit))
         .fallback(spa_fallback);
     if state.pg_sync_only {
@@ -1667,17 +1672,15 @@ pub async fn router(state: AppState) -> Router {
             .route(
                 "/api/v1/admin/sync-policy",
                 get(pg_sync_policy::get_admin_policy).put(pg_sync_policy::update_admin_policy),
-            )
-            .route("/api/v1/relay/tickets", post(relay::create_ticket));
+            );
     } else {
-        app = cloud_routes(app);
+        app = cloud_routes::register(app);
         app = credential_visibility::routes(app);
         app = app
             .route(
                 "/api/v1/admin/sync-policy",
                 get(sync_policy::get_admin_policy).put(sync_policy::update_admin_policy),
-            )
-            .route("/api/v1/relay/tickets", post(relay::create_ticket));
+            );
     }
     let mut app = app.with_state::<()>(state.clone());
     app = app.layer(RequestBodyLimitLayer::new(state.config.max_request_bytes));
@@ -1711,82 +1714,6 @@ pub async fn router(state: AppState) -> Router {
     )
     .layer(middleware::from_fn(apply_response_security_headers))
     .layer(middleware::from_fn(request_id_context))
-}
-
-/// Cloud collaboration routes. Registered only for the SQLite runtime; in the
-/// PostgreSQL sync-core runtime they do not exist (and the scope guard keeps
-/// returning PG_SYNC_SCOPE_LIMITED), so no partial sharing path is exposed.
-fn cloud_routes(app: Router<AppState>) -> Router<AppState> {
-    let guest_body_limit = RequestBodyLimitLayer::new(16 * 1024);
-    app.route("/api/v1/vaults/{vault_id}/cloud-ssh", get(cloud_ssh::list).post(cloud_ssh::start))
-        .route("/api/v1/vaults/{vault_id}/cloud-ssh/probe", post(cloud_ssh::probe))
-        .route("/api/v1/vaults/{vault_id}/cloud-ssh/{session_id}", delete(cloud_ssh::stop))
-        .route("/api/v1/vaults/{vault_id}/cloud-ssh/{session_id}/ticket", post(cloud_ssh::ticket))
-        .route("/cloud-ssh/v1/connect", get(cloud_ssh::connect))
-        .route("/api/v1/vaults/{vault_id}/cloud-ssh/joinable", get(cloud_ssh::joinable))
-        .route("/api/v1/vaults/{vault_id}/cloud-ssh/{session_id}/join-requests", post(cloud_ssh::request_join))
-        .route("/api/v1/vaults/{vault_id}/cloud-ssh/{session_id}/join-requests/{request_id}", get(cloud_ssh::join_status).delete(cloud_ssh::withdraw_join))
-        .route("/api/v1/vaults/{vault_id}/host-activity", get(host_activity::get).put(host_activity::put))
-        .route("/api/v1/vaults/{vault_id}/hosts/{host_id}/maintenance", put(host_activity::set_maintenance).delete(host_activity::clear_maintenance))
-        .route("/api/v1/share-gateway/keys", get(share_gateway::keys))
-        .route(
-            "/api/v1/vaults/{vault_id}/share-capsules",
-            get(share_gateway::list_capsules),
-        )
-        .route(
-            "/api/v1/vaults/{vault_id}/hosts/{host_id}/gateway-capsule",
-            put(share_gateway::put_capsule).delete(share_gateway::delete_capsule),
-        )
-        .route("/api/v1/share-links", get(share_links::list_my_links))
-        .route(
-            "/api/v1/share-slugs/{slug}/availability",
-            get(share_links::slug_availability),
-        )
-        .route(
-            "/api/v1/vaults/{vault_id}/share-links",
-            get(share_links::list_links).post(share_links::create_link),
-        )
-        .route(
-            "/api/v1/vaults/{vault_id}/share-links/{link_id}",
-            get(share_links::get_link).put(share_links::update_link),
-        )
-        .route(
-            "/api/v1/vaults/{vault_id}/share-links/{link_id}/revoke",
-            post(share_links::revoke_link),
-        )
-        .route(
-            "/api/v1/vaults/{vault_id}/share-links/{link_id}/rotate-secret",
-            post(share_links::rotate_secret),
-        )
-        .route(
-            "/api/v1/vaults/{vault_id}/share-links/{link_id}/activity",
-            get(share_links::activity),
-        )
-        .route(
-            "/api/v1/vaults/{vault_id}/share-links/{link_id}/guest-sessions/{guest_session_id}/terminate",
-            post(share_links::terminate_guest_session),
-        )
-        .route(
-            "/api/v1/vaults/{vault_id}/cloud-audit",
-            get(share_links::vault_audit),
-        )
-        .route(
-            "/api/v1/guest/redeem",
-            post(share_guest::redeem).route_layer(guest_body_limit.clone()),
-        )
-        .route("/api/v1/guest/session", get(share_guest::session))
-        .route(
-            "/api/v1/guest/logout",
-            post(share_guest::logout).route_layer(guest_body_limit.clone()),
-        )
-        .route(
-            "/api/v1/guest/connections",
-            post(share_guest::create_connection).route_layer(guest_body_limit),
-        )
-        .route("/gateway/v1/connect", get(share_guest::connect))
-        .merge(cloud_orgs::routes())
-        .merge(account_names::routes())
-        .merge(instance_roles::routes())
 }
 
 async fn guard_pg_sync_scope(
@@ -2824,10 +2751,8 @@ async fn serve_with_runtime_lock(
         );
     }
     if state.pg_sync_only {
-        // PG backup creation and replication use shared PostgreSQL job/outbox
-        // state. Validate the provider settings and private credentials here;
-        // replica restore remains disabled until its source/download path is
-        // moved off the SQLite sidecar as well.
+        // Backup and replica restore use the shared PostgreSQL job/outbox
+        // state. Validate node-local provider settings before serving.
         backup_replication::validate_startup_configuration(&state.config)?;
         // The PG sync-core runtime intentionally does not start SQLite admin,
         // backup, or collaboration workers. PostgreSQL object reservations
@@ -3130,110 +3055,7 @@ async fn instance_info(
         protocol_version: 1,
         setup_required,
         restore_retention_days: state.config.record_restore_retention_days,
-        capabilities: {
-            let mut c = if state.pg_sync_only {
-                vec![
-                    "ciphertext_sync",
-                    "instance_signing_key",
-                    "instance_key_transitions",
-                    "snapshots",
-                    "revision_history",
-                    "conflict_history",
-                    "encrypted_objects",
-                    "signed_membership",
-                    "device_redaction_capability_reports",
-                    "postgres_sync_core_restricted",
-                ]
-            } else {
-                vec![
-                    "ciphertext_sync",
-                    "instance_signing_key",
-                    "instance_key_transitions",
-                    "snapshots",
-                    "revision_history",
-                    "conflict_history",
-                    "encrypted_objects",
-                    "signed_membership",
-                    "device_capability_reports",
-                    "device_redaction_capability_reports",
-                ]
-            };
-            c.push("refresh_retry_v1");
-            c.push("password_device_enrollment");
-            c.push("device_activity");
-            c.push("workspace_agent_admin_v1");
-            if !state.pg_sync_only && relay::relay_available(&state) {
-                c.push("relay");
-                if state.config.guacd_address.is_some() {
-                    c.push("server_desktop");
-                }
-            }
-            // The DesktopHello of this server accepts `audio` (desktop.rs);
-            // an older server refuses unknown fields.
-            if !state.pg_sync_only && state.config.guacd_address.is_some() {
-                c.push("desktop_audio_v1");
-            }
-            if state.config.public_origin.is_some() {
-                c.push("notifications");
-            }
-            if !state.pg_sync_only
-                && state.config.terminal_collaboration_enabled
-                && state.config.public_origin.is_some()
-            {
-                c.push("terminal_collaboration");
-                c.push("terminal_join_v1");
-            }
-            if credential_visibility_default.is_some() {
-                c.push("credential_visibility");
-            }
-            if !state.pg_sync_only
-                && remote_contracts::TargetRouter::enabled(state.remote_access.as_ref())
-                && state.config.public_origin.is_some()
-            {
-                c.push("remote_access");
-                if state.remote_links.server_desktop_available() {
-                    c.push("remote_access_server_desktop");
-                }
-            }
-            if cloud_ssh::available(&state) {
-                c.push("cloud_ssh");
-                c.push("cloud_ssh_join_v1");
-            }
-            if host_activity::available(&state) {
-                c.push("host_activity_v1");
-            }
-            if cloud::organizations_ready(&state) {
-                c.push("organizations");
-                c.push("organizations_v2");
-                c.push("admin_org_invitations_v1");
-                c.push("admin_org_members_v1");
-            }
-            if !state.pg_sync_only {
-                c.push("instance_roles_v1");
-                c.push("membership_roles_v2");
-                c.push(account_names::CAPABILITY);
-            }
-            // `order=newest` on the account and instance-admin audit.
-            c.push("audit_newest_first");
-            if cloud::share_links_ready(&state) {
-                c.push("share_links");
-                c.push("share_gateway_ssh");
-                c.push("share_gateway_rdp");
-                if state.cloud.config.vnc_enabled {
-                    c.push("share_gateway_vnc");
-                }
-            }
-            if !state.pg_sync_only
-                && state
-                    .config
-                    .web_dir
-                    .as_ref()
-                    .is_some_and(|d| d.join("index.html").is_file())
-            {
-                c.push("web_static");
-            }
-            c
-        },
+        capabilities: instance_capabilities::advertised(&state, credential_visibility_default.is_some()),
         credential_visibility_default,
         limits: InstanceLimits {
             max_object_bytes: state.config.max_object_bytes,

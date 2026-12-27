@@ -53,7 +53,41 @@ pub struct CreateVaultRequest {
     pub key_epoch: Option<Value>,
     #[serde(default)]
     pub membership_version: Option<Value>,
+    /// The first Vault key sealed to the creator account's other active
+    /// devices, so they can open the Vault too. Capability
+    /// `vault_create_device_envelopes`.
+    #[serde(default, deserialize_with = "provided_device_envelopes")]
+    pub device_key_envelopes: Option<Vec<InitialKeyEnvelope>>,
 }
+
+impl CreateVaultRequest {
+    /// Both runtimes accept the original nested epochs and the legacy
+    /// top-level duplicates. Keep their interpretation identical.
+    pub(crate) fn into_initial(self) -> (InitialVault, Option<Vec<InitialKeyEnvelope>>) {
+        let initial = InitialVault {
+            vault_id: self.vault_id,
+            name_envelope: self.name_envelope,
+            key_epoch: self
+                .key_epoch
+                .unwrap_or_else(|| self.key_envelope.key_epoch.clone()),
+            membership_version: self
+                .membership_version
+                .unwrap_or_else(|| self.membership.membership_version.clone()),
+            key_envelope: self.key_envelope,
+            membership: self.membership,
+        };
+        (initial, self.device_key_envelopes)
+    }
+}
+
+// Only omission opts into the legacy flow. An explicit [] asserts that the
+// creator is the only device, and null is not a valid array.
+fn provided_device_envelopes<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<InitialKeyEnvelope>>, D::Error> {
+    Vec::deserialize(deserializer).map(Some)
+}
+
 #[derive(Deserialize)]
 pub struct InvitationRequest {
     pub role: String,
@@ -884,18 +918,7 @@ pub async fn create_vault(
     if let Some(repository) = state.pg_account_onboarding.as_ref() {
         return Ok(Json(repository.create_vault(&user, req).await?));
     }
-    let initial = InitialVault {
-        vault_id: req.vault_id,
-        name_envelope: req.name_envelope,
-        key_epoch: req
-            .key_epoch
-            .unwrap_or_else(|| req.key_envelope.key_epoch.clone()),
-        membership_version: req
-            .membership_version
-            .unwrap_or_else(|| req.membership.membership_version.clone()),
-        key_envelope: req.key_envelope,
-        membership: req.membership,
-    };
+    let (initial, device_key_envelopes) = req.into_initial();
     let vault_id = initial.vault_id.clone();
     let device_row=sqlx::query("SELECT name,signing_public_key,encryption_public_key FROM devices WHERE device_id=? AND user_id=? AND status='active'").bind(&user.device_id).bind(&user.user_id).fetch_optional(&state.db).await.map_err(ApiError::internal)?.ok_or_else(||ApiError::forbidden("DEVICE_REVOKED","device is not active"))?;
     let device = DeviceInput {
@@ -907,9 +930,23 @@ pub async fn create_vault(
     };
     let (name, digest, full) = auth::validate_initial_vault(&initial, &user.user_id, &device)?;
     let now = now_rfc3339();
-    let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
+    // Serialize the device snapshot with enrollment and revocation.
+    let mut tx = state.db.begin_with("BEGIN IMMEDIATE").await.map_err(ApiError::internal)?;
     crate::require_active_session_device_tx(&mut tx, &user).await?;
     ensure_user_vault_capacity_tx(&state, &mut tx, &user.user_id).await?;
+    if let Some(keys) = &device_key_envelopes {
+        let others: std::collections::BTreeSet<String> = sqlx::query_scalar(
+            "SELECT device_id FROM devices WHERE user_id=? AND status='active' AND device_id<>?",
+        )
+        .bind(&user.user_id)
+        .bind(&user.device_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?
+        .into_iter()
+        .collect();
+        auth::validate_device_key_envelopes(&vault_id, &device, &others, keys)?;
+    }
     sqlx::query("INSERT INTO vaults(vault_id,owner_user_id,name_envelope,membership_version,created_at) VALUES(?,?,?,?,?)").bind(&vault_id).bind(&user.user_id).bind(name).bind(1_i64).bind(&now).execute(&mut *tx).await.map_err(|_|ApiError::conflict("VAULT_EXISTS","vault identifier already exists"))?;
     sqlx::query("INSERT INTO vault_members(vault_id,user_id,role,added_at) VALUES(?,?,'owner',?)")
         .bind(&vault_id)
@@ -923,7 +960,23 @@ pub async fn create_vault(
         .execute(&mut *tx)
         .await
         .map_err(ApiError::internal)?;
-    sqlx::query("INSERT INTO vault_key_envelopes(vault_id,epoch,recipient_user_id,recipient_device_id,envelope,envelope_signature,signer_device_id,membership_version) VALUES(?,1,?,?,?,?,?,1)").bind(&vault_id).bind(&user.user_id).bind(&user.device_id).bind(initial.key_envelope.envelope.to_string()).bind(&initial.key_envelope.signature).bind(&user.device_id).execute(&mut *tx).await.map_err(ApiError::internal)?;
+    for key in std::iter::once(&initial.key_envelope).chain(device_key_envelopes.iter().flatten()) {
+        sqlx::query(
+            "INSERT INTO vault_key_envelopes( \
+                 vault_id,epoch,recipient_user_id,recipient_device_id,envelope, \
+                 envelope_signature,signer_device_id,membership_version \
+             ) VALUES(?,1,?,?,?,?,?,1)",
+        )
+        .bind(&vault_id)
+        .bind(&user.user_id)
+        .bind(&key.recipient_device_id)
+        .bind(key.envelope.to_string())
+        .bind(&key.signature)
+        .bind(&user.device_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(ApiError::internal)?;
+    }
     let signature = initial.membership.signature.as_str();
     sqlx::query("INSERT INTO membership_manifests(vault_id,membership_version,previous_digest,manifest_json,digest,signer_device_id,signature,created_at) VALUES(?,1,NULL,?,?,?,?,?)").bind(&vault_id).bind(full).bind(digest).bind(&user.device_id).bind(signature).bind(&now).execute(&mut *tx).await.map_err(ApiError::internal)?;
     crate::audit::record_vault_event_tx(

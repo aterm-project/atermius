@@ -1,7 +1,7 @@
 # PostgreSQL bounded retention maintenance
 
-> **Current release:** PostgreSQL scheduled backups use migration 0026 and the
-> shared instance-admin job ledger. The dual-node HTTP acceptance passed on a
+> **Historical schedule acceptance.** Migration 0026 introduced the schedule and the
+> scheduling fields in the shared instance-admin job ledger. The dual-node HTTP acceptance passed on a
 > disposable PostgreSQL 17 cluster. A full schema-25 encrypted archive restore
 > was not part of that schedule acceptance.
 
@@ -65,17 +65,29 @@ durable job in the shared migration-0022 ledger; every node can observe it, and
 one worker claims it with a database-clock lease. Request replay by the same
 administrator and device returns the original job. Only one maintenance job
 can be queued or running across the instance. The UI shows the fixed result and
-does not expose internal errors. This Settings action runs the same
-`PgMaintenanceRepository` pass as the CLI and hourly worker.
+does not expose internal errors. Settings, the CLI and the hourly worker
+all call `run_maintenance`, including its opted-in record purge scan.
 
-The PostgreSQL job API reports capabilities for the active runtime. It can
-advertise encrypted backup when the archive directory, key, schema and
-`pg_dump`/`pg_restore` tools are ready. It advertises restore only when
-`ATERMIUS_PG_RESTORE_TARGET_URL` points to a distinct empty database. PG
-restore sources are local encrypted archives only. The shared backup-status
-summary is available, but does not prove that an archive remains present or is
-restorable. Replication, remote replica restore, and restore-stage discard
-remain unavailable in PostgreSQL mode.
+## Backup and restore capabilities
+
+Check `GET /api/v1/admin/jobs` on the serving node. Once the shared schema
+is ready, `backup_status`, `backup_replication` and `backup_schedule` expose
+status even without an S3 provider. A status row alone cannot establish that
+an archive is present or restorable.
+
+| Action | Additional requirements |
+| --- | --- |
+| `backup` | Private archive directory and encryption key, with `pg_dump` at least as new as the server and `pg_restore` at least as new as `pg_dump` by major version. |
+| `restore` | Backup prerequisites, a dedicated application schema and `ATERMIUS_PG_RESTORE_TARGET_URL` pointing to a distinct, reachable, empty database. |
+| `restore_replica` | Restore prerequisites plus configured S3 replication. Only successful replicas matching the exact successful backup job can be selected. |
+| `restore_stage_discard` | Configured target URL and private staging directory. Discard checks the requesting administrator and stage binding independently of the backup key and dump tools. |
+
+Local and replica restores prepare a separate database and staged object
+files. Activation is a separate offline operation. See the [backup and
+restore runbook](instance-backup-restore.md) for source validation, discard
+and the scope of earlier S3-compatible fixture checks.
+
+## Scheduled backups
 
 An allowlisted administrator uses
 `GET /api/v1/admin/backup-schedule` and `PUT /api/v1/admin/backup-schedule`
@@ -96,33 +108,28 @@ key, PostgreSQL schema and external object store, with compatible
 `pg_dump`/`pg_restore` tools. When backup storage or key is missing, GET still
 returns the schedule state and PUT enable fails with `BACKUP_NOT_CONFIGURED`.
 
-The PG restore job
-prepares a separate database and filesystem object-store stage; it does not
-activate or cut over the live service. See the PostgreSQL section in the
-[backup and restore runbook](instance-backup-restore.md) before enabling these
-actions.
-
-The current PG runtime requires migrations through
-`0027_shared_ssh_relay.sql` before it starts. The requirements include the `0019`
-mobile-push outbox constraint/index, the `0020` concurrent instance-audit
-index, the `0021` presence lease tables/indexes, the `0024` backup object-pin
-tables, the `0025` shared backup/restore job schema, the `0026` schedule state
-and job provenance, and the `0027` Relay policy/group/ticket/lease schema and
-readiness objects. Follow
-the [PostgreSQL runtime upgrade procedure](postgres-runtime-upgrade.md) for
-migration ordering and concurrent-index recovery. The command does not apply
-PostgreSQL migrations and does not fall back to SQLite for retention work when
-PostgreSQL is selected. Startup still opens and migrates the node-local SQLite
-application database required by the current runtime.
-
-For a runtime release that adds migrations, follow the
-[PostgreSQL runtime upgrade procedure](postgres-runtime-upgrade.md) before
-starting the new binary.
+Apply all PostgreSQL migrations through `0045_cli_device_access.sql` before
+starting the current runtime. Follow the [upgrade procedure](postgres-runtime-upgrade.md)
+for ordering and concurrent-index recovery. The command does not apply
+PostgreSQL migrations or fall back to SQLite for retention work. Startup
+still opens and migrates the node-local SQLite application database.
 
 ## What one pass removes
 
+The [automatic purge scan](../../protocol/RECORD-REDACTION-v1.md) visits
+up to 32 Vaults and four candidates per Vault. Each delete starts opted out.
+The Vault Owner must authorize that exact tombstone. The purge transaction
+rechecks consent, the current delete revision and sequence, its stored
+`restore_until` (set using `ATERMIUS_RECORD_RESTORE_RETENTION_DAYS`, default
+30 days), verified v1 reports for every active member device including offline
+devices, conflicts and reference ownership. Expiry alone leaves the record
+reserved. Purge invalidates old snapshots and scrubs payloads while retaining
+the signed proof. Object GC separately checks the grace period, references
+and pins. Earlier backups may still contain the data. Restoring a backup
+disables automatic purge consent.
+
 History retention uses the configured `ATERMIUS_HISTORY_RETENTION_DAYS`
-cutoff (default 90 days, valid range 1–3650). The separate `ATERMIUS_RECORD_RESTORE_RETENTION_DAYS` policy (default 30, valid range 1–3650) controls how long a deleted record can be restored; expired tombstones remain reserved by the graveyard. It advances only a contiguous
+cutoff (default 90 days, valid range 1–3650). It advances only a contiguous
 expired prefix of each Vault's ordered event stream. At most 32 Vault counters
 with due work are claimed per pass, and at most 500 events are examined per
 Vault. The counter floor update and deletion of that exact prefix commit in
@@ -177,14 +184,12 @@ subsystem's batch and can be retried by a later pass.
 - If a snapshot has expired, clients should create a new snapshot and preserve
   their local outbox according to the sync recovery flow. The server retains
   the expired parent so all nodes return the same `410` response.
-- This maintenance pass covers PostgreSQL sync-event retention, expired
+- This pass covers opted-in record purge, revision limits, sync-event retention, expired
   snapshot payloads, expired notification tickets, authentication rate-limit
   buckets, and presence leases. It does not establish general PostgreSQL/HA
   parity or replace account/Vault deletion, object-store, backup, or restore
   workers. Account and Vault deletion deadlines and retention cutoffs are
-  rechecked against PostgreSQL time in their own lifecycle paths. The Settings
-  maintenance-job route is supported; other PG admin controls remain outside
-  this slice.
+  rechecked against PostgreSQL time in their own lifecycle paths.
 
 The supported boundaries and current source-check scope are recorded in
 [implementation status](../IMPLEMENTATION-STATUS.md). Follow the dated evidence

@@ -111,7 +111,49 @@ class RemoteSourceContext {
   final bool allowServerSync;
 }
 
+/// A server source can select an account-owned SSH window, a byte stream,
+/// or the desktop gateway. Unavailable never means "try local instead".
+enum ServerTransport { cloudSsh, relay, desktop }
+
 abstract final class SourceRouter {
+  /// Used for both editor availability and opening an actual session. At
+  /// connect time [allowCloudSsh] includes Host and operation restrictions.
+  static ServerTransport? serverTransport(
+    HostProtocol protocol,
+    Iterable<String> capabilities, {
+    required bool allowCloudSsh,
+  }) {
+    if (!protocol.isTerminal) {
+      return capabilities.contains(
+            RemoteAccessProtocol.serverDesktopGatewayCapability,
+          )
+          ? ServerTransport.desktop
+          : null;
+    }
+    if (protocol == HostProtocol.ssh &&
+        allowCloudSsh &&
+        capabilities.contains(remoteSourceCloudSshCapability)) {
+      return ServerTransport.cloudSsh;
+    }
+    return capabilities.contains(remoteSourceRelayCapability)
+        ? ServerTransport.relay
+        : null;
+  }
+
+  /// Only a refusal specific to opening a tab allows reuse of the same
+  /// device as a TCP egress. Authorization and connection failures propagate.
+  static String? spawnRefusalFallback(String code) {
+    final l10n = currentL10n;
+    return switch (code) {
+      RemoteErrorCode.unsupportedKind ||
+      RemoteErrorCode.featureOff => l10n.remoteSpawnReasonOlder,
+      RemoteErrorCode.hostNotFound => l10n.remoteSpawnReasonNotFound,
+      RemoteErrorCode.hostUnavailable => l10n.remoteSpawnReasonUnavailable,
+      RemoteErrorCode.channelLimit => l10n.remoteSpawnReasonLimit,
+      _ => null,
+    };
+  }
+
   static RemoteSourcePlan plan(
     HostRecord host,
     RemoteSourceContext context, {
@@ -140,33 +182,19 @@ abstract final class SourceRouter {
               context.cloudSshStartable,
         );
       case HostConnectionSourceKind.server:
-        final String? missing;
-        var serverSync = false;
-        if (ssh &&
-            context.allowServerSync &&
-            context.cloudSshStartable &&
-            capabilities.contains(remoteSourceCloudSshCapability)) {
-          serverSync = true;
-          missing = null;
-        } else if (desktop) {
-          missing =
-              capabilities.contains(
-                RemoteAccessProtocol.serverDesktopGatewayCapability,
-              )
-              ? null
-              : RemoteSourceError.serverUnavailable;
-        } else {
-          // SSH without Server Sync, SFTP/SCP on it, and Telnet: relay.
-          missing = capabilities.contains(remoteSourceRelayCapability)
-              ? null
-              : RemoteSourceError.serverUnavailable;
-        }
+        final transport = serverTransport(
+          host.protocol,
+          capabilities,
+          allowCloudSsh: context.allowServerSync && context.cloudSshStartable,
+        );
         return RemoteSourcePlan(
           source: source,
           route: RemoteSourceRoute.server,
-          serverSync: serverSync,
+          serverSync: transport == ServerTransport.cloudSsh,
           requiresServerAck: true,
-          errorCode: missing,
+          errorCode: transport == null
+              ? RemoteSourceError.serverUnavailable
+              : null,
         );
       case HostConnectionSourceKind.device:
         final deviceId = source!.deviceId!;

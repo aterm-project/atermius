@@ -25,19 +25,7 @@ impl PgVaultLifecycleRepository {
         user: &auth::AuthUser,
         request: CreateVaultRequest,
     ) -> Result<Value, ApiError> {
-        let initial = auth::InitialVault {
-            vault_id: request.vault_id,
-            name_envelope: request.name_envelope,
-            key_epoch: request
-                .key_epoch
-                .unwrap_or_else(|| request.key_envelope.key_epoch.clone()),
-            membership_version: request
-                .membership_version
-                .unwrap_or_else(|| request.membership.membership_version.clone()),
-            key_envelope: request.key_envelope,
-            membership: request.membership,
-        };
-
+        let (initial, device_key_envelopes) = request.into_initial();
         let mut tx = self.pool.begin().await.map_err(ApiError::internal)?;
         lock_active_session(&mut tx, user).await?;
         let account_status: Option<String> =
@@ -104,6 +92,26 @@ impl PgVaultLifecycleRepository {
             ));
         }
 
+        if let Some(keys) = &device_key_envelopes {
+            let others: std::collections::BTreeSet<String> = sqlx::query_scalar(
+                "SELECT device_id FROM devices WHERE user_id=$1 AND status='active' \
+                   AND device_id<>$2 FOR SHARE",
+            )
+            .bind(&user.user_id)
+            .bind(&user.device_id)
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(ApiError::internal)?
+            .into_iter()
+            .collect();
+            auth::validate_device_key_envelopes(
+                &initial.vault_id,
+                &device_input,
+                &others,
+                keys,
+            )?;
+        }
+
         let vault_exists: bool =
             sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM vaults WHERE vault_id=$1)")
                 .bind(&initial.vault_id)
@@ -150,22 +158,23 @@ impl PgVaultLifecycleRepository {
             .await
             .map_err(ApiError::internal)?;
 
-        let key = &initial.key_envelope;
-        sqlx::query(
-            "INSERT INTO vault_key_envelopes( \
-                 vault_id,epoch,recipient_user_id,recipient_device_id,envelope, \
-                 envelope_signature,signer_device_id,membership_version \
-             ) VALUES($1,1,$2,$3,$4::jsonb,$5,$6,1)",
-        )
-        .bind(&initial.vault_id)
-        .bind(&user.user_id)
-        .bind(&user.device_id)
-        .bind(serde_json::to_string(&key.envelope).map_err(ApiError::internal)?)
-        .bind(&key.signature)
-        .bind(&user.device_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(ApiError::internal)?;
+        for key in std::iter::once(&initial.key_envelope).chain(device_key_envelopes.iter().flatten()) {
+            sqlx::query(
+                "INSERT INTO vault_key_envelopes( \
+                     vault_id,epoch,recipient_user_id,recipient_device_id,envelope, \
+                     envelope_signature,signer_device_id,membership_version \
+                 ) VALUES($1,1,$2,$3,$4::jsonb,$5,$6,1)",
+            )
+            .bind(&initial.vault_id)
+            .bind(&user.user_id)
+            .bind(&key.recipient_device_id)
+            .bind(serde_json::to_string(&key.envelope).map_err(ApiError::internal)?)
+            .bind(&key.signature)
+            .bind(&user.device_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(ApiError::internal)?;
+        }
 
         sqlx::query(
             "INSERT INTO membership_manifests( \
