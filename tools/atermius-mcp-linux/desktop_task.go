@@ -313,7 +313,7 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 				return nil, nil, errors.New("task interrupted; input may be partial, do not retry")
 			}
 			completed++
-			if err := s.settle(ctx, rev, nil); err != nil {
+			if err := s.settle(ctx, rev, nil, settleLimit(msg.Step)); err != nil {
 				return nil, nil, err
 			}
 		} else if s.view.id != "" {

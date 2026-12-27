@@ -72,13 +72,21 @@ func (s *remoteSession) revision(ctx context.Context) (uint32, error) {
 
 // Stop at the first quiet repaint. Unchanged and animated displays are
 // bounded independently. An explicit settle_ms still has exact semantics.
-func (s *remoteSession) settle(ctx context.Context, start uint32, fixed *int) error {
+func settleLimit(step map[string]any) time.Duration {
+	text, _ := step["text"].(string)
+	// Windows can drain Unicode events after the input channel acknowledges
+	// them. A continuously repainting text field needs more than one 700ms
+	// window. A quiet field still returns immediately after the quiet period.
+	return min(3*time.Second, 700*time.Millisecond+time.Duration(utf8.RuneCountInString(text))*15*time.Millisecond)
+}
+
+func (s *remoteSession) settle(ctx context.Context, start uint32, fixed *int, limit time.Duration) error {
 	if fixed != nil {
 		return pause(ctx, time.Duration(*fixed)*time.Millisecond)
 	}
 	began := time.Now()
 	last, changed := start, began
-	for time.Since(began) < 700*time.Millisecond {
+	for time.Since(began) < limit {
 		if err := pause(ctx, 35*time.Millisecond); err != nil {
 			return err
 		}
@@ -169,8 +177,13 @@ func (s *remoteSession) act(ctx context.Context, in actArgs) (*mcp.CallToolResul
 		if err := sendStep(ctx, s.desktop, step, view); err != nil {
 			return nil, nil, fmt.Errorf("%d steps complete; step %d may be partial; inspect desktop_frame, do not retry: %w", i, i+1, err)
 		}
+		if i+1 < len(plan) && in.Steps[i]["type"] == "type" && in.Steps[i+1]["type"] != "wait" && in.Steps[i+1]["type"] != "type" && in.Settle == nil {
+			if err := s.settle(ctx, rev, nil, settleLimit(in.Steps[i])); err != nil {
+				return nil, nil, err
+			}
+		}
 	}
-	if err := s.settle(ctx, rev, in.Settle); err != nil {
+	if err := s.settle(ctx, rev, in.Settle, settleLimit(in.Steps[len(plan)-1])); err != nil {
 		return nil, nil, err
 	}
 	res, meta, err := s.observe(ctx, screenArgs{Format: in.Format, Width: in.Width}, len(plan))

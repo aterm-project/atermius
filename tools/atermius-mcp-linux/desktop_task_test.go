@@ -56,7 +56,7 @@ func TestDesktopTaskUnpaired(t *testing.T) {
 		t.Fatal("stop")
 	}
 	started := time.Now()
-	if s.settle(ctx, 3, nil) == nil || time.Since(started) > time.Second {
+	if s.settle(ctx, 3, nil, time.Second) == nil || time.Since(started) > time.Second {
 		t.Fatal("cancellation")
 	}
 }

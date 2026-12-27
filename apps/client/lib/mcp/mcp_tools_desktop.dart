@@ -214,6 +214,7 @@ Future<Map<String, Object?>> _desktopCall(
       state.view = null;
       try {
         var sent = 0;
+        final actions = args['steps'] as List;
         for (final step in plan) {
           for (final event in step) {
             check();
@@ -227,8 +228,14 @@ Future<Map<String, Object?>> _desktopCall(
             }
           }
           completed++;
+          if (completed < plan.length &&
+              actions[completed-1]['type'] == 'type' &&
+              !const {'wait','type'}.contains(actions[completed]['type']) &&
+              args['settle_ms'] == null) {
+            await _settleDesktop(desktop, view.revision,null,check,actions[completed-1] as Map);
+          }
         }
-        await _settleDesktop(desktop, view.revision, args['settle_ms'] as int?, check);
+        await _settleDesktop(desktop, view.revision, args['settle_ms'] as int?, check,actions.last as Map);
         check();
       } finally {
         if (generation == desktop.displayGeneration) feed.releaseInput();

@@ -117,6 +117,7 @@ Future<void> _settleDesktop(
   int start,
   int? fixed,
   void Function() check,
+  Map step,
 ) async {
   if (fixed != null) {
     await Future<void>.delayed(Duration(milliseconds: fixed));
@@ -124,7 +125,9 @@ Future<void> _settleDesktop(
   }
   final timer = Stopwatch()..start();
   var last = start, changed = 0;
-  while (timer.elapsedMilliseconds < 700) {
+  final count = (step['text'] as String?)?.runes.length ?? 0;
+  final limit = math.min(3000, 700 + count * 15);
+  while (timer.elapsedMilliseconds < limit) {
     await Future<void>.delayed(const Duration(milliseconds: 35));
     check();
     final rev = desktop.display.frameRevision;
