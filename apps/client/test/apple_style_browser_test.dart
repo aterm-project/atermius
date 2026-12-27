@@ -15,6 +15,8 @@ import 'package:aterm_client/ui/apple_hig.dart';
 import 'package:aterm_client/ui/home_sidebar.dart';
 import 'package:aterm_client/ui/host_card_layout.dart';
 import 'package:aterm_client/ui/host_search_field.dart';
+import 'package:aterm_client/ui/ios_native/ios_native.dart'
+    show IosListSection, IosNativeScope, IosSheetScaffold;
 import 'package:aterm_client/ui/settings_scaffold.dart';
 import 'package:aterm_client/ui/surfaces.dart';
 import 'package:aterm_client/ui/visual_platform.dart';
@@ -52,13 +54,16 @@ ThemeData _nativeTheme(
 /// test, since widgets ask for the visual platform while they build.
 Widget _app(TargetPlatform platform, Widget home, {required bool browser}) {
   final theme = browser ? _browserTheme(platform) : _nativeTheme(platform);
-  return MaterialApp(
+  final app = MaterialApp(
     localizationsDelegates: AppLocalizationSetup.delegates,
     supportedLocales: AppLocalizationSetup.locales,
     theme: theme,
     scrollBehavior: const AppleScrollBehavior(),
     home: home,
   );
+  // The VM keeps kIsWeb false. Match the browser's native-sheet gate too,
+  // including dialogs pushed onto the root navigator.
+  return browser ? IosNativeScope(enabled: false, child: app) : app;
 }
 
 /// A window wide enough that iOS is a tablet: the iPhone shell is a native
@@ -594,8 +599,10 @@ void main() {
         },
       );
 
-      testWidgets('$where: host properties rows are '
-          '${browser ? 'bare' : 'grouped in a block'}', (tester) async {
+      final nativePad = !browser && platform == TargetPlatform.iOS;
+      testWidgets('$where: host properties use the platform presentation', (
+        tester,
+      ) async {
         await _desktopWindow(tester);
         await tester.pumpWidget(
           _app(
@@ -624,8 +631,20 @@ void main() {
         final label = find.text('Name');
         expect(label, findsOneWidget);
         expect(
+          find.byType(IosSheetScaffold),
+          nativePad ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.ancestor(of: label, matching: find.byType(IosListSection)),
+          nativePad ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byType(AlertDialog),
+          nativePad ? findsNothing : findsOneWidget,
+        );
+        expect(
           find.ancestor(of: label, matching: find.byType(AppBlock)),
-          browser ? findsNothing : findsOneWidget,
+          !browser && !nativePad ? findsOneWidget : findsNothing,
         );
         expect(tester.widget<Text>(label).style, browser ? isNull : isNotNull);
       });
