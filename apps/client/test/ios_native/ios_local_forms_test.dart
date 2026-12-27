@@ -105,6 +105,10 @@ void main() {
       ),
     );
     await waitFor(tester, key('local_profile_create_keychain'));
+    expect(
+      tester.getSize(key('local_profile_create_keychain')).height,
+      greaterThanOrEqualTo(44),
+    );
     await tester.tap(key('local_profile_create_keychain'));
     await waitFor(tester, key('ios_tab_settings'));
   }
@@ -152,6 +156,10 @@ void main() {
     await openSettingsCategory(tester, 'lock-profile');
     await waitFor(tester, key('local_profile_delete'));
     expect(key('local_profile_unlock_password'), findsNothing);
+    expect(
+      tester.getSize(key('local_profile_delete')).height,
+      greaterThanOrEqualTo(44),
+    );
     await tap(tester, 'local_profile_delete');
     expect(find.textContaining('iCloud 中的数据会保留'), findsOneWidget);
     await tester.tap(find.text('取消'));

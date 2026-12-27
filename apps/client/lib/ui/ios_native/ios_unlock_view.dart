@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
 import '../apple_hig.dart' show AppleHaptics;
 import 'ios_glass.dart';
 import 'ios_icons.dart';
@@ -57,6 +58,7 @@ class IosUnlockView extends StatefulWidget {
     this.secondaryActions = const [],
     this.bottomChild,
     this.wrapInScaffold = false,
+    this.localProfile = false,
   });
 
   final String title;
@@ -97,6 +99,10 @@ class IosUnlockView extends StatefulWidget {
 
   /// 独立全屏页面（如 `LockedWorkspaceScreen`）设为 `true`；嵌在已有 `Scaffold` 内时保持 `false`。
   final bool wrapInScaffold;
+
+  /// Local and iCloud profile controls have their own sizing and destructive
+  /// actions, separate from the signed-in workspace lock screen.
+  final bool localProfile;
 
   @override
   State<IosUnlockView> createState() => _IosUnlockViewState();
@@ -165,6 +171,9 @@ class _IosUnlockViewState extends State<IosUnlockView> {
     // A small phone with large text: less air, so that the button is on screen.
     final compact = MediaQuery.sizeOf(context).height < 640;
     final tile = compact ? 48.0 : 64.0;
+    final actionRed = widget.localProfile
+        ? (c.isDark ? const Color(0xFFFF6961) : const Color(0xFFBA1A1A))
+        : c.destructive;
     final canSubmit = !widget.busy && widget.onUnlock != null;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -213,9 +222,9 @@ class _IosUnlockViewState extends State<IosUnlockView> {
                   shape: const StadiumBorder(),
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
+                  padding: EdgeInsets.symmetric(
                     horizontal: 14,
-                    vertical: 6,
+                    vertical: widget.localProfile && widget.onTapVaultBadge != null ? 14 : 6,
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -334,7 +343,9 @@ class _IosUnlockViewState extends State<IosUnlockView> {
                         textInputAction: TextInputAction.go,
                         clearButtonMode: OverlayVisibilityMode.never,
                         decoration: null,
-                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        padding: EdgeInsets.symmetric(
+                          vertical: widget.localProfile ? 12 : 10,
+                        ),
                         placeholder: widget.passwordPlaceholder,
                         placeholderStyle: IosType.body.copyWith(
                           color: c.tertiaryLabel,
@@ -357,6 +368,11 @@ class _IosUnlockViewState extends State<IosUnlockView> {
                               : Icons.visibility_off_rounded,
                           size: 19,
                           color: c.secondaryLabel,
+                          semanticLabel: !widget.localProfile
+                              ? null
+                              : _obscure
+                              ? context.l10n.passwordRevealShow
+                              : context.l10n.passwordRevealHide,
                         ),
                       ),
                     ),
@@ -419,9 +435,9 @@ class _IosUnlockViewState extends State<IosUnlockView> {
                     behavior: HitTestBehavior.opaque,
                     onTap: action.onPressed,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
+                      padding: EdgeInsets.symmetric(
                         horizontal: 14,
-                        vertical: 8,
+                        vertical: widget.localProfile ? 13 : 8,
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -433,7 +449,7 @@ class _IosUnlockViewState extends State<IosUnlockView> {
                               color: action.onPressed == null
                                   ? c.tertiaryLabel
                                   : (action.destructive
-                                        ? c.destructive
+                                        ? actionRed
                                         : c.tint),
                             ),
                             const SizedBox(width: 6),
@@ -445,7 +461,7 @@ class _IosUnlockViewState extends State<IosUnlockView> {
                                 color: action.onPressed == null
                                     ? c.tertiaryLabel
                                     : (action.destructive
-                                          ? c.destructive
+                                          ? actionRed
                                           : c.tint),
                                 fontWeight: FontWeight.w500,
                               ),

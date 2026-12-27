@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:aterm_client/l10n/l10n.dart';
 import 'package:aterm_client/ui/ios_native/ios_large_title_page.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'ios_review_fixture.dart';
@@ -85,7 +84,7 @@ void main() {
     }
     await hold.up();
     await s.idle();
-    if (f.ssh.sessions.isNotEmpty) print('HOLD CONNECTED');
+    if (f.ssh.sessions.isNotEmpty) debugPrint('HOLD CONNECTED');
     await s.shot('hosts_context');
     await s.tester.tapAt(const Offset(5, 60));
     await s.idle();
@@ -136,12 +135,14 @@ void main() {
     await s.shot('snippets');
     await s.tester.drag(
       find.text('df'),
-      const Offset(-220, 0),
+      // Keep the gesture below the 60% destructive full-swipe threshold.
+      Offset(-s.tester.getSize(s.key('local_snippet_list')).width * 0.42, 0),
       warnIfMissed: false,
     );
     await s.shot('snippets_swipe');
     await s.tapKey('ios_tab_settings');
-    await s.tapKey('settings_category_forwarding');
+    expect(await s.tapKey('settings_category_forwarding'), isTrue);
+    expect(s.key('ssh-forwarding-page'), findsOneWidget);
     await s.shot('forwarding');
     await s.tap(find.byType(IosBackButton));
     await s.tapKey('ios_tab_keychain');
@@ -157,7 +158,8 @@ void main() {
     await s.tapKey('ios_tab_snippets');
     await s.shot('snippets');
     await s.tapKey('ios_tab_settings');
-    await s.tapKey('settings_category_forwarding');
+    expect(await s.tapKey('settings_category_forwarding'), isTrue);
+    expect(s.key('ssh-forwarding-page'), findsOneWidget);
     await s.shot('forwarding');
     await s.tap(find.byType(IosBackButton));
     await s.tapKey('ios_tab_keychain');

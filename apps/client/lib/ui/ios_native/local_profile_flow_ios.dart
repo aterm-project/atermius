@@ -540,6 +540,7 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
     // 尚无本地配置库（如首次进入且未启用自动创建，或单测创建流程）：直接展示创建态。
     if (!_catalogLoading && _profiles.isEmpty) {
       return IosUnlockView(
+        localProfile: true,
         title: l10n.createNewProfile,
         passwordController: _createPassword,
         passwordPlaceholder: l10n.masterPasswordAtLeast12Characters,
@@ -573,28 +574,18 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
         selected != null && _deviceManagedProfiles.contains(selected.profileId);
 
     return IosUnlockView(
+      localProfile: true,
       loading: _catalogLoading,
       title: l10n.localProfile2,
-      vaultName: selected == null
-          ? null
-          : l10n.localProfileSubstring2(selected.profileId.substring(0, 8)),
+      vaultName: selected?.profileId.substring(0, 8),
       vaultBadgeKey: selected == null
           ? null
           : ValueKey('local_profile_${selected.profileId}'),
-      onTapVaultBadge: _busy || selected == null
+      onTapVaultBadge: _profiles.length <= 1
           ? null
-          : () {
-              if (_profiles.length <= 1) {
-                _iosSetState(() {
-                  _selectedProfile = selected;
-                  _pageError = null;
-                });
-                return;
-              }
-              unawaited(_showIosProfilePickerSheet(context));
-            },
+          : () => unawaited(_showIosProfilePickerSheet(context)),
       passwordController: _unlockPassword,
-      passwordPlaceholder: l10n.localProfileMasterPassword,
+      passwordPlaceholder: l10n.masterPassword,
       passwordFieldKey: const ValueKey('local_profile_unlock_password'),
       requiresPassword: !deviceManaged,
       passwordlessHint: l10n.thisWorkspaceIsProtectedByThe,
@@ -661,7 +652,7 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
         if (selected != null)
           IosUnlockAction(
             key: const ValueKey('local_profile_delete'),
-            label: '${l10n.delete} · ${l10n.localProfileSubstring2(selected.profileId.substring(0, 8))}',
+            label: '${l10n.delete} · ${selected.profileId.substring(0, 8)}',
             icon: IosIcons.delete,
             destructive: true,
             onPressed: _busy ? null : () => _deleteIosProfile(selected),
