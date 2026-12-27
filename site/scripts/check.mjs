@@ -65,6 +65,9 @@ for (const hosted of [false, true]) {
       }
     }
     if (hosted && ['index.html', 'zh/index.html'].includes(file)) {
+      for (const section of ['workspace', 'mcp']) {
+        assert.ok(html.includes('href="#' + section + '"'), url + ' missing demo link ' + section);
+      }
       assert.equal([...html.matchAll(/class="route-scene"/g)].length, 3);
       const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
       assert.equal(new Set(ids).size, ids.length, url + ' duplicate identifiers');

@@ -53,6 +53,10 @@ const featured=['features/vault-sync','features/headless','features/cloud-ssh','
           <a class="button button-secondary" href="/">{tr('Open workspace','打开工作区')}</a>
         </div>
         <a class="sky-free" data-hero-beat href={go('plans/free')}><Icon name="key" size={15}/> {tr('Free includes one personal Vault for SSH key sync.','Free 提供一个个人保险库，免费同步 SSH 密钥。')}</a>
+        <nav class="hero-notes" aria-label={tr('Workspace demos','工作区演示')} data-hero-beat>
+          <a href="#workspace"><Icon name="monitor" size={15}/>{tr('Workspace tour','工作区导览')}</a>
+          <a href="#mcp"><Icon name="play" size={14}/>{tr('MCP demo','MCP 演示')}</a>
+        </nav>
       </div>
       <div class="route-console" data-hero-visual>
         <div class="route-tabs" role="group" aria-label={tr('Connection examples','连接路径示例')} data-view-picker hidden>
