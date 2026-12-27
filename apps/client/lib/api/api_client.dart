@@ -4426,6 +4426,7 @@ class ApiClient {
     required String username,
     required String loginVerifier,
     required String deviceId,
+    String? deviceSignature,
     Map<String, Object?>? newDevice,
   }) async {
     final result = AuthLoginResult.fromJson(
@@ -4437,6 +4438,8 @@ class ApiClient {
           'username': username,
           'login_verifier': loginVerifier,
           if (newDevice == null) 'device_id': deviceId,
+          if (newDevice == null && deviceSignature != null)
+            'device_signature': deviceSignature,
           if (newDevice != null) 'device': newDevice,
         },
       ),

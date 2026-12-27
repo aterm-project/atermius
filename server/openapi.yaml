@@ -330,6 +330,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/MfaLoginChallenge'}
         '401': {description: Invalid credentials}
+        '403': {description: ADMIN_PASSWORD_DEVICE_REQUIRED until the owner changes their password on an existing device}
         '409': {description: Device already exists or device limit reached}
         '429': {description: Rate limited}
   /auth/password-keyring:
@@ -407,6 +408,12 @@ paths:
                 username: {type: string, minLength: 1, maxLength: 320, x-maxUtf8Bytes: 320, description: Trimmed and lowercased before validation; the normalized UTF-8 encoding is limited to 320 bytes. maxLength counts Unicode characters and does not enforce this byte limit by itself.}
                 login_verifier: {type: string, description: Client-derived verifier; never a master password}
                 device_id: {type: string, format: uuid}
+                device_signature:
+                  type: string
+                  description: >-
+                    Required for an administrator-set password. Base64url Ed25519
+                    signature by the registered device over the JCS object
+                    {"protocol":"atermius-device-login-v1","account_id":<account_id>,"device_id":<device_id>,"login_verifier":<login_verifier>}.
       responses:
         '200':
           description: Password-only session DTO (unchanged for accounts without MFA)
@@ -419,6 +426,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/MfaLoginChallenge'}
         '401': {description: Invalid username, verifier, account, or device}
+        '403': {description: ADMIN_PASSWORD_DEVICE_REQUIRED or DEVICE_REVOKED}
         '429': {description: Password login rate limited or too many outstanding MFA challenges; Retry-After is seconds to reset}
   /auth/login/mfa:
     post:
@@ -2045,13 +2053,22 @@ paths:
         '409': {description: ACCOUNT_INVITATION_NOT_PENDING}
   /admin/accounts/{user_id}/password-reset:
     post:
-      summary: Issue a single-use password reset code
+      summary: Set an account password directly or issue a single-use reset code
       description: >-
-        SQLite servers with admin_password_reset_v1 only. Requires accounts.write
+        SQLite only. Requires accounts.write
         and the administrator's own login_verifier, including for root. Applies
         only to another active account with an enrolled device. Root accounts,
         escrow key holders and accounts with recovery set up are excluded.
-        Issuing a code replaces any prior code for the account, records
+        With admin_set_password_v1, credentials is required. The administrator
+        sets the password directly and the client derives a new verifier and wraps
+        a fresh account key locally. The server checks that one active device has
+        all required key envelopes. It revokes existing sessions, invalidates any
+        reset code and old password keyring, preserves MFA and device envelopes,
+        and records admin.password_set and auth.password_set_by_admin. No code
+        is issued or accepted in this mode. The assigned password requires an
+        existing device signature until the owner changes the password.
+        With admin_password_reset_v1, omit credentials. Issuing a code replaces
+        any prior code for the account, records
         admin.password_reset_issued and leaves existing sign-ins unchanged.
         Deliver the code privately. It expires after 15 minutes.
       parameters:
@@ -2066,23 +2083,38 @@ paths:
               required: [login_verifier]
               properties:
                 login_verifier: {type: string, minLength: 43, maxLength: 43, writeOnly: true}
+                credentials:
+                  type: object
+                  additionalProperties: false
+                  required: [new_kdf, new_login_verifier, account_key_envelope]
+                  properties:
+                    new_kdf: {$ref: '#/components/schemas/RecoveryKdf'}
+                    new_login_verifier: {type: string, minLength: 43, maxLength: 43, writeOnly: true}
+                    account_key_envelope:
+                      $ref: '#/components/schemas/RecoveryAccountKeyEnvelope'
+                      description: Exactly 48 ciphertext bytes.
       responses:
         '200':
-          description: One-time code and expiry in Unix seconds, never cached
+          description: Direct reset receipt or one-time code with expiry in Unix seconds
           content:
             application/json:
               schema:
                 type: object
-                required: [account_id, reset_code, expires_at]
+                additionalProperties: false
+                oneOf:
+                  - required: [account_id, status]
+                  - required: [account_id, reset_code, expires_at]
                 properties:
                   account_id: {type: string, format: uuid}
+                  status: {type: string, const: reset}
                   reset_code: {type: string, pattern: '^[A-Za-z0-9_-]{32}$'}
                   expires_at: {type: integer}
         '400': {description: Invalid request}
         '401': {description: Authentication or password verification required}
         '403': {description: Insufficient permissions or protected account}
         '404': {description: Active account not found}
-        '409': {description: Own account, no enrolled device or recovery already configured}
+        '409': {description: Own account, no device with complete key coverage or recovery already configured}
+        '422': {description: INVALID_ENVELOPE}
         '429': {description: Too many verification attempts}
   /admin/accounts/{user_id}/names:
     put:

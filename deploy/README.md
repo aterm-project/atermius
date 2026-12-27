@@ -791,6 +791,18 @@ current active authenticated session. A missing, invalid, expired, or revoked
 session receives HTTP 401, while an authenticated account outside the
 allowlist receives HTTP 403 `INSTANCE_ADMIN_REQUIRED`.
 
+On SQLite, **Users → Reset password** issues a 15-minute code by default.
+Set `ATERMIUS_ADMIN_DIRECT_PASSWORD_RESET=true` and recreate the server to
+let administrators set the new password directly. The administrator confirms
+their own password. The user signs in with the assigned password on a device
+or browser that already holds their Vault keys, using an updated client.
+They must change that password before enrolling a new device by password.
+Turning off the option does not lift this restriction on previously assigned
+passwords. Both modes preserve MFA and device key envelopes. They require
+an active device with all Vault keys and exclude root accounts, escrow key
+holders and accounts with recovery configured. Use the existing recovery
+procedure for accounts with a recovery code.
+
 `GET /api/v1/admin/overview` returns instance-wide aggregate counters, Relay
 availability and the per-user Relay connection limit, and
 `database_encryption` (`enabled` or `disabled`, see

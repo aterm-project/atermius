@@ -307,6 +307,7 @@ pub struct AppState {
     pub(crate) cloud: Arc<cloud::CloudState>,
     pub maintenance_lock: Arc<tokio::sync::Mutex<()>>,
     pub(crate) vault_limits: VaultLimits,
+    pub(crate) admin_direct_password_reset: bool,
     pub config: Arc<Config>,
 }
 
@@ -577,6 +578,8 @@ pub(crate) async fn open_state_with_restore_policy(
         });
     }
     Ok(AppState {
+        admin_direct_password_reset: pg_sync_pool.is_none()
+            && std::env::var("ATERMIUS_ADMIN_DIRECT_PASSWORD_RESET").as_deref() == Ok("true"),
         device_trusted_proxies: Arc::new(device_activity::trusted_proxies_from_env()),
         remote_access,
         remote_links,
@@ -923,7 +926,7 @@ pub async fn router(state: AppState) -> Router {
         .route("/api/v1/auth/register", post(auth::register))
         .route("/api/v1/auth/login", post(auth::login))
         .merge(cli_device_login::routes())
-        .merge(admin::password_reset::routes())
+        .merge(admin::password_reset::routes(state.admin_direct_password_reset))
         .route("/api/v1/auth/password-device", post(auth::password_device))
         .route("/api/v1/auth/password-keyring", get(password_keyring::get).put(password_keyring::put).post(password_keyring::install))
         .route("/api/v1/auth/login/mfa", post(mfa::login))

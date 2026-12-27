@@ -7,12 +7,39 @@ import '../crypto/vault_crypto.dart';
 import '../storage/secure_store.dart';
 
 const passwordResetCapability = 'admin_password_reset_v1';
+const directPasswordCapability = 'admin_set_password_v1';
 
 bool isPasswordResetCode(String value) =>
     RegExp(r'^[A-Za-z0-9_-]{32}$').hasMatch(value);
 
 class ResetDeviceRequired implements Exception {
   const ResetDeviceRequired();
+}
+
+/// Shared by administrator-set passwords and user-completed resets. Only
+/// the client-derived verifier and encrypted account key leave this device.
+Future<Map<String, Object?>> newPasswordCredentials(
+  VaultCrypto crypto,
+  String password,
+) async {
+  final params = KdfParameters.defaults(crypto.sodium);
+  final accountKey = crypto.randomBytes(32);
+  Uint8List? verifier;
+  try {
+    verifier = await crypto.deriveLoginVerifier(password, params);
+    return {
+      'new_kdf': params.toJson(),
+      'new_login_verifier': encodeBase64Url(verifier),
+      'account_key_envelope': await crypto.wrapAccountKey(
+        password: password,
+        params: params,
+        accountKey: accountKey,
+      ),
+    };
+  } finally {
+    accountKey.fillRange(0, accountKey.length, 0);
+    verifier?.fillRange(0, verifier.length, 0);
+  }
 }
 
 /// A reset never enrolls a device. Its existing Vault envelopes are the
@@ -28,8 +55,6 @@ Future<void> resetPasswordOnDevice({
 }) async {
   final device = await store.loadDevice(client.baseUrl, crypto);
   if (device == null) throw const ResetDeviceRequired();
-  Uint8List? accountKey;
-  Uint8List? verifier;
   try {
     // A valid signing key alone says nothing about whether this installation
     // still has the private key needed to open its sealed Vault envelopes.
@@ -44,21 +69,12 @@ Future<void> resetPasswordOnDevice({
     final id = prelogin['account_id'] as String;
     if (owner != null && owner != id) throw const ResetDeviceRequired();
     if (!isCurrent()) return;
-    final params = KdfParameters.defaults(crypto.sodium);
-    accountKey = crypto.randomBytes(32);
-    verifier = await crypto.deriveLoginVerifier(password, params);
     final reset = {
       'account_id': id,
       'device_id': device.deviceId,
       'encryption_public_key': device.encryptionPublicKey,
       'reset_code': code,
-      'new_kdf': params.toJson(),
-      'new_login_verifier': encodeBase64Url(verifier),
-      'account_key_envelope': await crypto.wrapAccountKey(
-        password: password,
-        params: params,
-        accountKey: accountKey,
-      ),
+      ...await newPasswordCredentials(crypto, password),
     };
     final payload = canonicalJson({
       'protocol': passwordResetCapability,
@@ -78,7 +94,5 @@ Future<void> resetPasswordOnDevice({
     }
   } finally {
     device.dispose();
-    accountKey?.fillRange(0, accountKey.length, 0);
-    verifier?.fillRange(0, verifier.length, 0);
   }
 }

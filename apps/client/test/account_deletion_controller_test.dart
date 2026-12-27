@@ -392,6 +392,7 @@ class _AccountDeletionApi extends ApiClient {
     required String username,
     required String loginVerifier,
     required String deviceId,
+    String? deviceSignature,
     Map<String, Object?>? newDevice,
   }) async {
     loginCalls++;

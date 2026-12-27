@@ -1223,6 +1223,7 @@ pub struct LoginRequest {
     pub username: String,
     pub login_verifier: String,
     pub device_id: String,
+    pub device_signature: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -1566,8 +1567,16 @@ pub async fn password_device(
         username: request.username,
         login_verifier: request.login_verifier,
         device_id: request.device.device_id.clone(),
+        device_signature: None,
     };
     password_login(state, peer, login, Some(request.device)).await
+}
+
+fn admin_password_requires_device() -> ApiError {
+    ApiError::forbidden(
+        "ADMIN_PASSWORD_DEVICE_REQUIRED",
+        "sign in on an existing device using an updated client and change the password before adding a device",
+    )
 }
 
 async fn password_login(
@@ -1652,14 +1661,18 @@ async fn password_login(
     }
     if let Some(device) = new_device.as_ref() {
         // Check the credential again under the writer fence before enrolling.
-        let valid: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users u JOIN auth_credentials c USING(user_id) WHERE u.user_id=? AND u.status='active' AND c.login_verifier_hash=?")
-            .bind(&user_id).bind(&verifier_hash).fetch_one(&mut *tx).await.map_err(ApiError::internal)?;
-        if valid != 1 { return Err(ApiError::unauthorized()); }
+        let admin_set: Option<bool> = sqlx::query_scalar(
+            "SELECT c.admin_set_version IS c.credential_version FROM users u JOIN auth_credentials c USING(user_id)
+             WHERE u.user_id=? AND u.status='active' AND c.login_verifier_hash=?",
+        ).bind(&user_id).bind(&verifier_hash).fetch_optional(&mut *tx).await.map_err(ApiError::internal)?;
+        if admin_set.ok_or_else(ApiError::unauthorized)? {
+            return Err(admin_password_requires_device());
+        }
         validate_device(device, &user_id, &device.signing_public_key)?;
         insert_device(&mut tx, device, &user_id, &now_rfc3339()).await?;
     }
     let current = sqlx::query(
-        "SELECT u.status,c.login_verifier_hash,c.credential_version,d.status AS device_status, \
+        "SELECT u.status,c.login_verifier_hash,c.credential_version,c.admin_set_version,d.signing_public_key,d.status AS device_status, \
          m.enabled_at,m.totp_seed_envelope \
          FROM users u JOIN auth_credentials c ON c.user_id=u.user_id \
          JOIN devices d ON d.user_id=u.user_id \
@@ -1700,6 +1713,28 @@ async fn password_login(
             "DEVICE_REVOKED",
             "device is not active",
         ));
+    }
+    // An administrator knows the password and can list device IDs. Require
+    // the actual device key until the owner changes this credential, even if
+    // direct resets have since been switched off at the instance.
+    let admin_set_version: Option<i64> = current
+        .try_get("admin_set_version")
+        .map_err(ApiError::internal)?;
+    if admin_set_version == Some(credential_version) {
+        let public: String = current
+            .try_get("signing_public_key")
+            .map_err(ApiError::internal)?;
+        let payload = jcs(&json!({
+            "protocol": "atermius-device-login-v1",
+            "account_id": user_id,
+            "device_id": request.device_id,
+            "login_verifier": request.login_verifier,
+        }))?;
+        let signature = request.device_signature.as_deref()
+            .filter(|s| s.len() == 86)
+            .ok_or_else(admin_password_requires_device)?;
+        verify_key_signature(&public, signature, &payload)
+            .map_err(|_| admin_password_requires_device())?;
     }
     if mfa_enabled {
         // The second-factor challenge remains usable without the seed key so a

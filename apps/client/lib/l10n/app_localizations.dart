@@ -35317,6 +35317,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check the account, device and reset code. If the code has expired or was used, ask an administrator for a new one.'**
   String get resetInvalid;
+
+  /// No description provided for @adminPasswordConsequences.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the user still has a device with their Vault keys. Without it they may lose access to encrypted data. This signs them out everywhere and preserves two-step verification. They must change this password before adding a new device.'**
+  String get adminPasswordConsequences;
+
+  /// No description provided for @adminPasswordSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Password reset. All previous sessions have ended.'**
+  String get adminPasswordSaved;
+
+  /// No description provided for @passwordSetByAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'An administrator reset the password'**
+  String get passwordSetByAdmin;
+
+  /// No description provided for @adminPasswordDeviceRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the latest client on a device or browser where you opened your Vaults before. Change the administrator-set password there before adding a new device.'**
+  String get adminPasswordDeviceRequired;
 }
 
 class _AppLocalizationsDelegate

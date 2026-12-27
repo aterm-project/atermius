@@ -644,6 +644,7 @@ String _auditActionLabel(String action) => switch (action) {
   'auth.login_succeeded' => currentL10n.signedIn,
   'auth.login_failed' => currentL10n.signInFailed,
   'auth.logout_succeeded' => currentL10n.signedOut,
+  'auth.password_set_by_admin' => currentL10n.passwordSetByAdmin,
   'auth.password_changed' || 'auth.password_reset' => currentL10n.masterPasswordChanged,
   'auth.password_change_failed' => currentL10n.couldntChangeTheMasterPassword,
   'auth.refresh_reuse_detected' =>

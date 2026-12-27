@@ -20035,4 +20035,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get resetInvalid => '请检查账户、设备和重置码。若重置码已过期或用过，请联系管理员重新生成。';
+
+  @override
+  String get adminPasswordConsequences =>
+      '请先确认用户仍有保留 Vault 密钥的原设备，否则可能无法再解锁原数据。重置会退出所有会话，保留双重验证。用户在原设备登录并自行改密后，即可添加新设备。';
+
+  @override
+  String get adminPasswordSaved => '密码已重置，所有旧会话已退出。';
+
+  @override
+  String get passwordSetByAdmin => '管理员已重置密码';
+
+  @override
+  String get adminPasswordDeviceRequired =>
+      '请在之前能打开保管库的设备或浏览器上使用最新版客户端登录。将管理员设置的密码改为自己的密码后，即可添加新设备。';
 }

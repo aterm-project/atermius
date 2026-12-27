@@ -22205,4 +22205,19 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get resetInvalid =>
       'Check the account, device and reset code. If the code has expired or was used, ask an administrator for a new one.';
+
+  @override
+  String get adminPasswordConsequences =>
+      'Confirm the user still has a device with their Vault keys. Without it they may lose access to encrypted data. This signs them out everywhere and preserves two-step verification. They must change this password before adding a new device.';
+
+  @override
+  String get adminPasswordSaved =>
+      'Password reset. All previous sessions have ended.';
+
+  @override
+  String get passwordSetByAdmin => 'An administrator reset the password';
+
+  @override
+  String get adminPasswordDeviceRequired =>
+      'Use the latest client on a device or browser where you opened your Vaults before. Change the administrator-set password there before adding a new device.';
 }

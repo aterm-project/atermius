@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/cloud/cloud_access_service.dart';
+import 'package:aterm_client/crypto/vault_crypto.dart';
 import 'package:aterm_client/domain/instance_access.dart';
 import 'package:aterm_client/l10n/l10n.dart';
 import 'package:aterm_client/storage/client_database.dart';
@@ -183,6 +184,10 @@ class _Server {
     }
     if (request.method == 'POST' &&
         path == '/admin/accounts/$_bea/password-reset') {
+      if ((jsonDecode(request.body) as Map).containsKey('credentials')) {
+        sessions = 0;
+        return _json({'account_id': _bea, 'status': 'reset'});
+      }
       return _json({
         'account_id': _bea,
         'reset_code': 'abcdefghijklmnopqrstuvwxyz123456',
@@ -309,6 +314,7 @@ void main() {
     String role = 'root',
     _Server? server,
     bool roles = true,
+    bool direct = false,
     WorkspacePage page = WorkspacePage.admin,
     Widget Function(AppController app)? home,
   }) async {
@@ -340,7 +346,8 @@ void main() {
               'organizations',
               'organizations_v2',
               if (roles) 'instance_roles_v1',
-              if (roles) 'admin_password_reset_v1',
+              if (roles)
+                direct ? 'admin_set_password_v1' : 'admin_password_reset_v1',
             ],
           )
           ..account = AccountProfile(
@@ -524,6 +531,59 @@ void main() {
     );
     expect(key('admin_password_dialog'), findsNothing);
     expect(body(h.server.writes.single), {'status': 'disabled'});
+  });
+
+  testWidgets('cloud administrators set a password without issuing a code', (
+    tester,
+  ) async {
+    final h = await start(tester, direct: true);
+    await openAccount(tester, _bea);
+    await tap(tester, key('admin_account_reset_password'));
+    final first = key('admin_reset_new_password');
+    final confirm = key('admin_reset_confirm_password');
+    final save = key('admin_reset_save');
+    expect(tester.widget<TextField>(first).obscureText, isTrue);
+    expect(tester.widget<TextField>(confirm).obscureText, isTrue);
+    expect(key('admin_reset_issue'), findsNothing);
+    expect(find.text(l10n.resetIssueExplanation), findsNothing);
+    await tester.enterText(first, 'short');
+    await tap(tester, save);
+    expect(find.text(l10n.theMasterPasswordMustBeAt2), findsOneWidget);
+    const passwordText = 'entered by the administrator';
+    await tester.enterText(first, passwordText);
+    await tester.enterText(confirm, 'a different value');
+    await tap(tester, save);
+    expect(find.text(l10n.theNewMasterPasswordsDoNot), findsOneWidget);
+    expect(h.server.writes, isEmpty);
+    await tester.enterText(confirm, passwordText);
+    await tap(tester, save);
+    expect(h.server.writes, isEmpty);
+    await password(tester);
+    final request = h.server.writes.single;
+    expect(request.url.path, '/api/v1/admin/accounts/$_bea/password-reset');
+    expect(request.body, isNot(contains(passwordText)));
+    expect(request.body, isNot(contains('correct horse battery')));
+    expect(
+      body(request).keys,
+      unorderedEquals(['login_verifier', 'credentials']),
+    );
+    final credentials = body(request)['credentials'] as Map<String, dynamic>;
+    final params = KdfParameters.fromJson(
+      credentials['new_kdf'] as Map<String, dynamic>,
+    );
+    final expected = await tester.runAsync(
+      () => h.app.crypto.deriveLoginVerifier(passwordText, params),
+    );
+    expect(credentials['new_login_verifier'], encodeBase64Url(expected!));
+    expect(key('admin_password_saved'), findsOneWidget);
+    expect(key('admin_reset_code'), findsNothing);
+    expect(first, findsNothing);
+    expect(
+      h.app.adminAccountsPage!.accounts
+          .firstWhere((a) => a.userId == _bea)
+          .activeSessionCount,
+      0,
+    );
   });
 
   testWidgets('password reset prompts root and clears the code on lock', (

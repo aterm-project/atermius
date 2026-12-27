@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import '../api/api_client.dart';
+import '../crypto/jcs.dart';
 import '../crypto/vault_crypto.dart';
 import '../l10n/l10n.dart';
 import '../platform/device_name.dart';
@@ -38,6 +40,7 @@ class SignInAttempt {
     required String username,
     required String password,
     required bool Function() supportsEnrollment,
+    bool signDeviceLogin = false,
   }) async {
     final sodium = crypto.sodium;
     Uint8List? verifier;
@@ -86,6 +89,23 @@ class SignInAttempt {
             username: username.trim(),
             loginVerifier: encodedVerifier,
             deviceId: device.deviceId,
+            deviceSignature: !enroll && signDeviceLogin
+                ? encodeBase64Url(
+                    sodium.crypto.sign.detached(
+                      message: Uint8List.fromList(
+                        utf8.encode(
+                          canonicalJson({
+                            'protocol': 'atermius-device-login-v1',
+                            'account_id': preloginAccountId,
+                            'device_id': device.deviceId,
+                            'login_verifier': encodedVerifier,
+                          }),
+                        ),
+                      ),
+                      secretKey: device.signing.secretKey,
+                    ),
+                  )
+                : null,
             newDevice: enroll
                 ? device.registrationProof(
                     sodium,

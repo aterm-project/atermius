@@ -245,3 +245,223 @@ async fn device_bound_single_use_reset_preserves_vault_and_mfa_and_revokes_sessi
     assert!(auth::check_password_hash(&password(), &hash).is_err());
     auth::check_password_hash(&wrong_password(), &hash).unwrap();
 }
+
+fn direct_body() -> Value {
+    json!({
+        "login_verifier":password(),
+        "credentials": {
+            "new_kdf": {"id":"argon2id13","version":1,"salt":URL_SAFE_NO_PAD.encode([8u8;16]),"mem_kib":65536,"iterations":3,"parallelism":1},
+            "new_login_verifier": wrong_password(),
+            "account_key_envelope":{"version":1,"nonce":URL_SAFE_NO_PAD.encode([4u8;24]),"ciphertext":URL_SAFE_NO_PAD.encode([5u8;48])}
+        }
+    })
+}
+
+fn signed_login(user: &Account, verifier: String) -> Value {
+    let payload = json!({
+        "protocol": "atermius-device-login-v1", "account_id": user.user_id,
+        "device_id": user.device_id, "login_verifier":verifier,
+    });
+    json!({
+        "username":"member@example.test","device_id":user.device_id,"login_verifier":verifier,
+        "device_signature":URL_SAFE_NO_PAD.encode(user.signing.sign(&crate::jcs(&payload).unwrap()).to_bytes())
+    })
+}
+
+#[tokio::test]
+async fn direct_mode_replaces_codes_and_checks_admin_password_permissions_and_keys() {
+    let mut w = world().await;
+    let c = cast(&w).await;
+    let user = &c.member;
+    let path = route(user);
+    let body = direct_body();
+    assert_eq!(
+        w.bearer(&c.root, Method::POST, &path, Some(body.clone()))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+    let code = issue(&w, &c.admin, user).await;
+    w.state.admin_direct_password_reset = true;
+    let caps = crate::instance_capabilities::advertised(&w.state, false);
+    assert!(!caps.contains(&"admin_password_reset_v1"));
+    assert!(caps.contains(&"admin_set_password_v1"));
+    assert_eq!(
+        redeem(&w, &request_for(user, &code)).await,
+        StatusCode::NOT_FOUND
+    );
+    let mut bad = body.clone();
+    bad["login_verifier"] = json!(wrong_password());
+    let mut malformed = body.clone();
+    malformed["credentials"]["account_key_envelope"]["ciphertext"] = json!("bad");
+    for (actor, target, request, expected) in [
+        (
+            &c.admin,
+            user,
+            json!({"login_verifier":password()}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            &c.admin,
+            user,
+            json!({"login_verifier":password(),"password":"plaintext"}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (&c.auditor, user, body.clone(), StatusCode::FORBIDDEN),
+        (&c.admin, &c.root, body.clone(), StatusCode::FORBIDDEN),
+        (&c.root, &c.root, body.clone(), StatusCode::CONFLICT),
+        (&c.root, &c.disabled, body.clone(), StatusCode::NOT_FOUND),
+        (&c.root, user, bad, StatusCode::UNAUTHORIZED),
+        (&c.root, user, malformed, StatusCode::UNPROCESSABLE_ENTITY),
+    ] {
+        let (status, _) = w
+            .bearer(actor, Method::POST, &route(target), Some(request))
+            .await;
+        assert_eq!(status, expected);
+    }
+    let vault = w.vault(user, &[]).await;
+    let (status, denied) = w
+        .bearer(&c.admin, Method::POST, &path, Some(body.clone()))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error_code(&denied), "RESET_DEVICE_REQUIRED");
+    assert_eq!(
+        count(
+            &w,
+            "SELECT COUNT(*) FROM sessions WHERE user_id=? AND revoked_at IS NULL",
+            &user.user_id
+        )
+        .await,
+        1
+    );
+    exec(&w,"INSERT INTO vault_key_envelopes(vault_id,epoch,recipient_user_id,recipient_device_id,envelope,envelope_signature,signer_device_id,membership_version) VALUES(?,1,?,?,'kept','signature',?,1)", &[&vault,&user.user_id,&user.device_id,&user.device_id]).await;
+    enable_mfa(&w, &user.user_id).await;
+    let (status, receipt) = w.bearer(&c.admin, Method::POST, &path, Some(body)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(receipt, json!({"account_id":user.user_id,"status":"reset"}));
+    assert_eq!(
+        count(
+            &w,
+            "SELECT COUNT(*) FROM admin_password_resets WHERE user_id=?",
+            &user.user_id
+        )
+        .await,
+        0
+    );
+    assert_eq!(count(&w,"SELECT COUNT(*) FROM vault_key_envelopes WHERE recipient_user_id=? AND envelope='kept'",&user.user_id).await,1);
+    assert_eq!(count(&w,"SELECT COUNT(*) FROM audit_events WHERE actor_user_id=? AND action IN ('admin.password_set','auth.password_set_by_admin')",&c.admin.user_id).await,2);
+    let (status, _, challenge) = w
+        .call(
+            Method::POST,
+            "/api/v1/auth/login",
+            Default::default(),
+            Some(signed_login(user, wrong_password())),
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(challenge["mfa_required"], true);
+    assert!(challenge.get("access_token").is_none());
+}
+
+#[tokio::test]
+async fn direct_password_signs_in_without_code_only_on_a_proven_device_until_changed() {
+    let mut w = world().await;
+    let c = cast(&w).await;
+    w.state.admin_direct_password_reset = true;
+    let u = &c.member;
+    let path = route(u);
+    let (status, _) = w
+        .bearer(&c.root, Method::POST, &path, Some(direct_body()))
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        w.bearer(u, Method::GET, "/api/v1/me", None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    let (status, _, _) = w
+        .call(
+            Method::POST,
+            "/api/v1/auth/login",
+            Default::default(),
+            Some(signed_login(u, password())),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let mut unsigned = signed_login(u, wrong_password());
+    unsigned.as_object_mut().unwrap().remove("device_signature");
+    let mut forged = unsigned.clone();
+    forged["device_signature"] =
+        signed_login(&c.root, wrong_password())["device_signature"].clone();
+    let new_device = json!({
+        "username":"member@example.test","login_verifier":wrong_password(),
+        "device":{"device_id":Uuid::new_v4().to_string(),"name":"New","signing_public_key":"a","encryption_public_key":"b","signature":"c"}
+    });
+    // The restriction belongs to this credential, not the current instance setting.
+    w.state.admin_direct_password_reset = false;
+    for (endpoint, body) in [
+        ("login", unsigned),
+        ("login", forged),
+        ("password-device", new_device),
+    ] {
+        let (status, _, error) = w
+            .call(
+                Method::POST,
+                &format!("/api/v1/auth/{endpoint}"),
+                Default::default(),
+                Some(body),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        assert_eq!(error_code(&error), "ADMIN_PASSWORD_DEVICE_REQUIRED");
+    }
+    assert_eq!(
+        count(
+            &w,
+            "SELECT COUNT(*) FROM devices WHERE user_id=?",
+            &u.user_id
+        )
+        .await,
+        1
+    );
+    let (status, _, session) = w
+        .call(
+            Method::POST,
+            "/api/v1/auth/login",
+            Default::default(),
+            Some(signed_login(u, wrong_password())),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert(
+        "authorization",
+        format!("Bearer {}", session["access_token"].as_str().unwrap())
+            .parse()
+            .unwrap(),
+    );
+    let mut change = direct_body()["credentials"].clone();
+    change["operation_id"] = json!(Uuid::new_v4().to_string());
+    change["current_login_verifier"] = json!(wrong_password());
+    change["new_login_verifier"] = json!(password());
+    change["new_kdf"]["salt"] = json!(URL_SAFE_NO_PAD.encode([12u8; 16]));
+    let (status, _, _) = w
+        .call(
+            Method::POST,
+            "/api/v1/auth/password-change",
+            headers,
+            Some(change),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _, _) = w
+        .call(
+            Method::POST,
+            "/api/v1/auth/login",
+            Default::default(),
+            Some(json!({
+                "username":"member@example.test","device_id":u.device_id,"login_verifier":password()
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+}

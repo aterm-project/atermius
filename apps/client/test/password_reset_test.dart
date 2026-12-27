@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/auth/password_reset.dart';
+import 'package:aterm_client/auth/sign_in_attempt.dart';
 import 'package:aterm_client/crypto/jcs.dart';
 import 'package:aterm_client/crypto/vault_crypto.dart';
 import 'package:aterm_client/l10n/l10n.dart';
@@ -133,6 +134,64 @@ void main() {
       );
       expect(key, hasLength(32));
       expect(request.body, isNot(contains(encodeBase64Url(key))));
+    },
+  );
+
+  test(
+    'an enrolled device signs a login proof bound to this account and password',
+    () async {
+      final device = DeviceIdentity.create(sodium);
+      addTearDown(device.dispose);
+      await store.saveDevice(client.baseUrl, device);
+      await store.saveDeviceAccountId(client.baseUrl, _account);
+      final signed = ApiClient(
+        baseUrl: client.baseUrl,
+        client: MockClient((request) async {
+          final prelogin = request.url.path.endsWith('/prelogin');
+          if (!prelogin) calls.add(request);
+          return http.Response(
+            jsonEncode({
+              'account_id': _account,
+              if (prelogin)
+                'kdf': KdfParameters.defaults(sodium).toJson()
+              else ...{
+                'device_id': device.deviceId,
+                'access_token': 'test access',
+                'refresh_token': 'test refresh',
+                'expires_in': 600,
+              },
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }),
+      );
+      addTearDown(signed.close);
+      final attempt = SignInAttempt(signed, crypto, store);
+      addTearDown(attempt.dispose);
+      await attempt.password(
+        username: 'alice',
+        password: _password,
+        supportsEnrollment: () => true,
+        signDeviceLogin: true,
+      );
+      final body = jsonDecode(calls.single.body) as Map<String, dynamic>;
+      expect(calls.single.url.path, '/api/v1/auth/login');
+      expect(calls.single.body, isNot(contains(_password)));
+      final payload = canonicalJson({
+        'protocol': 'atermius-device-login-v1',
+        'account_id': _account,
+        'device_id': device.deviceId,
+        'login_verifier': body['login_verifier'],
+      });
+      expect(
+        sodium.crypto.sign.verifyDetached(
+          message: Uint8List.fromList(utf8.encode(payload)),
+          signature: decodeBase64Url(body['device_signature'] as String),
+          publicKey: device.signing.publicKey,
+        ),
+        isTrue,
+      );
     },
   );
 

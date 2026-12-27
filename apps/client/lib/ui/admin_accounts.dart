@@ -966,7 +966,8 @@ class _AdminAccountDetails extends StatelessWidget {
                 if (!isRoot &&
                     account.status == 'active' &&
                     app.instanceRolesAvailable &&
-                    app.instance!.capabilities.contains(passwordResetCapability))
+                    (app.instance!.capabilities.contains(passwordResetCapability) ||
+                        app.instance!.capabilities.contains(directPasswordCapability)))
                   OutlinedButton.icon(
                     key: const ValueKey('admin_account_reset_password'),
                     onPressed: !actionsEnabled

@@ -20943,4 +20943,18 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get resetInvalid =>
       'アカウント、端末、リセットコードを確認してください。期限切れや使用済みの場合は管理者に再発行を依頼してください。';
+
+  @override
+  String get adminPasswordConsequences =>
+      'Vault の鍵が残る端末を本人が持っていることを確認してください。端末がないとデータを開けなくなる場合があります。全端末からサインアウトし、2段階認証は保持されます。新しい端末を追加するには、以前の端末でパスワードを変更してください。';
+
+  @override
+  String get adminPasswordSaved => 'パスワードをリセットし、すべてのセッションを終了しました。';
+
+  @override
+  String get passwordSetByAdmin => '管理者がパスワードをリセットしました';
+
+  @override
+  String get adminPasswordDeviceRequired =>
+      '以前 Vault を開いた端末またはブラウザで、最新のクライアントにサインインしてください。管理者が設定したパスワードを変更すると、新しい端末を追加できます。';
 }

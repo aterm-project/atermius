@@ -5940,5 +5940,9 @@
   "resetSucceeded": "密码已重置。请先在此设备上使用新密码登录。",
   "resetDeviceRequired": "重置需要保留全部 Vault 密钥的原设备。请换用之前登录过的设备，或使用账户恢复码。",
   "resetUseRecovery": "此账户已启用账户恢复。请用户在登录页使用已保存的账户恢复码设置新密码。",
-  "resetInvalid": "请检查账户、设备和重置码。若重置码已过期或用过，请联系管理员重新生成。"
+  "resetInvalid": "请检查账户、设备和重置码。若重置码已过期或用过，请联系管理员重新生成。",
+  "adminPasswordConsequences": "请先确认用户仍有保留 Vault 密钥的原设备，否则可能无法再解锁原数据。重置会退出所有会话，保留双重验证。用户在原设备登录并自行改密后，即可添加新设备。",
+  "adminPasswordSaved": "密码已重置，所有旧会话已退出。",
+  "passwordSetByAdmin": "管理员已重置密码",
+  "adminPasswordDeviceRequired": "请在之前能打开保管库的设备或浏览器上使用最新版客户端登录。将管理员设置的密码改为自己的密码后，即可添加新设备。"
 }

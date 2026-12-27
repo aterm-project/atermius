@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../api/api_client.dart';
 import '../../../auth/password_keyring.dart';
+import '../../../auth/password_reset.dart';
 import '../../../auth/registration.dart';
 import '../../../auth/session_credentials.dart';
 import '../../../auth/sign_in_attempt.dart';
@@ -156,6 +157,15 @@ mixin AccountSignIn on WorkspaceContext
       final result = await attempt.password(
         username: username,
         password: password,
+        // An existing administrator-set credential still needs device
+        // proof after the instance switches back to code-based resets.
+        signDeviceLogin:
+            instance?.capabilities.any(
+              (capability) =>
+                  capability == directPasswordCapability ||
+                  capability == passwordResetCapability,
+            ) ??
+            false,
         supportsEnrollment: () =>
             instance?.capabilities.contains('password_device_enrollment') ??
             false,

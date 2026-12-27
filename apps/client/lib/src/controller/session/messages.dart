@@ -67,6 +67,8 @@ mixin WorkspaceMessages on AdminSession {
     if (sshMessage != null) return sshMessage;
     if (error is ApiException) {
       switch (error.code) {
+        case 'ADMIN_PASSWORD_DEVICE_REQUIRED':
+          return currentL10n.adminPasswordDeviceRequired;
         case 'CLOUD_SSH_FAILED':
           return currentL10n.cloudSshConnectionFailed;
         case 'AUTH_REQUIRED':
