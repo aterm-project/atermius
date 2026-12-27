@@ -24,6 +24,7 @@ import 'app_theme.dart';
 import 'connection_source_field.dart';
 import 'ios_native/ios_native.dart';
 import 'jump_host_picker.dart';
+import 'keychain_page.dart';
 import 'password_field.dart';
 import 'workspace_controls.dart' show WorkspaceAction;
 import '../l10n/l10n.dart';
@@ -62,6 +63,7 @@ Future<HostRecord?> showHostEditorPanel(
   HostRecord? existing,
   HostRecord? initialDraft,
   String? submitLabel,
+  VoidCallback? onSaveAndConnect,
   HostProtocol initialProtocol = HostProtocol.ssh,
   required List<GroupRecord> groups,
   required List<HostRecord> hosts,
@@ -81,6 +83,7 @@ Future<HostRecord?> showHostEditorPanel(
     existing: existing,
     initialDraft: initialDraft,
     submitLabel: submitLabel,
+    onSaveAndConnect: onSaveAndConnect,
     initialProtocol: initialProtocol,
     groups: groups,
     hosts: hosts,
@@ -104,6 +107,7 @@ class HostEditorPanel extends StatefulWidget {
     this.existing,
     this.initialDraft,
     this.submitLabel,
+    this.onSaveAndConnect,
     this.initialProtocol = HostProtocol.ssh,
     this.initialCredential,
     this.keychain = const [],
@@ -145,6 +149,10 @@ class HostEditorPanel extends StatefulWidget {
   final HostRecord? existing;
   final HostRecord? initialDraft;
   final String? submitLabel;
+
+  /// Signals the requested action after validation. The caller connects
+  /// only after persistence, using the actual saved ID and protocol.
+  final VoidCallback? onSaveAndConnect;
   final HostProtocol initialProtocol;
 
   /// Replaces the installed engine's capabilities in widget tests.
@@ -167,6 +175,7 @@ class _EndpointForm {
     required String password,
     required String privateKey,
     required String passphrase,
+    required String certificate,
     required String rdpFingerprint,
     required this.kind,
     required this.source,
@@ -178,6 +187,7 @@ class _EndpointForm {
        password = TextEditingController(text: password),
        privateKey = TextEditingController(text: privateKey),
        passphrase = TextEditingController(text: passphrase),
+       certificate = TextEditingController(text: certificate),
        rdpFingerprint = TextEditingController(text: rdpFingerprint) {
     _initialTexts = [for (final c in controllers) c.text];
   }
@@ -193,6 +203,7 @@ class _EndpointForm {
   final TextEditingController password;
   final TextEditingController privateKey;
   final TextEditingController passphrase;
+  final TextEditingController certificate;
   final TextEditingController rdpFingerprint;
   AuthKind kind;
   final AuthKind initialKind;
@@ -209,6 +220,7 @@ class _EndpointForm {
     password,
     privateKey,
     passphrase,
+    certificate,
     rdpFingerprint,
   ];
 
@@ -370,6 +382,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
       password: endpoint?.login?.password ?? '',
       privateKey: endpoint?.login?.privateKey ?? '',
       passphrase: endpoint?.login?.passphrase ?? '',
+      certificate: endpoint?.login?.certificate ?? '',
       rdpFingerprint: endpoint?.rdpCertificateSha256 ?? '',
       kind:
           endpoint?.login?.kind ??
@@ -418,9 +431,8 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
     _tags = TextEditingController(text: item?.tags.join(', ') ?? '');
     _groupId = item?.groupId;
     _jumpHostId = item?.jumpHostId;
-    _legacySshEnabled = item?.supports(HostProtocol.ssh) == true
-        ? item!.legacySshEnabled
-        : true;
+    _legacySshEnabled =
+        widget.existing?.legacySshEnabled ?? item?.legacySshPreference ?? false;
 
     _initialName = _name.text;
     _initialAddress = _address.text;
@@ -432,7 +444,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
     _initialVncSettings = _vncSettings;
     _iosAdvancedExpanded =
         _jumpHostId != null ||
-        (_protocol == HostProtocol.ssh && !_legacySshEnabled) ||
+        (_protocol == HostProtocol.ssh && _legacySshEnabled) ||
         _tags.text.trim().isNotEmpty ||
         _protocol == HostProtocol.rdp ||
         _protocol == HostProtocol.vnc;
@@ -660,6 +672,11 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
                     onPressed: () => Navigator.pop(context),
                     child: Text(context.l10n.cancel2),
                   ),
+                  if (canEdit &&
+                      widget.onSaveAndConnect != null &&
+                      widget.submitLabel == null &&
+                      isIosWorkspace(context))
+                    _saveAndConnectButton(),
                   FilledButton(
                     key: ValueKey('${widget.keyPrefix}_save'),
                     onPressed: canEdit ? _save : null,
@@ -1060,12 +1077,17 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
         )
       else ...[
         _secretField(_privateKey, l10n.sshPrivateKey, 'host_login_private_key'),
+        if (canEdit) _importKeyButton(),
         fieldGap,
         _secretField(
           _passphrase,
           l10n.keyPassphraseOptional,
           'host_login_passphrase',
         ),
+        if (canEdit) ...[
+          fieldGap,
+          KeychainCertificateField(controller: _form.certificate),
+        ],
       ],
       if (_signInHint(l10n) case final hint?) ...[
         SizedBox(height: density.space3),
@@ -1155,9 +1177,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
     final label = selected == null
         ? fallback
         : '${selected.name} · ${selected.endpoint}';
-    final hint = unavailable
-        ? l10n.thisSavedJumpHostIsUnavailable
-        : null;
+    final hint = unavailable ? l10n.thisSavedJumpHostIsUnavailable : null;
     return Semantics(
       key: ValueKey(prefix),
       button: true,
@@ -1214,7 +1234,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
         _password.text.isEmpty &&
         _privateKey.text.isEmpty) {
       // Explicit user choice: start the Host's own sign-in from the
-      // credential it used so far (certificates are Keychain-only). The
+      // credential it used so far, including its user certificate. The
       // resolved credential belongs to the protocol the editor opened on.
       final credential = _protocol == _openedProtocol
           ? widget.initialCredential
@@ -1224,6 +1244,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
         _password.text = credential.secret ?? '';
         _privateKey.text = credential.privateKey ?? '';
         _passphrase.text = credential.passphrase ?? '';
+        _form.certificate.text = credential.certificate ?? '';
       }
     }
   }
@@ -1399,6 +1420,11 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
               privateKey: kind == AuthKind.privateKey
                   ? form.privateKey.text
                   : null,
+              certificate:
+                  kind == AuthKind.privateKey &&
+                      form.certificate.text.trim().isNotEmpty
+                  ? form.certificate.text.trim()
+                  : null,
               passphrase:
                   kind == AuthKind.privateKey && form.passphrase.text.isNotEmpty
                   ? form.passphrase.text
@@ -1451,7 +1477,9 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
         host = host.withEndpoint(endpoint);
       }
     }
-    return _withConnectionSource(host.copyWithLegacySsh(_legacySshEnabled));
+    return _withConnectionSource(
+      host.copyWithLegacySsh(_legacySshEnabled, explicit: existing == null),
+    );
   }
 
   /// The first problem of [host], and the protocol it belongs to when it
@@ -1487,27 +1515,92 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
     return issue == null ? null : (issue: issue, protocol: null);
   }
 
-  void _save() {
+  void _showFormError(String message, {HostProtocol? protocol}) {
+    setState(() {
+      _formError = message;
+      if (protocol != null) {
+        _form = _forms.firstWhere((form) => form.protocol == protocol);
+      }
+    });
+    // The error banner is at the top, even if the action was at the bottom.
+    if (isIosPhone(context)) {
+      final scroll = PrimaryScrollController.maybeOf(context);
+      if (scroll != null && scroll.hasClients) scroll.jumpTo(0);
+    }
+  }
+
+  Widget _saveAndConnectButton() {
+    final button = TextButton(
+      key: ValueKey('${widget.keyPrefix}_save_and_connect'),
+      onPressed: () => _save(connect: true),
+      child: Text(context.l10n.saveAndConnect),
+    );
+    final vault = widget.saveVault;
+    if (vault == null || widget.saveVaultChoices.length < 2) return button;
+    // A transfer makes a separate record in another Vault. The current
+    // workspace can only open the record saved to its own Vault.
+    return ValueListenableBuilder<String>(
+      valueListenable: vault,
+      child: button,
+      builder: (_, id, child) => id == widget.saveVaultChoices.first.id
+          ? child!
+          : const SizedBox.shrink(),
+    );
+  }
+
+  Widget _importKeyButton() {
+    final form = _form;
+    return KeychainKeyFileButton(
+      key: ValueKey('${widget.keyPrefix}_import_private_key'),
+      onLoaded: (text) {
+        if (!mounted || form != _form) return;
+        setState(() {
+          form.privateKey.text = text;
+          form.editingPrivateKey = false;
+          _formError = null;
+        });
+      },
+      onError: (message) {
+        if (mounted && form == _form) _showFormError(message);
+      },
+    );
+  }
+
+  void _save({bool connect = false}) {
+    if (!widget.canEdit) return;
+    for (final form in _forms) {
+      if (form.protocol != HostProtocol.ssh ||
+          form.source != _sourceOwn ||
+          form.kind != AuthKind.privateKey ||
+          form.certificate.text.trim().isEmpty) {
+        continue;
+      }
+      final check = checkKeychainKey(
+        privateKey: form.privateKey.text,
+        passphrase: form.passphrase.text.isEmpty ? null : form.passphrase.text,
+        certificateText: form.certificate.text,
+      );
+      if (check.error case final error?) {
+        _showFormError(error, protocol: form.protocol);
+        return;
+      }
+      form.certificate.text = check.certificate!;
+    }
     final host = _buildHost();
     final problem = _validate(host);
     if (problem != null) {
-      setState(() {
-        final protocol = problem.protocol;
-        _formError = protocol == null
+      final protocol = problem.protocol;
+      _showFormError(
+        protocol == null
             ? problem.issue
-            : '${protocol.label}: ${problem.issue}';
-        if (protocol != null) {
-          _form = _forms.firstWhere(
-            (form) => form.protocol == protocol,
-            orElse: () => _form,
-          );
-        }
-      });
+            : '${protocol.label}: ${problem.issue}',
+        protocol: protocol,
+      );
       return;
     }
     final referenceIssue = widget.onValidate?.call(host);
     if (referenceIssue != null) {
-      setState(() => _formError = referenceIssue);
+      _showFormError(referenceIssue);
       return;
     }
     // Device-local only. A saved Host applied a change already when the
@@ -1518,6 +1611,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
         RdpLocalDrivesController.instance.setEnabled(host.id, _mapLocalDisks),
       );
     }
+    if (connect) widget.onSaveAndConnect?.call();
     Navigator.pop(context, host);
   }
 }

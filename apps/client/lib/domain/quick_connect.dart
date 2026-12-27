@@ -61,7 +61,7 @@ class QuickConnectRequest {
     username: username,
     port: port,
     protocol: protocol,
-  );
+  ).copyWithLegacySsh(false);
 
   /// A small connection grammar, never a shell command. Unknown plain text
   /// remains a search query; recognized commands with errors explain syntax.

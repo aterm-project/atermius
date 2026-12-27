@@ -411,6 +411,7 @@ TermiusEffectiveLogin? resolveTermiusEffectiveLogin(
       password: login.kind == AuthKind.password ? login.password : null,
       privateKey: login.kind == AuthKind.privateKey ? login.privateKey : null,
       passphrase: login.kind == AuthKind.privateKey ? login.passphrase : null,
+      certificate: login.certificate,
     );
   }
   CredentialRecord? credential;
@@ -1243,7 +1244,7 @@ class TermiusImportPlanner {
         portForwardProfiles: protocol == HostProtocol.ssh
             ? source.forwards
             : const [],
-      );
+      ).copyWithLegacySsh(false);
       final problem = host.validate();
       if (problem != null) {
         add(TermiusIssueCode.invalidRecord, blocking: true);

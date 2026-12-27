@@ -263,7 +263,7 @@ Future<TermiusUpsertReport> upsertTermiusDocumentToLocalRepository(
       portForwardProfiles: protocol == HostProtocol.ssh
           ? row.forwards
           : const [],
-    );
+    ).copyWithLegacySsh(false);
     if (newHost.validate() != null) continue;
     final saved = await repository.createHost(newHost, recordId: newHost.id);
     consumedExistingIds.add(consumedKey(saved));

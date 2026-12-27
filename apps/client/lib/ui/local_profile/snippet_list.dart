@@ -9,7 +9,7 @@ import '../app_theme.dart';
 import 'record_page.dart';
 
 /// Only display metadata is retained by the unlocked local Snippet list. The
-/// script body and structured parameter values are fetched again when edited.
+/// script body and structured parameter values are fetched on edit or copy.
 class LocalSnippetSummary {
   const LocalSnippetSummary({
     required this.id,
@@ -48,12 +48,14 @@ class LocalSnippetList extends StatelessWidget {
     super.key,
     required this.snippets,
     required this.busy,
+    this.onCopy,
     required this.onEdit,
     required this.onDelete,
   });
 
   final List<LocalSnippetSummary> snippets;
   final bool busy;
+  final ValueChanged<LocalSnippetSummary>? onCopy;
   final ValueChanged<LocalSnippetSummary> onEdit;
   final ValueChanged<LocalSnippetSummary> onDelete;
 
@@ -85,29 +87,41 @@ class LocalSnippetList extends StatelessWidget {
                 title: Text(snippet.title),
                 subtitle: Text('$modeLabel$tags'),
                 onTap: busy ? null : () => onEdit(snippet),
-                trailing: PopupMenuButton<String>(
-                  popUpAnimationStyle: AppMotion.menuStyle(context),
-                  enabled: !busy,
-                  tooltip: context.l10n.snippetActionsTitle(snippet.title),
-                  icon: Icon(appMoreIcon(context)),
-                  onSelected: (value) {
-                    if (value == 'edit') {
-                      onEdit(snippet);
-                    }
-                    if (value == 'delete') {
-                      onDelete(snippet);
-                    }
-                  },
-                  itemBuilder: (_) => [
-                    appMenuItem(
-                      context,
-                      value: 'edit',
-                      child: Text(context.l10n.editSnippet),
-                    ),
-                    appMenuItem(
-                      context,
-                      value: 'delete',
-                      child: Text(context.l10n.deleteSnippet),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (onCopy != null)
+                      IconButton(
+                        key: ValueKey('ios_snippet_copy_${snippet.id}'),
+                        tooltip: context.l10n.copy,
+                        icon: const Icon(Icons.content_copy_rounded),
+                        onPressed: busy ? null : () => onCopy!(snippet),
+                      ),
+                    PopupMenuButton<String>(
+                      popUpAnimationStyle: AppMotion.menuStyle(context),
+                      enabled: !busy,
+                      tooltip: context.l10n.snippetActionsTitle(snippet.title),
+                      icon: Icon(appMoreIcon(context)),
+                      onSelected: (value) {
+                        if (value == 'edit') {
+                          onEdit(snippet);
+                        }
+                        if (value == 'delete') {
+                          onDelete(snippet);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        appMenuItem(
+                          context,
+                          value: 'edit',
+                          child: Text(context.l10n.editSnippet),
+                        ),
+                        appMenuItem(
+                          context,
+                          value: 'delete',
+                          child: Text(context.l10n.deleteSnippet),
+                        ),
+                      ],
                     ),
                   ],
                 ),

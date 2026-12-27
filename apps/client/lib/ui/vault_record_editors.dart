@@ -13,6 +13,7 @@ import '../platform/server_hosted.dart';
 import 'app_motion.dart';
 import 'app_theme.dart';
 import 'cloud_access/team_vaults.dart';
+import 'cloud_ssh.dart' show connectHostWithSource;
 import 'connection_source_field.dart';
 import 'credential_visibility/credential_visibility_widgets.dart';
 import 'host_editor_panel.dart';
@@ -433,6 +434,7 @@ Future<bool> showCloudHostEditor(
   String? submitLabel,
   HostProtocol initialProtocol = HostProtocol.ssh,
   bool chooseVault = true,
+  bool allowSaveAndConnect = true,
   void Function(HostRecord saved)? onSaved,
 }) async {
   if (existing == null &&
@@ -475,6 +477,19 @@ Future<bool> showCloudHostEditor(
       app.session?.accountId == accountId &&
       identical(app.api, api) &&
       app.vaultSelectionGeneration == selectionGeneration;
+  var connect = false;
+  void didSave(HostRecord saved) {
+    onSaved?.call(saved);
+    if (!connect || !context.mounted || !current() || app.workspaceLocked) return;
+    unawaited(
+      connectHostWithSource(context, app, saved).catchError((Object error) {
+        if (context.mounted && current()) {
+          showWorkspaceNotice(context, app.friendlyError(error), error: true);
+        }
+      }),
+    );
+  }
+
   HostRecord? result;
   var draft = initialDraft;
   String saveVaultId;
@@ -483,8 +498,12 @@ Future<bool> showCloudHostEditor(
       saveVault.dispose();
       return false;
     }
+    connect = false;
     result = await showHostEditorPanel(
       context,
+      onSaveAndConnect: allowSaveAndConnect && submitLabel == null
+          ? () => connect = true
+          : null,
       existing: existing,
       initialDraft: draft,
       submitLabel: submitLabel,
@@ -569,7 +588,7 @@ Future<bool> showCloudHostEditor(
           final saved =
               app.hosts.where((host) => host.id == merged.id).firstOrNull ??
               merged;
-          onSaved?.call(
+          didSave(
             (added.isEmpty ? null : saved.tryForProtocol(added.first)) ?? saved,
           );
           return true;
@@ -618,11 +637,15 @@ Future<bool> showCloudHostEditor(
         result.connectionSource == HostConnectionSource.server) {
       await app.acknowledgeServerSource(result);
     }
-    if (onSaved != null) {
+    if (onSaved != null || connect) {
       final saved =
           app.hosts.where((host) => host.id == result!.id).firstOrNull ??
           result;
-      onSaved(saved);
+      if (saveVaultId != vaultId) connect = false;
+      final view = existing?.isProtocolView == true
+          ? saved.tryForProtocol(existing!.protocol)
+          : null;
+      didSave(view ?? saved);
     }
     return true;
   } catch (error) {

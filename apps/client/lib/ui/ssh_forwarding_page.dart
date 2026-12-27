@@ -714,13 +714,11 @@ class _SshForwardingPageState extends State<SshForwardingPage> {
     // The rule as the user sees it now; the save is a compare-and-set
     // against exactly this rule in exactly this scope.
     final scope = _source.scopeKey;
-    final profile = await showAppDialog<SshPortForwardProfile>(
-      context: context,
-      builder: (_) => SshPortForwardProfileEditor(
-        existing: existing,
-        template: template,
-        siblings: current.where((item) => item.id != existing?.id).toList(),
-      ),
+    final profile = await showSshPortForwardProfileEditor(
+      context,
+      current: current,
+      existing: existing,
+      template: template,
     );
     if (profile == null || !mounted) return;
     if (_source.scopeKey != scope || _currentHost(host.id) == null) {

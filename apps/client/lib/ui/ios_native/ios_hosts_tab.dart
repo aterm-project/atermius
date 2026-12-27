@@ -20,6 +20,7 @@ import '../../telnet/telnet_ui.dart' show hostSessionIcon;
 import '../workspace_controls.dart' show WorkspaceAction;
 import 'ios_empty_state.dart';
 import 'ios_group_detail_page.dart';
+import 'ios_host_favorite.dart';
 import 'ios_icons.dart';
 import 'ios_large_title_page.dart';
 import 'ios_list.dart';
@@ -700,7 +701,7 @@ class IosGroupFolderRow extends StatelessWidget {
 /// - 60pt 行高，36pt 连续曲率 OS 图标块，17pt 主机名 + 13pt mono `user@host:port`
 /// - 活跃会话显示 8pt 在线状态点
 /// - 点按行 = 直接连接；右侧 `ⓘ` = 打开编辑 Sheet；不显示 `›`
-/// - 左滑 删除/编辑，右滑 SFTP，长按 `CupertinoContextMenu`
+/// - 左滑删除/编辑，右滑 SFTP/收藏，长按 `CupertinoContextMenu`
 /// - 保留 `ValueKey('local_host_${host.id}')`
 class IosHostRow extends StatelessWidget {
   const IosHostRow({super.key, required this.host, this.onTap});
@@ -727,6 +728,7 @@ class IosHostRow extends StatelessWidget {
   List<Widget> _buildContextActions(
     BuildContext outerContext,
     IosWorkspaceData scope,
+    List<WorkspaceAction> hostActions,
   ) {
     final actions = [
       // "Open with" each other protocol of a multi-protocol Host.
@@ -739,7 +741,7 @@ class IosHostRow extends StatelessWidget {
               hostSessionIcon(protocol),
               () => scope.connect(host.forProtocol(protocol)),
             ),
-      ...scope.hostActions(host),
+      ...hostActions,
     ];
     final widgets = <Widget>[];
     var insertedCopy = false;
@@ -811,11 +813,20 @@ class IosHostRow extends StatelessWidget {
         child: ExcludeSemantics(child: HostSystemIcon(host: host, size: 22)),
       ),
       title: Text(host.name),
-      titleTrailing: isOnline
-          ? IosStatusDot(
-              key: ValueKey('ios_host_online_${host.id}'),
-              color: c.online,
-              size: 8,
+      titleTrailing: host.isFavorite || isOnline
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 5,
+              children: [
+                if (host.isFavorite)
+                  iosHostFavoriteMark(context, host),
+                if (isOnline)
+                  IosStatusDot(
+                    key: ValueKey('ios_host_online_${host.id}'),
+                    color: c.online,
+                    size: 8,
+                  ),
+              ],
             )
           : null,
       subtitle: host.isMultiProtocol
@@ -855,7 +866,9 @@ class IosHostRow extends StatelessWidget {
           : null,
     );
 
-    final contextActions = _buildContextActions(context, scope);
+    final hostActions = scope.hostActions(host);
+    final favorite = hostActions.whereType<IosHostFavoriteAction>().firstOrNull;
+    final contextActions = _buildContextActions(context, scope, hostActions);
     final Widget withContextMenu = contextActions.isEmpty
         ? rowWidget
         : CupertinoContextMenu.builder(
@@ -873,6 +886,7 @@ class IosHostRow extends StatelessWidget {
           );
 
     return IosSwipeActionCell(
+      key: ValueKey('ios_host_swipe_${host.id}'),
       enabled: !scope.busy,
       leading: [
         if (canSftp)
@@ -883,6 +897,7 @@ class IosHostRow extends StatelessWidget {
             color: c.tint,
             onTap: () => scope.openFiles!(host.forProtocol(HostProtocol.ssh)),
           ),
+        if (favorite != null && favorite.enabled) favorite.swipe(context),
       ],
       trailing: [
         IosSwipeAction(
@@ -952,6 +967,10 @@ class _IosHostPreviewCard extends StatelessWidget {
                           style: IosType.headline.copyWith(color: c.label),
                         ),
                       ),
+                      if (host.isFavorite) ...[
+                        const SizedBox(width: 5),
+                        iosHostFavoriteMark(context, host),
+                      ],
                       if (isOnline) ...[
                         const SizedBox(width: 6),
                         IosStatusDot(color: c.online, size: 8),

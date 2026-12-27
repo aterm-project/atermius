@@ -10,6 +10,8 @@ import '../app_theme.dart';
 import '../home_vault_switch.dart';
 import '../host_card_layout.dart';
 import '../host_system_icon.dart';
+import '../ios_native/ios_host_favorite.dart';
+import '../ios_native/ios_mode.dart';
 import '../multi_protocol_dialogs.dart';
 import '../workspace_controls.dart';
 
@@ -181,7 +183,9 @@ class CloudHostCard extends StatelessWidget {
       onEdit,
       enabled: canWrite,
     ),
-    if (foldFavorite && canWrite)
+    if (canWrite && isIosWorkspace(context))
+      IosHostFavoriteAction(context, host, onFavorite)
+    else if (foldFavorite && canWrite)
       WorkspaceAction(
         'host-favorite-${host.id}',
         host.isFavorite ? context.l10n.removeFavorite : context.l10n.favorite,
@@ -275,7 +279,7 @@ class CloudHostCard extends StatelessWidget {
         ),
       ),
     );
-    return Semantics(
+    final card = Semantics(
       container: true,
       identifier: 'ssh-host-${host.id}',
       label:
@@ -525,6 +529,12 @@ class CloudHostCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+    if (!canWrite || !isIosWorkspace(context)) return card;
+    return IosHostFavoriteAction(context, host, onFavorite).wrapCard(
+      context,
+      shape: CardTheme.of(context).shape ?? HostCardMetrics.cardShape(context),
+      child: card,
     );
   }
 }

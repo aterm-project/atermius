@@ -3,6 +3,8 @@
 // a browser: a browser on an iPhone is drawn as Android (visualPlatformFor)
 // and takes the shared shell. These tests run in the VM, as native iOS, and
 // under `flutter test --platform chrome`, as a browser on an iPhone.
+import 'dart:ui' as ui;
+
 import 'package:aterm_client/l10n/l10n.dart';
 import 'package:aterm_client/storage/wallpaper_store.dart';
 import 'package:aterm_client/ui/app_theme.dart';
@@ -75,7 +77,31 @@ void main() {
     );
     await tester.pump();
     final overlay = find.byKey(const ValueKey('wallpaper_overlay'));
-    expect(overlay, findsOneWidget);
+    final blur = find.byKey(const ValueKey('wallpaper_blur'));
+    final mode = find.byKey(const ValueKey('wallpaper_mode_panes'));
+    void expectAdjustments(Matcher matcher) {
+      expect(overlay, matcher);
+      expect(blur, matcher);
+      expect(mode, matcher);
+    }
+
+    expectAdjustments(findsNothing);
+    expect(find.byKey(const ValueKey('wallpaper_choose')), findsOneWidget);
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(Colors.blue, BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(64, 64);
+      picture.dispose();
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      expect(
+        await controller.setImageBytes(data!.buffer.asUint8List()),
+        isNull,
+      );
+    });
+    await tester.pump();
+    expectAdjustments(findsOneWidget);
     final ValueChanged<double>? onChanged;
     if (kIsWeb) {
       expect(find.byType(CupertinoSlider), findsNothing);
@@ -89,5 +115,8 @@ void main() {
     expect(controller.overlay, .4);
     expect(tester.takeException(), isNull);
     await tester.runAsync(() => controller.debugIdle);
+    await tester.runAsync(controller.reset);
+    await tester.pump();
+    expectAdjustments(findsNothing);
   });
 }

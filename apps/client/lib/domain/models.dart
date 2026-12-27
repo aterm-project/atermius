@@ -330,12 +330,16 @@ class HostLogin {
     this.password,
     this.privateKey,
     this.passphrase,
+    this.certificate,
   });
 
   final AuthKind kind;
   final String? password;
   final String? privateKey;
   final String? passphrase;
+
+  /// Optional OpenSSH user certificate for this endpoint's private key.
+  final String? certificate;
 
   String? validate() {
     bool valid(String? value, int limit, {bool empty = false}) =>
@@ -344,11 +348,15 @@ class HostLogin {
         !value.contains('\u0000') &&
         utf8.encode(value).length <= limit;
     if (kind == AuthKind.password) {
-      if (!valid(password, 65536) || privateKey != null || passphrase != null) {
+      if (!valid(password, 65536) ||
+          privateKey != null ||
+          passphrase != null ||
+          certificate != null) {
         return currentL10n.enterAValidSshPassword;
       }
     } else if (!valid(privateKey, 262144) ||
         password != null ||
+        (certificate != null && !valid(certificate, 32768)) ||
         (passphrase != null && !valid(passphrase, 16384, empty: true))) {
       return currentL10n.enterAValidSshPrivateKey;
     }
@@ -361,6 +369,8 @@ class HostLogin {
     if (kind == AuthKind.privateKey) 'private_key': privateKey,
     if (kind == AuthKind.privateKey && passphrase != null)
       'passphrase': passphrase,
+    if (kind == AuthKind.privateKey && certificate != null)
+      'certificate': certificate,
   };
 
   factory HostLogin.fromJson(Object? value) {
@@ -371,6 +381,7 @@ class HostLogin {
             'password',
             'private_key',
             'passphrase',
+            'certificate',
           }.contains(key),
         ) ||
         !AuthKind.values.any((kind) => kind.name == value['kind']) ||
@@ -378,6 +389,7 @@ class HostLogin {
           'password',
           'private_key',
           'passphrase',
+          'certificate',
         ].any((key) => value[key] != null && value[key] is! String)) {
       throw const FormatException('Host login fields are invalid.');
     }
@@ -386,6 +398,7 @@ class HostLogin {
       password: value['password'] as String?,
       privateKey: value['private_key'] as String?,
       passphrase: value['passphrase'] as String?,
+      certificate: value['certificate'] as String?,
     );
     if (login.validate() != null) {
       throw const FormatException('Host login fields are invalid.');
@@ -401,6 +414,7 @@ class HostLogin {
     secret: password,
     privateKey: privateKey,
     passphrase: passphrase,
+    certificate: certificate,
   );
 
   @override
@@ -409,10 +423,12 @@ class HostLogin {
       kind == other.kind &&
       password == other.password &&
       privateKey == other.privateKey &&
-      passphrase == other.passphrase;
+      passphrase == other.passphrase &&
+      certificate == other.certificate;
 
   @override
-  int get hashCode => Object.hash(kind, password, privateKey, passphrase);
+  int get hashCode =>
+      Object.hash(kind, password, privateKey, passphrase, certificate);
 }
 
 /// One protocol a multi-protocol Host is reached by at its address.
@@ -899,12 +915,19 @@ class HostRecord {
     );
   }
 
+  // Records predating the switch used compatibility mode. Keep that
+  // interpretation on read, and write the preference explicitly on creation.
   bool get legacySshEnabled =>
-      supports(HostProtocol.ssh) && manifest?[_legacySshKey] != false;
+      supports(HostProtocol.ssh) && (legacySshPreference ?? true);
 
-  HostRecord copyWithLegacySsh(bool enabled) {
+  bool? get legacySshPreference => switch (manifest?[_legacySshKey]) {
+    final bool enabled => enabled,
+    _ => null,
+  };
+
+  HostRecord copyWithLegacySsh(bool enabled, {bool explicit = false}) {
     if (supports(HostProtocol.ssh)) {
-      if (legacySshEnabled == enabled) return this;
+      if (!explicit && legacySshEnabled == enabled) return this;
       return copyWith(manifest: {...?manifest, _legacySshKey: enabled});
     }
     if (manifest?.containsKey(_legacySshKey) != true) return this;

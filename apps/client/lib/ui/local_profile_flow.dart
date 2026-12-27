@@ -123,6 +123,7 @@ import '../import/termius_seed_sync.dart';
 import '../import/termius_transfer_target.dart';
 import '../import/termius_keychain_bridge.dart';
 import 'termius_transfer_dialog.dart';
+import 'openssh_config_import_dialog.dart';
 import 'app_theme.dart';
 import 'apple_hig.dart';
 import 'home_sidebar.dart';
@@ -158,7 +159,9 @@ import 'app_theme_mode.dart';
 import 'wallpaper.dart';
 import 'wallpaper_settings.dart';
 import 'ios_native/ios_hosts_tab.dart';
+import 'ios_native/ios_host_favorite.dart';
 import 'ios_native/ios_native.dart';
+import 'ios_native/ios_snippet_copy.dart';
 import 'ios_native/ios_snippets_tab.dart';
 import 'ios_native/ios_unlock_view.dart';
 
@@ -1570,9 +1573,11 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
 
   Future<void> _addHost([HostProtocol protocol = HostProtocol.ssh]) async {
     final openedRepository = _repository, openedProfile = _activeProfile;
+    var connect = false;
     final draft = await _showHostEditor(
       groups: _groups,
       initialProtocol: protocol,
+      onSaveAndConnect: () => connect = true,
     );
     // Never save into a Profile other than the one the editor opened for.
     bool sameScope() =>
@@ -1585,10 +1590,11 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     if (placement == null || !sameScope()) return;
     final generation = _beginOperation();
     if (generation < 0) return;
+    HostRecord? saved;
     try {
       final repository = _repository;
       if (repository == null) throw StateError(currentL10n.noLocalProfile);
-      final saved = await _storeNewHost(repository, draft, placement.target);
+      saved = await _storeNewHost(repository, draft, placement.target);
       if (!_isCurrentOperation(generation)) return;
       if (!await _reloadHosts(generation)) {
         _showMessage(currentL10n.theHostWasSavedButThe);
@@ -1606,6 +1612,16 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       }
     } finally {
       _finishOperation(generation);
+    }
+    if (connect &&
+        saved != null &&
+        sameScope() &&
+        _isCurrentOperation(generation)) {
+      final added = draft.protocols.firstWhere(
+        (protocol) => placement.target?.supports(protocol) != true,
+        orElse: () => draft.defaultProtocol,
+      );
+      unawaited(_connectLocalHost(saved.forProtocol(added)));
     }
   }
 
@@ -1784,21 +1800,43 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   /// Returns whether the edited Host was saved. [host] may be a tab's
   /// protocol view: the editor opens on that protocol (with its sign-in) and
   /// edits the whole Host.
-  Future<bool> _editHost(HostRecord host) async {
-    final edited = await _showHostEditor(existing: host, groups: _groups);
-    if (edited == null || !mounted) return false;
+  Future<bool> _editHost(HostRecord host, {bool retry = false}) async {
+    final repository = _repository;
+    var connect = false;
+    final edited = await _showHostEditor(
+      existing: host,
+      groups: _groups,
+      onSaveAndConnect: retry ? null : () => connect = true,
+    );
+    if (edited == null || !mounted || !identical(_repository, repository)) {
+      return false;
+    }
+    final saved = await _saveHostEdit(host, edited);
+    if (saved == null) return false;
+    if (connect && mounted && identical(_repository, repository)) {
+      final view = host.isProtocolView
+          ? saved.tryForProtocol(host.protocol)
+          : null;
+      unawaited(_connectLocalHost(view ?? saved));
+    }
+    return true;
+  }
+
+  Future<HostRecord?> _saveHostEdit(HostRecord host, HostRecord edited) async {
     final generation = _beginOperation();
-    if (generation < 0) return false;
-    var saved = false;
+    if (generation < 0) return null;
+    HostRecord? saved;
     try {
       final repository = _repository;
       final baseRevision = host.revisionId;
       if (repository == null || baseRevision == null) {
         throw StateError(context.l10n.localHostRevisionIsMissing);
       }
-      await repository.updateHost(host: edited, baseRevisionId: baseRevision);
-      saved = true;
-      if (!_isCurrentOperation(generation)) return saved;
+      saved = await repository.updateHost(
+        host: edited,
+        baseRevisionId: baseRevision,
+      );
+      if (!_isCurrentOperation(generation)) return null;
       if (!await _reloadHosts(generation)) {
         _showMessage(currentL10n.theHostWasUpdatedButThe);
       } else if (mounted && isIosPhone(context)) {
@@ -2448,7 +2486,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
           _savedView(session.host) ??
           _hosts.where((host) => host.id == session.host.id).firstOrNull;
       if (latest == null) return;
-      final saved = await _editHost(latest);
+      final saved = await _editHost(latest, retry: retry);
       if (!saved || !retry || !mounted) return;
       // An attempt still loading was started with the Host as it was.
       if (session.progress.isLoading) await _stopLocalConnect(session);
@@ -3265,6 +3303,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     HostRecord? existing,
     HostRecord? initialDraft,
     String? submitLabel,
+    VoidCallback? onSaveAndConnect,
     HostProtocol initialProtocol = HostProtocol.ssh,
     required List<LocalGroupRecord> groups,
   }) async {
@@ -3285,6 +3324,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       existing: existing,
       initialDraft: initialDraft,
       submitLabel: submitLabel,
+      onSaveAndConnect: onSaveAndConnect,
       groups: groups.map((entry) => entry.group).toList(),
       hosts: _hosts,
       initialCredential: credential,
@@ -4681,6 +4721,40 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     }
   }
 
+  Future<void> _copySnippet(LocalSnippetSummary summary) async {
+    final repository = _repository;
+    if (repository == null || !mounted || _disposing) return;
+    final generation = _beginOperation();
+    if (generation < 0) return;
+    try {
+      // Only metadata lives in the list. Resolve the displayed revision on
+      // demand and never copy text from a newly replaced or deleted record.
+      final record = await repository.getSnippet(summary.id);
+      if (!mounted ||
+          _storageRecoveryRequired ||
+          !_isCurrentOperation(generation) ||
+          !identical(repository, _repository)) {
+        return;
+      }
+      if (record == null || record.revisionId != summary.revisionId) {
+        _showMessage(
+          record == null
+              ? currentL10n.theSnippetNoLongerExistsRefresh
+              : currentL10n.theSnippetWasChangedByAnother,
+        );
+        await _reloadSnippets(generation);
+        return;
+      }
+      await copyIosSnippet(context, record.snippet);
+    } on Object {
+      if (_isCurrentOperation(generation)) {
+        _showError(currentL10n.copyFailedSelectTheValueManually);
+      }
+    } finally {
+      _finishOperation(generation);
+    }
+  }
+
   Future<void> _editSnippet(LocalSnippetSummary summary) async {
     final generation = _beginOperation();
     if (generation < 0) return;
@@ -5950,6 +6024,7 @@ _showMessage(
                 context.l10n.workspaceMenuImportExport,
                 Icons.import_export_rounded,
                 [
+                  _sshConfigImportAction(),
                   WorkspaceAction(
                     'local_profile_archive_export',
                     context.l10n.exportLocalEncryptedArchive,
@@ -6608,6 +6683,48 @@ _showMessage(
   /// destination is hidden (no fake page).
   Widget Function()? get _forwardingPageBuilder => _buildSshForwardingPage;
 
+  WorkspaceAction _sshConfigImportAction() => WorkspaceAction(
+    'local_import_openssh_config',
+    context.l10n.importSshConfig,
+    Icons.file_open_rounded,
+    _importOpenSshConfig,
+    enabled: !_busy && _repository != null && _hostListError == null,
+  );
+
+  Future<void> _importOpenSshConfig() async {
+    final repository = _repository;
+    if (repository == null || _hostListError != null) return;
+    final generation = _beginOperation();
+    if (generation < 0) return;
+    bool current() =>
+        _isCurrentOperation(generation) &&
+        !_disposing &&
+        identical(repository, _repository);
+    var attempted = false;
+    try {
+      final imported = await showOpenSshConfigImportDialog(
+        context,
+        target: OpenSshImportTarget(
+          hosts: () => _hosts,
+          canWrite: () => _hostListError == null,
+          isCurrent: current,
+          createHost: (host) async {
+            attempted = true;
+            await repository.createHost(host, recordId: host.id);
+          },
+        ),
+      );
+      if (current() && imported != null) {
+        _showMessage(currentL10n.r7ImportDone(imported, 0));
+      }
+    } finally {
+      // Even a partial import can have created records. Refresh the list
+      // and notify iCloud as for a Host saved through the editor.
+      if (attempted && current()) await _reloadHosts(generation);
+      _finishOperation(generation);
+    }
+  }
+
   Future<void> _oneClickImportTermius() async {
     final repository = _repository;
     if (repository == null) return;
@@ -6728,6 +6845,7 @@ _showMessage(
     if (active == null) return body;
     if (isIosPhone(context)) return _iosHomeShell(context, active);
     final termius = _termiusTransferAction();
+    final sshConfig = _sshConfigImportAction();
     return SizedBox.expand(
       child: LayoutBuilder(
         builder: (context, constraints) => HomeSidebarFrame(
@@ -6750,6 +6868,13 @@ _showMessage(
               HomeDestination.settings,
             ],
             footerActions: [
+              HomeSidebarAction(
+                id: sshConfig.id,
+                label: sshConfig.label,
+                icon: sshConfig.icon,
+                onSelected: _importOpenSshConfig,
+                enabled: sshConfig.enabled,
+              ),
               HomeSidebarAction(
                 id: 'local_archive_import',
                 label: context.l10n.importLocalEncryptedArchive,
@@ -7180,6 +7305,24 @@ _showMessage(
     );
   }
 
+  IosHostFavoriteAction _iosFavoriteAction(HostRecord shown) {
+    final host = shown.canonical;
+    final repository = _repository;
+    return IosHostFavoriteAction(
+      context,
+      host,
+      () {
+        if (!mounted || _disposing || !identical(repository, _repository)) {
+          return;
+        }
+        unawaited(
+          _saveHostEdit(host, host.copyWith(isFavorite: !host.isFavorite)),
+        );
+      },
+      enabled: !_busy && repository != null && host.revisionId != null,
+    );
+  }
+
   /// The menu of a Host card. A card of the Files page shows the Host's SSH
   /// view; its menu is still the whole Host's. [openWith] false leaves out
   /// "Open with" (the iPhone host row adds those itself).
@@ -7230,6 +7373,7 @@ _showMessage(
           () => _openPortForwarding(ssh, session: _uniqueLiveSessionFor(ssh)),
           enabled: !_busy,
         ),
+      if (isIosWorkspace(context)) _iosFavoriteAction(host),
       if (_mergeableHostIds.contains(host.id))
         WorkspaceAction(
           'local_host_merge',
@@ -7274,6 +7418,7 @@ _showMessage(
     // An outline-free block on the canvas; hover/press lift its fill. The
     // icon tile's corner is concentric with the card's.
     final cardShape = HostCardMetrics.cardShape(context);
+    final favorite = isIosWorkspace(context) ? _iosFavoriteAction(host) : null;
     final tone = palette.hostTone(host);
     final cardPadding = HostCardMetrics.padding.copyWith(right: 4);
     final subtitle = HostCardText(
@@ -7387,6 +7532,8 @@ _showMessage(
                     ],
                   ),
                 ),
+                if (favorite != null && host.isFavorite)
+                  iosHostFavoriteMark(context, host),
                 WorkspaceOverflowMenu(
                   tooltip: context.l10n.hostActions,
                   actions: _hostActions(host),
@@ -7418,12 +7565,25 @@ _showMessage(
         ),
       ),
     );
-    return Card(
+    final card = Card(
       clipBehavior: Clip.antiAlias,
       margin: EdgeInsets.zero,
       color: HostCardMetrics.cardFill(context),
       shape: cardShape,
       child: tileContent,
+    );
+    if (favorite == null) return card;
+    return favorite.wrapCard(
+      context,
+      shape: cardShape,
+      child: GestureDetector(
+        onLongPressStart: (event) => showWorkspaceContextMenu(
+          context,
+          event.globalPosition,
+          _hostActions(host),
+        ),
+        child: card,
+      ),
     );
   }
 
@@ -7494,6 +7654,7 @@ _showMessage(
     child: LocalSnippetList(
       snippets: _snippets,
       busy: _busy,
+      onCopy: isIosWorkspace(context) ? _copySnippet : null,
       onEdit: _editSnippet,
       onDelete: _deleteSnippet,
     ),

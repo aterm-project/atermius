@@ -27,6 +27,13 @@ class IosNativeScope extends InheritedWidget {
       enabled != oldWidget.enabled;
 }
 
+/// Native list actions also apply to the wider iPad workspace.
+bool isIosWorkspace(BuildContext context) =>
+    IosNativeScope.maybeOf(context) ?? _useIosControls(context);
+
+bool _useIosControls(BuildContext context) =>
+    kIosNativeEnabled && !kIsWeb && Theme.of(context).platform == TargetPlatform.iOS;
+
 /// iPhone 纯血 iOS 模式：Theme 平台为 iOS、非 Web，且可用视口最短边 < 600pt。
 ///
 /// 适配契约（含 iPhone 横屏、iPhone Duo 折叠屏与 iPad Slide Over）：
@@ -38,8 +45,7 @@ class IosNativeScope extends InheritedWidget {
 bool isIosPhone(BuildContext context) {
   final forced = IosNativeScope.maybeOf(context);
   if (forced != null) return forced;
-  if (!kIosNativeEnabled || kIsWeb) return false;
-  if (Theme.of(context).platform != TargetPlatform.iOS) return false;
+  if (!_useIosControls(context)) return false;
   final size = MediaQuery.maybeSizeOf(context);
   if (size == null) return false;
   return size.shortestSide < 600;

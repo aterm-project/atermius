@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
-import '../app_controller.dart';
+import '../controller/import_workspace.dart';
 import '../domain/models.dart';
 import '../import/openssh_config_import.dart';
 import '../import/termius_import_picker.dart';
@@ -18,26 +18,64 @@ const _uuid = Uuid();
 
 typedef OpenSshConfigBytesPicker = Future<Uint8List?> Function();
 
+/// Bound to one unlocked profile or one Vault for the whole preview.
+/// [createHost] must keep the planned ID so ProxyJump references stay valid.
+class OpenSshImportTarget {
+  const OpenSshImportTarget({
+    required this.hosts,
+    required this.canWrite,
+    required this.isCurrent,
+    required this.createHost,
+  });
+
+  factory OpenSshImportTarget.vault(RecordImportWorkspace app) {
+    final scope = app.recordWriteScope;
+    final id = app.activeVault?.id;
+    return OpenSshImportTarget(
+      hosts: () => app.hosts,
+      canWrite: () =>
+          app.activeVault?.canWrite == true &&
+          app.activeVault?.status == 'active',
+      isCurrent: () =>
+          scope != null &&
+          id != null &&
+          app.activeVault?.id == id &&
+          identical(scope, app.recordWriteScope),
+      createHost: (host) async {
+        await app.createHostInScope(host, scope: scope!);
+      },
+    );
+  }
+
+  final List<HostRecord> Function() hosts;
+  final bool Function() canWrite;
+  final bool Function() isCurrent;
+  final Future<void> Function(HostRecord host) createHost;
+}
+
 Future<int?> showOpenSshConfigImportDialog(
   BuildContext context, {
-  required AppController app,
+  RecordImportWorkspace? app,
+  OpenSshImportTarget? target,
 }) => showAppDialog<int>(
   context: context,
   motion: isIosPhone(context)
       ? AppDialogMotion.sideSheet
       : AppDialogMotion.center,
-  builder: (_) => OpenSshConfigImportDialog(app: app),
+  builder: (_) => OpenSshConfigImportDialog(app: app, target: target),
 );
 
 /// Preview and explicitly import a bounded, non-executing SSH config subset.
 class OpenSshConfigImportDialog extends StatefulWidget {
   const OpenSshConfigImportDialog({
-    required this.app,
+    this.app,
+    this.target,
     this.pickBytesForTesting,
     super.key,
-  });
+  }) : assert((app == null) != (target == null));
 
-  final AppController app;
+  final RecordImportWorkspace? app;
+  final OpenSshImportTarget? target;
 
   @visibleForTesting
   final OpenSshConfigBytesPicker? pickBytesForTesting;
@@ -54,7 +92,13 @@ class _OpenSshConfigImportDialogState extends State<OpenSshConfigImportDialog> {
   String? _error;
   bool _busy = false;
 
-  AppController get app => widget.app;
+  late final OpenSshImportTarget _target;
+
+  @override
+  void initState() {
+    super.initState();
+    _target = widget.target ?? OpenSshImportTarget.vault(widget.app!);
+  }
 
   Future<Uint8List?> _pickBytes() async {
     final injected = widget.pickBytesForTesting;
@@ -122,7 +166,7 @@ class _OpenSshConfigImportDialogState extends State<OpenSshConfigImportDialog> {
 
   _OpenSshImportPlan _buildPlan(OpenSshConfigParseResult parsed) {
     final existingByName = <String, List<HostRecord>>{};
-    for (final host in app.hosts) {
+    for (final host in _target.hosts()) {
       existingByName
           .putIfAbsent(_normalizeName(host.name), () => <HostRecord>[])
           .add(host);
@@ -195,11 +239,11 @@ class _OpenSshConfigImportDialogState extends State<OpenSshConfigImportDialog> {
         port: configHost.port,
         username: configHost.username!,
         jumpHostId: jumpId,
-      );
+      ).copyWithLegacySsh(false);
     }
 
     final plannedGraph = <String, String?>{
-      for (final host in app.hosts) host.id: host.jumpHostId,
+      for (final host in _target.hosts()) host.id: host.jumpHostId,
       for (final host in candidates.values) host.id: host.jumpHostId,
     };
     for (final entry in candidates.entries.toList()) {
@@ -279,8 +323,11 @@ class _OpenSshConfigImportDialogState extends State<OpenSshConfigImportDialog> {
     final plan = _plan;
     final parsed = _parsed;
     if (_busy || plan == null || parsed == null || !parsed.canImportAny) return;
-    if (app.activeVault?.canWrite != true ||
-        app.activeVault?.status != 'active') {
+    if (!_target.isCurrent()) {
+      setState(() => _error = context.l10n.theActiveVaultChangedDuringImport);
+      return;
+    }
+    if (!_target.canWrite()) {
       setState(() => _error = context.l10n.theActiveVaultIsReadOnly);
       return;
     }
@@ -315,28 +362,28 @@ class _OpenSshConfigImportDialogState extends State<OpenSshConfigImportDialog> {
       _error = null;
     });
     final pending = importable.map((row) => row.host!).toList();
-    final startingVaultId = app.activeVault?.id;
+    final existingIds = {for (final host in _target.hosts()) host.id};
     var savedCount = 0;
     final savedIds = <String>{};
     try {
       while (pending.isNotEmpty) {
-        if (startingVaultId == null || app.activeVault?.id != startingVaultId) {
+        if (!mounted || !_target.isCurrent() || !_target.canWrite()) {
           throw FormatException(currentL10n.theActiveVaultChangedDuringImport);
         }
         final readyIndex = pending.indexWhere((host) {
           final jumpId = host.jumpHostId;
           return jumpId == null ||
-              app.hosts.any((saved) => saved.id == jumpId) ||
+              existingIds.contains(jumpId) ||
               savedIds.contains(jumpId);
         });
         if (readyIndex < 0) {
           throw FormatException(currentL10n.proxyjumpReferencesCouldNotBeSaved);
         }
         final host = pending.removeAt(readyIndex);
-        await app.saveHost(host);
+        await _target.createHost(host);
         savedCount++;
         savedIds.add(host.id);
-        if (app.activeVault?.id != startingVaultId) {
+        if (!_target.isCurrent()) {
           throw FormatException(currentL10n.theActiveVaultChangedDuringImport);
         }
       }
@@ -344,8 +391,11 @@ class _OpenSshConfigImportDialogState extends State<OpenSshConfigImportDialog> {
     } on Object {
       if (mounted) {
         setState(() {
-          _error =
-              context.l10n.importSavedBeforeError(savedCount);
+          // A partially applied plan cannot be safely submitted again.
+          _plan = null;
+          _error = _target.isCurrent()
+              ? context.l10n.importSavedBeforeError(savedCount)
+              : context.l10n.r7ImportFailScopeChanged;
         });
       }
     } finally {
@@ -385,14 +435,13 @@ class _OpenSshConfigImportDialogState extends State<OpenSshConfigImportDialog> {
                     key: const ValueKey('openssh_config_load_default'),
                     onPressed: _busy ? null : _loadLocalDefaultConfig,
                     icon: const Icon(Icons.terminal_outlined),
-                    label: Text(
-                      switch (Localizations.localeOf(context).languageCode) {
-                        'zh' => '读取 ~/.ssh/config',
-                        'ja' => '~/.ssh/config を読み込む',
-                        'ru' => 'Загрузить ~/.ssh/config',
-                        _ => 'Load ~/.ssh/config',
-                      },
-                    ),
+                    label: Text(switch (Localizations.localeOf(context)
+                        .languageCode) {
+                      'zh' => '读取 ~/.ssh/config',
+                      'ja' => '~/.ssh/config を読み込む',
+                      'ru' => 'Загрузить ~/.ssh/config',
+                      _ => 'Load ~/.ssh/config',
+                    }),
                   ),
               ],
             ),
@@ -500,7 +549,9 @@ class _OpenSshConfigImportDialogState extends State<OpenSshConfigImportDialog> {
               child: ClipRSuperellipse(
                 borderRadius: BorderRadius.circular(14),
                 child: ColoredBox(
-                  color: c.destructive.withValues(alpha: c.isDark ? 0.18 : 0.12),
+                  color: c.destructive.withValues(
+                    alpha: c.isDark ? 0.18 : 0.12,
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
@@ -532,18 +583,14 @@ class _OpenSshConfigImportDialogState extends State<OpenSshConfigImportDialog> {
               if (canLoadDefault)
                 IosListRow(
                   key: const ValueKey('openssh_config_load_default'),
-                  leading: IosIconTile(
-                    icon: IosIcons.terminal,
-                    color: c.teal,
-                  ),
-                  title: Text(
-                    switch (Localizations.localeOf(context).languageCode) {
-                      'zh' => '读取 ~/.ssh/config',
-                      'ja' => '~/.ssh/config を読み込む',
-                      'ru' => 'Загрузить ~/.ssh/config',
-                      _ => 'Load ~/.ssh/config',
-                    },
-                  ),
+                  leading: IosIconTile(icon: IosIcons.terminal, color: c.teal),
+                  title: Text(switch (Localizations.localeOf(context)
+                      .languageCode) {
+                    'zh' => '读取 ~/.ssh/config',
+                    'ja' => '~/.ssh/config を読み込む',
+                    'ru' => 'Загрузить ~/.ssh/config',
+                    _ => 'Load ~/.ssh/config',
+                  }),
                   accessory: IosRowAccessory.chevron,
                   enabled: !_busy,
                   onTap: _busy ? null : _loadLocalDefaultConfig,

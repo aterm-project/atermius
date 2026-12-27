@@ -131,7 +131,7 @@ func checkStoredEndpoint(raw any) (map[string]any, error) {
 }
 
 // checkHostLogin applies HostLogin.fromJson and HostLogin.validate: a
-// password, or a private key with an optional passphrase, nothing else.
+// password, or a private key with an optional passphrase and certificate.
 func checkHostLogin(raw any) error {
 	login, ok := raw.(map[string]any)
 	invalid := errors.New("the saved login is invalid")
@@ -140,14 +140,14 @@ func checkHostLogin(raw any) error {
 	}
 	for key := range login {
 		switch key {
-		case "kind", "password", "private_key", "passphrase":
+		case "kind", "password", "private_key", "passphrase", "certificate":
 		default:
 			return invalid
 		}
 	}
 	// A null field counts as absent.
 	values := map[string]string{}
-	for _, key := range []string{"password", "private_key", "passphrase"} {
+	for _, key := range []string{"password", "private_key", "passphrase", "certificate"} {
 		value, present := login[key]
 		if !present || value == nil {
 			continue
@@ -164,14 +164,16 @@ func checkHostLogin(raw any) error {
 	password, hasPassword := values["password"]
 	private, hasPrivate := values["private_key"]
 	passphrase, hasPassphrase := values["passphrase"]
+	certificate, hasCertificate := values["certificate"]
 	switch login["kind"] {
 	case "password":
-		if !hasPassword || !valid(password, 65536, false) || hasPrivate || hasPassphrase {
+		if !hasPassword || !valid(password, 65536, false) || hasPrivate || hasPassphrase || hasCertificate {
 			return errors.New("the saved login needs a valid password")
 		}
 	case "privateKey":
 		if !hasPrivate || !valid(private, 262144, false) || hasPassword ||
-			(hasPassphrase && !valid(passphrase, 16384, true)) {
+			(hasPassphrase && !valid(passphrase, 16384, true)) ||
+			(hasCertificate && !valid(certificate, 32768, false)) {
 			return errors.New("the saved login needs a valid private key")
 		}
 	default:

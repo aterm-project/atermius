@@ -175,6 +175,7 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
           ),
         ],
         [
+          _sshConfigImportAction(),
           WorkspaceAction(
             'local_termius_transfer',
             l10n.r7ImportMenuAction,
@@ -242,6 +243,13 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
       refresh: _iosRefreshWorkspace,
       retryHosts: _busy ? null : _retryHostList,
       addSnippet: _busy ? null : _addSnippet,
+      copySnippet: (id) {
+        if (!mounted || _disposing || !identical(repository, _repository)) {
+          return;
+        }
+        final summary = _snippets.where((item) => item.id == id).firstOrNull;
+        if (summary != null) unawaited(_copySnippet(summary));
+      },
       editSnippet: (id) {
         final summary = _snippets.where((item) => item.id == id).firstOrNull;
         if (summary != null) unawaited(_editSnippet(summary));

@@ -43,7 +43,12 @@ VoidCallback? sessionHostEditAction(
     final stored = app.hosts.where((item) => item.id == host.id).firstOrNull;
     final latest = stored?.tryForProtocol(host.protocol) ?? stored;
     if (latest == null || !context.mounted) return;
-    final saved = await showCloudHostEditor(context, app, existing: latest);
+    final saved = await showCloudHostEditor(
+      context,
+      app,
+      existing: latest,
+      allowSaveAndConnect: retryTabId == null,
+    );
     if (!saved || retryTabId == null) return;
     // An attempt still loading was prepared with the Host as it was: stop it
     // and connect with what was just saved.

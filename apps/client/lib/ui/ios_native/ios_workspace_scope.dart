@@ -60,6 +60,7 @@ class IosWorkspaceData {
     this.editSnippet,
     this.deleteSnippet,
     this.runSnippet,
+    this.copySnippet,
     this.copyAddress,
   });
 
@@ -114,6 +115,7 @@ class IosWorkspaceData {
   final void Function(String snippetId)? editSnippet;
   final void Function(String snippetId)? deleteSnippet;
   final void Function(String snippetId)? runSnippet;
+  final void Function(String snippetId)? copySnippet;
 
   /// 指定分组下的直接主机。
   List<HostRecord> hostsInGroup(String? groupId) =>

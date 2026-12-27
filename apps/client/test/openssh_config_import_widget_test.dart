@@ -194,6 +194,8 @@ Host bastion
         expect(target.username, 'deploy');
         expect(target.port, 2222);
         expect(target.jumpHostId, bastion.id);
+        expect(bastion.legacySshEnabled, isFalse);
+        expect(target.legacySshEnabled, isFalse);
         expect(app.terminalTabs, isEmpty);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
@@ -378,11 +380,16 @@ class _ImporterController extends AppController {
   final List<HostRecord> savedHosts = [];
 
   @override
-  Future<void> saveHost(HostRecord host) async {
+  final Object recordWriteScope = Object();
+
+  @override
+  Future<String> createHostInScope(HostRecord host, {required Object scope}) async {
+    expect(scope, same(recordWriteScope));
     final validation = host.validate() ?? validateHostReferences(host);
     if (validation != null) throw FormatException(validation);
     savedHosts.add(host);
     hosts.add(host);
     notifyListeners();
+    return host.id;
   }
 }

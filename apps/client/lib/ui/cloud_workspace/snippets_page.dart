@@ -10,6 +10,8 @@ import '../app_density.dart';
 import '../app_menu.dart';
 import '../app_motion.dart';
 import '../app_theme.dart';
+import '../ios_native/ios_mode.dart';
+import '../ios_native/ios_snippet_copy.dart';
 import '../page_kit.dart';
 import '../record_history_dialog.dart';
 import '../surfaces.dart';
@@ -200,7 +202,7 @@ class _SnippetCard extends StatelessWidget {
         _SnippetMenuAction.delete => _delete(context),
       },
       itemBuilder: (menuContext) => [
-        if (_isScript)
+        if (_isScript && !isIosWorkspace(context))
           appMenuItem(
             menuContext,
             value: _SnippetMenuAction.copy,
@@ -308,10 +310,17 @@ class _SnippetCard extends StatelessWidget {
                 ),
         ),
         const SizedBox(width: 4),
+        if (isIosWorkspace(context))
+          IconButton(
+            key: ValueKey('ios_snippet_copy_${snippet.id}'),
+            tooltip: l10n.copy,
+            icon: const Icon(Icons.content_copy_rounded, size: 20),
+            onPressed: () => copyIosSnippet(context, snippet),
+          ),
         if (compact)
           _menu(context)
         else ...[
-          if (_isScript)
+          if (_isScript && !isIosWorkspace(context))
             _iconAction(
               context,
               icon: Icons.copy_rounded,

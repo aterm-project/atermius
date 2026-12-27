@@ -690,6 +690,15 @@ func (records cloudRecords) targetFor(ctx context.Context, hostName string, poli
 		if err = os.WriteFile(target.Identity, []byte(private), 0600); err != nil {
 			return settings{}, "", err
 		}
+		// OpenSSH looks for the user certificate next to the identity file.
+		certPath := target.Identity + "-cert.pub"
+		if cert := stringField(login, "certificate"); cert != "" {
+			if err = os.WriteFile(certPath, []byte(cert+"\n"), 0600); err != nil {
+				return settings{}, "", err
+			}
+		} else if err = os.Remove(certPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return settings{}, "", err
+		}
 		password = stringField(login, "passphrase")
 	}
 	return settings{target: target, vaultID: strings.TrimSuffix(scope, "/"), hostID: stringField(host, "id"), hostKeyNotice: notice}, password, nil

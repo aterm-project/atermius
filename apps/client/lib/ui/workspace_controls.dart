@@ -10,6 +10,10 @@ import 'app_motion.dart';
 import 'app_notice.dart';
 import 'app_theme.dart';
 import 'apple_hig.dart';
+import 'ios_native/ios_list.dart';
+import 'ios_native/ios_mode.dart';
+import 'ios_native/ios_sheet.dart';
+import 'ios_native/ios_tokens.dart';
 import 'surfaces.dart';
 import 'dialog_frames.dart';
 
@@ -265,9 +269,23 @@ Future<void> showHostProperties(
   Map<String, String> extraRows = const {},
 }) => showAppDialog<void>(
   context: context,
+  motion: isIosPhone(context)
+      ? AppDialogMotion.sideSheet
+      : AppDialogMotion.center,
   builder: (context) {
     final apple = isAppleContext(context);
     final palette = context.palette;
+    final ios = isIosPhone(context) ? IosColors.of(context) : null;
+    void close() {
+      AppleHaptics.selection(context);
+      Navigator.pop(context);
+    }
+
+    void edit() {
+      close();
+      onEdit?.call();
+    }
+
     final rows = [
       for (final entry in <String, String>{
         context.l10n.name: host.name,
@@ -301,18 +319,30 @@ Future<void> showHostProperties(
         ...extraRows,
       }.entries)
         Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: ios == null
+              ? const EdgeInsets.symmetric(vertical: 6)
+              : const EdgeInsets.symmetric(
+                  horizontal: IosMetrics.rowPaddingH,
+                  vertical: 10,
+                ),
           // A narrow phone has no room for a label column: its words would
           // break inside themselves.
-          child: MediaQuery.sizeOf(context).width < 360
+          child: ios != null || MediaQuery.sizeOf(context).width < 360
               ? Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
                       entry.key,
-                      style: TextStyle(color: palette.muted, fontSize: 12),
+                      style: ios == null
+                          ? TextStyle(color: palette.muted, fontSize: 12)
+                          : IosType.footnote.copyWith(color: ios.secondaryLabel),
                     ),
-                    SelectableText(entry.value),
+                    SelectableText(
+                      entry.value,
+                      style: ios == null
+                          ? null
+                          : IosType.body.copyWith(color: ios.label),
+                    ),
                   ],
                 )
               : Row(
@@ -330,6 +360,18 @@ Future<void> showHostProperties(
                 ),
         ),
     ];
+    if (ios != null) {
+      return IosSheetScaffold(
+        title: context.l10n.connectionProperties,
+        cancelLabel: context.l10n.close2,
+        onCancel: close,
+        actionKey: const ValueKey('host_properties_edit'),
+        actionLabel: onEdit == null ? null : context.l10n.edit,
+        onAction: onEdit == null ? null : edit,
+        scrollController: PrimaryScrollController.maybeOf(context),
+        children: [IosListSection(children: rows)],
+      );
+    }
     final contentColumn = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -357,19 +399,12 @@ Future<void> showHostProperties(
         if (onEdit != null)
           TextButton.icon(
             key: const ValueKey('host_properties_edit'),
-            onPressed: () {
-              AppleHaptics.selection(context);
-              Navigator.pop(context);
-              onEdit();
-            },
+            onPressed: edit,
             icon: const Icon(Icons.edit_outlined, size: 18),
             label: Text(context.l10n.editHost),
           ),
         TextButton(
-          onPressed: () {
-            AppleHaptics.selection(context);
-            Navigator.pop(context);
-          },
+          onPressed: close,
           child: Text(context.l10n.close2),
         ),
       ],

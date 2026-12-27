@@ -8804,7 +8804,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get retryFromTheFirstPage => '从第一页重试';
 
   @override
-  String get saveAndConnect => '保存并连接';
+  String get saveAndConnect => '保存并立即连接';
 
   @override
   String get saveCurrentWindowLayout => '保存当前窗口布局';
@@ -12290,7 +12290,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get r7NavLogDuration => '时长';
 
   @override
-  String get r7NavImportKeyFile => '导入密钥文件';
+  String get r7NavImportKeyFile => '从文件导入私钥';
 
   @override
   String get r7NavLogStatusFailed => '失败';

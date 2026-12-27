@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/services.dart' show HapticFeedback, PlatformException;
 import 'package:intl/intl.dart';
 
 import '../domain/models.dart';
@@ -205,6 +205,10 @@ class _KeychainCertificateFieldState extends State<KeychainCertificateField> {
       });
     } on FormatException catch (error) {
       if (mounted) setState(() => _importError = error.message);
+    } on PlatformException {
+      if (mounted) {
+        setState(() => _importError = currentL10n.r7ImportFileUnreadable);
+      }
     }
   }
 
@@ -337,14 +341,13 @@ class KeychainKeyFileButton extends StatelessWidget {
   final Future<Uint8List?> Function()? pickBytesForTesting;
 
   @override
-  Widget build(BuildContext context) => TextButton.icon(
-    key: const ValueKey('keychain_private_key_import'),
-    onPressed: () async {
+  Widget build(BuildContext context) {
+    Future<void> importKey() async {
       try {
         final text = await pickKeychainTextFile(
           pickBytesForTesting: pickBytesForTesting,
         );
-        if (text == null) return;
+        if (!context.mounted || text == null) return;
         if (OpenSshCertificate.looksLikeCertificate(text) ||
             !text.contains('PRIVATE KEY')) {
           onError?.call(currentL10n.r7NavNotAPrivateKey);
@@ -352,12 +355,28 @@ class KeychainKeyFileButton extends StatelessWidget {
         }
         onLoaded(text);
       } on FormatException catch (error) {
-        onError?.call(error.message);
+        if (context.mounted) onError?.call(error.message);
+      } on PlatformException {
+        if (context.mounted) onError?.call(currentL10n.r7ImportFileUnreadable);
       }
-    },
-    icon: const Icon(Icons.file_open_outlined, size: 18),
-    label: Text(context.l10n.r7NavImportKeyFile),
-  );
+    }
+
+    const key = ValueKey('keychain_private_key_import');
+    if (isIosPhone(context)) {
+      return IosListActionRow(
+        key: key,
+        icon: Icons.file_open_rounded,
+        label: context.l10n.r7NavImportKeyFile,
+        onTap: importKey,
+      );
+    }
+    return TextButton.icon(
+      key: key,
+      onPressed: importKey,
+      icon: const Icon(Icons.file_open_outlined, size: 18),
+      label: Text(context.l10n.r7NavImportKeyFile),
+    );
+  }
 }
 
 /// Home "Keychain" destination shared by Local and cloud workspaces.

@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../domain/models.dart';
 import '../ssh/port_forward_runtime.dart';
 import 'app_theme.dart';
+import 'ios_native/ios_native.dart';
 import '../l10n/l10n.dart';
 
 /// Shared SSH port forwarding management used by both cloud (Vault) and
@@ -169,12 +170,10 @@ class _SshPortForwardingDialogState extends State<SshPortForwardingDialog> {
       );
       return;
     }
-    final profile = await showAppDialog<SshPortForwardProfile>(
-      context: context,
-      builder: (_) => SshPortForwardProfileEditor(
-        existing: existing,
-        siblings: current.where((item) => item.id != existing?.id).toList(),
-      ),
+    final profile = await showSshPortForwardProfileEditor(
+      context,
+      current: current,
+      existing: existing,
     );
     if (profile == null || !mounted) return;
     final latest = widget.profiles();
@@ -626,13 +625,15 @@ Future<bool> confirmSshPortForwardExposure(
     builder: (context) => AlertDialog(
       key: const ValueKey('ssh-forward-exposure-confirm'),
       title: Text(context.l10n.exposeThisForwardBeyondLoopback),
-      content: SizedBox(
-        width: 460,
-        child: Text(
-          context.l10n.whatOnlyContinueOnANetwork(what),
-          style: const TextStyle(height: 1.45),
-        ),
-      ),
+      content: isIosPhone(context)
+          ? Text(l10n.whatOnlyContinueOnANetwork(what))
+          : SizedBox(
+              width: 460,
+              child: Text(
+                l10n.whatOnlyContinueOnANetwork(what),
+                style: const TextStyle(height: 1.45),
+              ),
+            ),
       actions: [
         TextButton(
           key: const ValueKey('ssh-forward-exposure-cancel'),
@@ -649,6 +650,24 @@ Future<bool> confirmSshPortForwardExposure(
   );
   return confirmed == true;
 }
+
+/// Both the forwarding page and a live session edit the same kind of rule.
+Future<SshPortForwardProfile?> showSshPortForwardProfileEditor(
+  BuildContext context, {
+  required List<SshPortForwardProfile> current,
+  SshPortForwardProfile? existing,
+  SshPortForwardProfile? template,
+}) => showAppDialog<SshPortForwardProfile>(
+  context: context,
+  motion: isIosPhone(context)
+      ? AppDialogMotion.sideSheet
+      : AppDialogMotion.center,
+  builder: (_) => SshPortForwardProfileEditor(
+    existing: existing,
+    template: template,
+    siblings: current.where((item) => item.id != existing?.id).toList(),
+  ),
+);
 
 class SshPortForwardProfileEditor extends StatefulWidget {
   const SshPortForwardProfileEditor({
@@ -692,6 +711,7 @@ class _SshPortForwardProfileEditorState
   late SshPortForwardType _type =
       _initial?.type ?? SshPortForwardType.local;
   late bool _expose = _initial?.exposeToNetwork ?? false;
+  late bool _advanced = _expose;
   String? _error;
 
   @override
@@ -714,14 +734,16 @@ class _SshPortForwardProfileEditorState
     final destinationLabel = _type == SshPortForwardType.remote
         ? context.l10n.destinationReachedFromThisDevice
         : context.l10n.destinationReachedFromTheSshServer;
+    final title = widget.existing != null
+        ? context.l10n.editForwardingProfile
+        : widget.template != null
+        ? context.l10n.r7ForwardDuplicateTitle
+        : context.l10n.addForwardingProfile;
+    if (isIosPhone(context)) {
+      return _iosSheet(title, bindLabel, destinationLabel);
+    }
     return AlertDialog(
-      title: Text(
-        widget.existing != null
-            ? context.l10n.editForwardingProfile
-            : widget.template != null
-            ? context.l10n.r7ForwardDuplicateTitle
-            : context.l10n.addForwardingProfile,
-      ),
+      title: Text(title),
       content: SizedBox(
         width: 480,
         child: SingleChildScrollView(
@@ -902,6 +924,184 @@ class _SshPortForwardProfileEditorState
     );
   }
 
+  bool _hasChanges() =>
+      _name.text != (_initial?.name ?? '') ||
+      _type != (_initial?.type ?? SshPortForwardType.local) ||
+      _bindAddress.text != (_initial?.bindAddress ?? '127.0.0.1') ||
+      _bindPort.text != '${_initial?.bindPort ?? 0}' ||
+      _destinationAddress.text != (_initial?.destinationAddress ?? '') ||
+      _destinationPort.text != (_initial?.destinationPort?.toString() ?? '') ||
+      _expose != (_initial?.exposeToNetwork ?? false);
+
+  Widget _iosSheet(String title, String bindLabel, String destinationLabel) {
+    final l10n = context.l10n;
+    final colors = IosColors.of(context);
+    final dirty = _hasChanges();
+    void changed(String _) {
+      if (_error != null || dirty != _hasChanges()) {
+        setState(() => _error = null);
+      }
+    }
+
+    final warning = switch (_type) {
+      SshPortForwardType.local => null,
+      SshPortForwardType.remote => l10n.theSshServerGatewayportsSettingMay2,
+      SshPortForwardType.dynamic => l10n.socks44a5ConnectWithoutSocks,
+    };
+    return IosSheetScaffold(
+      title: title,
+      cancelLabel: l10n.cancel2,
+      actionLabel: l10n.save2,
+      actionKey: const ValueKey('ssh-forward-profile-save'),
+      onAction: _save,
+      isDirty: _hasChanges,
+      scrollController: PrimaryScrollController.maybeOf(context),
+      children: [
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              IosMetrics.sectionMargin,
+              0,
+              IosMetrics.sectionMargin,
+              16,
+            ),
+            child: Text(
+              _error!,
+              key: const ValueKey('ssh-forward-profile-error'),
+              style: IosType.footnote.copyWith(color: colors.destructive),
+            ),
+          ),
+        IosListSection(
+          children: [
+            IosTextFieldRow(
+              fieldKey: const ValueKey('ssh-forward-profile-name'),
+              label: l10n.profileName,
+              controller: _name,
+              textInputAction: TextInputAction.next,
+              onChanged: changed,
+            ),
+            IosPickerRow<SshPortForwardType>(
+              rowKey: const ValueKey('ssh-forward-type'),
+              label: l10n.forwardType,
+              value: _type,
+              options: [
+                IosPickerOption(
+                  value: SshPortForwardType.local,
+                  label: l10n.localL,
+                ),
+                IosPickerOption(
+                  value: SshPortForwardType.remote,
+                  label: l10n.remoteR,
+                ),
+                IosPickerOption(
+                  value: SshPortForwardType.dynamic,
+                  label: l10n.dynamicSocksD,
+                ),
+              ],
+              onChanged: (value) => setState(() {
+                _type = value;
+                _error = null;
+              }),
+            ),
+            if (warning != null)
+              Padding(
+                padding: const EdgeInsets.all(IosMetrics.rowPaddingH),
+                child: Text(
+                  warning,
+                  style: IosType.footnote.copyWith(color: colors.warning),
+                ),
+              ),
+          ],
+        ),
+        IosListSection(
+          header: bindLabel,
+          footer:
+              '${_expose ? l10n.loopbackOrAnIpAddress : l10n.loopbackOnly} · ${l10n.n0Auto}',
+          children: [
+            IosTextFieldRow(
+              fieldKey: const ValueKey('ssh-forward-bind-address'),
+              label: l10n.address,
+              controller: _bindAddress,
+              keyboardType: TextInputType.url,
+              textInputAction: TextInputAction.next,
+              mono: true,
+              onChanged: changed,
+            ),
+            IosTextFieldRow(
+              fieldKey: const ValueKey('ssh-forward-bind-port'),
+              label: l10n.port,
+              controller: _bindPort,
+              keyboardType: TextInputType.number,
+              mono: true,
+              onChanged: changed,
+            ),
+          ],
+        ),
+        if (_type != SshPortForwardType.dynamic)
+          IosListSection(
+            header: destinationLabel,
+            footer: _type == SshPortForwardType.remote && !_expose
+                ? l10n.thisDeviceLoopbackOnly
+                : null,
+            children: [
+              IosTextFieldRow(
+                fieldKey: const ValueKey('ssh-forward-destination-address'),
+                label: l10n.address,
+                controller: _destinationAddress,
+                keyboardType: TextInputType.url,
+                textInputAction: TextInputAction.next,
+                mono: true,
+                onChanged: changed,
+              ),
+              IosTextFieldRow(
+                fieldKey: const ValueKey('ssh-forward-destination-port'),
+                label: l10n.port,
+                controller: _destinationPort,
+                keyboardType: TextInputType.number,
+                mono: true,
+                onChanged: changed,
+              ),
+            ],
+          ),
+        IosListSection(
+          footer: _advanced ? l10n.permitANonLoopbackListenerFor : null,
+          children: [
+            IosListRow(
+              key: const ValueKey('ssh-forward-advanced'),
+              title: Text(l10n.advanced),
+              trailing: IosChevron(
+                direction: _advanced
+                    ? IosChevronDirection.up
+                    : IosChevronDirection.down,
+                color: colors.secondaryLabel,
+              ),
+              onTap: () => setState(() => _advanced = !_advanced),
+            ),
+            if (_advanced)
+              IosSwitchRow(
+                switchKey: const ValueKey('ssh-forward-expose'),
+                label: l10n.allowNetworkExposure,
+                value: _expose,
+                onChanged: (value) => setState(() {
+                  _expose = value;
+                  _error = null;
+                }),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  void _reportError(String message) {
+    setState(() => _error = message);
+    if (isIosPhone(context)) {
+      FocusScope.of(context).unfocus();
+      final controller = PrimaryScrollController.maybeOf(context);
+      if (controller != null && controller.hasClients) controller.jumpTo(0);
+    }
+  }
+
   Future<void> _save() async {
     // Unparsable ports become out-of-range values so validate() reports them.
     final bindPort = int.tryParse(_bindPort.text.trim()) ?? -1;
@@ -926,13 +1126,13 @@ class _SshPortForwardProfileEditorState
         : profile;
     final issue = candidate.validate();
     if (issue != null) {
-      setState(() => _error = issue);
+      _reportError(issue);
       return;
     }
     if (widget.siblings.any(
       (other) => sshPortForwardListenersConflict(other, candidate),
     )) {
-      setState(() => _error = context.l10n.anotherProfileOfThisHostAlready);
+      _reportError(context.l10n.anotherProfileOfThisHostAlready);
       return;
     }
     if (candidate.exposesBeyondLoopback &&

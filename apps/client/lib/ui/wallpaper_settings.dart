@@ -200,7 +200,10 @@ class _WallpaperSettingsState extends State<WallpaperSettings> {
             ],
           ),
         ),
-        SizedBox(height: hairline, child: ColoredBox(color: colors.separator)),
+        SizedBox(
+          height: hairline,
+          child: ColoredBox(color: colors.separator),
+        ),
         IosListRow(
           key: const ValueKey('wallpaper_choose'),
           tinted: true,
@@ -239,156 +242,163 @@ class _WallpaperSettingsState extends State<WallpaperSettings> {
                   unawaited(wallpapers.reset());
                 },
         ),
-        SizedBox(height: hairline, child: ColoredBox(color: colors.separator)),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            IosMetrics.rowPaddingH,
-            12,
-            IosMetrics.rowPaddingH,
-            12,
+        if (wallpapers.hasImage) ...[
+          SizedBox(
+            height: hairline,
+            child: ColoredBox(color: colors.separator),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.wallpaperModeTitle,
-                style: IosType.subheadline.copyWith(
-                  color: colors.label,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Semantics(
-                container: true,
-                label: l10n.wallpaperModeTitle,
-                child: SizedBox(
-                  width: double.infinity,
-                  child: CupertinoSlidingSegmentedControl<WallpaperLayoutMode>(
-                    groupValue: wallpapers.mode,
-                    backgroundColor: colors.fill,
-                    thumbColor: colors.isDark
-                        ? const Color(0xFF636366)
-                        : Colors.white,
-                    onValueChanged: (mode) {
-                      if (mode == null || mode == wallpapers.mode) return;
-                      AppleHaptics.selection(context);
-                      wallpapers.setMode(mode);
-                    },
-                    children: {
-                      for (final mode in WallpaperLayoutMode.values)
-                        mode: KeyedSubtree(
-                          key: ValueKey('wallpaper_mode_${mode.code}'),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 7,
-                            ),
-                            child: Text(
-                              mode == WallpaperLayoutMode.window
-                                  ? l10n.wallpaperModeWindow
-                                  : l10n.wallpaperModePanes,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: IosType.footnote.copyWith(
-                                color: colors.label,
-                                fontWeight: mode == wallpapers.mode
-                                    ? FontWeight.w600
-                                    : FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ),
-                    },
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                l10n.wallpaperBlurValue(wallpapers.blur.toStringAsFixed(1)),
-                key: const ValueKey('wallpaper_blur_value'),
-                style: IosType.subheadline.copyWith(
-                  color: colors.label,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 4),
-              SizedBox(
-                width: double.infinity,
-                child: CupertinoSlider(
-                  key: const ValueKey('wallpaper_blur'),
-                  value: wallpapers.blur,
-                  max: wallpaperMaxBlur,
-                  divisions: (wallpaperMaxBlur * 2).round(),
-                  activeColor: colors.tint,
-                  onChanged: (value) =>
-                      wallpapers.setBlur(value, persist: false),
-                  onChangeEnd: (value) => wallpapers.setBlur(value),
-                ),
-              ),
-              const SizedBox(height: 6),
-              // Color overlay: the same value, automatic choice and range as
-              // the shared settings card. It also sets the terminal's
-              // background opacity.
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      wallpapers.overlay == null
-                          ? l10n.wallpaperOverlayAutoValue('$overlayPercent')
-                          : l10n.wallpaperOverlayValue('$overlayPercent'),
-                      key: const ValueKey('wallpaper_overlay_value'),
-                      style: IosType.subheadline.copyWith(
-                        color: colors.label,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  CupertinoButton(
-                    key: const ValueKey('wallpaper_overlay_auto'),
-                    padding: const EdgeInsetsDirectional.only(start: 12),
-                    minimumSize: const Size(44, 36),
-                    onPressed: wallpapers.overlay == null
-                        ? null
-                        : () {
-                            AppleHaptics.selection(context);
-                            wallpapers.setOverlay(null);
-                          },
-                    child: Text(
-                      l10n.wallpaperOverlayAuto,
-                      style: IosType.subheadline.copyWith(
-                        color: wallpapers.overlay == null
-                            ? colors.tertiaryLabel
-                            : colors.tint,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(
-                width: double.infinity,
-                child: CupertinoSlider(
-                  key: const ValueKey('wallpaper_overlay'),
-                  value: overlayPercent.toDouble(),
-                  max: 100,
-                  divisions: 100,
-                  activeColor: colors.tint,
-                  onChanged: (value) =>
-                      wallpapers.setOverlay(value / 100, persist: false),
-                  onChangeEnd: (value) => wallpapers.setOverlay(value / 100),
-                ),
-              ),
-              const SizedBox(height: 4),
-              if (wallpapers.writeFailed) ...[
-                const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              IosMetrics.rowPaddingH,
+              12,
+              IosMetrics.rowPaddingH,
+              12,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
                 Text(
-                  l10n.wallpaperSaveFailed,
-                  key: const ValueKey('wallpaper_storage_note'),
-                  style: IosType.footnote.copyWith(color: colors.warning),
+                  l10n.wallpaperModeTitle,
+                  style: IosType.subheadline.copyWith(
+                    color: colors.label,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
+                const SizedBox(height: 8),
+                Semantics(
+                  container: true,
+                  label: l10n.wallpaperModeTitle,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child:
+                        CupertinoSlidingSegmentedControl<WallpaperLayoutMode>(
+                          groupValue: wallpapers.mode,
+                          backgroundColor: colors.fill,
+                          thumbColor: colors.isDark
+                              ? const Color(0xFF636366)
+                              : Colors.white,
+                          onValueChanged: (mode) {
+                            if (mode == null || mode == wallpapers.mode) return;
+                            AppleHaptics.selection(context);
+                            wallpapers.setMode(mode);
+                          },
+                          children: {
+                            for (final mode in WallpaperLayoutMode.values)
+                              mode: KeyedSubtree(
+                                key: ValueKey('wallpaper_mode_${mode.code}'),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 7,
+                                  ),
+                                  child: Text(
+                                    mode == WallpaperLayoutMode.window
+                                        ? l10n.wallpaperModeWindow
+                                        : l10n.wallpaperModePanes,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: IosType.footnote.copyWith(
+                                      color: colors.label,
+                                      fontWeight: mode == wallpapers.mode
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          },
+                        ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  l10n.wallpaperBlurValue(wallpapers.blur.toStringAsFixed(1)),
+                  key: const ValueKey('wallpaper_blur_value'),
+                  style: IosType.subheadline.copyWith(
+                    color: colors.label,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                SizedBox(
+                  width: double.infinity,
+                  child: CupertinoSlider(
+                    key: const ValueKey('wallpaper_blur'),
+                    value: wallpapers.blur,
+                    max: wallpaperMaxBlur,
+                    divisions: (wallpaperMaxBlur * 2).round(),
+                    activeColor: colors.tint,
+                    onChanged: (value) =>
+                        wallpapers.setBlur(value, persist: false),
+                    onChangeEnd: (value) => wallpapers.setBlur(value),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                // Color overlay: the same value, automatic choice and range as
+                // the shared settings card. It also sets the terminal's
+                // background opacity.
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        wallpapers.overlay == null
+                            ? l10n.wallpaperOverlayAutoValue('$overlayPercent')
+                            : l10n.wallpaperOverlayValue('$overlayPercent'),
+                        key: const ValueKey('wallpaper_overlay_value'),
+                        style: IosType.subheadline.copyWith(
+                          color: colors.label,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    CupertinoButton(
+                      key: const ValueKey('wallpaper_overlay_auto'),
+                      padding: const EdgeInsetsDirectional.only(start: 12),
+                      minimumSize: const Size(44, 36),
+                      onPressed: wallpapers.overlay == null
+                          ? null
+                          : () {
+                              AppleHaptics.selection(context);
+                              wallpapers.setOverlay(null);
+                            },
+                      child: Text(
+                        l10n.wallpaperOverlayAuto,
+                        style: IosType.subheadline.copyWith(
+                          color: wallpapers.overlay == null
+                              ? colors.tertiaryLabel
+                              : colors.tint,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                SizedBox(
+                  width: double.infinity,
+                  child: CupertinoSlider(
+                    key: const ValueKey('wallpaper_overlay'),
+                    value: overlayPercent.toDouble(),
+                    max: 100,
+                    divisions: 100,
+                    activeColor: colors.tint,
+                    onChanged: (value) =>
+                        wallpapers.setOverlay(value / 100, persist: false),
+                    onChangeEnd: (value) => wallpapers.setOverlay(value / 100),
+                  ),
+                ),
+                const SizedBox(height: 4),
               ],
-            ],
+            ),
           ),
-        ),
+        ],
+        if (wallpapers.writeFailed)
+          Padding(
+            padding: const EdgeInsets.all(IosMetrics.rowPaddingH),
+            child: Text(
+              l10n.wallpaperSaveFailed,
+              key: const ValueKey('wallpaper_storage_note'),
+              style: IosType.footnote.copyWith(color: colors.warning),
+            ),
+          ),
         _WallpaperSyncSection(wallpapers: wallpapers, ios: true),
       ],
     );
@@ -478,74 +488,76 @@ class _WallpaperSettingsState extends State<WallpaperSettings> {
                 style: TextStyle(color: palette.red, fontSize: 12),
               ),
             ],
-            const SizedBox(height: 12),
-            Text(
-              l10n.wallpaperModeTitle,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 4),
-            Semantics(
-              container: true,
-              label: l10n.wallpaperModeTitle,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
+            if (wallpapers.hasImage) ...[
+              const SizedBox(height: 12),
+              Text(
+                l10n.wallpaperModeTitle,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 4),
+              Semantics(
+                container: true,
+                label: l10n.wallpaperModeTitle,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final mode in WallpaperLayoutMode.values)
+                      _ModeOption(
+                        mode: mode,
+                        selected: wallpapers.mode == mode,
+                        onSelected: () => wallpapers.setMode(mode),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                l10n.wallpaperBlurValue(wallpapers.blur.toStringAsFixed(1)),
+                key: const ValueKey('wallpaper_blur_value'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              Slider(
+                key: const ValueKey('wallpaper_blur'),
+                value: wallpapers.blur,
+                max: wallpaperMaxBlur,
+                divisions: (wallpaperMaxBlur * 2).round(),
+                label: wallpapers.blur.toStringAsFixed(1),
+                onChanged: (value) => wallpapers.setBlur(value, persist: false),
+                onChangeEnd: (value) => wallpapers.setBlur(value),
+              ),
+              const SizedBox(height: 4),
+              Row(
                 children: [
-                  for (final mode in WallpaperLayoutMode.values)
-                    _ModeOption(
-                      mode: mode,
-                      selected: wallpapers.mode == mode,
-                      onSelected: () => wallpapers.setMode(mode),
+                  Expanded(
+                    child: Text(
+                      wallpapers.overlay == null
+                          ? l10n.wallpaperOverlayAutoValue('$overlayPercent')
+                          : l10n.wallpaperOverlayValue('$overlayPercent'),
+                      key: const ValueKey('wallpaper_overlay_value'),
+                      style: Theme.of(context).textTheme.titleSmall,
                     ),
+                  ),
+                  TextButton(
+                    key: const ValueKey('wallpaper_overlay_auto'),
+                    onPressed: wallpapers.overlay == null
+                        ? null
+                        : () => wallpapers.setOverlay(null),
+                    child: Text(l10n.wallpaperOverlayAuto),
+                  ),
                 ],
               ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.wallpaperBlurValue(wallpapers.blur.toStringAsFixed(1)),
-              key: const ValueKey('wallpaper_blur_value'),
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            Slider(
-              key: const ValueKey('wallpaper_blur'),
-              value: wallpapers.blur,
-              max: wallpaperMaxBlur,
-              divisions: (wallpaperMaxBlur * 2).round(),
-              label: wallpapers.blur.toStringAsFixed(1),
-              onChanged: (value) => wallpapers.setBlur(value, persist: false),
-              onChangeEnd: (value) => wallpapers.setBlur(value),
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    wallpapers.overlay == null
-                        ? l10n.wallpaperOverlayAutoValue('$overlayPercent')
-                        : l10n.wallpaperOverlayValue('$overlayPercent'),
-                    key: const ValueKey('wallpaper_overlay_value'),
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                ),
-                TextButton(
-                  key: const ValueKey('wallpaper_overlay_auto'),
-                  onPressed: wallpapers.overlay == null
-                      ? null
-                      : () => wallpapers.setOverlay(null),
-                  child: Text(l10n.wallpaperOverlayAuto),
-                ),
-              ],
-            ),
-            Slider(
-              key: const ValueKey('wallpaper_overlay'),
-              value: overlayPercent.toDouble(),
-              max: 100,
-              divisions: 100,
-              label: '$overlayPercent%',
-              onChanged: (value) =>
-                  wallpapers.setOverlay(value / 100, persist: false),
-              onChangeEnd: (value) => wallpapers.setOverlay(value / 100),
-            ),
+              Slider(
+                key: const ValueKey('wallpaper_overlay'),
+                value: overlayPercent.toDouble(),
+                max: 100,
+                divisions: 100,
+                label: '$overlayPercent%',
+                onChanged: (value) =>
+                    wallpapers.setOverlay(value / 100, persist: false),
+                onChangeEnd: (value) => wallpapers.setOverlay(value / 100),
+              ),
+            ],
             if (wallpapers.writeFailed) ...[
               const SizedBox(height: 8),
               Text(
@@ -599,9 +611,8 @@ class _WallpaperSyncSection extends StatelessWidget {
           if (sync == null) return const SizedBox.shrink();
           return ListenableBuilder(
             listenable: sync,
-            builder: (context, _) => ios
-                ? _buildIos(context, sync)
-                : _buildMaterial(context, sync),
+            builder: (context, _) =>
+                ios ? _buildIos(context, sync) : _buildMaterial(context, sync),
           );
         },
       );
@@ -662,7 +673,10 @@ class _WallpaperSyncSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(height: hairline, child: ColoredBox(color: colors.separator)),
+        SizedBox(
+          height: hairline,
+          child: ColoredBox(color: colors.separator),
+        ),
         IosListRow(
           leading: Icon(Icons.sync_rounded, size: 22, color: colors.tint),
           title: Text(l10n.wallpaperSyncTitle),

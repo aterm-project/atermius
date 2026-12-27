@@ -248,6 +248,7 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
               ),
             if (showInlineAuth && _kind == AuthKind.privateKey) ...[
               _buildIosPrivateKeyRow(context, prefix: prefix, canEdit: canEdit),
+              if (canEdit) _importKeyButton(),
               IosTextFieldRow(
                 fieldKey: ValueKey('${prefix}_passphrase'),
                 label: l10n.keyPassphraseOptional,
@@ -256,6 +257,8 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
                 secret: true,
                 enabled: canEdit,
               ),
+              if (canEdit)
+                KeychainCertificateField(controller: _form.certificate),
             ],
           ],
         ),
@@ -308,8 +311,7 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
 
         // 4. 高级折叠区（跳板机、标签、桌面协议扩展）
         IosListSection(
-          footer:
-              _iosAdvancedExpanded && _showsJumpHost && unavailableJumpHost
+          footer: _iosAdvancedExpanded && _showsJumpHost && unavailableJumpHost
               ? l10n.thisSavedJumpHostIsUnavailable
               : null,
           children: [
@@ -405,6 +407,20 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
             ],
           ],
         ),
+
+        if (canEdit &&
+            widget.onSaveAndConnect != null &&
+            widget.submitLabel == null)
+          IosListSection(
+            children: [
+              IosListActionRow(
+                key: ValueKey('${prefix}_save_and_connect'),
+                label: l10n.saveAndConnect,
+                icon: Icons.play_circle_outline_rounded,
+                onTap: () => _save(connect: true),
+              ),
+            ],
+          ),
       ],
     );
   }

@@ -211,6 +211,33 @@ func TestHostAddressIdentity(t *testing.T) {
 	}
 }
 
+func TestHostLoginAndCompatibilityDefaults(t *testing.T) {
+	for _, tc := range []struct {
+		creating bool
+		input    fields
+		want     any
+	}{
+		{true, fields{}, false},
+		{true, fields{"legacy_ssh_algorithms": true}, true},
+		{false, fields{}, nil},
+	} {
+		host := multiHost()
+		if err := applyHostManifest(host, tc.input, tc.creating); err != nil {
+			t.Fatal(err)
+		}
+		manifest, _ := host["_manifest"].(map[string]any)
+		if got := manifest["ssh_legacy_algorithms"]; got != tc.want {
+			t.Errorf("legacy flag = %v, want %v", got, tc.want)
+		}
+	}
+	if err := checkHostLogin(map[string]any{"kind": "privateKey", "private_key": "key", "certificate": "user cert"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkHostLogin(map[string]any{"kind": "password", "password": "pw", "certificate": "user cert"}); err == nil {
+		t.Fatal("password login accepted a certificate")
+	}
+}
+
 func TestValidateMultiProtocolHost(t *testing.T) {
 	state := &vaultState{live: map[string]*vaultRecord{}, vaults: map[string]vaultInfo{}}
 	const certificate = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

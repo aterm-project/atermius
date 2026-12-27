@@ -450,7 +450,7 @@ func (s *vaultState) applyHost(record map[string]any, in fields, vaultID string,
 			record["port_forward_profiles"] = profiles
 		}
 	}
-	return applyHostManifest(record, in)
+	return applyHostManifest(record, in, creating)
 }
 
 // applyHostLogin sets how the host authenticates: a password or private key
@@ -556,7 +556,7 @@ func checkPrivateKey(private string) error {
 
 // applyHostManifest writes the Connection Source and the legacy SSH
 // algorithm choice, which the apps keep in the host's _manifest.
-func applyHostManifest(record map[string]any, in fields) error {
+func applyHostManifest(record map[string]any, in fields, creating bool) error {
 	source, hasSource, err := in.reference("connection_source")
 	if err != nil {
 		return err
@@ -564,6 +564,10 @@ func applyHostManifest(record map[string]any, in fields) error {
 	legacy, hasLegacy, err := in.boolean("legacy_ssh_algorithms")
 	if err != nil {
 		return err
+	}
+	// Older records without a preference keep their historical default.
+	if creating && !hasLegacy && hostSupports(record, "ssh") {
+		legacy, hasLegacy = false, true
 	}
 	if !hasSource && !hasLegacy {
 		return nil

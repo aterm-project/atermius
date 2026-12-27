@@ -6,6 +6,12 @@ Linux 上可以通过已授权的 Termius API Bridge 发布新增的 SSH 和 Tel
 
 当前支持：Windows/macOS 本机 Termius 桌面版一键导入、Termius 兼容 CSV、未加密的 Termius JSON、OpenSSH 配置、OpenSSH 文件包，以及 MobaXterm 会话（`.mxtsessions` 导出或 `MobaXterm.ini`）。不登录 Termius 云端、不读取云端数据库，也不访问手机上的 Termius。/ Current transfer supports one-click import from the Termius Desktop app installed on this Windows/macOS computer, Termius-compatible CSV, unencrypted Termius JSON, OpenSSH config, OpenSSH bundles and MobaXterm sessions (a `.mxtsessions` export or `MobaXterm.ini`). It never signs in to Termius cloud, reads cloud data or touches Termius on a phone.
 
+## SSH 配置文件 / SSH config
+
+在 iPhone 的主机列表点击 **＋ → 导入 SSH 配置**。本地、iCloud 和可写的账户 Vault 都可以导入。预览会列出同名冲突和跳板机依赖，确认后只新建可导入的主机。导入器不会读取 `IdentityFile` 指向的私钥。需要时，在主机编辑器中选择“私钥”并点击“从文件导入私钥”，再粘贴或导入匹配的 OpenSSH 用户证书（`*-cert.pub`）。
+
+On iPhone, choose **+ → Import SSH config** in Hosts. This works with local profiles, iCloud and writable account Vaults. Review name conflicts and jump hosts before confirming. The importer creates new hosts only and never opens paths from `IdentityFile`. In the host editor, select private key authentication to import a key and optionally paste or import its matching OpenSSH user certificate (`*-cert.pub`).
+
 ## 本机 Termius 一键导入（仅 Windows/macOS 桌面版） / One-click import from local Termius (Windows/macOS desktop only)
 
 在本机安装并至少打开过一次 Termius 桌面版后，可在 **设置 → 数据与迁移 → 一键导入 Termius** 直接导入。/ Once Termius Desktop has been opened on this computer, **Settings → Data and migration → One-click Termius import** imports directly from the local installation.

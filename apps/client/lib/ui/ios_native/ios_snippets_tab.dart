@@ -183,7 +183,10 @@ class _IosSnippetRow extends StatelessWidget {
 
     final tagBadge = item.tags.isEmpty
         ? null
-        : DecoratedBox(
+        : Container(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.2,
+            ),
             decoration: ShapeDecoration(
               color: c.fill,
               shape: const StadiumBorder(),
@@ -205,10 +208,24 @@ class _IosSnippetRow extends StatelessWidget {
       key: inPreview ? null : ValueKey('local_snippet_${item.id}'),
       minHeight: IosMetrics.hostRowHeight,
       leading: IosIconTile(icon: IosIcons.snippets, color: c.indigo),
-      title: Text(item.title),
+      title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       titleTrailing: tagBadge,
       subtitle: Text(previewText),
       monoSubtitle: true,
+      trailing: inPreview || scope.copySnippet == null
+          ? null
+          : CupertinoButton(
+              key: ValueKey('ios_snippet_copy_${item.id}'),
+              padding: EdgeInsets.zero,
+              minimumSize: const Size.square(44),
+              onPressed: scope.busy ? null : () => scope.copySnippet!(item.id),
+              child: Icon(
+                IosIcons.copy,
+                color: c.tint,
+                size: 20,
+                semanticLabel: l10n.copy,
+              ),
+            ),
       accessory: scope.editSnippet != null
           ? IosRowAccessory.info
           : IosRowAccessory.none,

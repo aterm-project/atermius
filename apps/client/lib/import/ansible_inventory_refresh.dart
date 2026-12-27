@@ -324,7 +324,7 @@ AnsibleInventoryRefreshPlan planAnsibleInventoryRefresh({
         port: incoming.port,
         username: incoming.username,
         tags: incoming.tags,
-      ).copyWithAnsibleInventoryImport(metadata);
+      ).copyWithLegacySsh(false).copyWithAnsibleInventoryImport(metadata);
       final validation = host.validate();
       rows.add(
         AnsibleInventoryRefreshRow(
