@@ -1,3 +1,30 @@
+/* Oat paper, charcoal type and fired clay. Cloud only. */
+:root {
+  color-scheme: light;
+  --bg: #faf8f3;
+  --surface: #f2eee6;
+  --raised: #ebe4d9;
+  --text: #27231f;
+  --muted: #574f48;
+  --quiet: #70655b;
+  --tone: #ad421f;
+  --tone-next: #903517;
+  --tone-third: #804825;
+  --wash: #f4e7d9;
+  --on-tone: #fffaf5;
+  --ink: #25211f;
+  --on-ink: #fffefb;
+  --paper: #fffefb;
+  --icon-color: var(--tone);
+  --lift: 0 22px 48px -22px #43251142, 0 4px 12px -6px #43251120;
+}
+
+[data-tone="connect"], [data-tone="desktop"] { --tone: #9c4024; --tone-next: #823d25; --wash: #f5e6dc; }
+[data-tone="work"], [data-tone="files"] { --tone: #975024; --tone-next: #76381b; --wash: #f0e6d6; }
+[data-tone="cloud"], [data-tone="mobile"] { --tone: #a03e2d; --tone-next: #802d25; --wash: #f3e4dc; }
+[data-tone="mcp"], [data-tone="download"] { --tone: #984521; --tone-next: #7b3b1e; --wash: #f5e7d6; }
+
+.shot-link img, .lightbox img { filter: grayscale(1) sepia(.32) brightness(1.1); }
 .cloud-site { min-height:100vh; }
 .cloud-site .brand em { color:var(--tone); font-weight:500; font-style:normal; }
 .cloud-site .primary-nav { gap:6px; }
@@ -175,4 +202,47 @@
   .facts table { font-size:13px; }
   .facts li { font-size:15px; min-height:58px; }
   .estimate label { justify-content:stretch; }
+}
+
+.cloud-site .workspace-tour { padding-bottom: 0; }
+.cloud-site .mcp-section { padding-top: 0; }
+.sky-copy .hero-notes { gap: 12px 22px; }
+@media (max-width:1040px) {
+  .sky-copy .hero-notes { justify-content:center; }
+}
+@media (min-width:1041px) and (max-height:760px) {
+  .sky-copy .hero-notes { margin-top: 12px; }
+  .sky-copy .actions { margin-block: 19px 14px; }
+}
+
+.mcp-demo {
+  --demo-surface: #2a2521;
+  --demo-text: #fffaf3;
+  --demo-muted: #daccc1;
+  --demo-raised: #403731;
+  --demo-hover: #5b4a3f;
+  --demo-active: #edbc93;
+  --demo-accent: #e8b18b;
+  --demo-step-ink: #30251d;
+  --demo-client: #181512;
+  --demo-pane: #231f1c;
+  --demo-pane-raised: #302924;
+  --demo-pane-selected: #46382e;
+  --demo-pane-label: #f6f0e8;
+  --demo-pane-note: #bfaea1;
+  --demo-pane-button: #f6b98b;
+  --demo-terminal: #1d1917;
+  --demo-output: #eadfce;
+  --demo-input: #ffb47f;
+  --demo-info: #e8b583;
+  --demo-chat-ink: #28231f;
+  --demo-chat-label: #75462b;
+  --demo-chat-muted: #66594f;
+  --demo-chat-surface: #f7f3ec;
+  --demo-chat-bubble: #f8f0e7;
+  --demo-chat-tool: #f3e0cd;
+  --demo-send: #7c472a;
+  --demo-send-text: #eed3ba;
+  --demo-bar: #38312c;
+  --demo-bar-text: #fbefe3;
 }

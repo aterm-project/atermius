@@ -3,7 +3,9 @@ import '@fontsource-variable/inter/wght.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
 import '../styles/global.css';
 import '../styles/guide.css';
+import '../styles/story.css';
 import '../styles/cloud.css';
+import { mountWorkspaceTour } from './workspace-tour';
 import { plans } from '../content/core';
 import { quote } from './estimate.mjs';
 
@@ -57,6 +59,7 @@ startSite((page, signal, media) => {
       };
     },
   );
+  return mountWorkspaceTour(page, signal, media);
 });
 
 function mountEstimate(page: HTMLElement, signal: AbortSignal) {

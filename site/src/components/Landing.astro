@@ -4,11 +4,12 @@ import McpDemo from './McpDemo.astro';
 import SentenceText from './SentenceText.astro';
 import Shell from './Shell.astro';
 import Shot from './Shot.astro';
+import PlatformBand from './PlatformBand.astro';
 import Story from './Story.astro';
 import { cloudSite,cloudBase } from '../../astro.config.mjs';
 import { clients } from '../content/clients';
 import { markers, text } from '../content/core';
-import { copy, DEFAULT_LANG, localizedPath, platforms, RELEASES, type Lang } from '../i18n';
+import { copy, DEFAULT_LANG, localizedPath, RELEASES, type Lang } from '../i18n';
 import { additionalTourGroups, tour } from '../tour';
 import type { SiteAssets } from '../types';
 
@@ -35,6 +36,7 @@ const go = (group: string) => localizedPath(base, lang, group);
         <nav class="hero-notes" data-hero-beat><a href="#mcp"><Icon name="play" size={14}/>{t.hero.secondary}</a><a href={go('guides')}>{zh?'查看操作指南':'Browse guides'} <Icon name="arrow" size={14}/></a></nav>
       </div>
       <div class="hero-visual" data-hero-visual>
+        <div class="stage-light" data-stage-light aria-hidden="true"></div>
         <div class="view-picker" data-view-picker hidden>
           {views.map(([key,label],i)=><button data-switch={key} aria-pressed={i===0?'true':'false'}>{label}</button>)}
         </div>
@@ -47,14 +49,7 @@ const go = (group: string) => localizedPath(base, lang, group);
     </div>
   </section>
 
-  <section class="platform-band" aria-label={t.platformLabel} data-palette-stop="mobile">
-    <div class="frame platform-row">
-      <span>{t.platformLabel}</span>
-      <ul role="list" data-stagger>
-        {platforms.map(({ name, icon }) => <li><Icon name={icon} size={19} />{name === 'Web' && lang === 'zh' ? '网页端' : name}</li>)}
-      </ul>
-    </div>
-  </section>
+  <PlatformBand {lang} />
 
   <section class="frame paths" data-stagger>
     <a href={go('guides/ssh')}><Icon name="terminal"/><h2>{zh?'本机直连':'Connect locally'}</h2><p>{zh?'从第一条 SSH 连接开始，主机和密钥留在自己的设备。':'Start with a direct SSH connection. Keep hosts and keys on your device.'}</p><span>{zh?'首次连接':'First connection'} →</span></a>

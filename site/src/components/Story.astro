@@ -6,7 +6,7 @@ import { copy, localizedPath, type Lang } from '../i18n';
 import { tour } from '../tour';
 import type { SiteAssets } from '../types';
 
-const { lang, base, assets } = Astro.props as { lang: Lang; base: string; assets: SiteAssets };
+const { lang, base, assets, hosted=false } = Astro.props as { lang: Lang; base: string; assets: SiteAssets; hosted?: boolean };
 const t = copy[lang];
 
 const chapters = [
@@ -37,11 +37,39 @@ const chapters = [
   },
 ] as const;
 
-const entries = chapters.map((chapter) => {
+const cloudChapters = [
+  {
+    group: 'connect', item: 'keychain', icon: 'key', tone: 'connect', route: 'features/vault-sync',
+    en: ['SSH keys', 'Pick a key once.', 'Save a host and its login in your personal Vault. Free starts with one encrypted collection for the devices you authorize.'],
+    zh: ['管理密钥', '先保存一条常用连接。', '把主机和登录密钥放进个人保险库。Free 提供一个加密保险库，授权后可在多台设备上使用。'],
+  },
+  {
+    group: 'cloud', item: 'sync', icon: 'refresh-cw', tone: 'cloud', route: 'compare/free-vs-basic',
+    en: ['Sync', 'Open your Vault on another device.', 'Authorize your laptop or phone, then open the same Vault. When both devices can reach the server directly, key sync is all you need.'],
+    zh: ['同步资料', '换台设备，继续用熟悉的配置。', '授权新电脑或手机，打开同一个保险库。两端都能直连服务器时，只需同步资料就能继续工作。'],
+  },
+  {
+    group: 'connect', item: 'quick-connect', icon: 'server', tone: 'connect', route: 'features/device-access',
+    en: ['Connect', 'Reach a host at the office.', 'Find the internal host and choose an authorized office device as its connection source. Basic includes one registered Linux Headless node.'],
+    zh: ['跨设备互联', '在外面，也能连回办公室。', '找到内网主机，把连接来源设为办公室的授权设备。Basic 包含一台可注册的 Linux Headless 节点。'],
+  },
+  {
+    group: 'work', item: 'terminal', icon: 'terminal', tone: 'work', route: 'features/cloud-ssh',
+    en: ['Cloud SSH', 'Pick up a running session.', 'Start a hosted SSH session on Pro. Close the first client and resume on another device while the server connection stays alive.'],
+    zh: ['云端终端', '换台电脑，接回正在运行的终端。', '用 Pro 启动托管 SSH，离开时关闭客户端。只要服务端连接还在，另一台授权设备就能接回会话。'],
+  },
+  {
+    group: 'work', item: 'split', icon: 'users', tone: 'desktop', route: 'features/collaboration',
+    en: ['Collaborate', 'Bring a teammate into the terminal.', 'Keep your logs visible in a second pane. With Business, approve a colleague’s request to join the troubleshooting session and end sharing when you finish.'],
+    zh: ['团队协作', '保留日志，邀请同事一起排查。', '用分屏留出一个窗格追踪日志。Business 支持终端协作，发起人核对并批准同事加入，排查结束后关闭共享。'],
+  },
+] as const;
+
+const entries = (hosted ? cloudChapters : chapters).map((chapter) => {
   const details = tour[chapter.group][lang].items.find(({ id }) => id === chapter.item)!;
   const [label, title, description] = chapter[lang];
   const [group, item] = 'destination' in chapter ? chapter.destination : [chapter.group, chapter.item];
-  const href = localizedPath(base, lang, group) + '#' + item;
+  const href = 'route' in chapter ? localizedPath(base, lang, chapter.route) : localizedPath(base, lang, group) + '#' + item;
   return { ...chapter, label, title, description, details, href };
 });
 ---

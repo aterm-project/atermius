@@ -38,4 +38,4 @@ The homepage MCP demo expands from its card to the viewport as visitors scroll a
 
 The screenshots in `src/assets/shots` are drawn from the client's own pages with invented sample data; after an interface change, run `scripts/shots.sh` (needs the Flutter SDK) to replace them all.
 
-Inline product captures and their lightbox use a muted warm tint. Original images remain available from the viewer. The build keeps the source PNGs in the repository, serves responsive WebP files, and links each picture to its highest-resolution variant. Keep any new screenshot's name and its localized captions in sync with `src/tour.ts`.
+The product and Cloud homepages share the platform links, workspace tour, screenshot viewer and MCP demo. Product colors live in `product.css` and `palette.css`. The product viewer softens green terminal highlights, while `cloud.css` keeps the hosted pages and previews warm. Original images remain available from the viewer. The build keeps the source PNGs in the repository, serves responsive WebP files, and links each picture to its highest-resolution variant. Keep any new screenshot's name and its localized captions in sync with `src/tour.ts`.

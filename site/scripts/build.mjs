@@ -58,14 +58,6 @@ async function buildScreenshots() {
           return { width: size, url: basePath + 'media/' + filename };
         }),
       );
-      const share = path.join(media, 'share-' + name + '.jpg');
-      await resizeIfNeeded(share, timestamp, () =>
-        sharp(source)
-          .resize(1200, 630, { fit: 'contain', background: '#27231f' })
-          .tint('#baaa99')
-          .jpeg({ quality: 88 })
-          .toFile(share),
-      );
       return [name, { width, height, variants, full: variants.at(-1).url }];
     }),
   );
@@ -123,7 +115,21 @@ async function renderSite(hosted, modules, images) {
   const assets = { screenshots, css: asset('.css'), script: asset('.js') };
   await cp(path.join(root, 'public'), directory, { recursive: true });
   await cp(path.join(root, 'node_modules/feather-icons/LICENSE'), path.join(directory, 'feather-license.txt'));
-  if (hosted) await cp(media, path.join(directory, 'media'), { recursive: true });
+  const targetMedia = path.join(directory, 'media');
+  if (hosted) await cp(media, targetMedia, { recursive: true, filter: (file) => !file.endsWith('.jpg') });
+  await Promise.all(
+    Object.keys(images).map(async (name) => {
+      const source = path.join(shotDir, name + '.png');
+      const share = path.join(targetMedia, 'share-' + name + '.jpg');
+      await resizeIfNeeded(share, (await stat(source)).mtimeMs, () =>
+        sharp(source)
+          .resize(1200, 630, { fit: 'contain', background: hosted ? '#27231f' : '#0b0c1b' })
+          .tint(hosted ? '#baaa99' : '#a0b0d0')
+          .jpeg({ quality: 88 })
+          .toFile(share),
+      );
+    }),
+  );
 
   const renderer = createRenderer({ site: origin, base: prefix });
   const routes = modules.library.routes(hosted);
