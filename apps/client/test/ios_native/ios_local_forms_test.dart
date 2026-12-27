@@ -64,10 +64,6 @@ void main() {
   }
 
   Future<void> start(WidgetTester tester, WorkspaceMode mode) async {
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel('plugins.flutter.io/path_provider'),
-      (_) async => directory.path,
-    );
     final prefix = mode == WorkspaceMode.icloud
         ? icloudVaultDatabaseNamePrefix
         : localVaultDatabaseNamePrefix;
@@ -167,6 +163,14 @@ void main() {
     expect(keys[id]!.value, isNotNull);
     expect(key('local_profile_unlock_button'), findsOneWidget);
     await tap(tester, 'local_profile_delete');
+    // Only the vault file removal needs Documents. Exposing an application
+    // support directory also starts the desktop tab listener on macOS.
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (call) async => call.method == 'getApplicationDocumentsDirectory'
+          ? directory.path
+          : null,
+    );
     await tester.tap(key('local_profile_delete_confirm'));
     await waitFor(tester, key('local_profile_create_keychain'));
     expect(keys[id]!.value, isNull);
