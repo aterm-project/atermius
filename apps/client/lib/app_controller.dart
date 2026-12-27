@@ -266,7 +266,7 @@ class AppController extends WorkspaceDependencies
       terminalProtocolView(host);
 
   bool _disposed = false;
-  @internal
+  @protected
   @override
   bool get workspaceDisposed => _disposed;
 
