@@ -5928,5 +5928,17 @@
   "accountRootNameFixed": "该用户名是服务器配置指定的根管理员，不能在这里修改。",
   "adminEditAccountNames": "修改用户名和邮箱",
   "adminAccountNamesChanged": "用户名和邮箱已保存。",
-  "auditAccountNamesChanged": "管理员修改了用户名或邮箱"
+  "auditAccountNamesChanged": "管理员修改了用户名或邮箱",
+  "resetPassword": "重置密码",
+  "resetIssueCode": "生成重置码",
+  "resetCode": "密码重置码",
+  "resetCodeIssued": "已签发密码重置码",
+  "resetIssueExplanation": "请先核实用户身份。重置码 15 分钟内有效，重新生成会使旧码失效。用户需在原设备上设置新密码。重置成功后，所有会话将退出，双重验证设置保持不变。",
+  "resetCodeInstructions": "请通过安全渠道私下交给用户，重置码仅显示一次。用户需在 15 分钟内用原设备打开登录页，选择“使用管理员重置码”，设置新密码后先在该设备登录。",
+  "resetWithAdminCode": "使用管理员重置码",
+  "resetOnDevice": "请使用之前能打开所有 Vault 的设备和浏览器。重置后所有会话将退出，请先在这里用新密码登录。",
+  "resetSucceeded": "密码已重置。请先在此设备上使用新密码登录。",
+  "resetDeviceRequired": "重置需要保留全部 Vault 密钥的原设备。请换用之前登录过的设备，或使用账户恢复码。",
+  "resetUseRecovery": "此账户已启用账户恢复。请用户在登录页使用已保存的账户恢复码设置新密码。",
+  "resetInvalid": "请检查账户、设备和重置码。若重置码已过期或用过，请联系管理员重新生成。"
 }

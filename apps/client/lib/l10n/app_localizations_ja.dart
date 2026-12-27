@@ -20901,4 +20901,46 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get auditAccountNamesChanged => '管理者がユーザー名またはメールアドレスを変更しました';
+
+  @override
+  String get resetPassword => 'パスワードをリセット';
+
+  @override
+  String get resetIssueCode => 'リセットコードを発行';
+
+  @override
+  String get resetCode => 'パスワードリセットコード';
+
+  @override
+  String get resetCodeIssued => 'パスワードリセットコードを発行しました';
+
+  @override
+  String get resetIssueExplanation =>
+      '先に本人確認を行ってください。コードは15分間有効で、再発行すると前のコードは無効になります。本人が以前使用した端末で新しいパスワードを設定すると、すべての端末からサインアウトします。2段階認証の設定は変わりません。';
+
+  @override
+  String get resetCodeInstructions =>
+      'このコードは一度しか表示されません。本人だけに安全に伝えてください。15分以内に以前の端末のサインイン画面で「管理者のコードでリセット」を選び、最初にその端末でサインインします。';
+
+  @override
+  String get resetWithAdminCode => '管理者のコードでリセット';
+
+  @override
+  String get resetOnDevice =>
+      'すべての Vault を開いた端末とブラウザを使用してください。リセット後は全端末からサインアウトします。最初にこの端末で新しいパスワードでサインインしてください。';
+
+  @override
+  String get resetSucceeded => 'パスワードをリセットしました。この端末で新しいパスワードを使ってサインインしてください。';
+
+  @override
+  String get resetDeviceRequired =>
+      'すべての Vault の鍵を持つ登録済み端末が必要です。別の登録済み端末か復旧コードを使用してください。';
+
+  @override
+  String get resetUseRecovery =>
+      'アカウント復旧が設定されています。サインイン画面で保存済みの復旧コードを使って新しいパスワードを設定してください。';
+
+  @override
+  String get resetInvalid =>
+      'アカウント、端末、リセットコードを確認してください。期限切れや使用済みの場合は管理者に再発行を依頼してください。';
 }

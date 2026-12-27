@@ -85,6 +85,7 @@ pub(crate) fn advertised(state: &AppState, credential_visibility: bool) -> Vec<&
         c.push("instance_roles_v1");
         c.push("membership_roles_v2");
         c.push(account_names::CAPABILITY);
+        c.push(crate::admin::password_reset::CAPABILITY);
     }
     // `order=newest` on the account and instance-admin audit.
     c.push("audit_newest_first");

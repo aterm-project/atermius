@@ -181,6 +181,14 @@ class _Server {
         },
       });
     }
+    if (request.method == 'POST' &&
+        path == '/admin/accounts/$_bea/password-reset') {
+      return _json({
+        'account_id': _bea,
+        'reset_code': 'abcdefghijklmnopqrstuvwxyz123456',
+        'expires_at': 1893456000,
+      });
+    }
     if (request.method == 'PUT' && path == '/admin/accounts/$_bea/status') {
       status = (jsonDecode(request.body) as Map)['status'] as String;
       sessions = 0;
@@ -332,6 +340,7 @@ void main() {
               'organizations',
               'organizations_v2',
               if (roles) 'instance_roles_v1',
+              if (roles) 'admin_password_reset_v1',
             ],
           )
           ..account = AccountProfile(
@@ -465,6 +474,7 @@ void main() {
     expect(offered(h.app), isNot(contains('security')));
     await openAccount(tester, _bea);
     expect(find.text(l10n.disableAccount), findsNothing);
+    expect(key('admin_account_reset_password'), findsNothing);
     expect(find.text(l10n.revokeAllSessions), findsNothing);
     expect(key('admin_account_offboard'), findsNothing);
     expect(key('admin_role_make_admin'), findsNothing);
@@ -506,6 +516,7 @@ void main() {
     await openAccount(tester, _bea);
     expect(key('admin_account_offboard'), findsNothing);
     expect(key('admin_account_role'), findsNothing);
+    expect(key('admin_account_reset_password'), findsNothing);
     await tap(tester, find.text(l10n.disableAccount));
     await tap(
       tester,
@@ -513,6 +524,30 @@ void main() {
     );
     expect(key('admin_password_dialog'), findsNothing);
     expect(body(h.server.writes.single), {'status': 'disabled'});
+  });
+
+  testWidgets('password reset prompts root and clears the code on lock', (
+    tester,
+  ) async {
+    final h = await start(tester);
+    await openAccount(tester, _me);
+    expect(key('admin_account_reset_password'), findsNothing);
+    await tap(tester, key('admin_account_drawer_close'));
+    await tap(tester, key('admin_account_$_bea'));
+    await tap(tester, key('admin_account_reset_password'));
+    await tap(tester, key('admin_reset_issue'));
+    expect(h.server.writes, isEmpty);
+    await password(tester);
+    final request = h.server.writes.single;
+    expect(request.url.path, '/api/v1/admin/accounts/$_bea/password-reset');
+    expect(body(request).keys, ['login_verifier']);
+    expect(request.body, isNot(contains('correct horse battery')));
+    expect(key('admin_reset_code'), findsOneWidget);
+    expect(key('admin_reset_issue'), findsNothing);
+    h.app.workspaceLocked = true;
+    h.app.notifyListeners();
+    await tester.pumpAndSettle();
+    expect(key('admin_reset_code'), findsNothing);
   });
 
   testWidgets('disabling asks for the password, again when it is wrong', (
@@ -561,6 +596,7 @@ void main() {
     await openAccount(tester, _bea);
     expect(find.text(l10n.adminRoleProtected), findsOneWidget);
     expect(find.text(l10n.disableAccount), findsNothing);
+    expect(key('admin_account_reset_password'), findsNothing);
     expect(key('admin_account_offboard'), findsNothing);
     expect(key('admin_role_make_admin'), findsNothing);
   });

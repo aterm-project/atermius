@@ -1,5 +1,7 @@
 //! Account status, session inventory and revocation.
 
+pub(crate) mod password_reset;
+
 use super::{MAX_ADMIN_PAGE_OFFSET, parse_page_number};
 use crate::instance_roles::{
     InstanceCapability as Capability, precheck_instance_capability,

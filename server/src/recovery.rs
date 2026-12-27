@@ -640,7 +640,7 @@ pub(crate) fn retry_response(mut response: Value) -> Value {
     response
 }
 
-async fn take_rate_limit(
+pub(crate) async fn take_rate_limit(
     state: &AppState,
     operation: crate::rate_limit::AuthOperation,
     username: &str,

@@ -167,7 +167,16 @@ pub(crate) async fn precheck_instance_capability(
     capability: InstanceCapability,
 ) -> Result<InstanceRole, ApiError> {
     let mut conn = state.db.acquire().await.map_err(ApiError::internal)?;
-    decide(assigned_role(&mut conn, state, user_id).await?, capability)
+    check_capability(&mut conn, state, user_id, capability).await
+}
+
+pub(crate) async fn check_capability(
+    conn: &mut SqliteConnection,
+    state: &AppState,
+    user_id: &str,
+    capability: InstanceCapability,
+) -> Result<InstanceRole, ApiError> {
+    decide(assigned_role(conn, state, user_id).await?, capability)
 }
 
 /// The role that is in effect now: a stored role without two-step sign-in is none.

@@ -72,6 +72,7 @@ fn tracks_failure(path: &str, method: &Method) -> bool {
                     | "/api/v1/auth/register"
                     | "/api/v1/auth/prelogin"
                     | "/api/v1/auth/password-change"
+                    | "/api/v1/auth/password-reset"
                     | "/api/v1/auth/mfa/totp/setup"
                     | "/api/v1/auth/mfa/totp/confirm"
                     | "/api/v1/auth/mfa/recovery-codes"

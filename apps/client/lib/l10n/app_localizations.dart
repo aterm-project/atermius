@@ -35245,6 +35245,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'An administrator changed the username or email'**
   String get auditAccountNamesChanged;
+
+  /// No description provided for @resetPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset password'**
+  String get resetPassword;
+
+  /// No description provided for @resetIssueCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate reset code'**
+  String get resetIssueCode;
+
+  /// No description provided for @resetCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Password reset code'**
+  String get resetCode;
+
+  /// No description provided for @resetCodeIssued.
+  ///
+  /// In en, this message translates to:
+  /// **'Password reset code issued'**
+  String get resetCodeIssued;
+
+  /// No description provided for @resetIssueExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify the user’s identity first. A new code replaces the previous one and expires in 15 minutes. The user sets a new password on a previously used device. This signs them out everywhere and keeps two-step verification enabled.'**
+  String get resetIssueExplanation;
+
+  /// No description provided for @resetCodeInstructions.
+  ///
+  /// In en, this message translates to:
+  /// **'Share this one-time code privately. It is shown only here. Within 15 minutes, the user should select “Reset with admin code” on the sign-in screen of their original device, then sign in there first.'**
+  String get resetCodeInstructions;
+
+  /// No description provided for @resetWithAdminCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset with admin code'**
+  String get resetWithAdminCode;
+
+  /// No description provided for @resetOnDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the same device and browser where you last opened your Vaults. Resetting signs you out on all devices. Sign in here first with your new password.'**
+  String get resetOnDevice;
+
+  /// No description provided for @resetSucceeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Password reset. Sign in on this device with your new password.'**
+  String get resetSucceeded;
+
+  /// No description provided for @resetDeviceRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset requires a previously used device with keys for all Vaults. Try another enrolled device or use your recovery code.'**
+  String get resetDeviceRequired;
+
+  /// No description provided for @resetUseRecovery.
+  ///
+  /// In en, this message translates to:
+  /// **'Account recovery is already set up. Use the saved recovery code on the sign-in screen to set a new password.'**
+  String get resetUseRecovery;
+
+  /// No description provided for @resetInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the account, device and reset code. If the code has expired or was used, ask an administrator for a new one.'**
+  String get resetInvalid;
 }
 
 class _AppLocalizationsDelegate

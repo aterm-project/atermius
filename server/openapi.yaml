@@ -545,6 +545,60 @@ paths:
         '409': {description: MFA_NOT_ENABLED}
         '429': {description: Rate limited; Retry-After is seconds to reset}
         '503': {description: MFA_KEY_UNAVAILABLE}
+  /auth/password-reset:
+    post:
+      summary: Redeem an administrator-issued code on a previously enrolled device
+      security: []
+      description: >-
+        SQLite servers with admin_password_reset_v1 only. The device signs the JCS
+        object {"protocol":"admin_password_reset_v1","reset":<reset>} with its
+        registered Ed25519 key. The server checks the code, active device, issuer
+        permissions, credential version and complete device Vault key coverage
+        before replacing the verifier and wrapped account key. Successful reset
+        consumes the code, invalidates sessions, pending MFA challenges and old
+        password key wraps, and records auth.password_reset. MFA settings and
+        device envelopes remain intact. Sign in on this device first to repopulate
+        the password keyring. This endpoint never returns a session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reset, signature]
+              properties:
+                signature: {type: string, minLength: 86, maxLength: 86}
+                reset:
+                  type: object
+                  additionalProperties: false
+                  required: [account_id, device_id, encryption_public_key, reset_code, new_kdf, new_login_verifier, account_key_envelope]
+                  properties:
+                    account_id: {type: string, format: uuid}
+                    device_id: {type: string, format: uuid}
+                    encryption_public_key: {type: string, minLength: 43, maxLength: 43}
+                    reset_code: {type: string, minLength: 32, maxLength: 32, writeOnly: true}
+                    new_kdf: {$ref: '#/components/schemas/RecoveryKdf'}
+                    new_login_verifier: {type: string, minLength: 43, maxLength: 43, writeOnly: true}
+                    account_key_envelope:
+                      $ref: '#/components/schemas/RecoveryAccountKeyEnvelope'
+                      description: The new 32-byte account key encrypted under the new password, with 48 ciphertext bytes.
+      responses:
+        '200':
+          description: Password reset committed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account_id, status]
+                properties:
+                  account_id: {type: string, format: uuid}
+                  status: {type: string, const: reset}
+        '400': {description: Invalid password reset request}
+        '401': {description: Invalid or expired code or invalid device proof}
+        '403': {description: Issuer no longer authorized}
+        '409': {description: Use a device with all Vault keys or the configured recovery code}
+        '429': {description: Too many recovery attempts}
   /auth/password-change:
     post:
       summary: Change the account login verifier and rewrap its account key
@@ -1989,6 +2043,47 @@ paths:
         '403': {description: INSTANCE_ADMIN_REQUIRED}
         '404': {description: Invitation does not exist}
         '409': {description: ACCOUNT_INVITATION_NOT_PENDING}
+  /admin/accounts/{user_id}/password-reset:
+    post:
+      summary: Issue a single-use password reset code
+      description: >-
+        SQLite servers with admin_password_reset_v1 only. Requires accounts.write
+        and the administrator's own login_verifier, including for root. Applies
+        only to another active account with an enrolled device. Root accounts,
+        escrow key holders and accounts with recovery set up are excluded.
+        Issuing a code replaces any prior code for the account, records
+        admin.password_reset_issued and leaves existing sign-ins unchanged.
+        Deliver the code privately. It expires after 15 minutes.
+      parameters:
+        - {name: user_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [login_verifier]
+              properties:
+                login_verifier: {type: string, minLength: 43, maxLength: 43, writeOnly: true}
+      responses:
+        '200':
+          description: One-time code and expiry in Unix seconds, never cached
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [account_id, reset_code, expires_at]
+                properties:
+                  account_id: {type: string, format: uuid}
+                  reset_code: {type: string, pattern: '^[A-Za-z0-9_-]{32}$'}
+                  expires_at: {type: integer}
+        '400': {description: Invalid request}
+        '401': {description: Authentication or password verification required}
+        '403': {description: Insufficient permissions or protected account}
+        '404': {description: Active account not found}
+        '409': {description: Own account, no enrolled device or recovery already configured}
+        '429': {description: Too many verification attempts}
   /admin/accounts/{user_id}/names:
     put:
       summary: Change the username and email an account signs in with

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../api/api_client.dart';
+import '../auth/password_reset.dart';
 import '../platform/server_hosted.dart';
 import '../web/page_address.dart';
 import '../api/insecure_server.dart';
@@ -16,7 +17,9 @@ import '../l10n/l10n.dart';
 import 'app_language_settings.dart';
 import 'app_density.dart';
 import 'insecure_server_widgets.dart';
+import 'mcp_ui_protected.dart';
 import 'password_field.dart';
+import 'password_reset_dialog.dart';
 import 'credential_visibility/credential_visibility_widgets.dart';
 import 'wallpaper.dart' show wallpaperWindowActive;
 import 'window_caption.dart';
@@ -544,6 +547,18 @@ class _AuthFlowState extends State<AuthFlow> {
           icon: const Icon(Icons.lock_open_rounded),
           label: Text(context.l10n.signInAndUnlock),
         ),
+        if (app.instance?.capabilities.contains(passwordResetCapability) == true)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('password_reset_open'),
+              onPressed: app.busy || app.hasPreparedFullAccountRecovery
+                  ? null
+                  : _resetPassword,
+              icon: const Icon(Icons.lock_reset_rounded, size: 17),
+              label: Text(context.l10n.resetWithAdminCode),
+            ),
+          ),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
@@ -982,6 +997,20 @@ class _AuthFlowState extends State<AuthFlow> {
     }
   }
 
+  Future<void> _resetPassword() async {
+    final name = await showAppDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => McpUiProtected(
+        child: PasswordResetDialog(app: app, username: _username.text),
+      ),
+    );
+    if (!mounted || name == null) return;
+    _username.text = name;
+    _password.clear();
+    AppNotices.of(context).show(context.l10n.resetSucceeded);
+  }
+
   Future<void> _recoverAccount() async {
     _recoveryUsername.text = _username.text;
     _recoveryCode.clear();
@@ -1355,8 +1384,9 @@ class _AuthFlowState extends State<AuthFlow> {
                         );
                         setDialogState(() => request = value);
                       } catch (error) {
-                        if (context.mounted)
+                        if (context.mounted) {
                           _showError(app.friendlyError(error));
+                        }
                       }
                     }
                   : null,

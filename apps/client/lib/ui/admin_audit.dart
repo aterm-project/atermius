@@ -37,6 +37,7 @@ String _instanceAdminAuditActionLabel(String action) => switch (action) {
   'admin.account_names_changed' => currentL10n.auditAccountNamesChanged,
   'admin.account_session_revoked' =>
     currentL10n.anAdministratorRevokedAnAccountSession,
+  'admin.password_reset_issued' => currentL10n.resetCodeIssued,
   'admin.account_sessions_revoked' =>
     currentL10n.anAdministratorRevokedAllOfThe,
   'admin.backup_completed' => currentL10n.adminBackupCompleted,

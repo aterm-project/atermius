@@ -17435,5 +17435,17 @@
   "accountRootNameFixed": "The server configuration names this root administrator, so the username can't change here.",
   "adminEditAccountNames": "Edit username and email",
   "adminAccountNamesChanged": "Username and email saved.",
-  "auditAccountNamesChanged": "An administrator changed the username or email"
+  "auditAccountNamesChanged": "An administrator changed the username or email",
+  "resetPassword": "Reset password",
+  "resetIssueCode": "Generate reset code",
+  "resetCode": "Password reset code",
+  "resetCodeIssued": "Password reset code issued",
+  "resetIssueExplanation": "Verify the user’s identity first. A new code replaces the previous one and expires in 15 minutes. The user sets a new password on a previously used device. This signs them out everywhere and keeps two-step verification enabled.",
+  "resetCodeInstructions": "Share this one-time code privately. It is shown only here. Within 15 minutes, the user should select “Reset with admin code” on the sign-in screen of their original device, then sign in there first.",
+  "resetWithAdminCode": "Reset with admin code",
+  "resetOnDevice": "Use the same device and browser where you last opened your Vaults. Resetting signs you out on all devices. Sign in here first with your new password.",
+  "resetSucceeded": "Password reset. Sign in on this device with your new password.",
+  "resetDeviceRequired": "Reset requires a previously used device with keys for all Vaults. Try another enrolled device or use your recovery code.",
+  "resetUseRecovery": "Account recovery is already set up. Use the saved recovery code on the sign-in screen to set a new password.",
+  "resetInvalid": "Check the account, device and reset code. If the code has expired or was used, ask an administrator for a new one."
 }

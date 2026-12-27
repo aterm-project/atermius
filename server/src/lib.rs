@@ -923,6 +923,7 @@ pub async fn router(state: AppState) -> Router {
         .route("/api/v1/auth/register", post(auth::register))
         .route("/api/v1/auth/login", post(auth::login))
         .merge(cli_device_login::routes())
+        .merge(admin::password_reset::routes())
         .route("/api/v1/auth/password-device", post(auth::password_device))
         .route("/api/v1/auth/password-keyring", get(password_keyring::get).put(password_keyring::put).post(password_keyring::install))
         .route("/api/v1/auth/login/mfa", post(mfa::login))

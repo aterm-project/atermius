@@ -20,6 +20,8 @@ fn wrong_password() -> String {
 async fn world() -> World {
     let mut world = World::new().await;
     let limits = &mut Arc::make_mut(&mut world.state.config).auth_rate_limits;
+    limits.recovery_complete_user_limit = 100;
+    limits.recovery_complete_pair_limit = 100;
     limits.login_user_limit = 10_000;
     limits.login_pair_limit = 10_000;
     limits.login_ip_limit = 10_000;
@@ -140,6 +142,7 @@ async fn state_of_world(world: &World) -> Vec<String> {
         "SELECT user_id||username||COALESCE(email,'')||status FROM users ORDER BY 1",
         "SELECT session_id||COALESCE(revoked_at,'') FROM sessions ORDER BY 1",
         "SELECT org_id||user_id||role FROM cloud_org_members ORDER BY 1",
+        "SELECT user_id||code_hash FROM admin_password_resets ORDER BY 1",
         "SELECT user_id||role||granted_at FROM instance_roles ORDER BY 1",
         "SELECT invitation_id||COALESCE(revoked_at,'') FROM account_invitations ORDER BY 1",
         "SELECT vault_id||quota_bytes FROM vaults ORDER BY 1",
@@ -189,6 +192,11 @@ async fn request(world: &World, cast: &Cast, name: &str) -> (Method, String, Opt
             Method::PUT,
             format!("/api/v1/admin/accounts/{t}/names"),
             with_password(json!({"username": format!("renamed-{}", Uuid::new_v4().simple()), "email": null})),
+        ),
+        "reset" => (
+            Method::POST,
+            format!("/api/v1/admin/accounts/{t}/password-reset"),
+            with_password(json!({})),
         ),
         "revoke-all" => (
             Method::POST,
@@ -242,7 +250,7 @@ async fn request(world: &World, cast: &Cast, name: &str) -> (Method, String, Opt
     }
 }
 
-const ROUTES: [(&str, C, bool); 21] = [
+const ROUTES: [(&str, C, bool); 22] = [
     ("overview", C::OverviewRead, false),
     ("accounts", C::AccountsRead, false),
     ("sessions", C::AccountsRead, false),
@@ -255,6 +263,7 @@ const ROUTES: [(&str, C, bool); 21] = [
     ("roles", C::OverviewRead, false),
     ("disable", C::AccountsWrite, true),
     ("names", C::AccountsWrite, true),
+    ("reset", C::AccountsWrite, true),
     ("revoke-all", C::AccountsWrite, true),
     ("revoke-one", C::AccountsWrite, true),
     ("invite", C::AccountsWrite, true),
@@ -471,6 +480,7 @@ async fn a_stored_admin_cannot_touch_protected_accounts_or_mint_a_root() {
         for (method, path, body) in [
             (Method::PUT, format!("/api/v1/admin/accounts/{t}/status"), Some(json!({"status": "disabled", "login_verifier": v}))),
             (Method::PUT, format!("/api/v1/admin/accounts/{t}/status"), Some(json!({"status": "active", "login_verifier": v}))),
+            (Method::POST, format!("/api/v1/admin/accounts/{t}/password-reset"), Some(json!({"login_verifier": v}))),
             (Method::POST, format!("/api/v1/admin/accounts/{t}/sessions/revoke"), Some(json!({"login_verifier": v}))),
             (Method::POST, format!("/api/v1/admin/accounts/{t}/sessions/{session}/revoke"), None),
         ] {
@@ -914,3 +924,6 @@ async fn organization_roles_are_local_and_new_members_default_to_viewer() {
     assert_eq!(count(&w, &grants("editor"), &invited.user_id).await, 1);
     assert_eq!(count(&w, "SELECT COUNT(*) FROM vault_members WHERE vault_id=?", &vault).await, 1);
 }
+
+#[path = "password_reset_tests.rs"]
+mod password_reset;

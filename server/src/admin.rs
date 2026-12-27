@@ -34,6 +34,7 @@ pub use self::{
 #[allow(unused_imports)]
 pub(crate) use backups::BackupReplicationPreflightRequest;
 
+pub(crate) use accounts::password_reset;
 pub use accounts::{
     list_account_sessions, list_accounts, revoke_account_session, revoke_account_sessions,
     update_account_status,

@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
 import '../app_controller.dart';
+import '../auth/password_reset.dart';
 import '../domain/instance_access.dart';
 import '../l10n/l10n.dart';
 import 'admin_account_names.dart';
 import 'admin_facts.dart';
 import 'admin_invitations.dart';
 import 'admin_panel.dart';
+import 'admin_password_reset.dart';
 import 'admin_reauth.dart';
 import 'admin_roles.dart';
 import 'admin_table.dart';
@@ -961,6 +963,20 @@ class _AdminAccountDetails extends StatelessWidget {
                         : context.l10n.adminPanelReEnableAccount,
                   ),
                 ),
+                if (!isRoot &&
+                    account.status == 'active' &&
+                    app.instanceRolesAvailable &&
+                    app.instance!.capabilities.contains(passwordResetCapability))
+                  OutlinedButton.icon(
+                    key: const ValueKey('admin_account_reset_password'),
+                    onPressed: !actionsEnabled
+                        ? null
+                        : () => unawaited(
+                            showAdminPasswordReset(context, app, account),
+                          ),
+                    icon: const Icon(Icons.lock_reset_rounded),
+                    label: Text(context.l10n.resetPassword),
+                  ),
                 OutlinedButton.icon(
                   onPressed: !actionsEnabled
                       ? null

@@ -22162,4 +22162,47 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get auditAccountNamesChanged =>
       'An administrator changed the username or email';
+
+  @override
+  String get resetPassword => 'Reset password';
+
+  @override
+  String get resetIssueCode => 'Generate reset code';
+
+  @override
+  String get resetCode => 'Password reset code';
+
+  @override
+  String get resetCodeIssued => 'Password reset code issued';
+
+  @override
+  String get resetIssueExplanation =>
+      'Verify the user’s identity first. A new code replaces the previous one and expires in 15 minutes. The user sets a new password on a previously used device. This signs them out everywhere and keeps two-step verification enabled.';
+
+  @override
+  String get resetCodeInstructions =>
+      'Share this one-time code privately. It is shown only here. Within 15 minutes, the user should select “Reset with admin code” on the sign-in screen of their original device, then sign in there first.';
+
+  @override
+  String get resetWithAdminCode => 'Reset with admin code';
+
+  @override
+  String get resetOnDevice =>
+      'Use the same device and browser where you last opened your Vaults. Resetting signs you out on all devices. Sign in here first with your new password.';
+
+  @override
+  String get resetSucceeded =>
+      'Password reset. Sign in on this device with your new password.';
+
+  @override
+  String get resetDeviceRequired =>
+      'Reset requires a previously used device with keys for all Vaults. Try another enrolled device or use your recovery code.';
+
+  @override
+  String get resetUseRecovery =>
+      'Account recovery is already set up. Use the saved recovery code on the sign-in screen to set a new password.';
+
+  @override
+  String get resetInvalid =>
+      'Check the account, device and reset code. If the code has expired or was used, ask an administrator for a new one.';
 }
