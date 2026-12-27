@@ -12,6 +12,7 @@ import 'package:crypto/crypto.dart';
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:xterm/xterm.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../desktop/desktop_frame_feed.dart';
 import '../desktop/desktop_session.dart';
@@ -31,6 +32,7 @@ import 'mcp_workspace.dart';
 
 part 'mcp_tools_batch.dart';
 part 'mcp_tools_desktop.dart';
+part 'mcp_desktop_task.dart';
 part 'mcp_tools_prompts.dart';
 part 'mcp_tools_ui.dart';
 
@@ -1151,6 +1153,9 @@ class McpToolRunner {
       case 'desktop_frame':
       case 'desktop_act':
         return _desktopCall(name, args, session, context, checkSession);
+      case 'desktop_task':
+      case 'desktop_stop':
+        return _desktopTask(name, args, session, context, checkSession, workspace.scope());
       case 'session_focus':
         McpActivity.show(session, name);
         session.focus();

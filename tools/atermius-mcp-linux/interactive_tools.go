@@ -64,6 +64,7 @@ func (p *sessionPool) lockDesktop(ctx context.Context, id string) (*remoteSessio
 
 func registerInteractive(srv *mcp.Server, p *sessionPool) {
 	id := map[string]any{"type": "string", "minLength": 1, "maxLength": 128}
+	registerDesktopTasks(srv,p,id)
 	stringArg := func(limit int) map[string]any {
 		return map[string]any{"type": "string", "minLength": 1, "maxLength": limit}
 	}

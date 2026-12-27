@@ -299,6 +299,7 @@ class McpService extends ChangeNotifier {
   bool get running => _listener != null;
   bool get starting => _starting;
   bool get workspaceReady => _workspace?.scope() != null;
+  String? get plannerScope => _workspace?.scope();
   Uri? get endpoint => _listener?.endpoint;
 
   /// Every URL a client may use while running (several when listening on all

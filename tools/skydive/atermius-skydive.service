@@ -1,0 +1,17 @@
+[Unit]
+Description=Atermius Open Skydive desktop planner
+
+[Service]
+ExecStart=/usr/bin/python3 -IB %h/workspace/atermius/tools/skydive/planner.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=true
+LimitCORE=0
+UMask=0077
+MemoryMax=1G
+TasksMax=64
+Environment=OMP_THREAD_LIMIT=1
+
+[Install]
+WantedBy=default.target

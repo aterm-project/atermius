@@ -16,6 +16,7 @@ import '../remote_access/contracts.dart' show AppBackgroundSettingsApi;
 import 'app_density.dart';
 import 'app_motion.dart';
 import 'mcp_ui_protected.dart';
+import 'skydive_settings.dart';
 import 'app_theme.dart';
 import 'apple_hig.dart';
 import 'ios_native/ios_native.dart';
@@ -665,6 +666,8 @@ class _McpSettingsPanelState extends State<McpSettingsPanel> {
           return SettingsCards(
             children: [
               _iosServiceCard(context),
+              if (service.supported && service.plannerScope != null)
+                SkydiveSettings(scope: service.plannerScope!),
               if (service.supported) _iosMachineAccessCard(context),
               if (service.audit.isNotEmpty) _iosAuditCard(context),
             ],
@@ -673,6 +676,8 @@ class _McpSettingsPanelState extends State<McpSettingsPanel> {
         return SettingsCards(
           children: [
             _serviceCard(context),
+            if (service.supported && service.plannerScope != null)
+              SkydiveSettings(scope: service.plannerScope!),
             if (service.supported) _machineAccessCard(context),
             if (service.audit.isNotEmpty) _auditCard(context),
           ],

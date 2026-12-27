@@ -129,6 +129,13 @@ func (d *rdp) request(ctx context.Context, req any) (response, error) {
 	}
 	return res, nil
 }
+
+// Revision avoids copying the entire remote framebuffer on idle polls.
+func (d *rdp) Revision(ctx context.Context) (uint32, error) {
+	meta, err := d.request(ctx, Input{Kind: "revision"})
+	return meta.Revision, err
+}
+
 func (d *rdp) Frame(ctx context.Context) (*image.RGBA, uint32, error) {
 	stop := context.AfterFunc(ctx, func() { d.Close() })
 	defer stop()

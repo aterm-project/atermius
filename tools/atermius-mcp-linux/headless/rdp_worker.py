@@ -72,7 +72,10 @@ def run():
                 if (info[0], info[1]) != (request['expected_width'], request['expected_height']):
                     reply(error='RDP desktop size changed')
                     continue
-            if kind == 'frame':
+            if kind == 'revision':
+                frame(handle, info)
+                reply(width=info[0], height=info[1], revision=info[3])
+            elif kind == 'frame':
                 pixels = frame(handle, info)
                 deadline = time.monotonic() + 4
                 while (not pixels or not info[3]) and time.monotonic() < deadline:

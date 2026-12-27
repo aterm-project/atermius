@@ -1,4 +1,5 @@
 import '../ui/app_menu.dart';
+import '../ui/skydive_settings.dart';
 import '../ui/app_notice.dart';
 import '../ui/session_workspace.dart';
 import '../ui/workspace_controls.dart' show workspaceMenuBorder;
@@ -1098,6 +1099,9 @@ class DesktopViewState extends State<DesktopView>
           session.audio.setMuted(!session.audio.muted);
         } else if (value == 'devices') {
           if (mounted) await showDesktopDevicesDialog(context, session);
+        } else if (value == 'skydive') {
+          _release();
+          if (mounted) await showSkydiveTask(context, session);
         } else if (value == 'display') {
           if (mounted) await showDesktopResolutionDialog(context, session);
         } else if (value == 'detach') {
@@ -1163,6 +1167,13 @@ class DesktopViewState extends State<DesktopView>
           value: 'copy',
           child: Text(context.l10n.copyRemoteClipboardText),
         ),
+        if (session.ownsEndpoint(session.savedHostId, session.protocol))
+          appMenuItem(
+            context,
+            value: 'skydive',
+            enabled: session.state == 'connected',
+            child: const Text('Open Skydive'),
+          ),
         if (session.protocol != null) const PopupMenuDivider(height: 8),
         if (session.protocol != null)
           appMenuItem(

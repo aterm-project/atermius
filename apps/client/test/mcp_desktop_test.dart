@@ -6,6 +6,7 @@ import 'package:aterm_client/domain/models.dart';
 import 'package:aterm_client/mcp/mcp_access_policy.dart';
 import 'package:aterm_client/mcp/mcp_call_summary.dart';
 import 'package:aterm_client/mcp/mcp_protocol.dart';
+import 'package:aterm_client/mcp/mcp_tools.dart';
 import 'package:aterm_client/mcp/mcp_workspace.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -98,6 +99,44 @@ void main() {
           }))['structuredContent']
           as Map;
   const click = {'type': 'click', 'x': 63, 'y': 31};
+
+  test('unpaired planner uses the caller and hides task arguments', () async {
+    final result =
+        (await call('desktop_task', {'goal': 'inspect'}))['structuredContent']
+            as Map;
+    expect(result['state'], 'needs_action');
+    expect(result['engine'], 'caller');
+    expect(result['frame_id'], isNotEmpty);
+    expect(desktop.sent, isEmpty);
+    expect(
+      summarizeArguments('desktop_task', {'goal': 'private goal'}),
+      isNot(contains('private')),
+    );
+    expect((await call('desktop_stop'))['structuredContent'], {
+      'stopping': false,
+    });
+    expect(mcpRequiredAccess('desktop_task'), McpAccessMode.readWrite);
+  });
+
+  test('forbid cleartext remote planners and isolate workspace pairing', () {
+    final key = 'a' * 64;
+    String config(String url) => jsonEncode({'url': url, 'key': key});
+    for (final url in [
+      'ws://remote:123',
+      'ws://127.0.0.1@other',
+      'https://example.org',
+      'wss://x?a=b',
+    ]) {
+      expect(
+        () => SkydivePair.pair('test', config(url)),
+        throwsFormatException,
+      );
+    }
+    SkydivePair.pair('test', config('ws://127.0.0.1:18796'));
+    expect(SkydivePair.active('test'), isTrue);
+    expect(SkydivePair.active('other'), isFalse);
+    SkydivePair.disconnect('test');
+  });
 
   test(
     'native image and coordinates, unchanged frames, shortcuts and Unicode',

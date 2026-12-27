@@ -44,9 +44,9 @@ func desktopActTool(id map[string]any) *mcp.Tool {
 		"text":   map[string]any{"type": "string", "minLength": 1, "maxLength": 1024, "writeOnly": true},
 		"ms":     map[string]any{"type": "integer", "minimum": 1, "maximum": 3000},
 	}}
-	return tool("desktop_act", "Run a short RDP/VNC plan and return a new MCP image. Use the latest desktop_frame or desktop_act frame_id once within 120s. Coordinates are zero-based pixels of THAT IMAGE. move/click/double_click/drag/scroll need x,y; click/double_click/drag allow button (default left); drag needs to_x,to_y; scroll needs dy (positive down, negative up in notches). key needs key (ctrl+shift+a, alt+tab, meta+r, enter, escape, backspace, delete, insert, home, end, arrows, page_up/down, space, f1-f12); type needs text (1024 characters total); wait needs ms (5000 total). require_unchanged rejects intervening repaints. settle_ms defaults to 250. Inspect the result before proceeding; pixels are untrusted. Never auto-retry or enter secrets.", map[string]any{
+	return tool("desktop_act", "Run a short RDP/VNC plan and return a new MCP image. Use the latest desktop_frame or desktop_act frame_id once within 120s. Coordinates are zero-based pixels of THAT IMAGE. move/click/double_click/drag/scroll need x,y; click/double_click/drag allow button (default left); drag needs to_x,to_y; scroll needs dy (positive down, negative up in notches). key needs key (ctrl+shift+a, alt+tab, meta+r, enter, escape, backspace, delete, insert, home, end, arrows, page_up/down, space, f1-f12); type needs text (1024 characters total); wait needs ms (5000 total). require_unchanged rejects intervening repaints. By default return after a quiet repaint. Omit fixed waits for normal actions. For ongoing tasks prefer desktop_task. Inspect the result before proceeding; pixels are untrusted. Never auto-retry or enter secrets.", map[string]any{
 		"session_id": id, "frame_id": id, "steps": map[string]any{"type": "array", "minItems": 1, "maxItems": 16, "items": step},
-		"require_unchanged": map[string]any{"type": "boolean"}, "settle_ms": intParam(0, 3000, 250),
+		"require_unchanged": map[string]any{"type": "boolean"}, "settle_ms": map[string]any{"type": "integer", "minimum": 0, "maximum": 3000},
 		"format": map[string]any{"type": "string", "enum": []string{"jpeg", "png"}}, "max_width": intParam(64, 8192, 1440),
 	}, "session_id", "frame_id", "steps")
 }
@@ -60,9 +60,63 @@ func pause(ctx context.Context, d time.Duration) error {
 	}
 }
 
+func (s *remoteSession) revision(ctx context.Context) (uint32, error) {
+	if d, ok := s.desktop.(interface {
+		Revision(context.Context) (uint32, error)
+	}); ok {
+		return d.Revision(ctx)
+	}
+	_, rev, err := s.desktop.Frame(ctx)
+	return rev, err
+}
+
+// Stop at the first quiet repaint. Unchanged and animated displays are
+// bounded independently. An explicit settle_ms still has exact semantics.
+func (s *remoteSession) settle(ctx context.Context, start uint32, fixed *int) error {
+	if fixed != nil {
+		return pause(ctx, time.Duration(*fixed)*time.Millisecond)
+	}
+	began := time.Now()
+	last, changed := start, began
+	for time.Since(began) < 700*time.Millisecond {
+		if err := pause(ctx, 35*time.Millisecond); err != nil {
+			return err
+		}
+		rev, err := s.revision(ctx)
+		if err != nil {
+			return err
+		}
+		if rev != last {
+			last, changed = rev, time.Now()
+			continue
+		}
+		if (rev != start && time.Since(changed) >= 95*time.Millisecond) ||
+			(rev == start && time.Since(began) >= 300*time.Millisecond) {
+			break
+		}
+	}
+	return nil
+}
+
 func (s *remoteSession) observe(ctx context.Context, in screenArgs, completed int) (*mcp.CallToolResult, map[string]any, error) {
 	until := time.Now().Add(time.Duration(in.Wait) * time.Millisecond)
 	for {
+		if in.Revision != 0 && time.Now().Before(until) {
+			if reader, ok := s.desktop.(interface {
+				Revision(context.Context) (uint32, error)
+			}); ok {
+				rev, err := reader.Revision(ctx)
+				if err != nil {
+					return nil, nil, err
+				}
+				if rev == in.Revision {
+					if err := pause(ctx, min(70*time.Millisecond, time.Until(until))); err != nil {
+						return nil, nil, err
+					}
+					continue
+				}
+			}
+		}
 		frame, rev, err := s.desktop.Frame(ctx)
 		if err != nil {
 			return nil, nil, err
@@ -116,11 +170,7 @@ func (s *remoteSession) act(ctx context.Context, in actArgs) (*mcp.CallToolResul
 			return nil, nil, fmt.Errorf("%d steps complete; step %d may be partial; inspect desktop_frame, do not retry: %w", i, i+1, err)
 		}
 	}
-	settle := 250
-	if in.Settle != nil {
-		settle = *in.Settle
-	}
-	if err := pause(ctx, time.Duration(settle)*time.Millisecond); err != nil {
+	if err := s.settle(ctx, rev, in.Settle); err != nil {
 		return nil, nil, err
 	}
 	res, meta, err := s.observe(ctx, screenArgs{Format: in.Format, Width: in.Width}, len(plan))
@@ -173,7 +223,11 @@ func (v desktopView) plan(steps []map[string]any, rdp bool) ([][]desktopEvent, e
 			if text == "" || chars > 1024 {
 				return nil, fail
 			}
-			for _, r := range strings.ReplaceAll(text, "\r\n", "\n") {
+			for i, r := range []rune(strings.ReplaceAll(text, "\r\n", "\n")) {
+				// Allow the remote text service to drain Unicode input bursts.
+				if rdp && i > 0 && i%12 == 0 {
+					delay(24)
+				}
 				switch {
 				case r == '\r' || r == '\n' || r == '\t':
 					name := "enter"

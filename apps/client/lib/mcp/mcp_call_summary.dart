@@ -54,6 +54,7 @@ String summarizeArguments(
   Map<String, dynamic> arguments, {
   int max = mcpSummaryLength,
 }) {
+  if (tool == 'desktop_task') return arguments['observe_only'] == true ? 'Open Skydive · observe' : 'Open Skydive';
   if (tool == 'desktop_act') {
     final steps = arguments['steps'] as List;
     return printableSummary(steps.map((s) => (s as Map)['type']).join(' → '), max: max);

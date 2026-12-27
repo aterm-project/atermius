@@ -24,10 +24,13 @@ type remoteSession struct {
 	terminal             *headless.Terminal
 	desktop              headless.Desktop
 	frameMu              sync.Mutex
+	taskMu               sync.Mutex
+	stopTask             context.CancelFunc
 	view                 desktopView // guarded by frameMu
 }
 
 func (s *remoteSession) close() {
+	s.stopDesktopTask()
 	if s.desktop != nil {
 		s.desktop.Close()
 	}
