@@ -140,6 +140,7 @@ class Session:
     def __init__(self, ws, start, cfg):
         self.ws, self.cfg = ws, cfg
         self.goal = start["goal"].strip()
+        self.snapshot = self.goal.lower() in ("inspect", "controls", "查看控件", "读取控件树")
         self.tree = bool(start.get("controls") and cfg.get("windows_controls") and os.name == "nt")
         self.observe = start.get("observe_only") is not False
         self.limit = min(16, max(1, int(start["limit"])))
@@ -204,6 +205,10 @@ class Session:
         while True:
             async with self.lock:
                 await self.exchange({"op": "observe"})
+            if self.snapshot:
+                # A single read must not starve behind an animated background.
+                # The task owner cancels this waiter on completion.
+                await asyncio.Future()
             await asyncio.sleep(.03)
 
     async def inspect(self, frame):
@@ -222,7 +227,7 @@ class Session:
         instruction = self.goal_steps[index] if index < len(self.goal_steps) else ""
         click = re.fullmatch(r'(?:click\s+|点击\s*|单击\s*)["“]?([^"”]{1,100})["”]?', instruction, re.I)
         wait = re.fullmatch(r'(?:wait for\s+|find\s+|等待(?:出现)?\s*|查找\s*|出现\s*)["“]?([^"”]{1,100})["”]?', instruction, re.I)
-        if self.goal.lower() in ("inspect", "controls", "查看控件", "读取控件树"):
+        if self.snapshot:
             self.labels = rows[:80] if self.tree else []
             self.verified = frame
             return "done"

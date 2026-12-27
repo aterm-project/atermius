@@ -217,7 +217,13 @@ Future<Map<String, Object?>> _desktopTask(
   final maxWidth = args['max_width'] as int? ?? 1280;
   final limit = args['max_steps'] as int? ?? 8;
   final seconds = args['timeout_seconds'] as int? ?? 45;
-  final observe = args['observe_only'] == true;
+  final snapshot = const {
+    'inspect',
+    'controls',
+    '查看控件',
+    '读取控件树',
+  }.contains(goal.trim().toLowerCase());
+  final observe = snapshot || args['observe_only'] == true;
   final tree =
       pair?.controlsHost != null && pair!.controlsHost == session.hostId;
   final generation = desktop.displayGeneration;
@@ -347,20 +353,21 @@ Future<Map<String, Object?>> _desktopTask(
           context.pngBase64 = null;
           return report(status);
         }
-        if (status == 'done' &&
-            (view == null ||
-                msg['frame_id'] != view.id ||
-                desktop.display.frameRevision != view.revision)) {
+        if (status == 'done' && (view == null || msg['frame_id'] != view.id)) {
           status = 'needs_action';
         }
         final meta = await capture();
-        if (status == 'done' && meta['revision'] != view?.revision) {
+        final stillCurrent = meta['revision'] == view?.revision;
+        if (status == 'done' && !snapshot && !stillCurrent) {
           status = 'needs_action';
         }
         return {
           ...meta,
           ...report(status),
-          if (tree && status == 'done' && msg['controls'] is List)
+          if (tree &&
+              stillCurrent &&
+              status == 'done' &&
+              msg['controls'] is List)
             'controls': msg['controls'],
         };
       }

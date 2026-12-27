@@ -199,6 +199,12 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 	}
 	s.view = desktopView{}
 	frames, completed := 0, 0
+	snapshot := false
+	switch strings.ToLower(strings.TrimSpace(in.Goal)) {
+	case "inspect", "controls", "查看控件", "读取控件树":
+		snapshot = true
+		in.Observe = true
+	}
 	engine := "caller"
 	finish := func(state string, controls []map[string]any) (*mcp.CallToolResult, map[string]any, error) {
 		result := map[string]any{"engine": engine, "state": state, "frames": frames, "completed_steps": completed}
@@ -209,9 +215,16 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 		if err := check(parent); err != nil {
 			return nil, nil, err
 		}
+		verifiedRevision := s.view.revision
 		res, meta, err := s.observe(parent, screenArgs{Width: in.Width}, completed)
 		if err != nil {
 			return nil, nil, err
+		}
+		if s.view.revision != verifiedRevision {
+			controls = nil
+			if !snapshot && state == "done" {
+				result["state"] = "needs_action"
+			}
 		}
 		for k, v := range result {
 			meta[k] = v
@@ -269,15 +282,6 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 				}
 				if msg.State == "done" && (msg.Frame == "" || s.view.id != msg.Frame) {
 					return finish("needs_action", nil)
-				}
-				if msg.State == "done" {
-					rev, e := s.revision(ctx)
-					if e != nil {
-						return nil, nil, e
-					}
-					if rev != s.view.revision {
-						return finish("needs_action", nil)
-					}
 				}
 				return finish(msg.State, msg.Controls)
 			}
