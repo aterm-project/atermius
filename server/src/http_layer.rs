@@ -159,6 +159,13 @@ pub(super) async fn spa_fallback(
     let Ok(root) = tokio::fs::canonicalize(web_dir).await else {
         return ApiError::not_found().into_response();
     };
+    let page = uri.path().trim_end_matches('/');
+    let portal = page == "/admin" || page == "/user" || page.starts_with("/user/") ||
+        matches!(page.strip_prefix("/admin/"), Some("users" | "online" | "orders" | "plans" | "finance" | "coupons" | "gifts" | "wallets" | "withdrawals" | "aff" | "links" | "advertisers" | "content" | "tickets" | "settings" | "audit-log" | "groups" | "payments" | "rewards" | "reports"));
+    if portal && state.online_enabled && uri.query()!=Some("workspace=1")
+        && let Ok(index)=tokio::fs::read(root.join("business/index.html")).await {
+        return axum::response::Html(index).into_response();
+    }
     let relative = uri.path().trim_start_matches('/');
     if !relative.is_empty() && !relative.split('/').any(|part| part == "." || part == "..") {
         let candidate = root.join(relative);

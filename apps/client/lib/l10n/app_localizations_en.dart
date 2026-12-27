@@ -22295,4 +22295,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get registrationInvalidInvite =>
       'Check the invitation code and username. If the code has expired or was used, ask for a new one.';
+
+  @override
+  String get businessAccount => 'User center · Plans, orders and invitations';
 }

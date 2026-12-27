@@ -6,6 +6,12 @@ import 'page_address_stub.dart'
     if (dart.library.js_interop) 'page_address_web.dart'
     as platform;
 
+void openBusinessPage(String target) {
+  if (RegExp(r'^/(admin|user)(/[a-z-]+)?$').hasMatch(target)) {
+    platform.openBusinessPage(target);
+  }
+}
+
 const deviceLoginSettingsSectionId = 'device-login';
 
 /// The HTML alias also works when a browser still has an older cache worker.

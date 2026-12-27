@@ -20119,4 +20119,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get registrationInvalidInvite => '请检查邀请码和用户名。如果邀请码已过期或已使用，请索取新码。';
+
+  @override
+  String get businessAccount => '用户中心 · 套餐、订单与邀请';
 }

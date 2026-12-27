@@ -863,6 +863,7 @@ pub(crate) fn dummy_login_verifier_hash() -> Result<String, ApiError> {
 }
 
 pub async fn register(
+    headers: HeaderMap,
     State(state): State<AppState>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     Json(request): Json<RegisterRequest>,
@@ -1105,6 +1106,9 @@ pub async fn register(
     sqlx::query("INSERT INTO membership_manifests(vault_id,membership_version,previous_digest,manifest_json,digest,signer_device_id,signature,created_at) VALUES(?,1,NULL,?,?,?,?,?)")
         .bind(&vault_id).bind(manifest_json).bind(manifest_digest).bind(&request.device.device_id).bind(&mm.signature).bind(&now).execute(&mut *tx).await.map_err(ApiError::internal)?;
     let session = insert_session(&mut tx, &user_id, &request.device.device_id).await?;
+    if state.online_enabled {
+        crate::business::attribute(&mut tx, &headers, &user_id, online_invitation.as_deref()).await?;
+    }
     if let Some(id) = online_invitation {
         crate::online::redeem_tx(&mut tx, &state, &id, &user_id, &request.device.device_id).await?;
     }
@@ -3189,7 +3193,7 @@ mod tests {
         vault.key_envelope.password_envelope = Some(wrap.clone());
         let vault_id = vault.vault_id.clone();
         let verifier = URL_SAFE_NO_PAD.encode([42;32]);
-        let _ = register(State(state.clone()), ConnectInfo("127.0.0.1:1234".parse().unwrap()), Json(RegisterRequest {
+        let _ = register(HeaderMap::new(), State(state.clone()), ConnectInfo("127.0.0.1:1234".parse().unwrap()), Json(RegisterRequest {
             account_id: account_id.clone(), username:"password-keyring@example.test".into(),
             bootstrap_token:Some(bootstrap), instance_invitation_token:None,
             kdf:KdfParams{id:"argon2id13".into(),salt:URL_SAFE_NO_PAD.encode([1;16]),mem_kib:65536,iterations:3,parallelism:1,version:1},

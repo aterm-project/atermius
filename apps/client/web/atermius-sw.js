@@ -132,6 +132,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   const relative = url.pathname.slice(SCOPE_PATH.length);
   if (NETWORK_ONLY.test(relative)) return;
+  // Hosted account and commerce routes have their own entry point.
+  if (/^(?:admin|business|user|r)(?:\/|$)/.test(relative)) return;
   event.respondWith(serve(event, request, relative));
 });
 

@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../app_controller.dart';
+import '../web/page_address.dart';
 import '../l10n/l10n.dart';
 import '../platform/server_hosted.dart';
 import 'app_notice.dart';
@@ -82,6 +83,18 @@ class AccountSettingsPanel extends StatelessWidget {
 
   final AppController app;
 
+  bool get _hostedBusiness => serverHostedClient &&
+      app.instance?.capabilities.contains('business_portal_v1') == true;
+
+  Future<void> _openBusiness(BuildContext context, String path) async {
+    try {
+      await app.withActiveAccountRequest((api) => api.post('/api/v1/business/session'));
+      if (context.mounted && !app.workspaceLocked) openBusinessPage(path);
+    } catch (error) {
+      if (context.mounted) AppNotices.of(context).show(app.friendlyError(error));
+    }
+  }
+
   /// Capability-gated cloud controls supplied by the account shell.
   final Widget? cloudAccessControls;
 
@@ -97,9 +110,17 @@ class AccountSettingsPanel extends StatelessWidget {
       // The admin console is a site of its own; an administrator's account
       // page links to it.
       onOpenAdminConsole: app.instanceAccess.opensConsole
-          ? () => app.showWorkspacePage(WorkspacePage.admin)
+          ? () => _hostedBusiness
+              ? _openBusiness(context, '/admin')
+              : app.showWorkspacePage(WorkspacePage.admin)
           : null,
-      onlineControls: onlineCenterAvailable(app)
+      onlineControls: _hostedBusiness
+          ? SettingsCard(child: SettingsLink(
+              label: context.l10n.businessAccount,
+              icon: Icons.account_balance_wallet_outlined,
+              onTap: () => _openBusiness(context, '/user'),
+            ))
+          : onlineCenterAvailable(app)
           ? OnlineCenter.forAccount(app)
           : null,
       syncControls: SyncSettingsPanel(app: app),

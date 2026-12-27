@@ -250,7 +250,7 @@ pub async fn update_account_status(
     Path(user_id): Path<String>,
     request: Result<Json<UpdateAdminAccountStatusRequest>, JsonRejection>,
 ) -> Result<Json<Value>, ApiError> {
-    let user = auth::authenticate(&state, &headers).await?;
+    let user = crate::business::principal(&state, &headers).await?;
     let Json(request) = request.map_err(|_| {
         ApiError::bad_request(
             "INVALID_ACCOUNT_STATUS",

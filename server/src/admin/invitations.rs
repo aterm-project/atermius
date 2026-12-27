@@ -65,7 +65,7 @@ pub async fn list_account_invitations(
     headers: HeaderMap,
     Query(query): Query<AdminAccountInvitationListQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    let user = auth::authenticate(&state, &headers).await?;
+    let user = crate::business::principal(&state, &headers).await?;
     let limit = parse_page_number(
         query.limit.as_deref(),
         DEFAULT_ADMIN_INVITATION_PAGE_SIZE,
@@ -157,7 +157,7 @@ pub async fn create_account_invitation(
     headers: HeaderMap,
     request: Result<Json<CreateAdminAccountInvitationRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let user = auth::authenticate(&state, &headers).await?;
+    let user = crate::business::principal(&state, &headers).await?;
     let Json(request) = request.map_err(|_| {
         ApiError::bad_request(
             "INVALID_ACCOUNT_INVITATION",
@@ -315,7 +315,7 @@ pub async fn revoke_account_invitation(
     headers: HeaderMap,
     Path(invitation_id): Path<String>,
 ) -> Result<Json<Value>, ApiError> {
-    let user = auth::authenticate(&state, &headers).await?;
+    let user = crate::business::principal(&state, &headers).await?;
     validate_admin_account_invitation_id(&invitation_id)?;
 
     if state.pg_sync_only {

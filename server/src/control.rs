@@ -152,9 +152,11 @@ async fn ensure_user_vault_capacity_tx(
     tx: &mut Transaction<'_, Sqlite>,
     user_id: &str,
 ) -> Result<(), ApiError> {
-    if active_vault_membership_count_tx(tx, user_id).await?
-        >= state.vault_limits.max_vaults_per_user
-    {
+    let mut limit = state.vault_limits.max_vaults_per_user;
+    if state.online_enabled {
+        limit = crate::business::vault_limit(tx, user_id, limit).await?;
+    }
+    if active_vault_membership_count_tx(tx, user_id).await? >= limit {
         return Err(ApiError::conflict(
             "USER_VAULT_LIMIT_REACHED",
             "account has reached its Vault limit",

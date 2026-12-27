@@ -1,0 +1,377 @@
+use super::*;
+use crate::cloud_tests::{Account, World};
+use axum::http::{HeaderValue, Method};
+
+async fn world() -> (World, Account, Account, Account) {
+    let mut w = World::new().await;
+    w.state.online_enabled = true;
+    let root = w.account("admin@example.test").await;
+    let alice = w.account("alice").await;
+    let bob = w.account("bob").await;
+    (w, root, alice, bob)
+}
+async fn act(w: &World, a: &Account, mut value: Value) -> (StatusCode, Value) {
+    if value.get("request").is_none() {
+        value["request"] = json!(id())
+    }
+    w.bearer(a, Method::POST, "/api/v1/business/act", Some(value))
+        .await
+}
+async fn ok(w: &World, a: &Account, v: Value) -> Value {
+    let (s, body) = act(w, a, v.clone()).await;
+    assert_eq!(s, StatusCode::OK, "{v} {body}");
+    body
+}
+async fn get(w: &World, a: &Account, page: &str) -> Value {
+    let (s, v) = w
+        .bearer(a, Method::GET, &format!("/api/v1/business/{page}"), None)
+        .await;
+    assert_eq!(s, StatusCode::OK, "{page} {v}");
+    v
+}
+async fn create_plan(w: &World, r: &Account) -> Value {
+    ok(
+        w,
+        r,
+        json!({"action":"plan_save","name":"Pro","price":900,"days":30,"vaults":80,"active":true}),
+    )
+    .await;
+    get(w, r, "view/plans?admin=true").await["items"][0]["id"].clone()
+}
+#[tokio::test]
+async fn coverage_permissions_and_portal_cookie() {
+    let (w, r, a, b) = world().await;
+    for page in [
+        "overview",
+        "users",
+        "groups",
+        "plans",
+        "codes",
+        "orders",
+        "ledger",
+        "wallets",
+        "withdrawals",
+        "rewards",
+        "links",
+        "referrals",
+        "advertisers",
+        "posts",
+        "tickets",
+        "thread",
+        "audit-log",
+        "reports",
+    ] {
+        get(&w, &r, &format!("view/{page}?admin=true")).await;
+        let (s, _) = w
+            .bearer(
+                &a,
+                Method::GET,
+                &format!("/api/v1/business/view/{page}?admin=true"),
+                None,
+            )
+            .await;
+        assert_eq!(s, StatusCode::FORBIDDEN, "{page}");
+    }
+    assert_eq!(
+        act(
+            &w,
+            &a,
+            json!({"action":"adjust","id":a.user_id,"amount":50,"note":"x"})
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    let mut h = HeaderMap::new();
+    h.insert(
+        header::AUTHORIZATION,
+        format!("Bearer {}", a.access).parse().unwrap(),
+    );
+    let (status, reply, _) = w
+        .call(Method::POST, "/api/v1/business/session", h, None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let set = reply[header::SET_COOKIE].to_str().unwrap();
+    assert!(set.contains("HttpOnly") && set.contains("Secure") && set.contains("SameSite=Strict"));
+    let mut h = HeaderMap::new();
+    h.insert(
+        header::COOKIE,
+        set.split(';').next().unwrap().parse().unwrap(),
+    );
+    h.insert("x-atermius-business", HeaderValue::from_static("1"));
+    assert_eq!(
+        w.call(Method::GET, "/api/v1/business/me", h.clone(), None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        w.call(Method::GET, "/api/v1/me", h.clone(), None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+    h.insert("x-business-account", b.user_id.parse().unwrap());
+    assert_eq!(
+        w.call(Method::GET, "/api/v1/business/view/orders", h.clone(), None)
+            .await
+            .0,
+        StatusCode::UNAUTHORIZED
+    );
+    h.insert("x-business-account", a.user_id.parse().unwrap());
+    assert_eq!(
+        w.call(Method::GET, "/api/v1/online", h.clone(), None)
+            .await
+            .0,
+        StatusCode::OK
+    );
+    h.insert(header::ORIGIN, "https://other.invalid".parse().unwrap());
+    assert_eq!(
+        w.call(Method::GET, "/api/v1/business/me", h.clone(), None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    h.remove(header::ORIGIN);
+    sqlx::query("UPDATE sessions SET revoked_at='now' WHERE user_id=?")
+        .bind(&a.user_id)
+        .execute(&w.state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        w.call(Method::GET, "/api/v1/business/me", h, None).await.0,
+        StatusCode::UNAUTHORIZED
+    );
+}
+#[tokio::test]
+async fn payment_renewal_refund_and_commission_reversal() {
+    let (w, r, a, b) = world().await;
+    let p = create_plan(&w, &r).await;
+    sqlx::query("UPDATE biz_settings SET aff_bps=1000, hold_days=0")
+        .execute(&w.state.db)
+        .await
+        .unwrap();
+    let link = ok(
+        &w,
+        &b,
+        json!({"action":"new_link","kind":"aff","title":"Launch","channel":"web"}),
+    )
+    .await;
+    let (s, h, _) = w
+        .call(
+            Method::GET,
+            link["url"].as_str().unwrap(),
+            HeaderMap::new(),
+            None,
+        )
+        .await;
+    assert_eq!(s, StatusCode::FOUND);
+    let mut ch = HeaderMap::new();
+    ch.insert(header::COOKIE, h[header::SET_COOKIE].clone());
+    let mut tx = w.state.db.begin().await.unwrap();
+    attribute(&mut tx, &ch, &a.user_id, None).await.unwrap();
+    tx.commit().await.unwrap();
+    let m = json!({"action":"adjust","request":id(),"id":a.user_id,"amount":1000,"note":"credit"});
+    ok(&w, &r, m.clone()).await;
+    assert_eq!(act(&w, &r, m).await.0, StatusCode::CONFLICT);
+    ok(
+        &w,
+        &r,
+        json!({"action":"code","kind":"coupon","code":"hello","value":100,"count":2,"days":5}),
+    )
+    .await;
+    let sale = ok(&w, &a, json!({"action":"plan","plan":p,"code":"Hello"})).await;
+    assert_eq!(sale["amount"], 800);
+    assert_eq!(get(&w, &b, "view/orders").await["items"], json!([]));
+    let pay = json!({"action":"wallet","id":sale["id"]});
+    assert_eq!(act(&w, &b, pay.clone()).await.0, StatusCode::NOT_FOUND);
+    ok(&w, &a, pay.clone()).await;
+    assert_eq!(act(&w, &a, pay).await.0, StatusCode::CONFLICT);
+    let profile = &get(&w, &a, "me").await["profile"];
+    assert_eq!(profile["balance"], 200);
+    assert_eq!(profile["limit"], 80);
+    let reward = &get(&w, &b, "view/rewards").await["items"][0];
+    assert_eq!(reward["amount"], 80);
+    ok(
+        &w,
+        &r,
+        json!({"action":"reward","id":reward["id"],"approve":true}),
+    )
+    .await;
+    assert_eq!(get(&w, &b, "me").await["profile"]["earnings"], 80);
+    let next = ok(&w, &a, json!({"action":"plan","plan":p})).await;
+    ok(
+        &w,
+        &r,
+        json!({"action":"confirm","id":next["id"],"ref":"manual-123"}),
+    )
+    .await;
+    let ends = get(&w, &a, "me").await["profile"]["ends"].as_i64().unwrap();
+    assert!(ends - now() > 59 * 86400);
+    ok(
+        &w,
+        &r,
+        json!({"action":"refund","id":sale["id"],"note":"return"}),
+    )
+    .await;
+    assert_eq!(get(&w, &b, "me").await["profile"]["earnings"], 0);
+    assert_eq!(get(&w, &a, "me").await["profile"]["balance"], 1000);
+    assert!(get(&w, &a, "me").await["profile"]["ends"].as_i64().unwrap() - now() <= 30 * 86400);
+    assert_eq!(
+        act(
+            &w,
+            &r,
+            json!({"action":"refund","id":sale["id"],"note":"again"})
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+}
+#[tokio::test]
+async fn advertiser_review_gifts_wallet_and_private_tickets() {
+    let (w, r, a, b) = world().await;
+    let link = json!({"action":"new_link","kind":"ad","title":"Banner","channel":"site"});
+    assert_eq!(act(&w, &a, link.clone()).await.0, StatusCode::FORBIDDEN);
+    ok(
+        &w,
+        &a,
+        json!({"action":"apply","name":"Alice","contact":"a@example.test","description":"blog"}),
+    )
+    .await;
+    ok(
+        &w,
+        &r,
+        json!({"action":"decide","id":a.user_id,"state":"approved","previous":"pending"}),
+    )
+    .await;
+    ok(&w, &a, link).await;
+    let gift = ok(
+        &w,
+        &r,
+        json!({"action":"code","kind":"gift","days":30,"value":300}),
+    )
+    .await;
+    let redeem = json!({"action":"redeem","code":gift["code"]});
+    ok(&w, &a, redeem.clone()).await;
+    assert_eq!(act(&w, &b, redeem).await.0, StatusCode::BAD_REQUEST);
+    sqlx::query("UPDATE biz_settings SET transfer_enabled=1")
+        .execute(&w.state.db)
+        .await
+        .unwrap();
+    ok(
+        &w,
+        &a,
+        json!({"action":"transfer","recipient":"bob","amount":120}),
+    )
+    .await;
+    assert_eq!(get(&w, &a, "me").await["profile"]["balance"], 180);
+    assert_eq!(get(&w, &b, "me").await["profile"]["balance"], 120);
+    ok(
+        &w,
+        &a,
+        json!({"action":"ticket","title":"Help","body":"personal"}),
+    )
+    .await;
+    let tid = get(&w, &a, "view/tickets").await["items"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(
+        get(&w, &b, &format!("view/thread?thread={tid}")).await["items"],
+        json!([])
+    );
+    assert_eq!(
+        act(&w, &b, json!({"action":"reply","id":tid,"body":"hello"}))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    ok(
+        &w,
+        &r,
+        json!({"action":"staff_reply","id":tid,"body":"reply"}),
+    )
+    .await;
+    assert_eq!(
+        get(&w, &a, &format!("view/thread?thread={tid}")).await["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn manual_receipts_payout_rejection_and_coupon_release() {
+    let (w, r, a, b) = world().await;
+    let p = create_plan(&w, &r).await;
+    ok(&w,&r,json!({"action":"settings","revision":1,"channel":"bank","instructions":"private","transfer_enabled":true,"withdrawal_enabled":true,"aff_bps":1500,"ad_bps":1800,"minimum":50,"signup":30,"hold_days":0})).await;
+    ok(
+        &w,
+        &r,
+        json!({"action":"code","kind":"coupon","code":"RETRY","count":1,"value":60,"days":5}),
+    )
+    .await;
+    let first = ok(&w, &a, json!({"action":"plan","plan":p,"code":"RETRY"})).await;
+    ok(&w, &a, json!({"action":"cancel","id":first["id"]})).await;
+    let second = ok(&w, &a, json!({"action":"plan","plan":p,"code":"RETRY"})).await;
+    assert_eq!(second["amount"], 840);
+    let recharge = ok(&w, &a, json!({"action":"recharge","amount":1000})).await;
+    ok(
+        &w,
+        &a,
+        json!({"action":"submit","id":recharge["id"],"ref":"my reference"}),
+    )
+    .await;
+    let pay = json!({"action":"confirm","id":recharge["id"],"ref":"paid-1"});
+    assert_eq!(act(&w, &a, pay.clone()).await.0, StatusCode::FORBIDDEN);
+    ok(&w, &r, pay).await;
+    assert_eq!(get(&w, &a, "me").await["profile"]["balance"], 1000);
+    assert_eq!(
+        act(
+            &w,
+            &r,
+            json!({"action":"confirm","id":second["id"],"ref":"paid-1"})
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    let mut tx = w.state.db.begin().await.unwrap();
+    orders::post_entry(
+        &mut tx,
+        &b.user_id,
+        "earnings",
+        500,
+        "commission",
+        "earned",
+        "",
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    ok(
+        &w,
+        &b,
+        json!({"action":"withdraw","destination":"wire","amount":300}),
+    )
+    .await;
+    assert_eq!(get(&w, &b, "me").await["profile"]["earnings"], 200);
+    let withdrawal = get(&w, &r, "view/withdrawals?admin=true").await["items"][0]["id"].clone();
+    ok(
+        &w,
+        &r,
+        json!({"action":"payout","id":withdrawal,"approve":false,"note":"invalid"}),
+    )
+    .await;
+    assert_eq!(get(&w, &b, "me").await["profile"]["earnings"], 500);
+    assert_eq!(
+        act(
+            &w,
+            &r,
+            json!({"action":"payout","id":withdrawal,"approve":true,"note":"ref"})
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+}

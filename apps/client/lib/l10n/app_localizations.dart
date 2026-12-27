@@ -35485,6 +35485,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Check the invitation code and username. If the code has expired or was used, ask for a new one.'**
   String get registrationInvalidInvite;
+
+  /// No description provided for @businessAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'User center · Plans, orders and invitations'**
+  String get businessAccount;
 }
 
 class _AppLocalizationsDelegate

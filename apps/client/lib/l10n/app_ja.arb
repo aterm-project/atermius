@@ -5968,5 +5968,6 @@
   "onlineRedeemAudit": "招待コードで登録しました",
   "registrationEnterCode": "招待コードを入力してください。",
   "registrationInvalidBootstrap": "初期設定のワンタイムトークンが無効です。トークン全体をコピーして再度お試しください。",
-  "registrationInvalidInvite": "招待コードとユーザー名を確認してください。期限切れまたは使用済みの場合は、新しいコードを依頼してください。"
+  "registrationInvalidInvite": "招待コードとユーザー名を確認してください。期限切れまたは使用済みの場合は、新しいコードを依頼してください。",
+  "businessAccount": "ユーザーセンター・プラン、注文と招待"
 }

@@ -1,0 +1,12 @@
+# Add to compose.yaml on the SQLite host. Forward the public origin directly
+# to this server so it can route the React portals and the Flutter workspace.
+services:
+  server:
+    environment:
+      ATERMIUS_ONLINE_ENABLED: "true"
+      ATERMIUS_WEB_DIR: /app/web
+    volumes:
+      - type: bind
+        source: ${ATERMIUS_BUSINESS_WEB_DIR:?Build with scripts/build-business-web.sh first}
+        target: /app/web
+        read_only: true

@@ -328,6 +328,21 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
   @override
   void initState() {
     super.initState();
+    if (kIsWeb && !app.usingCachedWorkspace &&
+        app.instance?.capabilities.contains('business_portal_v1') == true) {
+      final target = Uri.base.queryParameters['portal'];
+      if (target != null && RegExp(r'^/(admin|user)(/[a-z-]+)?$').hasMatch(target)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (!mounted || app.workspaceLocked) return;
+          try {
+            await app.withActiveAccountRequest((api) => api.post('/api/v1/business/session'));
+            if (mounted && !app.workspaceLocked) openBusinessPage(target);
+          } catch (error) {
+            if (mounted) AppNotices.of(context).show(app.friendlyError(error));
+          }
+        });
+      }
+    }
     _teamKeys.start();
     _successions.start();
     _unregisterTrackedFileProvider = registerTrackedFileProvider(

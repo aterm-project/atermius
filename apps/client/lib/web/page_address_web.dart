@@ -46,3 +46,5 @@ class _BrowserAddressBar extends PageAddressBar {
   @override
   void push(String path) => web.window.history.pushState(null, '', _url(path));
 }
+
+void openBusinessPage(String target) => web.window.location.replace(target);

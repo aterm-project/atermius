@@ -21032,4 +21032,7 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get registrationInvalidInvite =>
       '招待コードとユーザー名を確認してください。期限切れまたは使用済みの場合は、新しいコードを依頼してください。';
+
+  @override
+  String get businessAccount => 'ユーザーセンター・プラン、注文と招待';
 }

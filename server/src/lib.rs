@@ -8,6 +8,7 @@ mod admin;
 mod audit;
 mod auth;
 mod backup;
+mod business;
 mod backup_replication;
 mod backup_status;
 mod cli_device_login;
@@ -1265,7 +1266,7 @@ pub async fn router(state: AppState) -> Router {
             );
     } else {
         if state.online_enabled {
-            app = online::routes(app);
+            app = business::routes(online::routes(app));
         }
         app = cloud_routes::register(app);
         app = credential_visibility::routes(app);
@@ -1580,6 +1581,9 @@ async fn serve_with_runtime_lock(
         repository.start_worker(mobile_push::configured_provider());
     } else {
         mobile_push::start_worker(state.clone(), mobile_push::configured_provider());
+    }
+    if state.online_enabled {
+        business::start(state.clone());
     }
     axum::serve(
         listener,

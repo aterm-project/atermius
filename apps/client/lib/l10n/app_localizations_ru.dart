@@ -22392,4 +22392,7 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get registrationInvalidInvite =>
       'Проверьте код приглашения и имя пользователя. Если код истёк или уже использован, запросите новый.';
+
+  @override
+  String get businessAccount => 'Личный кабинет · Тарифы, заказы и приглашения';
 }

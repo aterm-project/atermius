@@ -60,7 +60,7 @@ async fn update(
     headers: HeaderMap,
     Json(s): Json<Settings>,
 ) -> Result<Json<Value>, ApiError> {
-    let user = auth::authenticate(&state, &headers).await?;
+    let user = crate::business::principal(&state, &headers).await?;
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
     admin::require_instance_admin_write_tx(&mut tx, &state, &user).await?;
     if !(0..=100).contains(&s.member_daily)
@@ -135,7 +135,7 @@ async fn issue(
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    let user = auth::authenticate(&state, &headers).await?;
+    let user = crate::business::principal(&state, &headers).await?;
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
     // Serialize quota, policy and session checks with issuance.
     crate::require_active_session_device_tx(&mut tx, &user).await?;
@@ -200,7 +200,7 @@ async fn revoke_as(
     id: String,
     as_admin: bool,
 ) -> Result<Json<Value>, ApiError> {
-    let user = auth::authenticate(state, &headers).await?;
+    let user = crate::business::principal(state, &headers).await?;
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
     if as_admin {
         instance_roles::require_instance_capability_write_tx(
@@ -285,7 +285,7 @@ async fn list(
     f: Filters,
     as_admin: bool,
 ) -> Result<Json<Value>, ApiError> {
-    let user = auth::authenticate(state, &headers).await?;
+    let user = crate::business::principal(state, &headers).await?;
     let mut tx = state.db.begin().await.map_err(ApiError::internal)?;
     if as_admin {
         instance_roles::require_instance_capability_read_tx(
