@@ -21,9 +21,18 @@ const related: Record<TourGroup, readonly TourGroup[]> = {
   mcp: ['work', 'connect', 'cloud'],
 };
 const next = related[group];
+const seo={
+ connect:['SSH connections, jump hosts and keys','SSH 连接、跳板机与密钥管理','home','ssh'],
+ work:['Split SSH terminal and command history','SSH 分屏终端与命令历史','split','split'],
+ cloud:['Vault sync and self-hosting','保险库同步与私有化部署','sync','self-host'],
+ files:['SFTP file browser and transfers','SFTP 文件管理与传输','files','sftp'],
+ desktop:['RDP and VNC remote desktop client','RDP 与 VNC 远程桌面客户端','desktop-setup','rdp'],
+ mobile:['Mobile SSH for Android and iOS','Android 和 iOS 移动 SSH 终端','mobile-home','quick-connect'],
+ mcp:['SSH and SFTP tools for MCP agents','AI 的 MCP 终端与文件工具','terminal','mcp-access'],
+}[group];
 const tones = [group, ...next];
 ---
-<Shell lang={lang} base={base} assets={assets} page={group} title={`${content.label} | Atermius`} description={content.intro}>
+<Shell lang={lang} base={base} assets={assets} page={group} shot={seo[2]} title={seo[lang==='zh'?1:0]+' | Atermius'} description={content.intro}>
   <section class="tour-hero" data-stage data-palette-stop={group}>
     <div class="tour-backdrop" data-ambient aria-hidden="true"></div>
     <div class="frame tour-heading" data-hero>
@@ -66,6 +75,7 @@ const tones = [group, ...next];
   </div>
 
   <section class="frame section more-tour" data-palette-stop={group}>
+    <a class="text-link tour-deep" href={go('guides/'+seo[3])}><Icon name="book-open"/>{lang==='zh'?'分步操作指南':'Step-by-step guide'} →</a>
     <h2 data-reveal>{t.next}</h2>
     <div class="more-links" data-stagger>
       {next.map((section) => (

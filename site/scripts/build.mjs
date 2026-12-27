@@ -5,7 +5,7 @@ import { transform } from '@astrojs/compiler-rs';
 import { createRenderer } from '@astrojs/runtime/render';
 import { build } from 'esbuild';
 import sharp from 'sharp';
-import { basePath, site } from '../astro.config.mjs';
+import { basePath, site, cloudSite, cloudBase } from '../astro.config.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = path.join(root, 'dist');
@@ -15,6 +15,9 @@ const pageEntries = {
   overview: 'src/pages/index.astro',
   tour: 'src/pages/[tour].astro',
   catalog: 'src/tour.ts',
+  library: 'src/content/library.ts',
+  article: 'src/pages/library.astro',
+  cloud: 'src/pages/cloud.astro',
 };
 
 const astroTemplates = {
@@ -39,25 +42,28 @@ const astroTemplates = {
 async function buildScreenshots() {
   await mkdir(media, { recursive: true });
   const names = (await readdir(shotDir)).filter((file) => file.endsWith('.png')).sort();
-  const pairs = await Promise.all(names.map(async (file) => {
-    const name = path.basename(file, '.png');
-    const source = path.join(shotDir, file);
-    const { width, height } = await sharp(source).metadata();
-    const timestamp = (await stat(source)).mtimeMs;
-    const widths = [...new Set([640, 1080, 1600, 2200, width].filter((size) => size <= width))];
-    const variants = await Promise.all(widths.map(async (size) => {
-      const filename = `${name}-${size}.webp`;
-      await resizeIfNeeded(path.join(media, filename), timestamp, () =>
-        sharp(source).resize({ width: size }).webp({ quality: 87 }).toFile(path.join(media, filename)),
+  const pairs = await Promise.all(
+    names.map(async (file) => {
+      const name = path.basename(file, '.png');
+      const source = path.join(shotDir, file);
+      const { width, height } = await sharp(source).metadata();
+      const timestamp = (await stat(source)).mtimeMs;
+      const widths = [...new Set([640, 1080, 1600, 2200, width].filter((size) => size <= width))];
+      const variants = await Promise.all(
+        widths.map(async (size) => {
+          const filename = `${name}-${size}.webp`;
+          await resizeIfNeeded(path.join(media, filename), timestamp, () =>
+            sharp(source).resize({ width: size }).webp({ quality: 87 }).toFile(path.join(media, filename)),
+          );
+          return { width: size, url: basePath + 'media/' + filename };
+        }),
       );
-      return { width: size, url: basePath + 'media/' + filename };
-    }));
-    return [name, { width, height, variants, full: variants.at(-1).url }];
-  }));
-  const cover = path.join(shotDir, 'split.png');
-  const social = path.join(media, 'workspace.jpg');
-  await resizeIfNeeded(social, (await stat(cover)).mtimeMs, () =>
-    sharp(cover).resize({ width: 1200 }).jpeg({ quality: 88 }).toFile(social),
+      const share = path.join(media, 'share-' + name + '.jpg');
+      await resizeIfNeeded(share, timestamp, () =>
+        sharp(source).resize(1200, 630, { fit: 'contain', background: '#0b1222' }).jpeg({ quality: 88 }).toFile(share),
+      );
+      return [name, { width, height, variants, full: variants.at(-1).url }];
+    }),
   );
   return Object.fromEntries(pairs);
 }
@@ -69,25 +75,98 @@ async function resizeIfNeeded(destination, sourceTimestamp, resize) {
   if (!previous || previous.mtimeMs < sourceTimestamp) await resize();
 }
 
+const cloudRoot = path.join(root, 'cloud-dist');
+
+function sitemap(origin, entries) {
+  const translations = (links) =>
+    Object.entries(links)
+      .map(([locale, url]) => '<xhtml:link rel="alternate" hreflang="' + locale + '" href="' + url + '"/>')
+      .join('');
+  const urls = entries.map(
+    ([url, , alternatives]) => '<url><loc>' + origin + url + '</loc>' + translations(alternatives) + '</url>',
+  );
+  return (
+    '<?xml version="1.0" encoding="UTF-8"?>\n' +
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n' +
+    urls.join('\n') +
+    '\n</urlset>\n'
+  );
+}
+
+async function renderSite(hosted, modules, images) {
+  const origin = hosted ? cloudSite : site;
+  const prefix = hosted ? cloudBase : basePath;
+  const directory = hosted ? path.join(cloudRoot, cloudBase) : dist;
+  const browser = await build({
+    absWorkingDir: root,
+    entryPoints: [hosted ? 'src/scripts/cloud.ts' : 'src/scripts/motion.ts'],
+    outdir: path.join(directory, 'assets'),
+    entryNames: 'site-[hash]',
+    assetNames: '[name]-[hash]',
+    bundle: true,
+    minify: true,
+    format: 'esm',
+    target: 'es2022',
+    loader: { '.woff2': 'file' },
+    metafile: true,
+    logLevel: 'warning',
+  });
+  const outputs = Object.keys(browser.metafile.outputs);
+  const asset = (ext) => prefix + 'assets/' + path.basename(outputs.find((file) => file.endsWith(ext)));
+  const screenshots = hosted
+    ? JSON.parse(JSON.stringify(images).replaceAll(basePath + 'media/', prefix + 'media/'))
+    : images;
+  const assets = { screenshots, css: asset('.css'), script: asset('.js') };
+  await cp(path.join(root, 'public'), directory, { recursive: true });
+  await cp(path.join(root, 'node_modules/feather-icons/LICENSE'), path.join(directory, 'feather-license.txt'));
+  if (hosted) await cp(media, path.join(directory, 'media'), { recursive: true });
+
+  const renderer = createRenderer({ site: origin, base: prefix });
+  const routes = modules.library.routes(hosted);
+  const entries = await Promise.all(
+    ['zh', 'en'].flatMap((lang) =>
+      routes.map(async (page) => {
+        const suffix = page ? page + '/' : '';
+        const localized = (lang === 'zh' ? 'zh/' : '') + suffix;
+        const url = prefix + localized;
+        const request = new Request(new URL(url, origin));
+        const props = { lang, base: prefix, assets, group: page, hosted, page };
+        const template = hosted
+          ? !page || page === 'pricing'
+            ? modules.cloud
+            : modules.article
+          : !page
+            ? modules.overview
+            : modules.catalog.tourGroups.includes(page)
+              ? modules.tour
+              : modules.article;
+        const html = await renderer.renderToString(template.default, { props, request });
+        await mkdir(path.join(directory, localized), { recursive: true });
+        await writeFile(path.join(directory, localized, 'index.html'), html);
+        const name = (lang === 'zh' ? '中文 · ' : 'EN · ') + modules.library.titleFor(page, lang, hosted);
+        const en = origin + prefix + suffix;
+        return [url, name, { en, 'zh-CN': origin + prefix + 'zh/' + suffix, 'x-default': en }];
+      }),
+    ),
+  );
+  await writeFile(path.join(hosted ? cloudRoot : dist, 'sitemap.xml'), sitemap(origin, entries));
+  if (hosted) {
+    await writeFile(
+      path.join(directory, 'destinations.json'),
+      JSON.stringify(entries.map(([url, name]) => [url, name])),
+    );
+    await writeFile(
+      path.join(cloudRoot, 'robots.txt'),
+      'User-agent: *\nAllow: /cloud/\nDisallow: /api/\nDisallow: /r/\nSitemap: ' + origin + '/sitemap.xml\n',
+    );
+  } else await writeFile(path.join(dist, '.nojekyll'), '');
+  console.log('Built', entries.length, 'pages at', origin + prefix);
+}
+
 export async function buildSite({ clean = false } = {}) {
-  if (clean) await rm(dist, { recursive: true, force: true });
-  await mkdir(dist, { recursive: true });
-  const [screenshots, browser, templates] = await Promise.all([
+  if (clean) for (const dir of [dist, cloudRoot]) await rm(dir, { recursive: true, force: true });
+  const [images, templates] = await Promise.all([
     buildScreenshots(),
-    build({
-      absWorkingDir: root,
-      entryPoints: ['src/scripts/motion.ts'],
-      outdir: path.join(dist, 'assets'),
-      entryNames: 'site-[hash]',
-      assetNames: '[name]-[hash]',
-      bundle: true,
-      minify: true,
-      format: 'esm',
-      target: 'es2022',
-      loader: { '.woff2': 'file' },
-      metafile: true,
-      logLevel: 'warning',
-    }),
     build({
       absWorkingDir: root,
       entryPoints: pageEntries,
@@ -100,32 +179,16 @@ export async function buildSite({ clean = false } = {}) {
       plugins: [astroTemplates],
       logLevel: 'warning',
     }),
-    cp(path.join(root, 'public'), dist, { recursive: true }),
-    cp(path.join(root, 'node_modules/feather-icons/LICENSE'), path.join(dist, 'feather-license.txt')),
   ]);
-  const outputs = Object.keys(browser.metafile.outputs);
-  const stylesheet = outputs.find((file) => file.endsWith('.css'));
-  const script = outputs.find((file) => file.endsWith('.js'));
-  const assetUrl = (file) => basePath + 'assets/' + path.basename(file);
-  const assets = { screenshots, css: assetUrl(stylesheet), script: assetUrl(script) };
-  const modules = Object.fromEntries(await Promise.all(templates.outputFiles.map(async (file) => {
-    const moduleUrl = 'data:text/javascript;base64,' + Buffer.from(file.contents).toString('base64');
-    return [path.basename(file.path, '.js'), await import(moduleUrl)];
-  })));
-  const routes = ['', ...modules.catalog.tourGroups.map((group) => group + '/')];
-  const renderer = createRenderer({ site, base: basePath });
-
-  await Promise.all(['en', 'zh'].flatMap((lang) => routes.map(async (route) => {
-    const localized = (lang === 'zh' ? 'zh/' : '') + route;
-    const directory = path.join(dist, localized);
-    const request = new Request(new URL(basePath + localized, site));
-    const props = { lang, base: basePath, assets, group: route.slice(0, -1) };
-    const html = await renderer.renderToString((route ? modules.tour : modules.overview).default, { props, request });
-    await mkdir(directory, { recursive: true });
-    await writeFile(path.join(directory, 'index.html'), html);
-  })));
-  await writeFile(path.join(dist, '.nojekyll'), '');
-  console.log(`Built ${routes.length * 2} pages at ${basePath}`);
+  const modules = Object.fromEntries(
+    await Promise.all(
+      templates.outputFiles.map(async (file) => {
+        const moduleUrl = 'data:text/javascript;base64,' + Buffer.from(file.contents).toString('base64');
+        return [path.basename(file.path, '.js'), await import(moduleUrl)];
+      }),
+    ),
+  );
+  await Promise.all([false, true].map((hosted) => renderSite(hosted, modules, images)));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

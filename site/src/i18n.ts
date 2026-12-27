@@ -17,8 +17,8 @@ export const copy = {
     nav: { overview: 'Overview', connect: 'Connect', work: 'Workspace', cloud: 'Sync & deploy', more: 'Explore', download: 'Download', lang: '中文', menu: 'Main menu', docs: 'Docs' },
     hero: {
       protocols: 'SSH · SFTP · RDP · VNC',
-      title: ['Every server.', 'One workspace.'],
-      intro: 'Open a terminal, move files, or take over a remote desktop. Atermius brings your servers and the tools to manage them into one workspace.',
+      title: ['SSH terminal.', 'Files in reach.'],
+      intro: 'Follow a log, upload a fix over SFTP and check the remote desktop. Switch between them without losing your place.',
       primary: 'Download Atermius',
       secondary: 'Watch the MCP demo',
       caption: 'Four SSH sessions open in the Atermius web client',
@@ -114,8 +114,8 @@ export const copy = {
     nav: { overview: '概览', connect: '连接', work: '工作区', cloud: '同步与部署', more: '更多导览', download: '下载', lang: 'English', menu: '主菜单', docs: '文档' },
     hero: {
       protocols: 'SSH · SFTP · RDP · VNC',
-      title: ['每一台服务器，', '尽在一个工作区。'],
-      intro: '打开终端、传输文件、操作远程桌面。Atermius 把你的服务器和日常管理工具放进同一个工作区。',
+      title: ['连上 SSH，', '文件就在手边。'],
+      intro: '分屏追踪日志，用 SFTP 上传修复文件，再切到远程桌面验证。一个工作区，保留每一步的现场。',
       primary: '下载 Atermius',
       secondary: '观看 MCP 演示',
       caption: 'Atermius 网页客户端同时打开四个 SSH 会话',

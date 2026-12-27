@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node scripts/serve.mjs --watch",
     "build": "node scripts/build.mjs",
-    "preview": "node scripts/serve.mjs"
+    "preview": "node scripts/serve.mjs",
+    "test": "node scripts/check.mjs"
   },
   "dependencies": {
     "@astrojs/compiler-rs": "0.5.3",

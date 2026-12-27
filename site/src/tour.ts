@@ -160,7 +160,7 @@ export const tour = {
       },
     },
     {
-      id: 'remote-desktop', shot: 'rdp', doc: 'docs/REMOTE-DESKTOP.md',
+      id: 'remote-desktop', doc: 'docs/REMOTE-DESKTOP.md',
       en: {
         title: 'Remote desktop',
         summary: 'Open RDP or VNC in a session tab and use the remote screen, keyboard and pointer from the workspace.',
