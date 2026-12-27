@@ -63,6 +63,10 @@ pub(super) async fn run(
     let actor = principal(&state, &headers).await?;
     let uid = actor.user_id.as_str();
     let op = text(&v, "action", 32)?;
+    // A tab still displaying a legacy currency must not submit monetary actions.
+    if v["currency"] != "USD" {
+        return Err(invalid("当前仅接受 USD，请刷新页面再提交"));
+    }
     let key = optional(&v, "id", 64)?;
     let request = Uuid::parse_str(text(&v, "request", 40)?)
         .map_err(|_| invalid("缺少操作编号"))?
@@ -143,9 +147,19 @@ pub(super) async fn run(
             let price = number(&v, "price", 1, 100_000_000)?;
             let days = number(&v, "days", 1, 3650)?;
             let vaults = number(&v, "vaults", state.vault_limits.max_vaults_per_user, 4096)?;
-            sqlx::query("INSERT INTO biz_plans(id,name,description,price,days,vaults,active,created) VALUES(?,?,?,?,?,?,?,?)
-     ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,price=excluded.price,days=excluded.days,vaults=excluded.vaults,active=excluded.active")
-    .bind(entity).bind(name).bind(optional(&v,"description",600)?).bind(price).bind(days).bind(vaults).bind(enabled).bind(now())
+            let connections = if v.get("connections").is_some() {
+                Some(number(
+                    &v,
+                    "connections",
+                    1,
+                    state.config.relay_max_connections_per_user as i64,
+                )?)
+            } else {
+                None
+            };
+            sqlx::query("INSERT INTO biz_plans(id,name,description,price,days,vaults,active,created,connections) VALUES(?,?,?,?,?,?,?,?,COALESCE(?9,0))
+     ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,price=excluded.price,days=excluded.days,vaults=excluded.vaults,active=excluded.active,connections=COALESCE(?9,biz_plans.connections)")
+    .bind(entity).bind(name).bind(optional(&v,"description",600)?).bind(price).bind(days).bind(vaults).bind(enabled).bind(now()).bind(connections)
     .execute(&mut *tx).await.map_err(|_|conflict("套餐名称已使用"))?;
         }
         "settings" => {

@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fixed, sheetCell } from "../src/amount.mjs";
-test("fen and basis point parsing", () => {
+import {
+  fixed,
+  sheetCell,
+  currency,
+  exportHeading,
+  afterDiscount,
+} from "../src/amount.mjs";
+test("USD cents and basis point parsing", () => {
   for (const [value, expected] of [
     ["0.29", 29],
     ["1.1", 110],
@@ -25,4 +31,24 @@ test("fen and basis point parsing", () => {
 test("CSV exports neutralize formulas and escape quotes", () => {
   assert.equal(sheetCell(" =1"), '"\' =1"');
   assert.equal(sheetCell('a"b'), '"a""b"');
+});
+
+test("all commercial amounts and CSV headers are explicit USD", () => {
+  assert.equal(currency(300), "USD 3.00");
+  assert.equal(currency(29), "USD 0.29");
+  assert.equal(currency(-123456), "-USD 1,234.56");
+  for (const field of [
+    "balance",
+    "earnings",
+    "amount",
+    "refunds",
+    "revenue",
+    "price",
+    "value",
+    "recharge",
+  ])
+    assert.equal(exportHeading(field, "金额"), "金额 (USD)");
+  assert.equal(exportHeading("days", "天数"), "天数");
+  assert.equal(afterDiscount(9000, 1250), 7875);
+  assert.equal(afterDiscount(999, 500), 950);
 });

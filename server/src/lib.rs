@@ -1583,7 +1583,7 @@ async fn serve_with_runtime_lock(
         mobile_push::start_worker(state.clone(), mobile_push::configured_provider());
     }
     if state.online_enabled {
-        business::start(state.clone());
+        business::start(state.clone()).await?;
     }
     axum::serve(
         listener,

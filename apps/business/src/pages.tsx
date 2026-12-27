@@ -1,3 +1,4 @@
+import { afterDiscount } from "./amount.mjs";
 import { adForm, Terms, landings } from "./terms";
 import { useState, useEffect, type ReactNode } from "react";
 import { Send, Gift, Layers, Plus, Wallet, Users, Clock } from "lucide-react";
@@ -53,6 +54,7 @@ function Settings({
   const channels = mode === "payments";
   const rows = channels
     ? [
+        ["结算币种", "USD"],
         ["余额支付", "已启用"],
         ["Stripe Checkout", s.stripe ? "已配置" : "未配置服务端密钥"],
         ["人工收款", s.channel || "未启用"],
@@ -104,9 +106,9 @@ function settingsFields(s: Row, mode: string) {
     : [
         field("aff_bps", "AFF 返佣比例（%）", "percent", toMoney(s.aff_bps)),
         field("ad_bps", "广告返佣比例（%）", "percent", toMoney(s.ad_bps)),
-        field("signup", "广告注册奖励（元）", "money", toMoney(s.signup)),
+        field("signup", "广告注册奖励（USD）", "money", toMoney(s.signup)),
         field("hold_days", "观察天数", "int", s.hold_days),
-        field("minimum", "最低提现金额（元）", "money", toMoney(s.minimum)),
+        field("minimum", "最低提现金额（USD）", "money", toMoney(s.minimum)),
         bool("transfer_enabled", "允许余额转账", s.transfer_enabled),
         bool("withdrawal_enabled", "允许发起提现", s.withdrawal_enabled),
       ];
@@ -382,13 +384,19 @@ export function Page({
       [
         field("name", "套餐名称", "text", r?.name),
         field("description", "权益说明", "memo", r?.description, true),
-        field("price", "售价（元）", "money", toMoney(r?.price)),
+        field("price", "售价（USD）", "money", toMoney(r?.price)),
         field("days", "有效天数", "int", r?.days ?? 30),
         field(
           "vaults",
           "保险库上限（至少 " + profile.base + " 个）",
           "int",
           r?.vaults ?? Math.max(10, profile.base),
+        ),
+        field(
+          "connections",
+          "Web 中继并发上限（最高 " + profile.connection_cap + "）",
+          "int",
+          r?.connections || s.base_connections || profile.connection_cap,
         ),
         bool("active", "立即上架", r ? r.active === 1 : false),
       ],
@@ -448,7 +456,7 @@ export function Page({
             select(
               "plan",
               "套餐",
-              active.map((p) => [p.id, p.name + " · " + p.days + " 天"]),
+              active.map((p) => [p.id, p.name + " · " + money(p.price)]),
             ),
             note("开通依据"),
           ],
@@ -509,6 +517,19 @@ export function Page({
               ["订单号", r.id],
               ["用户", r.username],
               ["金额", money(r.amount)],
+              ...(r.kind === "recharge"
+                ? []
+                : [
+                    ["保险库上限", String(r.vaults)],
+                    [
+                      "Web 中继并发",
+                      String(
+                        r.connections ||
+                          s.base_connections ||
+                          profile.connection_cap,
+                      ),
+                    ],
+                  ]),
               ["支付渠道", label(r.channel)],
               ["凭证 / 流水号", r.ref],
               ["起始时间", fmt(r.starts)],
@@ -793,6 +814,7 @@ export function Page({
         price("price", "售价"),
         ["days", "有效天数"],
         ["vaults", "保险库上限"],
+        ["connections", "Web 中继并发"],
         statusOn,
         ["description", "权益说明"],
       ];
@@ -810,7 +832,7 @@ export function Page({
             ...(gift
               ? []
               : [field("code", "优惠码"), field("count", "总次数", "int", 1)]),
-            field("value", gift ? "面值（元）" : "抵扣金额（元）", "money"),
+            field("value", gift ? "面值（USD）" : "抵扣金额（USD）", "money"),
             field("days", "有效天数", "int", 30),
           ],
           gift
@@ -866,7 +888,7 @@ export function Page({
             "adjust",
             { id: r.id },
             [
-              field("amount", "增减金额（元，扣款填负数）", "signed"),
+              field("amount", "增减金额（USD，扣款填负数）", "signed"),
               note("调账依据"),
             ],
             "操作会写入资金流水。当前余额 " + money(r.balance),
@@ -883,7 +905,7 @@ export function Page({
               "创建充值订单",
               "recharge",
               {},
-              [field("amount", "充值金额（元）", "money")],
+              [field("amount", "充值金额（USD）", "money")],
               "生成待付款订单后，请前往我的订单选择支付渠道。",
             ),
           );
@@ -902,7 +924,7 @@ export function Page({
                 {},
                 [
                   field("recipient", "收款用户名"),
-                  field("amount", "转账金额（元）", "money"),
+                  field("amount", "转账金额（USD）", "money"),
                 ],
                 "请仔细核对用户名。转账即时到账。",
                 true,
@@ -958,7 +980,7 @@ export function Page({
               "withdraw",
               {},
               [
-                field("amount", "提现金额（元）", "money"),
+                field("amount", "提现金额（USD）", "money"),
                 field("destination", "收款渠道与收款账号"),
               ],
               "最低提现 " +
@@ -973,7 +995,7 @@ export function Page({
               "收益转余额",
               "collect",
               {},
-              [field("amount", "转入金额（元）", "money")],
+              [field("amount", "转入金额（USD）", "money")],
               "转入后仅可作为账户余额使用。",
             ),
           false,
@@ -1358,10 +1380,14 @@ export function Page({
             "plan",
             { plan: r.id },
             [field("code", "优惠码（选填）", "text", undefined, true)],
-            r.days +
+            money(afterDiscount(r.price, profile.discount)) +
+              " / " +
+              r.days +
               " 天 · " +
               r.vaults +
-              " 个保险库。下单后请在订单内核对折后应付金额。",
+              " 个保险库 · " +
+              r.connections +
+              " 路 Web 中继。优惠码抵扣后请核对订单金额。同档续费顺延，不自动扣费。",
           )
         }
       />

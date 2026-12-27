@@ -50,6 +50,8 @@ pub(super) async fn create(tx: &mut Tx<'_>, actor: &str, op: &str, v: &Value) ->
     active(tx, uid).await?;
     let key = id();
     let mut coupon = None;
+    let mut family: Option<String> = None;
+    let mut connections: i64 = 0;
     let (title, plan, price, mut amount, days, vaults) = if op == "recharge" {
         if !payments::available()
             && !sqlx::query_scalar::<_, bool>(
@@ -71,6 +73,8 @@ pub(super) async fn create(tx: &mut Tx<'_>, actor: &str, op: &str, v: &Value) ->
             .await
             .map_err(db)?
             .ok_or_else(ApiError::not_found)?;
+        family = row.get("family");
+        connections = row.get("connections");
         let price: i64 = row.get("price");
         let rebate:Option<i64>=sqlx::query_scalar("SELECT discount FROM biz_groups g JOIN biz_profiles p ON g.id=p.group_id WHERE p.user_id=?").bind(uid).fetch_optional(&mut **tx).await.map_err(db)?;
         let mut due = price - price * rebate.unwrap_or(0) / 10000;
@@ -130,10 +134,10 @@ pub(super) async fn create(tx: &mut Tx<'_>, actor: &str, op: &str, v: &Value) ->
             until = Some(joined + plan.term_days * 86400);
         }
     }
-    sqlx::query("INSERT INTO biz_orders(id,user_id,kind,plan,title,price,amount,days,vaults,code_id,state,created,affiliate,source,fee_bps,hold_days,note,repeat_bps,commission_until)
- VALUES(?,?,?,?,?,?,?,?,?,?,'pending',?,NULLIF(?,''),NULLIF(?,''),?,?,?,?,?)")
+    sqlx::query("INSERT INTO biz_orders(id,user_id,kind,plan,title,price,amount,days,vaults,code_id,state,created,affiliate,source,fee_bps,hold_days,note,repeat_bps,commission_until,family,connections)
+ VALUES(?,?,?,?,?,?,?,?,?,?,'pending',?,NULLIF(?,''),NULLIF(?,''),?,?,?,?,?,?,?)")
  .bind(&key).bind(uid).bind(op).bind(plan).bind(&title).bind(price).bind(amount).bind(days).bind(vaults).bind(coupon)
- .bind(now()).bind(owner).bind(source).bind(rate).bind(hold).bind(optional(v,"note",240)?).bind(repeat).bind(until).execute(&mut **tx).await.map_err(db)?;
+ .bind(now()).bind(owner).bind(source).bind(rate).bind(hold).bind(optional(v,"note",240)?).bind(repeat).bind(until).bind(family).bind(connections).execute(&mut **tx).await.map_err(db)?;
     if amount == 0 {
         settle(tx, &key, if op == "grant" { "grant" } else { "coupon" }, "").await?;
     }
@@ -189,10 +193,10 @@ pub(super) async fn settle(
         (None, None)
     } else {
         let last: Option<i64> = sqlx::query_scalar(
-            "SELECT MAX(ends) FROM biz_orders WHERE user_id=? AND plan=? AND state='paid'",
+            "SELECT MAX(ends) FROM biz_orders WHERE user_id=? AND COALESCE(family,plan)=? AND state='paid'",
         )
         .bind(uid)
-        .bind(row.get::<&str, _>("plan"))
+        .bind(row.get::<Option<&str>,_>("family").unwrap_or_else(||row.get("plan")))
         .fetch_one(&mut **tx)
         .await
         .map_err(db)?;
@@ -289,8 +293,8 @@ pub(super) async fn refund(tx: &mut Tx<'_>, key: &str, note: &str, stripe: bool)
         && end > now()
     {
         let shift = end - now().max(row.get::<i64, _>("starts"));
-        sqlx::query("UPDATE biz_orders SET starts=starts-?1,ends=ends-?1 WHERE user_id=?2 AND plan=?3 AND state='paid' AND starts>=?4")
-   .bind(shift).bind(uid).bind(row.get::<&str,_>("plan")).bind(end).execute(&mut **tx).await.map_err(db)?;
+        sqlx::query("UPDATE biz_orders SET starts=starts-?1,ends=ends-?1 WHERE user_id=?2 AND COALESCE(family,plan)=?3 AND state='paid' AND starts>=?4")
+   .bind(shift).bind(uid).bind(row.get::<Option<&str>,_>("family").unwrap_or_else(||row.get("plan"))).bind(end).execute(&mut **tx).await.map_err(db)?;
     }
     Ok(())
 }

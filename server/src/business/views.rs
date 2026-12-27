@@ -18,7 +18,12 @@ fn json_row(row: &SqliteRow) -> Result<Value> {
     }
     Ok(record)
 }
-pub(super) async fn profile(tx: &mut Tx<'_>, uid: &str, base: i64) -> Result<Value> {
+pub(super) async fn profile(
+    tx: &mut Tx<'_>,
+    uid: &str,
+    base: i64,
+    ceiling: usize,
+) -> Result<Value> {
     let mut result=json_row(&sqlx::query("SELECT
  (SELECT COALESCE(SUM(amount),0) FROM biz_ledger WHERE user_id=?1 AND pocket='balance') AS balance,
  (SELECT COALESCE(SUM(amount),0) FROM biz_ledger WHERE user_id=?1 AND pocket='earnings') AS earnings,
@@ -27,7 +32,8 @@ pub(super) async fn profile(tx: &mut Tx<'_>, uid: &str, base: i64) -> Result<Val
  (SELECT COUNT(*) FROM biz_tickets WHERE user_id=?1 AND state!='closed') AS tickets,
  (SELECT COUNT(*) FROM biz_orders WHERE user_id=?1 AND state IN ('pending','submitted')) AS unpaid,
  (SELECT title FROM biz_orders WHERE user_id=?1 AND state='paid' AND starts<=unixepoch() AND ends>unixepoch() ORDER BY vaults DESC,ends DESC LIMIT 1) AS plan,
- (SELECT MAX(ends) FROM biz_orders WHERE user_id=?1 AND state='paid' AND ends>unixepoch()) AS ends,
+ (SELECT MAX(ends) FROM biz_orders WHERE user_id=?1 AND state='paid' AND COALESCE(family,plan)=
+ (SELECT COALESCE(family,plan) FROM biz_orders WHERE user_id=?1 AND state='paid' AND starts<=unixepoch() AND ends>unixepoch() ORDER BY vaults DESC,ends DESC LIMIT 1)) AS ends,
  (SELECT name FROM biz_groups g JOIN biz_profiles p ON g.id=p.group_id WHERE p.user_id=?1) AS team,
  (SELECT discount FROM biz_groups g JOIN biz_profiles p ON g.id=p.group_id WHERE p.user_id=?1) AS discount,
  (SELECT state FROM biz_advertisers WHERE user_id=?1) AS advertiser,
@@ -35,6 +41,8 @@ pub(super) async fn profile(tx: &mut Tx<'_>, uid: &str, base: i64) -> Result<Val
  (SELECT notice FROM online_settings WHERE id=1) AS notice").bind(uid).fetch_one(&mut **tx).await.map_err(db)?)?;
     result["limit"] = json!(vault_limit(tx, uid, base).await?);
     result["base"] = json!(base);
+    result["connections"] = json!(catalog::connection_limit(tx, uid, ceiling).await?);
+    result["connection_cap"] = json!(ceiling);
     let mut cfg = json_row(
         &sqlx::query("SELECT * FROM biz_settings")
             .fetch_one(&mut **tx)
@@ -95,12 +103,13 @@ pub(super) async fn list(
  (SELECT COUNT(*) FROM sessions WHERE user_id=u.user_id AND revoked_at IS NULL AND unixepoch(access_expires_at)>unixepoch()) AS sessions,
  (SELECT COALESCE(SUM(amount),0) FROM biz_ledger WHERE user_id=u.user_id AND pocket='balance') AS balance,
  (SELECT title FROM biz_orders WHERE user_id=u.user_id AND state='paid' AND starts<=unixepoch() AND ends>unixepoch() ORDER BY vaults DESC,ends DESC LIMIT 1) AS plan,
- (SELECT MAX(ends) FROM biz_orders WHERE user_id=u.user_id AND state='paid' AND ends>unixepoch()) AS ends
+ (SELECT MAX(ends) FROM biz_orders WHERE user_id=u.user_id AND state='paid' AND COALESCE(family,plan)=
+ (SELECT COALESCE(family,plan) FROM biz_orders WHERE user_id=u.user_id AND state='paid' AND starts<=unixepoch() AND ends>unixepoch() ORDER BY vaults DESC,ends DESC LIMIT 1)) AS ends
  FROM users u LEFT JOIN biz_profiles p ON u.user_id=p.user_id LEFT JOIN biz_groups g ON g.id=p.group_id ORDER BY u.created_at DESC",
  "groups" if f.admin=>"SELECT g.*,(SELECT COUNT(*) FROM biz_profiles p WHERE p.group_id=g.id) AS members FROM biz_groups g ORDER BY name",
  "plans"=>"SELECT * FROM biz_plans WHERE (?2 OR active=1) ORDER BY price,id",
  "codes" if f.admin=>"SELECT id,kind,label,value,remaining,expires,active,created FROM biz_codes WHERE kind=?4 ORDER BY created DESC,id",
- "orders"=>"SELECT o.id,o.user_id,u.username,o.title,o.plan,o.kind,o.price,o.amount,o.channel,o.state,o.days,o.vaults,o.note,o.ref,o.created,o.paid,o.starts,o.ends,o.refunded
+ "orders"=>"SELECT o.id,o.user_id,u.username,o.title,o.plan,o.kind,o.price,o.amount,o.channel,o.state,o.days,o.vaults,o.connections,o.family,o.currency,o.note,o.ref,o.created,o.paid,o.starts,o.ends,o.refunded
  FROM biz_orders o LEFT JOIN users u ON u.user_id=o.user_id WHERE (?2 OR o.user_id=?1) AND (?4='' OR o.kind=?4) ORDER BY o.created DESC,o.rowid DESC",
  "ledger"=>"SELECT l.*,u.username FROM biz_ledger l LEFT JOIN users u ON u.user_id=l.user_id WHERE (?2 OR l.user_id=?1) AND (?4='' OR l.kind=?4 OR l.pocket=?4) ORDER BY l.id DESC",
  "wallets" if f.admin=>"SELECT u.user_id AS id,u.username,COALESCE(SUM(l.amount) FILTER(WHERE pocket='balance'),0) AS balance,COALESCE(SUM(l.amount) FILTER(WHERE pocket='earnings'),0) AS earnings,COUNT(l.id) AS entries FROM users u LEFT JOIN biz_ledger l ON l.user_id=u.user_id GROUP BY u.user_id ORDER BY entries DESC,u.username",
@@ -164,7 +173,9 @@ pub(super) async fn list(
         .map(json_row)
         .collect::<Result<Vec<_>>>()?;
     tx.commit().await.map_err(db)?;
-    Ok(Json(json!({"items":items,"more":rows.len()>50})))
+    Ok(Json(
+        json!({"items":items,"more":rows.len()>50,"currency":"USD"}),
+    ))
 }
 
 async fn summary(tx: &mut Tx<'_>) -> Result<Value> {
@@ -187,6 +198,7 @@ async fn summary(tx: &mut Tx<'_>) -> Result<Value> {
  (SELECT COUNT(*) FROM biz_referrals WHERE date(created,'unixepoch')=day) AS signups,
  (SELECT COALESCE(SUM(amount),0) FROM biz_orders WHERE kind='plan' AND state='paid' AND date(paid,'unixepoch')=day) AS revenue
  FROM days ORDER BY day").fetch_all(&mut **tx).await.map_err(db)?;
+    result["currency"] = json!("USD");
     result["series"] = json!(rows.iter().map(json_row).collect::<Result<Vec<_>>>()?);
     Ok(result)
 }

@@ -959,7 +959,8 @@ async fn record_connected(
     Ok(true)
 }
 
-fn acquire_connection(state: Arc<AppState>, user_id: &str) -> Option<RelayConnectionGuard> {
+async fn acquire_connection(state: Arc<AppState>, user_id: &str) -> Option<RelayConnectionGuard> {
+    let limit = crate::business::relay_limit(&state, user_id).await.ok()?;
     let global_permit = state
         .relay_connection_slots
         .clone()
@@ -967,7 +968,7 @@ fn acquire_connection(state: Arc<AppState>, user_id: &str) -> Option<RelayConnec
         .ok()?;
     let mut connections = state.relay_connections.lock().ok()?;
     let count = connections.get(user_id).copied().unwrap_or_default();
-    if count >= state.config.relay_max_connections_per_user {
+    if count >= limit {
         return None;
     }
     *connections.entry(user_id.to_owned()).or_default() += 1;
@@ -1022,7 +1023,7 @@ async fn relay_socket(mut socket: WebSocket, state: Arc<AppState>, desktop: bool
         send_close(&mut socket).await;
         return;
     }
-    let Some(guard) = acquire_connection(state.clone(), &target.user_id) else {
+    let Some(guard) = acquire_connection(state.clone(), &target.user_id).await else {
         send_close(&mut socket).await;
         return;
     };
@@ -2490,12 +2491,12 @@ mod tests {
         let mut state = test_state().await;
         state.relay_connection_slots = Arc::new(tokio::sync::Semaphore::new(2));
         let state = Arc::new(state);
-        let first = acquire_connection(state.clone(), "user-a").unwrap();
-        assert!(acquire_connection(state.clone(), "user-a").is_none());
-        let second = acquire_connection(state.clone(), "user-b").unwrap();
-        assert!(acquire_connection(state.clone(), "user-c").is_none());
+        let first = acquire_connection(state.clone(), "user-a").await.unwrap();
+        assert!(acquire_connection(state.clone(), "user-a").await.is_none());
+        let second = acquire_connection(state.clone(), "user-b").await.unwrap();
+        assert!(acquire_connection(state.clone(), "user-c").await.is_none());
         drop(first);
-        let third = acquire_connection(state.clone(), "user-c").unwrap();
+        let third = acquire_connection(state.clone(), "user-c").await.unwrap();
         drop(second);
         drop(third);
         assert!(state.relay_connections.lock().unwrap().is_empty());

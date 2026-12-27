@@ -1,3 +1,4 @@
+import { CURRENCY } from "./amount.mjs";
 export type Row = Record<string, any>;
 export interface Me {
   id: string;
@@ -52,6 +53,8 @@ export async function identity(signal?: AbortSignal): Promise<Me> {
   const data = await api("business/me", "GET", undefined, signal);
   if (actor && actor !== data.id)
     throw new ApiError(401, "账户已更换，请重新打开");
+  if (data.profile?.settings?.currency !== CURRENCY)
+    throw new ApiError(409, "账本币种不符，请刷新页面");
   actor = data.id;
   return data as Me;
 }
@@ -65,5 +68,10 @@ export function view(
   return api("business/view/" + page + "?" + qs, "GET", undefined, signal);
 }
 export function act(action: string, params: Row, request: string) {
-  return api("business/act", "POST", { ...params, action, request });
+  return api("business/act", "POST", {
+    ...params,
+    action,
+    request,
+    currency: CURRENCY,
+  });
 }

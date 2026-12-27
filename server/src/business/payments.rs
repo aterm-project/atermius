@@ -41,7 +41,7 @@ async fn response(req: reqwest::RequestBuilder) -> Result<Value> {
 fn verify(v: &Value, oid: &str, amount: i64) -> Result<()> {
     if v["client_reference_id"] != oid
         || v["amount_total"] != amount
-        || v["currency"] != "cny"
+        || v["currency"] != "usd"
         || v["mode"] != "payment"
     {
         return Err(provider_error());
@@ -79,7 +79,7 @@ pub(super) async fn checkout(
                     ("client_reference_id", oid.as_str()),
                     ("success_url", &format!("{origin}/user/orders?paid={oid}")),
                     ("cancel_url", &format!("{origin}/user/orders")),
-                    ("line_items[0][price_data][currency]", "cny"),
+                    ("line_items[0][price_data][currency]", "usd"),
                     ("line_items[0][quantity]", "1"),
                     (
                         "line_items[0][price_data][unit_amount]",
@@ -208,9 +208,12 @@ mod tests {
     use super::*;
     #[test]
     fn checkout_requires_exact_amount_and_reference() {
-        let obj = json!({"currency":"cny","mode":"payment","amount_total":1500,"client_reference_id":"one"});
+        let obj = json!({"currency":"usd","mode":"payment","amount_total":1500,"client_reference_id":"one"});
         assert!(verify(&obj, "one", 1500).is_ok());
         assert!(verify(&obj, "one", 1501).is_err());
         assert!(verify(&obj, "two", 1500).is_err());
+        let mut legacy = obj.clone();
+        legacy["currency"] = json!("cny");
+        assert!(verify(&legacy, "one", 1500).is_err());
     }
 }

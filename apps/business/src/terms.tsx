@@ -44,18 +44,18 @@ export function adForm(r: Row, s: Row): Form {
     message:
       "单价或比例为 0 表示不发放对应奖励。日限额、月预算和返佣期限为 0 表示不限。所有广告链接共用预算，待审核奖励占用额度，驳回后释放。",
     fields: [
-      field("signup", "每次有效注册奖励（元）", "money", v.signup / 100),
-      field("monthly", "每月注册预算（元）", "money", v.monthly / 100),
+      field("signup", "每次有效注册奖励（USD）", "money", v.signup / 100),
+      field("monthly", "每月注册预算（USD）", "money", v.monthly / 100),
       field("daily", "每日计费人数上限", "int", v.daily),
       {
         ...field(
           "tiers",
-          "阶梯奖励（选填）",
+          "阶梯奖励（USD，选填）",
           "memo",
           v.tiers.map(([n, a]: number[]) => n + " " + a / 100).join("\n"),
           true,
         ),
-        hint: "每行填写起始人数和单价。例如 10 5.50 表示本月第 10 人起，每人 5.50 元。最多 5 档。",
+        hint: "每行填写起始人数和单价。例如 10 5.50 表示本月第 10 人起，每人 USD 5.50。最多 5 档。",
       },
       field("first", "首购比例（%）", "percent", v.first / 100),
       field("repeat", "复购比例（%）", "percent", v.repeat / 100),

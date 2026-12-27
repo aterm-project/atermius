@@ -13,7 +13,13 @@ import {
   RefreshCw,
   Check,
 } from "lucide-react";
-import { fixed, currency, sheetCell } from "./amount.mjs";
+import {
+  fixed,
+  currency,
+  sheetCell,
+  exportHeading,
+  monetaryFields,
+} from "./amount.mjs";
 import { type Row } from "./api";
 import { badges, labels } from "./navigation";
 export const money = (v: number) => currency(Number(v || 0));
@@ -166,24 +172,12 @@ export const btn = (title: string, action: () => void, red = false) => (
 );
 function csv(rows: Row[], cols: Col[], title: string) {
   const sheet = [
-    cols.map((c) => c[1]),
+    cols.map(([k, title]) => exportHeading(k, title)),
     ...rows.map((row) =>
       cols.map(([key]) => {
         const v = row[key];
         if (v == null) return "";
-        if (
-          [
-            "amount",
-            "price",
-            "value",
-            "balance",
-            "earnings",
-            "refunds",
-            "revenue",
-            "recharge",
-          ].includes(key)
-        )
-          return (Number(v) / 100).toFixed(2);
+        if (monetaryFields.has(key)) return (Number(v) / 100).toFixed(2);
         if (
           [
             "created",

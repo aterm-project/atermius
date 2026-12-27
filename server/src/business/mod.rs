@@ -15,6 +15,7 @@ use sqlx::{Row, Sqlite, Transaction};
 use uuid::Uuid;
 mod actions;
 mod advertising;
+mod catalog;
 mod orders;
 mod payments;
 #[cfg(test)]
@@ -46,8 +47,25 @@ fn check(changed: sqlx::sqlite::SqliteQueryResult) -> Result<()> {
     }
 }
 
-pub(crate) fn start(state: AppState) {
-    payments::start(state)
+pub(crate) async fn start(state: AppState) -> Result<()> {
+    if std::env::var("ATERMIUS_BUSINESS_CATALOG").as_deref() == Ok("usd-v1") {
+        let mut tx = state.db.begin().await.map_err(db)?;
+        catalog::initialize(&mut tx).await?;
+        tx.commit().await.map_err(db)?;
+    }
+    payments::start(state);
+    Ok(())
+}
+
+pub(crate) async fn relay_limit(state: &AppState, user: &str) -> Result<usize> {
+    let ceiling = state.config.relay_max_connections_per_user;
+    if !state.online_enabled || state.pg_sync_only {
+        return Ok(ceiling);
+    }
+    let mut tx = state.db.begin().await.map_err(db)?;
+    let limit = catalog::connection_limit(&mut tx, user, ceiling).await?;
+    tx.commit().await.map_err(db)?;
+    Ok(limit)
 }
 pub(crate) fn routes(router: Router<AppState>) -> Router<AppState> {
     router
@@ -191,6 +209,7 @@ async fn me(State(state): State<AppState>, mut headers: HeaderMap) -> Result<Jso
         &mut tx,
         &user.user_id,
         state.vault_limits.max_vaults_per_user,
+        state.config.relay_max_connections_per_user,
     )
     .await?;
     tx.commit().await.map_err(db)?;

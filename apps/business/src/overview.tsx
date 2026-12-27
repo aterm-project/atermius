@@ -1,3 +1,4 @@
+import { afterDiscount } from "./amount.mjs";
 import React, { useState } from "react";
 import {
   Users,
@@ -92,7 +93,9 @@ function Chart({ series }: { series: Row[] }) {
         <div className="axis">
           {[4, 3, 2, 1, 0].map((i) => (
             <span key={i}>
-              {metric === "revenue" ? "¥" + (scale * i) / 400 : (scale * i) / 4}
+              {metric === "revenue"
+                ? "USD " + (scale * i) / 400
+                : (scale * i) / 4}
             </span>
           ))}
         </div>
@@ -250,7 +253,7 @@ export function Member({
           <small>当前套餐</small>
           <h1>{p.plan || "基础账户"}</h1>
           <p>
-            保险库上限 {p.limit} 个　
+            保险库上限 {p.limit} 个 · Web 中继并发 {p.connections} 路　
             {p.ends ? "订阅至 " + fmt(p.ends) : "暂无付费订阅"}
           </p>
         </div>
@@ -341,42 +344,131 @@ export function Pricing({
   rows: Row[];
   buy: (r: Row) => void;
 }) {
+  const profile = me.profile;
+  const [period, setPeriod] = useState("30");
+  const categories: [string, string][] = [
+    ["30", "月付 · 30 天"],
+    ["365", "年付 · 365 天"],
+    ["other", "其他期限"],
+  ];
+  const key = (row: Row) =>
+    [30, 365].includes(row.days) ? String(row.days) : "other";
+  const options = categories.filter(([term]) =>
+    rows.some((row) => key(row) === term),
+  );
+  const current = options.some(([t]) => t === period)
+    ? period
+    : options[0]?.[0];
+  const visible = rows.filter((row) => key(row) === current);
+  const paidPrice = (r: Row) => afterDiscount(r.price, profile.discount);
+  const baseline = profile.settings.base_connections || profile.connection_cap;
   return (
-    <div className="tiles plans">
-      {rows.length ? (
-        rows.map((r) => (
-          <section className="card" key={r.id}>
-            <div className="panel-head">
-              <h2>{r.name}</h2>
-              <Layers3 size={22} />
-            </div>
-            <div className="amount">
-              {money(
-                r.price -
-                  Math.floor(
-                    (r.price * Number(me.profile.discount || 0)) / 10000,
-                  ),
-              )}{" "}
-              <small>/ {r.days} 天</small>
-            </div>
-            <p className="pre">{r.description}</p>
-            <p>
-              <ShieldCheck size={16} /> 可加入{" "}
-              {Math.max(me.profile.base, r.vaults)} 个保险库
-            </p>
-            <p>
-              <ShieldCheck size={16} /> 同套餐续费自动顺延
-            </p>
-            <button className="primary large" onClick={() => buy(r)}>
-              下单 <ArrowRight size={16} />
-            </button>
+    <>
+      <section className="card store-summary">
+        <div>
+          <h2>基础版 · {money(0)}</h2>
+          <p className="muted">
+            每个账户可加入 {profile.base} 个保险库，支持 {baseline} 路 Web
+            中继并发。
+          </p>
+        </div>
+        {options.length > 1 && (
+          <Tabs value={current!} onChange={setPeriod} options={options} />
+        )}
+      </section>
+      <div className="tiles plans">
+        {visible.length ? (
+          visible.map((r) => {
+            const monthly =
+              r.family &&
+              rows.find(
+                (other) => other.family === r.family && other.days === 30,
+              );
+            const saving =
+              r.days === 365 && monthly
+                ? paidPrice(monthly) * 12 - paidPrice(r)
+                : 0;
+            const slots = Math.min(
+              profile.connection_cap,
+              Math.max(baseline, r.connections),
+            );
+            const name = r.family
+              ? r.name.replace(/ · (30|365) 天$/, "")
+              : r.name;
+            const renewed = profile.plan === r.name;
+            return (
+              <section
+                className={
+                  "card price-card " + (r.family === "team" ? "highlight" : "")
+                }
+                key={r.id}
+              >
+                <div className="panel-head">
+                  <h2>{name}</h2>
+                  {renewed ? (
+                    <span className="badge enabled">当前套餐</span>
+                  ) : (
+                    <Layers3 size={21} />
+                  )}
+                </div>
+                <div className="amount">
+                  {money(paidPrice(r))}
+                  <small> / {r.days} 天</small>
+                </div>
+                <div className="price-note">
+                  {saving > 0
+                    ? "比购买 12 个月付周期节省 " + money(saving)
+                    : profile.discount
+                      ? "已计入用户分组优惠"
+                      : "按账户计费"}
+                </div>
+                <p className="pre">{r.description}</p>
+                <p>
+                  <ShieldCheck size={16} /> 可加入{" "}
+                  {Math.max(profile.base, r.vaults)} 个保险库
+                </p>
+                <p>
+                  <ShieldCheck size={16} /> {slots} 路 Web 中继并发
+                </p>
+                <p>
+                  <ShieldCheck size={16} /> 同档续费自动顺延
+                </p>
+                <button className="primary large" onClick={() => buy(r)}>
+                  {renewed ? "续费" : "选购 " + name} <ArrowRight size={16} />
+                </button>
+              </section>
+            );
+          })
+        ) : (
+          <section className="card">
+            <Empty text="暂无在售套餐" />
           </section>
-        ))
-      ) : (
-        <section className="card">
-          <Empty text="暂无在售套餐" />
-        </section>
-      )}
-    </div>
+        )}
+      </div>
+      <section className="card store-notes">
+        <h2>购买说明</h2>
+        <p>
+          所有金额均为
+          USD。套餐按单个账户生效，不含额外团队席位。不同档位的有效期各自计算，重叠期间分别取最高额度。
+        </p>
+        <p>
+          到期后恢复基础额度，已有保险库不会被删除。Web
+          中继额度适用于经服务器中继的新连接，不限制客户端本地直连。
+        </p>
+        {!profile.settings.channel && !profile.settings.stripe && (
+          <p>
+            当前支持使用账户余额支付。可在{" "}
+            <a className="link" href="/user/wallet">
+              我的钱包
+            </a>{" "}
+            兑换礼品卡，或通过{" "}
+            <a className="link" href="/user/tickets">
+              客服工单
+            </a>{" "}
+            申请人工开通。
+          </p>
+        )}
+      </section>
+    </>
   );
 }

@@ -11,6 +11,9 @@ async fn world() -> (World, Account, Account, Account) {
     (w, root, alice, bob)
 }
 async fn act(w: &World, a: &Account, mut value: Value) -> (StatusCode, Value) {
+    if value.get("currency").is_none() {
+        value["currency"] = json!("USD");
+    }
     if value.get("request").is_none() {
         value["request"] = json!(id())
     }
@@ -467,4 +470,113 @@ async fn advertising_spend_attribution_and_first_vs_repeat_commissions() {
             .unwrap();
         assert_eq!(value, amount);
     }
+}
+
+#[tokio::test]
+async fn usd_catalog_is_idempotent_and_honors_admin_edits() {
+    let (mut w, root, a, _) = world().await;
+    std::sync::Arc::make_mut(&mut w.state.config).relay_max_connections_per_user = 64;
+    w.state.vault_limits.max_vaults_per_user = 5;
+    let mut tx = w.state.db.begin().await.unwrap();
+    catalog::initialize(&mut tx).await.unwrap();
+    tx.commit().await.unwrap();
+    let rows = get(&w, &a, "view/plans").await;
+    assert_eq!(rows["currency"], "USD");
+    let plans = rows["items"].as_array().unwrap();
+    assert_eq!(plans.len(), 6);
+    for (family, price, vaults, connections) in [
+        ("pro", 300, 25, 16),
+        ("team", 900, 75, 32),
+        ("business", 2900, 200, 64),
+    ] {
+        for (days, total) in [(30, price), (365, price * 10)] {
+            let plan = plans
+                .iter()
+                .find(|r| r["family"] == family && r["days"] == days)
+                .unwrap();
+            assert_eq!(plan["price"], total);
+            assert_eq!(plan["vaults"], vaults);
+            assert_eq!(plan["connections"], connections);
+            assert_eq!(plan["currency"], "USD");
+        }
+    }
+    assert_eq!(
+        act(
+            &w,
+            &a,
+            json!({"action":"plan","plan":"usd-pro-30","currency":"CNY"})
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    ok(&w,&root,json!({"action":"plan_save","id":"usd-pro-30","name":"Pro 30","price":400,"days":30,"vaults":40,"connections":18,"active":false})).await;
+    let mut tx = w.state.db.begin().await.unwrap();
+    catalog::initialize(&mut tx).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(
+        get(&w, &a, "view/plans").await["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        5
+    );
+    let all = get(&w, &root, "view/plans?admin=true").await;
+    assert_eq!(all["items"][0]["price"], 400);
+    assert_eq!(all["items"][0]["connections"], 18);
+    assert_eq!(all["items"][0]["family"], "pro");
+}
+
+#[tokio::test]
+async fn usd_entitlements_renew_across_terms_and_revert_on_refund() {
+    let (mut w, root, a, b) = world().await;
+    std::sync::Arc::make_mut(&mut w.state.config).relay_max_connections_per_user = 64;
+    w.state.vault_limits.max_vaults_per_user = 5;
+    let mut tx = w.state.db.begin().await.unwrap();
+    catalog::initialize(&mut tx).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(relay_limit(&w.state, &a.user_id).await.unwrap(), 8);
+    let sale = ok(&w, &a, json!({"action":"plan","plan":"usd-pro-30"})).await;
+    assert_eq!(sale["amount"], 300);
+    assert_eq!(relay_limit(&w.state, &a.user_id).await.unwrap(), 8);
+    ok(
+        &w,
+        &root,
+        json!({"action":"confirm","id":sale["id"],"ref":"confirmed-1"}),
+    )
+    .await;
+    assert_eq!(relay_limit(&w.state, &a.user_id).await.unwrap(), 16);
+    let long = ok(
+        &w,
+        &root,
+        json!({"action":"grant","plan":"usd-pro-365","user":a.user_id}),
+    )
+    .await;
+    let me = get(&w, &a, "me").await;
+    let profile = &me["profile"];
+    assert_eq!(profile["settings"]["currency"], "USD");
+    assert_eq!(profile["connections"], 16);
+    assert_eq!(profile["limit"], 25);
+    assert!(profile["ends"].as_i64().unwrap() - now() > 394 * 86400);
+    assert_eq!(relay_limit(&w.state, &b.user_id).await.unwrap(), 8);
+    ok(
+        &w,
+        &root,
+        json!({"action":"refund","id":sale["id"],"note":"refund"}),
+    )
+    .await;
+    let me = get(&w, &a, "me").await;
+    let duration = me["profile"]["ends"].as_i64().unwrap() - now();
+    assert!(duration > 364 * 86400 && duration <= 365 * 86400);
+    assert_eq!(relay_limit(&w.state, &a.user_id).await.unwrap(), 16);
+    std::sync::Arc::make_mut(&mut w.state.config).relay_max_connections_per_user = 12;
+    assert_eq!(relay_limit(&w.state, &a.user_id).await.unwrap(), 12);
+    ok(
+        &w,
+        &root,
+        json!({"action":"refund","id":long["id"],"note":"undo grant"}),
+    )
+    .await;
+    assert_eq!(relay_limit(&w.state, &a.user_id).await.unwrap(), 8);
+    assert_eq!(get(&w, &a, "me").await["profile"]["limit"], 5);
 }
