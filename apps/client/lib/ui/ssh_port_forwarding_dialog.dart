@@ -659,9 +659,7 @@ Future<SshPortForwardProfile?> showSshPortForwardProfileEditor(
   SshPortForwardProfile? template,
 }) => showAppDialog<SshPortForwardProfile>(
   context: context,
-  motion: isIosPhone(context)
-      ? AppDialogMotion.sideSheet
-      : AppDialogMotion.center,
+  iosSheet: true,
   builder: (_) => SshPortForwardProfileEditor(
     existing: existing,
     template: template,
@@ -739,7 +737,7 @@ class _SshPortForwardProfileEditorState
         : widget.template != null
         ? context.l10n.r7ForwardDuplicateTitle
         : context.l10n.addForwardingProfile;
-    if (isIosPhone(context)) {
+    if (isIosWorkspace(context)) {
       return _iosSheet(title, bindLabel, destinationLabel);
     }
     return AlertDialog(
@@ -1095,7 +1093,7 @@ class _SshPortForwardProfileEditorState
 
   void _reportError(String message) {
     setState(() => _error = message);
-    if (isIosPhone(context)) {
+    if (isIosWorkspace(context)) {
       FocusScope.of(context).unfocus();
       final controller = PrimaryScrollController.maybeOf(context);
       if (controller != null && controller.hasClients) controller.jumpTo(0);

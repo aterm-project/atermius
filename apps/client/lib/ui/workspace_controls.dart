@@ -269,13 +269,11 @@ Future<void> showHostProperties(
   Map<String, String> extraRows = const {},
 }) => showAppDialog<void>(
   context: context,
-  motion: isIosPhone(context)
-      ? AppDialogMotion.sideSheet
-      : AppDialogMotion.center,
+  iosSheet: true,
   builder: (context) {
     final apple = isAppleContext(context);
     final palette = context.palette;
-    final ios = isIosPhone(context) ? IosColors.of(context) : null;
+    final ios = isIosWorkspace(context) ? IosColors.of(context) : null;
     void close() {
       AppleHaptics.selection(context);
       Navigator.pop(context);

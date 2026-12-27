@@ -236,7 +236,9 @@ void main() {
     (TargetPlatform.android, const Size(390, 844)),
     (TargetPlatform.iOS, const Size(1024, 768)),
   ]) {
-    testWidgets('$platform $size retains centered dialogs', (tester) async {
+    testWidgets('$platform $size uses the platform presentation', (
+      tester,
+    ) async {
       await _open(
         tester,
         (context) => Column(
@@ -255,13 +257,21 @@ void main() {
         platform: platform,
         size: size,
       );
+      void expectPresentation() {
+        if (platform == TargetPlatform.iOS) {
+          _expectSheet(tester);
+        } else {
+          expect(find.byType(AlertDialog), findsOneWidget);
+          expect(find.byType(IosSheetScaffold), findsNothing);
+        }
+      }
+
       await _tap(tester, find.text('Details'));
-      expect(find.byType(AlertDialog), findsOneWidget);
+      expectPresentation();
       expect(_key('host_properties_edit'), findsNothing);
       await _tap(tester, find.text('Close'));
       await _tap(tester, find.text('New'));
-      expect(find.byType(AlertDialog), findsOneWidget);
-      expect(find.byType(IosSheetScaffold), findsNothing);
+      expectPresentation();
     });
   }
 }

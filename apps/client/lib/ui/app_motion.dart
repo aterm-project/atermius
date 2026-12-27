@@ -13,7 +13,7 @@ import 'app_theme.dart';
 import 'apple_hig.dart' show isAppleStyled;
 import 'surfaces.dart';
 import 'dialog_frames.dart';
-import 'ios_native/ios_mode.dart' show IosNativeScope, isIosPhone;
+import 'ios_native/ios_mode.dart' show IosNativeScope, isIosPhone, isIosWorkspace;
 import 'ios_native/ios_tokens.dart' show IosColors;
 
 /// Shared motion language for Atermius.
@@ -424,11 +424,16 @@ Future<T?> showAppDialog<T>({
   bool fullscreenDialog = false,
   bool? requestFocus,
   AppDialogMotion motion = AppDialogMotion.center,
+  // Forms with an iOS layout at every width opt in even in a split workspace.
+  bool iosSheet = false,
 }) {
   final iosPhone = isIosPhone(context);
+  final useSheet = (iosSheet && isIosWorkspace(context)) ||
+      (iosPhone && motion == AppDialogMotion.sideSheet);
   Future<T?> push(NavigatorState navigator) => _pushAppDialog<T>(
     context: context,
     navigator: navigator,
+    useSheet: useSheet,
     builder: builder,
     barrierDismissible: barrierDismissible,
     barrierColor: barrierColor,
@@ -441,8 +446,8 @@ Future<T?> showAppDialog<T>({
     requestFocus: requestFocus,
     motion: motion,
   );
-  // iPhone keeps the platform's full-window sheets and alerts.
-  if (useRootNavigator == null && !iosPhone) {
+  // Native sheets and iPhone alerts belong to the whole window.
+  if (useRootNavigator == null && !iosPhone && !useSheet) {
     final placement = DialogFrames.placementOf(context, frameId: frameId);
     if (placement.now case final navigator?) return push(navigator);
     // A frame seen for the first time gets its host on the next frame.
@@ -470,6 +475,7 @@ Future<T?> showAppDialog<T>({
 Future<T?> _pushAppDialog<T>({
   required BuildContext context,
   required NavigatorState navigator,
+  required bool useSheet,
   required WidgetBuilder builder,
   required bool barrierDismissible,
   required Color? barrierColor,
@@ -491,7 +497,7 @@ Future<T?> _pushAppDialog<T>({
     return IosNativeScope(enabled: forcedIosScope, child: wrapped);
   }
 
-  if (iosPhone && motion == AppDialogMotion.sideSheet) {
+  if (useSheet) {
     return navigator.push<T>(
       CupertinoSheetRoute<T>(
         settings: routeSettings,
