@@ -67,7 +67,7 @@ void main(List<String> arguments) {
 }
 
 /// CDN cache rules can key by path while ignoring query parameters. Serve the
-/// executable entrypoints at build-specific paths while retaining the stable
+/// browser entrypoints at build-specific paths while retaining the stable
 /// filenames for clients preparing an update from an older build.
 void _versionBrowserEntrypoints(
   Directory root,
@@ -150,6 +150,17 @@ void _versionBrowserEntrypoints(
     indexHtml = indexHtml.replaceFirst(
       'src="startup-theme.js"',
       'src="$themeName"',
+    );
+  }
+  // Installed apps take their launch colors from the Web App Manifest.
+  // Keep it beside the original so relative icon and start URLs still resolve.
+  final appManifest = File('${root.path}/manifest.json');
+  if (appManifest.existsSync()) {
+    final appManifestName = 'manifest.$buildId.json';
+    appManifest.copySync('${root.path}/$appManifestName');
+    indexHtml = indexHtml.replaceFirst(
+      'href="manifest.json"',
+      'href="$appManifestName"',
     );
   }
   // A long-lived CDN entry for version.json can outlive many deployments.

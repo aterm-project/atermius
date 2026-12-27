@@ -282,7 +282,9 @@ class AppPalette extends ThemeExtension<AppPalette> {
 
   /// Solid fill of a control that is off (switch track, unfilled slider):
   /// 3:1 against every block depth and against the white thumb on it.
-  Color get controlOff => Color.lerp(muted, surface, isDark ? .3 : .08)!;
+  /// Round once so the animated switch and its track paint the same RGB.
+  Color get controlOff =>
+      Color(Color.lerp(muted, surface, isDark ? .3 : .08)!.toARGB32());
 
   // Surface-system fills (see surfaces.dart): areas are told apart by these,
   // never by an outline.
@@ -1091,7 +1093,7 @@ class _AppleSwitchThumbColor implements WidgetStateProperty<Color?> {
   Color resolve(Set<WidgetState> states) {
     final thumb = states.contains(WidgetState.selected)
         ? Colors.white
-        : (dark ? const Color(0xFFD5E2E0) : Colors.white);
+        : (dark ? const Color(0xFFF9FAFC) : Colors.white);
     return states.contains(WidgetState.disabled)
         ? thumb.withValues(alpha: 0.6)
         : thumb;

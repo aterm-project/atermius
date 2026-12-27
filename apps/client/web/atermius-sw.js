@@ -185,7 +185,7 @@ const preparing = new Map();
 // page uses immutable paths, only those copies belong in its offline build.
 function hasVersionedCopy(path, files, id) {
   if (path.startsWith('assets/')) return files['builds/' + id + '/' + path] === files[path];
-  if (!/^(?:(?:main\.dart|flutter_bootstrap|startup-theme|splash-loader)\.js|version\.json)$/.test(path)) {
+  if (!/^(?:(?:main\.dart|flutter_bootstrap|startup-theme|splash-loader)\.js|(?:version|manifest)\.json)$/.test(path)) {
     return false;
   }
   return Object.hasOwn(files, path.replace(/\.(js|json)$/, '.' + id + '.$1'));

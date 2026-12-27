@@ -139,6 +139,8 @@ void main() {
           expect(card, p.isDark ? lessThan(.05) : lessThan(.91));
           expect(_contrast(p.surface, p.background), greaterThan(1.12));
           expect(card, greaterThan(canvas));
+          final thumb = theme.switchTheme.thumbColor!.resolve({})!;
+          expect(_contrast(thumb, p.controlOff), greaterThanOrEqualTo(3));
           // A live session tints its host card, including behind the address.
           for (final fill in [p.surface, p.tinted(p.hostBlue)]) {
             expect(_contrast(p.text, fill), greaterThanOrEqualTo(7));

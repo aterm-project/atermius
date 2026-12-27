@@ -28,6 +28,8 @@ test('offline navigation uses the verified original page and immutable assets', 
   const html = '<script src="flutter_bootstrap.123.js"></script>';
   const files = {
     'index.html': digest(html),
+    'manifest.json': digest('theme'),
+    'manifest.123.json': digest('theme'),
     'main.dart.js': digest('main'),
     'main.dart.123.js': digest('main'),
     'flutter_bootstrap.js': digest('stable'),
@@ -49,6 +51,7 @@ test('offline navigation uses the verified original page and immutable assets', 
   assert.deepEqual(downloads.sort(), [
     'builds/123/assets/font', 'canvaskit/canvaskit.wasm',
     'canvaskit/chromium/canvaskit.js', 'flutter_bootstrap.123.js', 'main.dart.123.js',
+    'manifest.123.json',
   ]);
   await context.writeState({active: '123'});
   const page = await context.serve({}, {mode: 'navigate'}, 'hosts');
