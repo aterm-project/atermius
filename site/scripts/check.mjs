@@ -64,10 +64,34 @@ for (const hosted of [false, true]) {
         assert.ok(html.includes('/download/' + platform + '/"'), url + ' missing ' + platform);
       }
     }
+    if (hosted && ['index.html', 'zh/index.html', 'pricing/index.html', 'zh/pricing/index.html'].includes(file)) {
+      const pricing = file.endsWith('pricing/index.html');
+      const sections = [...html.matchAll(/<section\b[^>]*? id="([^"]+)"/g)].map((match) => match[1]);
+      const order = pricing
+        ? ['plans', 'estimate', 'compare', 'faq', 'start']
+        : ['workspace', 'features', 'mcp', 'solutions', 'plans', 'faq', 'start'];
+      assert.deepEqual(
+        sections.filter((key) => order.includes(key)),
+        order,
+        url + ' section order',
+      );
+    }
     if (hosted && ['index.html', 'zh/index.html'].includes(file)) {
-      for (const section of ['workspace', 'mcp']) {
-        assert.ok(html.includes('href="#' + section + '"'), url + ' missing demo link ' + section);
-      }
+      const shortcuts = one(/<nav class="hero-notes"[^>]*>([\s\S]*?)<\/nav>/g);
+      assert.deepEqual(
+        [...shortcuts.matchAll(/href="#([^"]+)"/g)].map((m) => m[1]),
+        ['workspace', 'mcp', 'solutions'],
+      );
+      const scenarios = one(/<nav aria-labelledby="solutions-heading"[^>]*>([\s\S]*?)<\/nav>/g);
+      const tiers = [...scenarios.matchAll(/<strong>([^<]+)<\/strong>/g)].map((m) => m[1]);
+      const tierOrder = ['Free', 'Basic', 'Pro', 'Business'];
+      assert.deepEqual([...new Set(tiers)], tierOrder, url + ' scenario coverage');
+      assert.deepEqual(
+        tiers,
+        [...tiers].sort((a, b) => tierOrder.indexOf(a) - tierOrder.indexOf(b)),
+        url,
+      );
+      assert.ok(html.includes('href="#plans"') && html.includes('pricing/#estimate"'));
       assert.equal([...html.matchAll(/class="route-scene"/g)].length, 3);
       const ids = [...html.matchAll(/ id="([^"]+)"/g)].map((match) => match[1]);
       assert.equal(new Set(ids).size, ids.length, url + ' duplicate identifiers');
