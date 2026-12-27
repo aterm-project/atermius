@@ -35,7 +35,16 @@ const faqs=[
  [tr('How do invitations work?','有推广链接还需要邀请码吗？'),tr('Campaign links track the source. You still need a valid registration invitation. A team seat requires an existing account and separate acceptance.','推广链接负责记录来源，注册仍需有效邀请。团队席位需要先有账户，再由成员单独接受。'),'partners/invitations'],
  [tr('How do I renew?','怎样续费？'),tr('Purchase another fixed term through the store. Same-tier renewals extend the current term. Node packs follow their own 30-day clock.','通过商店购买新的固定期限，同档续费会顺延。节点加购包独立计时 30 天。'),'plans/renewal']
 ];
-const featured=['features/vault-sync','features/headless','features/cloud-ssh','features/cloud-mcp','features/vm','features/team-seats'];
+// The tour covers saved logins and live sessions. Follow it with the services
+// behind them, then use the same plan order for examples and the price table.
+const featured = [
+  ['web-relay','globe'], ['headless','server'], ['node-checks','activity'],
+  ['cloud-mcp','cpu'], ['vm','box'], ['team-seats','users'],
+].map(([key,icon]) => ({topic:cloud.find(t=>t.slug==='features/'+key)!,icon}));
+const scenarios = plans.flatMap(plan => cloud
+  .filter(topic=>topic.slug.startsWith('solutions/') && topic.plan===plan.key)
+  .map(topic=>({topic,plan})));
+const PlanHeading = pricing ? 'h2' : 'h3';
 ---
 <CloudShell {lang} {base} {page} {assets} {title} {description} shot={pricing?'home':'split'}>
   {pricing?<section class="frame price-head" data-stage>
@@ -53,9 +62,10 @@ const featured=['features/vault-sync','features/headless','features/cloud-ssh','
           <a class="button button-secondary" href="/">{tr('Open workspace','打开工作区')}</a>
         </div>
         <a class="sky-free" data-hero-beat href={go('plans/free')}><Icon name="key" size={15}/> {tr('Free includes one personal Vault for SSH key sync.','Free 提供一个个人保险库，免费同步 SSH 密钥。')}</a>
-        <nav class="hero-notes" aria-label={tr('Workspace demos','工作区演示')} data-hero-beat>
+        <nav class="hero-notes" aria-label={tr('On this page','本页导航')} data-hero-beat>
           <a href="#workspace"><Icon name="monitor" size={15}/>{tr('Workspace tour','工作区导览')}</a>
           <a href="#mcp"><Icon name="play" size={14}/>{tr('MCP demo','MCP 演示')}</a>
+          <a href="#solutions"><Icon name="compass" size={15}/>{tr('Find a plan','场景选型')}</a>
         </nav>
       </div>
       <div class="route-console" data-hero-visual>
@@ -79,27 +89,58 @@ const featured=['features/vault-sync','features/headless','features/cloud-ssh','
       <span class="route-hint" aria-hidden="true"><Icon name="arrow-down" size={15}/>{tr('Scroll through connection paths','滚动查看连接场景')} <span data-route-counter></span></span>
     </div>
   </section>}
-  {!pricing&&<PlatformBand {lang} hosted />}
-  {!pricing&&<section class="frame section workspace-tour" id="workspace" aria-labelledby="workspace-heading">
-    <div class="section-heading" data-reveal>
-      <p class="section-label"><Icon name="monitor" size={17}/> {tr('Workspace tour','工作区导览')}</p>
-      <h2 id="workspace-heading">{tr('From a saved key to a shared terminal.','从一把密钥，到团队共用的终端。')}</h2>
-      <p>{tr('Follow one connection through the Atermius clients. Open any screenshot to inspect the workspace.','沿着一次远程连接，看看密钥、设备和终端如何配合。点击截图可以放大查看。')}</p>
-    </div>
-    <Story {lang} {base} {assets} hosted />
-  </section>}
-  {!pricing&&<section class="frame feature-shelf">
-    <div class="shelf-title" data-reveal><h2>{tr('From a single key to a team.','从一把密钥到一个团队。')}</h2><a class="text-link" href={go('features')}>{tr('All features','全部功能')} →</a></div>
-    <div class="topic-grid" data-stagger>{featured.map((slug,i)=>{
-      const a=cloud.find(a=>a.slug===slug)!;
-      return <a href={go(slug)}><div><Icon name={['key','server','terminal','cpu','box','users'][i]}/><small>{a.plan?.toUpperCase()}</small></div><h3>{text(a.title,lang)}</h3><p>{text(a.intro,lang)}</p><Icon name="arrow" size={19}/></a>;
-    })}</div>
-  </section>}
-  <section class="frame pricing" id="plans">
-    {!pricing&&<div class="shelf-title" data-reveal><h2>{tr('Choose your plan.','选择你的套餐。')}</h2><a class="text-link" href={go('pricing')}>{tr('Estimate my costs','估算我的费用')} →</a></div>}
+  {!pricing&&<>
+    <PlatformBand {lang} hosted />
+    <section class="frame section workspace-tour" id="workspace" aria-labelledby="workspace-heading">
+      <div class="section-heading" data-reveal>
+        <p class="section-label"><Icon name="monitor" size={17}/> {tr('Workspace tour','工作区导览')}</p>
+        <h2 id="workspace-heading">{tr('From a saved key to a shared terminal.','从一把密钥，到团队共用的终端。')}</h2>
+        <p>{tr('Follow one connection through the Atermius clients. Open any screenshot to inspect the workspace.','沿着一次远程连接，看看密钥、设备和终端如何配合。点击截图可以放大查看。')}</p>
+      </div>
+      <Story {lang} {base} {assets} hosted />
+    </section>
+
+    <section class="frame feature-shelf" id="features" aria-labelledby="features-heading">
+      <div class="shelf-title" data-reveal>
+        <h2 id="features-heading">{tr('Remote access, node checks and team controls','远程接入、节点巡检与团队管理')}</h2>
+        <a class="text-link" href={go('features')}>{tr('All features','全部功能')} →</a>
+      </div>
+      <div class="topic-grid" data-stagger>
+        {featured.map(({topic,icon})=><a href={go(topic.slug)}>
+          <div><Icon name={icon}/><small>{topic.plan?.toUpperCase()}</small></div>
+          <h3>{text(topic.title,lang)}</h3>
+          <p>{text(topic.intro,lang)}</p>
+          <Icon name="arrow" size={19}/>
+        </a>)}
+      </div>
+    </section>
+
+    <McpDemo {lang} hosted guide={go('compare/cloud-vs-local-mcp')} />
+
+    <section class="frame picks" id="solutions" aria-labelledby="solutions-heading">
+      <div data-reveal>
+        <h2 id="solutions-heading">{tr('Which plan fits your work?','按使用场景选套餐')}</h2>
+        <p>{tr('Each example shows the starting plan. Open it to check the setup and any extra nodes you may need.','每个场景都标出了起步套餐。点开查看配置步骤和需要额外加购的节点。')}</p>
+        <a class="text-link" href="#plans">{tr('Compare all four plans','对比四档套餐')} ↓</a>
+      </div>
+      <nav aria-labelledby="solutions-heading" data-stagger>
+        {scenarios.map(({topic,plan})=><a href={go(topic.slug)}>
+          <span>{text(topic.title,lang)}</span>
+          <strong>{plan.name}</strong>
+          <Icon name="arrow" size={17}/>
+        </a>)}
+      </nav>
+    </section>
+  </>}
+
+  <section class="frame pricing" id="plans" aria-label={titleFor('pricing',lang,true)}>
+    {!pricing&&<div class="shelf-title" data-reveal>
+      <h2>{tr('Plans and pricing','套餐与价格')}</h2>
+      <a class="text-link" href={go('pricing')+'#estimate'}>{tr('Estimate my 30-day cost','估算 30 天费用')} →</a>
+    </div>}
     <div class="price-grid" data-stagger>
       {plans.map((p,i)=><article class="price-box">
-        <p>{labels[i]}</p><h2>{p.name}</h2>
+        <p>{labels[i]}</p><PlanHeading>{p.name}</PlanHeading>
         <p class="cost"><strong>USD {p.price}</strong> / {tr('30 days','30 天')}</p>
         <p class="annual">{p.price?'USD '+p.price*10+' / '+tr('365 days','365 天'):tr('Personal plan','个人免费套餐')}</p>
         <ul role="list">{bullets[i].map(b=><li><Icon name="check" size={15}/>{b}</li>)}</ul>
@@ -120,16 +161,18 @@ const featured=['features/vault-sync','features/headless','features/cloud-ssh','
       <a class="text-link" href="/user/store">{tr('Open store','打开套餐商店')} →</a>
     </div>
   </section>}
-  {!pricing&&<McpDemo {lang} hosted guide={go('compare/cloud-vs-local-mcp')} />}
-  <section class="frame picks">
-    <h2 data-reveal>{pricing?tr('Compare your options','选型对比'):tr('Where do you need access?','你要连接哪里？')}</h2>
-    <nav data-stagger>{cloud.filter(t=>t.slug.startsWith(pricing?'compare/':'solutions/')).map(t=><a href={go(t.slug)}>{text(t.title,lang)}<Icon name="arrow" size={17}/></a>)}</nav>
-  </section>
-  <section class="frame faq">
+  {pricing&&<section class="frame picks" id="compare">
+    <h2 data-reveal>{tr('Compare your options','选型对比')}</h2>
+    <nav data-stagger>
+      {cloud.filter(t=>t.slug.startsWith('compare/')).map(t=><a href={go(t.slug)}>{text(t.title,lang)}<Icon name="arrow" size={17}/></a>)}
+    </nav>
+  </section>}
+
+  <section class="frame faq" id="faq">
     <h2 data-reveal>{tr('Common questions','常见问题')}</h2>
     <div data-stagger>{faqs.map(([q,a,slug])=><details><summary>{q}<Icon name="chevron" size={18}/></summary><p>{a}</p><a class="text-link" href={go(slug)}>{titleFor(slug,lang,true)} →</a></details>)}</div>
   </section>
-  <section class="frame closing" data-reveal><h2>{tr('Start with key sync.','先把密钥同步起来。')}</h2>
+  <section class="frame closing" id="start" data-reveal><h2>{tr('Start with key sync.','先把密钥同步起来。')}</h2>
     <div class="actions"><a class="button button-primary" href="/">{tr('Sign in or register','登录或注册')} <Icon name="arrow" size={16}/></a><a href={go('partners/invitations')}>{tr('How invitations work','如何使用邀请码')} →</a></div>
   </section>
 </CloudShell>
