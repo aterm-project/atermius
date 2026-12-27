@@ -136,7 +136,9 @@ function reveal(page: HTMLElement, initial: boolean, wide: boolean, context: gsa
 
   const items = [...page.querySelectorAll('[data-reveal], [data-stagger] > *, .tour-entry .screenshot')];
   if (!items.length) return;
-  gsap.set(items, { opacity: 0.46, y: wide ? 30 : 14 });
+  // scrollIntoView measures the current transform. Keep anchors stationary
+  // while their contents are entering so the header never covers a link target.
+  gsap.set(items, { opacity: 0.46, y: (_, item: Element) => item.id ? 0 : wide ? 30 : 14 });
   const play = context.add('revealBatch', (elements: Element[]) => {
     gsap.to(elements, {
       opacity: 1,

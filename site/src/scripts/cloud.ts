@@ -19,7 +19,7 @@ startSite((page, signal, media) => {
   // A sticky stage uses the native scroll position. Touch, short screens and
   // reduced-motion users keep the same three buttons without the extra distance.
   media.add(
-    '(min-width: 1041px) and (min-height: 740px) and (hover: hover) and (prefers-reduced-motion: no-preference) and (forced-colors: none)',
+    '(min-width: 1041px) and (min-height: 660px) and (hover: hover) and (prefers-reduced-motion: no-preference) and (forced-colors: none)',
     () => {
       const stage = sky.querySelector<HTMLElement>('.skyline')!;
       const header = page.querySelector<HTMLElement>('.header')!;
