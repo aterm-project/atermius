@@ -1,5 +1,5 @@
-// What RemoteAccessController needs from the app (design §21.4). The C2 edit
-// to app_controller.dart implements it as `_AppRemoteAccessHost`.
+// Remote access reads device and login state through this contract. The
+// workspace supplies the adapter in src/controller/terminal/remote_bindings.dart.
 
 import 'package:flutter/foundation.dart';
 

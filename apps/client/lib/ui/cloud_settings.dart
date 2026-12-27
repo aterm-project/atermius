@@ -55,7 +55,7 @@ import 'workspace_widgets.dart';
 class _WithOrganizations extends StatelessWidget {
   const _WithOrganizations({required this.service, required this.child});
 
-  final CloudAccessService service;
+  final CloudAccessService<AppController> service;
   final Widget child;
 
   @override

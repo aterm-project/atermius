@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../api/api_client.dart' show ApiException;
+import '../../app_controller.dart';
 import '../../cloud/cloud_access_crypto.dart';
 import '../../cloud/cloud_access_service.dart';
 import '../../cloud/pending_cloud_link.dart';
@@ -38,7 +39,7 @@ String? parseOrgJoinToken(String input) {
 /// An entry with a known organization opens its management dialog directly.
 Future<void> showOrganizationsDialog(
   BuildContext context, {
-  required CloudAccessService service,
+  required CloudAccessService<AppController> service,
   String? orgId,
 }) => showAppDialog<void>(
   context: context,
@@ -82,7 +83,7 @@ class OrganizationsPage extends StatefulWidget {
     this.initialJoinToken,
     super.key,
   });
-  final CloudAccessService service;
+  final CloudAccessService<AppController> service;
   final String? initialJoinToken;
 
   @override
@@ -98,7 +99,7 @@ class _OrganizationsPageState extends State<OrganizationsPage> {
   final join = TextEditingController();
   Map<String, dynamic>? inspected;
 
-  CloudAccessService get service => widget.service;
+  CloudAccessService<AppController> get service => widget.service;
 
   @override
   void initState() {
@@ -476,7 +477,7 @@ class OrganizationDetailPage extends StatefulWidget {
     required this.orgId,
     super.key,
   });
-  final CloudAccessService service;
+  final CloudAccessService<AppController> service;
   final String orgId;
 
   @override
@@ -493,7 +494,7 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
   int generation = 0;
   bool creatingTeam = false;
 
-  CloudAccessService get service => widget.service;
+  CloudAccessService<AppController> get service => widget.service;
   bool get manager => org?['role'] == 'owner' || org?['role'] == 'admin';
 
   @override
@@ -1202,7 +1203,7 @@ class _OrganizationDetailPageState extends State<OrganizationDetailPage> {
 /// Account-page entry point (narrow hook).
 class CloudAccessAccountCard extends StatelessWidget {
   const CloudAccessAccountCard({required this.service, super.key});
-  final CloudAccessService service;
+  final CloudAccessService<AppController> service;
 
   @override
   Widget build(BuildContext context) {

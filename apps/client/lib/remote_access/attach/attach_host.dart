@@ -1,6 +1,6 @@
 // What the target-side terminal handlers (attach.terminal, spawn.console,
-// list.serial_ports, session.end) need from the app. AppController provides
-// it through a private adapter (app_controller.dart); tests use fakes.
+// list.serial_ports, session.end) need from the app. The adapters in
+// app_adapters.dart take only the tab and console actions used here.
 import 'package:flutter/foundation.dart';
 
 import '../../console/local_console_contract.dart';

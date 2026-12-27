@@ -1,11 +1,10 @@
 // User-side Credential visibility v1: status, automatic escrow deposits and
 // the one-time mode acknowledgement.
 //
-// The service observes the AppController instead of being called from its
-// internals: any change of the signed-in scope, of the Vault descriptor list
-// (new Vault, accepted share, key rotation) or of the /me policy schedules a
-// status refresh; a completed sync retries while escrow is pending or the
-// last attempt failed. When the status reports a different number of
+// Changes to the signed-in scope, Vault descriptors (new Vault, accepted
+// share, key rotation) or /me policy schedule a status refresh. A completed
+// sync retries while escrow is pending or the last attempt failed.
+// When the status reports a different number of
 // administrator-visible Vaults than the cached descriptors show, the Vault
 // flags are refreshed from `GET /vaults`, so badges follow mode and membership
 // changes made elsewhere. Every network step is best effort and never blocks
@@ -17,7 +16,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../api/api_client.dart';
-import '../app_controller.dart';
+import '../controller/credential_workspace.dart';
 import 'credential_escrow_crypto.dart';
 import 'credential_visibility_ack_store.dart';
 import 'credential_visibility_api.dart';
@@ -28,18 +27,19 @@ final _services = Expando<CredentialVisibilityService>(
 );
 
 /// The single service observing [app]. Created on first use.
-CredentialVisibilityService credentialVisibilityFor(AppController app) =>
-    _services[app] ??= CredentialVisibilityService(app);
+CredentialVisibilityService credentialVisibilityFor(
+  CredentialVisibilityWorkspace app,
+) => _services[app] ??= CredentialVisibilityService(app);
 
 /// Replaces the service bound to [app] (tests inject fakes and stores).
 @visibleForTesting
 void debugInstallCredentialVisibilityService(
-  AppController app,
+  CredentialVisibilityWorkspace app,
   CredentialVisibilityService service,
 ) => _services[app] = service;
 
 /// True when the connected server supports credential visibility.
-bool credentialVisibilitySupported(AppController app) =>
+bool credentialVisibilitySupported(CredentialAccountScope app) =>
     app.instance?.capabilities.contains(credentialVisibilityCapability) ??
     false;
 
@@ -71,14 +71,14 @@ class CredentialVisibilityService extends ChangeNotifier {
     _onAppChanged();
   }
 
-  final AppController app;
+  final CredentialVisibilityWorkspace app;
   final CredentialVisibilityAckStore ackStore;
 
   /// A completed sync refreshes an otherwise healthy status after this age.
   final Duration statusMaxAge;
   final DateTime Function() _clock;
 
-  /// Test seam replacing [AppController.copyVaultKeyForCredentialEscrow].
+  /// Tests can override the workspace's per-epoch Vault key lookup.
   @visibleForTesting
   final Uint8List? Function(String vaultId, int keyEpoch)? vaultKeyLookup;
 

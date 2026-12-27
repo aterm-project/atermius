@@ -14,7 +14,21 @@
 
 ## Controller responsibilities / 控制器职责
 
-[AppController](../apps/client/lib/app_controller.dart) owns the active workspace and wires the services below. It keeps the public entry points used by widgets, MCP and platform integrations. New service code takes the specific dependencies it needs. Its callbacks report results to the caller that owns the workspace.
+[AppController](../apps/client/lib/app_controller.dart) constructs one workspace per window, installs listeners and drains outstanding work on close. Feature mixins keep existing widget calls and overrides working. The [workspace context](../apps/client/lib/src/controller/workspace_context.dart) provides shared state and lifetime checks. [Constructor dependencies](../apps/client/lib/src/controller/workspace_dependencies.dart) stay separate from mutable feature state.
+
+修改某个功能时，先找下表中的模块。业务规则和可独立测试的处理流程放进对应的服务。需要更新窗口状态时，由内部控制器在等待结束后复查发起操作的账号、Vault 或标签页，再发布结果。只有应用入口和界面层直接引用 AppController。
+
+| Feature / 功能 | Workspace state and actions / 状态与动作 | Independent services / 独立服务 |
+| --- | --- | --- |
+| Sign-in and offline access / 登录与离线访问 | [Session](../apps/client/lib/src/controller/session/) · [Account](../apps/client/lib/src/controller/account/) | [Remembered session](../apps/client/lib/auth/remembered_session.dart) · [MFA](../apps/client/lib/auth/account_mfa_settings.dart) · [Cached view and revocation](../apps/client/lib/cloud/offline_workspace.dart) |
+| Devices and Vaults / 设备与 Vault | [Devices](../apps/client/lib/src/controller/devices/) · [Vault](../apps/client/lib/src/controller/vault/) | [CLI device approval](../apps/client/lib/devices/cli_device_approval.dart) · [Verified catalog](../apps/client/lib/vault/verified_catalog.dart) |
+| Records and sync / 记录与同步 | [Records](../apps/client/lib/src/controller/records/) · [Sync](../apps/client/lib/src/controller/sync/) | [Projection](../apps/client/lib/records/record_projection.dart) · [Sync cycle](../apps/client/lib/sync/sync_cycle.dart) |
+| Terminal and connection source / 终端与连接来源 | [Terminal](../apps/client/lib/src/controller/terminal/) | [Dispatch](../apps/client/lib/remote_access/egress/source_dispatch.dart) · [SSH attempt](../apps/client/lib/ssh/ssh_tab_attempt.dart) · [Remote attachments](../apps/client/lib/remote_access/attach/app_adapters.dart) |
+| Layout and preferences / 布局与偏好 | [Layout](../apps/client/lib/src/controller/layout/) · [Navigation](../apps/client/lib/src/controller/workspace_navigation.dart) | [Preference writes](../apps/client/lib/workspace/preference_writes.dart) · [Wallpaper](../apps/client/lib/workspace/workspace_wallpaper.dart) |
+
+Use the smallest [consumer interface](../apps/client/lib/controller/) that supports the caller. For example, [MCP](../apps/client/lib/controller/terminal_workspace.dart) receives an opaque policy scope and terminal actions. [Page history](../apps/client/lib/controller/navigation_workspace.dart) needs only navigation and change notifications. Keep internal controller imports in the composition root and its [private implementation](../apps/client/lib/src/controller/).
+
+会话与当前选择的生命周期不同。归档写库成功后，即使用户已切换到另一个 Vault，也要把密钥合并到原 Vault 仍有效的密钥表，并恢复同一登录的自动同步。只有仍处于原选择时才刷新当前页面。锁定、退出和关闭窗口会终止旧操作发布结果的权限。
 
 | Area / 模块 | Owner / 入口 | What to preserve / 回归重点 |
 | --- | --- | --- |
@@ -28,7 +42,7 @@
 | Editing / 编辑 | [Three-way merge](../apps/client/lib/cloud/host_editor_merge.dart) · [References](../apps/client/lib/domain/host_references.dart) · [Credential selection](../apps/client/lib/domain/host_credential.dart) | Validate against the current revision. 明确选择的凭据丢失时不能擅自改用上级分组凭据。 |
 | Remote sessions / 远程会话 | [Runtime](../apps/client/lib/remote_access/attach/attachment_runtime.dart) · [Viewer](../apps/client/lib/remote_access/attach/session_viewer.dart) · [Requester](../apps/client/lib/remote_access/attach/host_requester.dart) · [Terminal tab](../apps/client/lib/terminal/terminal_tab_session.dart) | The target owns the live transport. 离开观看、结束会话和关闭目标主机标签是不同操作。 |
 
-[Cloud workspace](../apps/client/lib/ui/cloud_workspace/) and [local profile](../apps/client/lib/ui/local_profile/) hold page and dialog implementations. Keep navigation and window ownership in the shell. The [dependency test](../apps/client/test/workspace_dependencies_test.dart) checks the direction of imports and exports. 组件接收动作回调，避免反向引用外壳。远程会话中需要访问控制器私有状态的适配器留在 [app_adapters.dart](../apps/client/lib/remote_access/attach/app_adapters.dart)。
+[Cloud workspace](../apps/client/lib/ui/cloud_workspace/) and [local profile](../apps/client/lib/ui/local_profile/) hold page and dialog implementations. Keep navigation and window ownership in the shell. The [dependency test](../apps/client/test/workspace_dependencies_test.dart) checks imports, exports, feature reachability and the dependency paths from the controller to the UI. 组件接收动作回调，避免反向引用外壳。控制器使用独立的 Dart 库。入口限制为 500 行，内部每个模块限制为 650 行。添加新功能时，按职责选择模块并补充[模块测试](../apps/client/test/controller_modules/)。
 
 ## Vault, transport and workspace services / Vault、连接与工作区服务
 

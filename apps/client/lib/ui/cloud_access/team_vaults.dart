@@ -109,7 +109,7 @@ class _PutInVaultPanel extends StatefulWidget {
 
 class _PutInVaultPanelState extends State<_PutInVaultPanel> {
   AppController get _app => widget.app;
-  late final CloudAccessService service = CloudAccessService(widget.app);
+  late final service = CloudAccessService(widget.app);
   late final HostSharePlan plan = service.planShare(widget.hosts);
   late final List<HostRecord> pinned = service.movePinnedBy(widget.hosts);
   late final String sourceName = widget.app.currentVaultName;
@@ -422,7 +422,7 @@ class _PutInVaultPanelState extends State<_PutInVaultPanel> {
 /// Vault ID, or null when nothing was created.
 Future<String?> showCreateTeamVaultDialog(
   BuildContext context, {
-  required CloudAccessService service,
+  required CloudAccessService<AppController> service,
   String? orgId,
 }) => showAppDialog<String>(
   context: context,
@@ -440,7 +440,7 @@ Future<String?> showCreateTeamVaultDialog(
 
 class _CreateTeamVaultPanel extends StatefulWidget {
   const _CreateTeamVaultPanel({required this.service, this.orgId});
-  final CloudAccessService service;
+  final CloudAccessService<AppController> service;
   final String? orgId;
 
   @override
@@ -459,7 +459,7 @@ class _CreateTeamVaultPanelState extends State<_CreateTeamVaultPanel> {
   String? error;
   String? createdId;
 
-  CloudAccessService get service => widget.service;
+  CloudAccessService<AppController> get service => widget.service;
   AppController get _app => widget.service.app;
 
   @override
@@ -764,7 +764,7 @@ class _CreateTeamVaultPanelState extends State<_CreateTeamVaultPanel> {
 /// Access (grants and key delivery) of one Vault in a dialog.
 Future<void> showVaultAccessDialog(
   BuildContext context, {
-  required CloudAccessService service,
+  required CloudAccessService<AppController> service,
   required String vaultId,
 }) => showAppDialog<void>(
   context: context,
@@ -838,7 +838,7 @@ class OrganizationTeamVaultsSection extends StatelessWidget {
     this.onOpened,
     super.key,
   });
-  final CloudAccessService service;
+  final CloudAccessService<AppController> service;
   final String orgId;
   final bool manager;
   final List<Map> attached;

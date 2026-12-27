@@ -53,7 +53,7 @@ class CloudShareHostPanel extends StatefulWidget {
 }
 
 class _CloudShareHostPanelState extends State<CloudShareHostPanel> {
-  late final CloudAccessService service = CloudAccessService(widget.app);
+  late final service = CloudAccessService(widget.app);
   _ShareTab tab = _ShareTab.links;
 
   @override
@@ -1071,7 +1071,7 @@ String _eventLabel(AppLocalizations l10n, Map event) {
 
 class _MembersTab extends StatefulWidget {
   const _MembersTab({required this.service, required this.host});
-  final CloudAccessService service;
+  final CloudAccessService<AppController> service;
   final HostRecord host;
 
   @override
@@ -1232,7 +1232,7 @@ class VaultGrantsPanel extends StatefulWidget {
     required this.vaultId,
     super.key,
   });
-  final CloudAccessService service;
+  final CloudAccessService<AppController> service;
   final String vaultId;
 
   @override
@@ -1247,7 +1247,7 @@ class _VaultGrantsPanelState extends State<VaultGrantsPanel> {
   String? error;
   bool busy = false;
 
-  CloudAccessService get service => widget.service;
+  CloudAccessService<AppController> get service => widget.service;
 
   VaultDescriptor? get _vault => service.app.vaults
       .where((vault) => vault.id == widget.vaultId)

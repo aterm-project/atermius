@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
-import '../app_controller.dart';
+import '../controller/navigation_workspace.dart';
+import '../controller/workspace_types.dart';
 import 'page_address_stub.dart'
     if (dart.library.js_interop) 'page_address_web.dart'
     as platform;
@@ -175,7 +176,7 @@ class PageAddressBinding {
     this.hasFileTabs,
   });
 
-  final AppController app;
+  final NavigationWorkspace app;
   final PageAddressBar bar;
   final ValueListenable<String?>? adminSection;
   final bool Function(String section)? openAdminSection;
@@ -237,7 +238,7 @@ class PageAddressBinding {
   PageLocation? _landing(String path) {
     final location = locationForPath(path);
     if (location?.page != WorkspacePage.terminal ||
-        app.visibleTerminalTabs.any((tab) => !tab.closed) ||
+        app.hasVisibleTerminal ||
         app.activeSavedWorkspaceId != null ||
         (hasFileTabs?.call() ?? false)) {
       return location;

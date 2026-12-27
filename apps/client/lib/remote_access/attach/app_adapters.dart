@@ -1,207 +1,44 @@
-part of '../../app_controller.dart';
+import 'dart:async';
 
-/// The only workspace access needed by a target-side saved-host session.
-class _AppRemoteHostWorkspace implements RemoteHostWorkspace {
-  _AppRemoteHostWorkspace(this._app);
+import 'package:flutter/foundation.dart';
 
-  final AppController _app;
+import '../../console/local_console.dart';
+import '../../desktop/desktop_session.dart';
+import '../../domain/models.dart';
+import '../../terminal/mirrored_terminal.dart';
+import '../../terminal/terminal_tab_session.dart';
+import '../contracts.dart';
+import 'attach_host.dart';
+import 'desktop_attach_handler.dart';
+import 'remote_tab_binding.dart';
 
-  @override
-  Listenable get changes => _app;
-
-  @override
-  bool get available =>
-      !_app._controllerDisposed &&
-      !_app.workspaceLocked &&
-      _app.stage == ClientStage.workspace;
-
-  @override
-  String? get vaultId => _app.activeVault?.id;
-
-  @override
-  HostRecord? savedHostView(String hostId, HostProtocol protocol) =>
-      _app.savedHostView(hostId, protocol);
-
-  @override
-  Future<void> pullChanges() =>
-      _app.synchronize(background: true, suppressSuccessNotice: true);
-
-  @override
-  TerminalTabSession? tab(String id) => _app._terminalTabs[id];
-
-  @override
-  bool isOpen(TerminalTabSession tab) => _app._isTerminalTabOpen(tab);
-
-  @override
-  Future<void> openLocal(
-    HostRecord host, {
-    required ValueChanged<String> onTabOpened,
-  }) => _app._openHostBySource(
-    host,
-    onTabOpened: onTabOpened,
-    userStarted: false,
-    activate: false,
-    sourceOverride: HostConnectionSource.local,
-    remoteSpawn: false,
-  );
-
-  @override
-  void hostOpened(String tabId, String deviceId, String hostName) => _app
-      .onRemoteHostOpened
-      ?.call(tabId, _app._remoteDeviceName(deviceId), hostName);
-
-  @override
-  Future<void> retry(String tabId) => _app.retryTerminalConnect(tabId);
-
-  @override
-  RemoteUserInfoPrompt? get askSshUserInfoInTab => _app.askSshUserInfoInTab;
-}
-
-/// RemoteAccessHost over this AppController (design §21.4).
-class _AppRemoteAccessHost implements RemoteAccessHost {
-  _AppRemoteAccessHost(this._app) {
-    unawaited(
-      deviceActivityPayload()
-          .then((payload) {
-            final name = payload['device_name'];
-            if (name is String && name.isNotEmpty) _defaultName = name;
-          })
-          .catchError((Object _) {}),
-    );
-  }
-
-  final AppController _app;
-  String? _defaultName;
-
-  @override
-  ApiClient? get api => _app.api;
-
-  @override
-  String? get accountId => _app.session?.accountId;
-
-  @override
-  String? get deviceId => _app.session?.deviceId;
-
-  @override
-  String? get serverSpaceId => _app.instance?.serverSpaceId;
-
-  /// The live identity: it is disposed and cleared after
-  /// RemoteAccessController.suspend has signed its `locked: true` advert.
-  @override
-  DeviceIdentity? get deviceIdentity => _app.identity;
-
-  @override
-  Set<String> get serverCapabilities =>
-      _app.instance?.capabilities.toSet() ?? const <String>{};
-
-  @override
-  bool get accountWorkspace => _app.session != null && _app.api != null;
-
-  @override
-  Listenable get workspaceUnlocked => _app;
-
-  @override
-  bool get unlocked =>
-      !_app.workspaceLocked &&
-      _app.identity != null &&
-      _app.stage == ClientStage.workspace;
-
-  @override
-  Future<String?> storagePath() async {
-    final override = _app.remoteAccessStoragePathForTesting;
-    if (override != null) return override();
-    if (kIsWeb) return null;
-    try {
-      return (await getApplicationSupportDirectory()).path;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  @override
-  Future<List<Map<String, dynamic>>> accountDevices() async {
-    final client = _app.api;
-    if (client == null) return const [];
-    return client.devices();
-  }
-
-  @override
-  Future<bool> verifyAccountPasswordLocally(String password) =>
-      _app.verifyAccountPasswordLocally(password);
-
-  @override
-  Future<Uint8List?> sessionLabelKey() async {
-    final key = _app._accountKey;
-    final account = _app.session?.accountId;
-    if (key == null || account == null || _app.workspaceLocked) return null;
-    return remoteSessionLabelKey(key, account);
-  }
-
-  @override
-  String? savedHostLabel({
-    required String address,
-    int? port,
-    String? protocol,
-  }) => remoteSavedHostLabel(
-    _app.hosts,
-    address: address,
-    port: port,
-    protocol: protocol,
-  );
-
-  @override
-  Future<String?> readDeviceSecret(String name) =>
-      _app.secureStore.readDeviceSecret(name);
-
-  @override
-  Future<void> writeDeviceSecret(String name, String value) =>
-      _app.secureStore.writeDeviceSecret(name, value);
-
-  @override
-  String defaultDeviceName() => _defaultName ?? platform;
-
-  @override
-  String get platform {
-    if (kIsWeb) return 'web';
-    return switch (defaultTargetPlatform) {
-      TargetPlatform.android => 'android',
-      TargetPlatform.iOS => 'ios',
-      TargetPlatform.macOS => 'macos',
-      TargetPlatform.windows => 'windows',
-      TargetPlatform.linux || TargetPlatform.fuchsia => 'linux',
-    };
-  }
-
-  @override
-  void showNotice(String text, {bool error = false}) =>
-      _app._showRemoteAccessNotice(text, error: error);
-
-  @override
-  Future<void> refreshSession() async {
-    await _app._refreshSessionForSyncHint();
-  }
-
-  @override
-  Future<String?> askRemotePin(String? tabId, RemotePinRequest request) {
-    final prompt = _app.askRemotePin;
-    // No prompt installed: null cancels, which fails with PIN_CANCELLED.
-    if (prompt == null) return Future.value();
-    return prompt(tabId, request);
-  }
-
-  @override
-  Future<bool?> askRemoteAllow(RemoteAllowRequest request) async {
-    final prompt = _app.askRemoteAllow;
-    if (prompt == null) return null;
-    return prompt(request);
-  }
+/// Local screen and input capabilities for the target side of an attachment.
+abstract interface class AttachmentTabs implements Listenable {
+  TerminalTabSession? terminalTabFor(String? id);
+  bool get workspaceLocked;
+  bool get hasConsoleOpener;
+  bool get hasSerialProvider;
+  String? get visibleTerminalId;
+  bool terminalTabShown(TerminalTabSession tab);
+  Future<List<RemoteSerialPort>> localSerialPortsForRemote();
+  Future<bool> serialPortUsable(String path);
+  Future<String?> openRemoteSpawnedConsole({
+    String? serialPort,
+    int baudRate = 115200,
+    required String spawnedBy,
+  });
+  Future<void> closeTerminalTab(String id);
+  void sendTerminalInputFor(String? id, String input);
+  void followViewerSize(TerminalTabSession tab, int columns, int rows);
+  void endViewerSize(TerminalTabSession tab);
+  void notifyListenersIfAlive();
 }
 
 /// Remote attach's view of this controller's terminal tabs (C4, target side).
-class _AppRemoteAttachHost implements RemoteAttachHost {
-  _AppRemoteAttachHost(this._app);
+class TerminalAttachmentHost implements RemoteAttachHost {
+  TerminalAttachmentHost(this._app);
 
-  final AppController _app;
+  final AttachmentTabs _app;
 
   @override
   void addListener(VoidCallback listener) => _app.addListener(listener);
@@ -211,28 +48,24 @@ class _AppRemoteAttachHost implements RemoteAttachHost {
 
   @override
   RemoteAttachableTerminal? terminal(String sessionId) {
-    final tab = _app._terminalTabs[sessionId];
+    final tab = _app.terminalTabFor(sessionId);
     if (tab == null || tab.closed) return null;
     return _AppAttachableTerminal(_app, tab);
   }
 
   @override
-  bool get shellSupported =>
-      _app.localConsoleOpenerForTesting != null || localConsoleSupported;
+  bool get shellSupported => _app.hasConsoleOpener || localConsoleSupported;
 
   @override
   bool get serialSupported =>
-      _app.localConsoleOpenerForTesting != null ||
-      _app.remoteSerialAccessForTesting != null ||
-      serialConsoleSupported;
+      _app.hasConsoleOpener || _app.hasSerialProvider || serialConsoleSupported;
 
   @override
   Future<List<RemoteSerialPort>> serialPorts() =>
-      _app._localSerialPortsForRemote();
+      _app.localSerialPortsForRemote();
 
   @override
-  Future<bool> serialDeviceUsable(String path) =>
-      _app._remoteSerialAccess.usable(path);
+  Future<bool> serialDeviceUsable(String path) => _app.serialPortUsable(path);
 
   @override
   Future<String> openSpawnedConsole(RemoteSpawnRequest request) async {
@@ -256,16 +89,15 @@ class _AppRemoteAttachHost implements RemoteAttachHost {
       _app.closeTerminalTab(sessionId);
 
   @override
-  String? get focusedSessionId =>
-      _app.page == WorkspacePage.terminal ? _app._activeTerminalTabId : null;
+  String? get focusedSessionId => _app.visibleTerminalId;
 }
 
 /// Remote desktop attach's view of this controller's desktop tabs (C5,
 /// target side).
-class _AppRemoteDesktopHost implements RemoteDesktopAttachHost {
-  _AppRemoteDesktopHost(this._app);
+class DesktopAttachmentHost implements RemoteDesktopAttachHost {
+  DesktopAttachmentHost(this._app);
 
-  final AppController _app;
+  final AttachmentTabs _app;
 
   @override
   void addListener(VoidCallback listener) => _app.addListener(listener);
@@ -275,7 +107,7 @@ class _AppRemoteDesktopHost implements RemoteDesktopAttachHost {
 
   @override
   RemoteAttachableDesktop? desktop(String sessionId) {
-    final tab = _app._terminalTabs[sessionId];
+    final tab = _app.terminalTabFor(sessionId);
     final desktop = tab?.desktop;
     if (tab == null || tab.closed || desktop == null) return null;
     return _AppAttachableDesktop(_app, tab, desktop);
@@ -285,7 +117,7 @@ class _AppRemoteDesktopHost implements RemoteDesktopAttachHost {
 class _AppAttachableDesktop implements RemoteAttachableDesktop {
   _AppAttachableDesktop(this._app, this._tab, this.session);
 
-  final AppController _app;
+  final AttachmentTabs _app;
   final TerminalTabSession _tab;
   @override
   final DesktopSession session;
@@ -294,7 +126,7 @@ class _AppAttachableDesktop implements RemoteAttachableDesktop {
   String get sessionId => _tab.id;
 
   @override
-  RemoteSessionProtocol get protocol => _remoteProtocolOf(_tab);
+  RemoteSessionProtocol get protocol => attachmentProtocolOf(_tab);
 
   /// Only a session whose engine this process drives: never a moved
   /// window's mirror, a view of another device or a guacd path.
@@ -308,11 +140,11 @@ class _AppAttachableDesktop implements RemoteAttachableDesktop {
       session.directEngineActive;
 
   @override
-  bool get visible => _app._terminalTabShown(_tab);
+  bool get visible => _app.terminalTabShown(_tab);
 }
 
 /// The protocol a terminal tab reports (protocol §8).
-RemoteSessionProtocol _remoteProtocolOf(TerminalTabSession tab) {
+RemoteSessionProtocol attachmentProtocolOf(TerminalTabSession tab) {
   if (tab.consoleSerialPort != null) return RemoteSessionProtocol.serial;
   if (tab.consoleShell != null) return RemoteSessionProtocol.console;
   if (tab.desktop != null || tab.host?.protocol == HostProtocol.rdp) {
@@ -333,14 +165,14 @@ RemoteSessionProtocol _remoteProtocolOf(TerminalTabSession tab) {
 class _AppAttachableTerminal implements RemoteAttachableTerminal {
   _AppAttachableTerminal(this._app, this._tab);
 
-  final AppController _app;
+  final AttachmentTabs _app;
   final TerminalTabSession _tab;
 
   @override
   String get sessionId => _tab.id;
 
   @override
-  RemoteSessionProtocol get protocol => _remoteProtocolOf(_tab);
+  RemoteSessionProtocol get protocol => attachmentProtocolOf(_tab);
 
   @override
   MirroredTerminal get terminal => _tab.terminal;
@@ -369,7 +201,7 @@ class _AppAttachableTerminal implements RemoteAttachableTerminal {
   }
 
   @override
-  bool get visible => _app._terminalTabShown(_tab);
+  bool get visible => _app.terminalTabShown(_tab);
 
   @override
   Future<int>? get exited {
@@ -400,122 +232,14 @@ class _AppAttachableTerminal implements RemoteAttachableTerminal {
   @override
   void followViewer(int columns, int rows) {
     if (_tab.closed || _app.workspaceLocked) return;
-    _app._followViewerSize(_tab, columns, rows);
-    _app._notifyListenersIfAlive();
+    _app.followViewerSize(_tab, columns, rows);
+    _app.notifyListenersIfAlive();
   }
 
   @override
   void endFollowViewer() {
     if (!_tab.viewerOwnsSize) return;
-    _app._endViewerSize(_tab);
-    _app._notifyListenersIfAlive();
-  }
-}
-
-/// The session reporter's view of this controller (C4, design §7.4).
-class _AppSessionReporterHost implements RemoteSessionReporterHost {
-  _AppSessionReporterHost(this._app);
-
-  final AppController _app;
-  Uint8List? _accountKey;
-  String? _accountId;
-  Uint8List? _labelKey;
-
-  @override
-  void addListener(VoidCallback listener) => _app.addListener(listener);
-
-  @override
-  void removeListener(VoidCallback listener) => _app.removeListener(listener);
-
-  @override
-  bool get reporting =>
-      !_app._controllerDisposed &&
-      _app.session != null &&
-      _app.api != null &&
-      _app.remoteAccess.sessionSyncEnabled;
-
-  @override
-  String? get deviceId => _app.session?.deviceId;
-
-  @override
-  Sodium get sodium => _app.sodium;
-
-  @override
-  Uint8List? get labelKey {
-    final key = _app._accountKey;
-    final account = _app.session?.accountId;
-    if (key == null || account == null || _app.workspaceLocked) return null;
-    if (!identical(key, _accountKey) || account != _accountId) {
-      try {
-        _labelKey = remoteSessionLabelKey(key, account);
-      } catch (_) {
-        _labelKey = null;
-      }
-      _accountKey = key;
-      _accountId = account;
-    }
-    return _labelKey;
-  }
-
-  @override
-  Iterable<RemoteReportedTab> get tabs sync* {
-    final app = _app;
-    for (final id in app._terminalTabOrder) {
-      final tab = app._terminalTabs[id];
-      if (tab == null || tab.closed) continue;
-      final host = tab.host;
-      final protocol = _remoteProtocolOf(tab);
-      final console =
-          protocol == RemoteSessionProtocol.console ||
-          protocol == RemoteSessionProtocol.serial;
-      final saved =
-          !console && host != null && app.hosts.any((h) => h.id == host.id);
-      final interrupted = tab.recovery?.interrupted ?? false;
-      final state = switch (tab.state) {
-        'connected' => RemoteSessionState.connected,
-        'connecting' =>
-          interrupted
-              ? RemoteSessionState.reconnecting
-              : RemoteSessionState.connecting,
-        _ =>
-          interrupted && (tab.recovery?.automaticEnabled ?? false)
-              ? RemoteSessionState.reconnecting
-              : RemoteSessionState.disconnected,
-      };
-      final String label;
-      if (protocol == RemoteSessionProtocol.serial) {
-        label = '${tab.consoleSerialPort} · ${tab.consoleBaudRate ?? ''}';
-      } else if (console || saved || host == null) {
-        label = host?.name ?? '';
-      } else {
-        final user = host.username.isEmpty ? '' : '${host.username}@';
-        label = '$user${host.endpoint}';
-      }
-      final desktop = tab.desktop;
-      yield RemoteReportedTab(
-        sessionId: tab.id,
-        protocol: protocol,
-        kind: console
-            ? RemoteSessionKind.console
-            : saved
-            ? RemoteSessionKind.host
-            : RemoteSessionKind.quick,
-        state: state,
-        label: label,
-        serverSync: tab.cloudSsh != null || tab.cloudSession != null,
-        moved: tab.isMoved,
-        remoteView: tab.remote != null,
-        ownsTransport: desktop != null
-            ? !tab.isMoved
-            : tab.connection != null ||
-                  tab.telnet != null ||
-                  tab.console != null,
-        desktopSession: desktop,
-        vaultId: saved
-            ? (tab.shellHistoryVaultId ?? app.activeVault?.id)
-            : null,
-        hostId: saved ? host.id : null,
-      );
-    }
+    _app.endViewerSize(_tab);
+    _app.notifyListenersIfAlive();
   }
 }

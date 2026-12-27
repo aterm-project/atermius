@@ -276,7 +276,7 @@ class Party {
   Party(this.app, this.client, this.service);
   final AppController app;
   final RecordingClient client;
-  final CloudAccessService service;
+  final CloudAccessService<AppController> service;
 }
 
 Future<void> idle(AppController app) async {

@@ -33,13 +33,13 @@ typedef _Act =
     Future<void> Function(
       WidgetTester tester,
       TeamApp app,
-      CloudAccessService service,
+      CloudAccessService<TeamApp> service,
       BuildContext context,
     );
 
 void _screen(
   String name, {
-  Widget Function(CloudAccessService service)? page,
+  Widget Function(CloudAccessService<TeamApp> service)? page,
   _Act? act,
   void Function(OrgServer server)? server,
   String role = 'owner',
@@ -101,7 +101,7 @@ void main() {
   setUpAll(loadUiFonts);
 
   // Organizations page.
-  Widget orgs(CloudAccessService s) => OrganizationsPage(service: s);
+  Widget orgs(CloudAccessService<TeamApp> s) => OrganizationsPage(service: s);
   _screen('orgs', page: orgs);
   _screen('orgs_empty', page: orgs, server: (s) => s.empty = true, small: true);
   _screen('orgs_error', page: orgs, server: (s) => s.down = true, small: true);
@@ -119,7 +119,7 @@ void main() {
     act: (t, app, s, c) => tapShown(t, find.byIcon(Icons.add)),
   );
 
-  Widget detail(CloudAccessService s) =>
+  Widget detail(CloudAccessService<TeamApp> s) =>
       OrganizationDetailPage(service: s, orgId: orgId);
   _screen('org', page: detail);
   _screen(
@@ -237,7 +237,7 @@ void main() {
     },
   );
 
-  Widget activity(CloudAccessService s) =>
+  Widget activity(CloudAccessService<TeamApp> s) =>
       OrganizationActivityPage(service: s, orgId: orgId);
   _screen('activity', page: activity);
   _screen(

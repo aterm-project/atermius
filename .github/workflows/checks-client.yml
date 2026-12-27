@@ -9,6 +9,8 @@ on:
       - apps/client/l10n.yaml
       - apps/client/test/workspace_dependencies_test.dart
       - apps/client/test/controller_modules/**
+      - apps/client/test/page_address_test.dart
+      - apps/client/test/cloud_file_tabs_widget_test.dart
       - apps/client/test/open_workspace_snapshot_test.dart
       - apps/client/test/workspace_layout_test.dart
       - apps/client/test/workspace_tmux_controller_test.dart
@@ -56,6 +58,8 @@ on:
       - apps/client/l10n.yaml
       - apps/client/test/workspace_dependencies_test.dart
       - apps/client/test/controller_modules/**
+      - apps/client/test/page_address_test.dart
+      - apps/client/test/cloud_file_tabs_widget_test.dart
       - apps/client/test/open_workspace_snapshot_test.dart
       - apps/client/test/workspace_layout_test.dart
       - apps/client/test/workspace_tmux_controller_test.dart

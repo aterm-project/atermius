@@ -1,12 +1,12 @@
 /// Where a Termius transfer reads from and applies to.
 ///
-/// Both adapters use the existing encrypted repositories: the Cloud adapter
-/// goes through [AppController] (signed, encrypted, outbox-synced records) and
-/// the Local adapter through [LocalHostRepository] (profile-bound encrypted
-/// envelopes). Neither writes anything until [TermiusTransferTarget.apply].
+/// The Cloud adapter uses [RecordImportWorkspace] for signed, encrypted,
+/// outbox-synced records. The Local adapter uses [LocalHostRepository] for
+/// profile-bound encrypted envelopes. Neither writes anything until
+/// [TermiusTransferTarget.apply].
 library;
 
-import '../app_controller.dart';
+import '../controller/import_workspace.dart';
 import '../domain/models.dart';
 import '../storage/local_host_repository.dart';
 import 'termius_transfer.dart';
@@ -228,12 +228,12 @@ abstract class TermiusTransferTargetBase implements TermiusTransferTarget {
   }
 }
 
-/// Server Vault target through [AppController]. Every write and compensating
-/// delete is scope-checked inside the controller's mutation queue.
+/// Server Vault target through [RecordImportWorkspace]. Every write and
+/// compensating delete is scope-checked inside the mutation queue.
 class CloudTermiusTransferTarget extends TermiusTransferTargetBase {
   CloudTermiusTransferTarget(this.app);
 
-  final AppController app;
+  final RecordImportWorkspace app;
 
   @override
   bool get canWrite =>

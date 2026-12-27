@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../app_controller.dart';
 import '../../cloud/cloud_access_service.dart';
 import '../../l10n/l10n.dart';
 import '../admin_reauth.dart';
@@ -37,7 +38,7 @@ class OrganizationTodoSection extends StatefulWidget {
     super.key,
   });
 
-  final CloudAccessService service;
+  final CloudAccessService<AppController> service;
   final String orgId;
 
   /// Changes whenever the page read the organization again.

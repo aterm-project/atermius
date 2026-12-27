@@ -10,6 +10,7 @@ import 'package:aterm_client/storage/secure_store.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium_sumo.dart';
+
 import 'support/l10n_fixture.dart';
 
 const _accountId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -38,6 +39,86 @@ void main() {
   setUpAll(() async {
     sodium = await SodiumSumoInit.init();
   });
+
+  test(
+    'a late MFA read cannot publish to a new login on the same device',
+    () async {
+      final harness = await _Harness.create(sodium);
+      addTearDown(harness.dispose);
+      final app = harness.app;
+      final previous = harness.api.status = Completer<AccountMfaStatus>();
+      final read = app.refreshAccountMfaStatus();
+      expect(app.accountMfaBusy, isTrue);
+      final login = app.session;
+      app.session = null;
+      app.session = login;
+      expect(app.accountMfaBusy, isFalse);
+      final current = harness.api.status = Completer<AccountMfaStatus>();
+      final next = app.refreshAccountMfaStatus();
+      previous.complete(
+        const AccountMfaStatus(enabled: true, recoveryCodesRemaining: 9),
+      );
+      await expectLater(read, throwsA(isA<OperationScopeEndedException>()));
+      expect(app.accountMfaEnabled, isNull);
+      expect(app.accountMfaRecoveryCodesRemaining, isNull);
+      expect(app.accountMfaBusy, isTrue);
+      current.complete(
+        const AccountMfaStatus(enabled: false, recoveryCodesRemaining: 0),
+      );
+      await next;
+      expect(app.accountMfaEnabled, isFalse);
+      expect(app.accountMfaBusy, isFalse);
+    },
+  );
+
+  test(
+    'changing login in a busy notification stops MFA before prelogin',
+    () async {
+      final harness = await _Harness.create(sodium);
+      addTearDown(harness.dispose);
+      final app = harness.app;
+      app.addListener(() {
+        if (app.accountMfaBusy) app.session = null;
+      });
+      await expectLater(
+        app.beginMfaTotpSetup(currentPassword: _password),
+        throwsA(isA<OperationScopeEndedException>()),
+      );
+      expect(harness.api.prelogins, 0);
+      expect(harness.api.setupVerifier, isNull);
+      expect(app.accountMfaBusy, isFalse);
+    },
+  );
+
+  test(
+    'recovery codes delivered after disposal are cleared, not handed to the UI',
+    () async {
+      final harness = await _Harness.create(sodium);
+      addTearDown(harness.dispose);
+      final app = harness.app;
+      final response = harness.api.recovery = Completer<MfaRecoveryCodes>();
+      final request = app.rotateMfaRecoveryCodes(
+        currentPassword: _password,
+        totpCode: '123456',
+      );
+      await harness.api.rotating.future;
+      await app.disposeAndDrain();
+      final codes = MfaRecoveryCodes(_codes);
+      response.complete(codes);
+      await expectLater(
+        request,
+        throwsA(
+          isA<OperationScopeEndedException>().having(
+            (error) => error.serverCommitted,
+            'serverCommitted',
+            isTrue,
+          ),
+        ),
+      );
+      expect(codes.codes, isEmpty);
+      expect(app.accountMfaEnabled, isNull);
+    },
+  );
 
   test(
     'MFA controller derives only the verifier and retains status only',
@@ -182,7 +263,7 @@ class _Harness {
   }
 
   Future<void> dispose() async {
-    app.dispose();
+    await app.disposeAndDrain();
     api.close();
     await database.close();
   }
@@ -200,6 +281,10 @@ class _MfaApi extends ApiClient {
   _MfaApi() : super(baseUrl: 'https://mfa-controller.test');
 
   final kdf = KdfParameters(salt: Uint8List.fromList(List.filled(16, 7)));
+  int prelogins = 0;
+  Completer<AccountMfaStatus>? status;
+  Completer<MfaRecoveryCodes>? recovery;
+  final rotating = Completer<void>();
   String? setupVerifier;
   String? confirmVerifier;
   String? confirmTotp;
@@ -209,14 +294,16 @@ class _MfaApi extends ApiClient {
   String? disableTotp;
 
   @override
-  Future<Map<String, dynamic>> prelogin(String username) async => {
-    'account_id': _accountId,
-    'kdf': kdf.toJson(),
-  };
+  Future<Map<String, dynamic>> prelogin(String username) async {
+    prelogins++;
+    return {'account_id': _accountId, 'kdf': kdf.toJson()};
+  }
 
   @override
-  Future<AccountMfaStatus> accountMfaStatus() async =>
-      const AccountMfaStatus(enabled: false, recoveryCodesRemaining: 0);
+  Future<AccountMfaStatus> accountMfaStatus() async {
+    if (status != null) return status!.future;
+    return const AccountMfaStatus(enabled: false, recoveryCodesRemaining: 0);
+  }
 
   @override
   Future<MfaTotpSetup> setupMfaTotp(String currentLoginVerifier) async {
@@ -246,6 +333,10 @@ class _MfaApi extends ApiClient {
   }) async {
     rotateVerifier = currentLoginVerifier;
     rotateTotp = totpCode;
+    if (recovery != null) {
+      rotating.complete();
+      return recovery!.future;
+    }
     return MfaRecoveryCodes(_codes);
   }
 

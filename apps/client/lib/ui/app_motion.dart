@@ -13,7 +13,8 @@ import 'app_theme.dart';
 import 'apple_hig.dart' show isAppleStyled;
 import 'surfaces.dart';
 import 'dialog_frames.dart';
-import 'ios_native/ios_native.dart';
+import 'ios_native/ios_mode.dart' show IosNativeScope, isIosPhone;
+import 'ios_native/ios_tokens.dart' show IosColors;
 
 /// Shared motion language for Atermius.
 ///

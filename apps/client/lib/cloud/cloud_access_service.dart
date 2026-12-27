@@ -1,6 +1,4 @@
-// Owner/member workflows for cloud access, composed from the existing
-// AppController (Vault keys, signed membership invitations, KnownHosts) and
-// the cloud access HTTP API.
+// Owner and member workflows for cloud sharing and team key delivery.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -10,8 +8,8 @@ import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
 import '../api/api_client.dart';
-
-import '../app_controller.dart';
+import '../controller/cloud_workspace.dart';
+import '../controller/workspace_types.dart' show OperationScopeEndedException;
 import '../crypto/vault_crypto.dart';
 import '../desktop/rdp_settings.dart';
 import '../domain/known_host.dart';
@@ -98,9 +96,9 @@ class OwnerScope {
   Object? selection;
 }
 
-class CloudAccessService {
+class CloudAccessService<W extends CloudAccessWorkspace> {
   CloudAccessService(this.app);
-  final AppController app;
+  final W app;
   static const _uuid = Uuid();
 
   /// Test hook invoked at named points between awaits so tests can change
@@ -932,8 +930,7 @@ class CloudAccessService {
   ///
   /// The selected Vault is never changed: the invitation is accepted on the
   /// server only and the Vault list is then refreshed the way a membership
-  /// change from another device is, which keeps the selection (not
-  /// `AppController.acceptVaultInvitation`, which selects the new Vault).
+  /// change from another device is, which keeps the selection.
   ///
   /// Each delivery stands on its own; the first failure is thrown only when
   /// none was accepted. A network failure or the end of the session aborts.

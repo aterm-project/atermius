@@ -86,7 +86,7 @@ typedef _Act =
 
 void _screen(
   String name, {
-  Widget Function(TeamApp app, CloudAccessService service)? page,
+  Widget Function(TeamApp app, CloudAccessService<TeamApp> service)? page,
   bool base = false,
   void Function(TeamApp app)? prepare,
   _Act? act,

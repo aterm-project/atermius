@@ -4,7 +4,7 @@ import 'package:cryptography/cryptography.dart' as cryptography;
 import 'package:flutter/foundation.dart';
 
 import '../api/api_client.dart';
-import '../app_controller.dart';
+import '../controller/wallpaper_workspace.dart';
 import '../crypto/host_attachment_crypto.dart';
 import '../domain/vault_wallpaper.dart';
 import '../storage/wallpaper_store.dart';
@@ -27,8 +27,7 @@ enum WallpaperSyncState {
   failed,
 }
 
-/// The account side of [WallpaperSyncCoordinator]; [AppController] in the
-/// app, a fake in tests.
+/// The account side of [WallpaperSyncCoordinator].
 abstract interface class WallpaperAccount implements Listenable {
   /// Whose wallpaper this window shows; null while that is not known yet.
   WallpaperOwner? get wallpaperOwner;
@@ -47,11 +46,11 @@ abstract interface class WallpaperAccount implements Listenable {
   });
 }
 
-/// [AppController] as the account of the wallpaper sync.
+/// Resolves the wallpaper owner as the workspace restores its session.
 class AppWallpaperAccount implements WallpaperAccount {
   AppWallpaperAccount(this.app);
 
-  final AppController app;
+  final WallpaperWorkspace app;
   bool _hadSession = false;
 
   /// A saved session that can't be read or checked right now is still this
@@ -137,11 +136,9 @@ class WallpaperSyncCoordinator extends ChangeNotifier {
       ValueNotifier<WallpaperSyncCoordinator?>(null);
 
   /// Starts syncing [app] with the process wallpaper (main window only).
-  static void bind(AppController app) {
-    final existing = current.value;
-    if (existing != null &&
-        existing.account is AppWallpaperAccount &&
-        identical((existing.account as AppWallpaperAccount).app, app)) {
+  static void bind(WallpaperWorkspace app) {
+    final account = current.value?.account;
+    if (account is AppWallpaperAccount && identical(account.app, app)) {
       return;
     }
     unbind();
@@ -152,12 +149,12 @@ class WallpaperSyncCoordinator extends ChangeNotifier {
   }
 
   /// Stops the running sync (for [app] only, when given).
-  static void unbind([AppController? app]) {
+  static void unbind([WallpaperWorkspace? app]) {
     final existing = current.value;
     if (existing == null) return;
+    final account = existing.account;
     if (app != null &&
-        !(existing.account is AppWallpaperAccount &&
-            identical((existing.account as AppWallpaperAccount).app, app))) {
+        (account is! AppWallpaperAccount || !identical(account.app, app))) {
       return;
     }
     current.value = null;

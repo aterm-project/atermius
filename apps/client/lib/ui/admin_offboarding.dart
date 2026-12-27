@@ -72,7 +72,7 @@ class _OffboardingPanelState extends State<OffboardingPanel> {
   int _request = 0;
 
   AppController get app => widget.app;
-  CloudAccessService get service => CloudAccessService(app);
+  CloudAccessService<AppController> get service => CloudAccessService(app);
   bool get _instance => widget.orgId == null;
 
   @override

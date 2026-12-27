@@ -617,6 +617,12 @@ void main() {
         expect(fixture.connections, hasLength(2));
         bar().onClose(owner);
         await tester.pumpAndSettle();
+        // The original SSH connection was opened in runAsync. Let it signal
+        // close, then pump the widget-side release before draining the copy.
+        await tester.runAsync(() => fixture.connections.first.whenClosed);
+        await tester.pumpAndSettle();
+        expect(fixture.connections.first.closed, isTrue);
+        expect(fixture.connections.last.closed, isFalse);
         expect(model.isClosed, isTrue);
         expect(layout.sessionIds, isNot(contains(fileId)));
         expect(tester.takeException(), isNull);
@@ -1182,8 +1188,9 @@ class _TestApp extends AppController {
     GroupRecord group, {
     bool Function()? isCurrentContext,
   }) async {
-    if (isCurrentContext != null && !isCurrentContext())
+    if (isCurrentContext != null && !isCurrentContext()) {
       throw StateError('Scope changed');
+    }
     savedGroups++;
     final index = groups.indexWhere((value) => value.id == group.id);
     if (index >= 0) groups[index] = group;
@@ -1200,8 +1207,9 @@ class _TestApp extends AppController {
     bool remoteSpawn = true,
   }) {
     attempts.add(host.id);
-    if (host.id == failedHost)
+    if (host.id == failedHost) {
       return Future.error(StateError('Connection denied'));
+    }
     return super.openTerminalTab(
       host,
       onTabOpened: onTabOpened,

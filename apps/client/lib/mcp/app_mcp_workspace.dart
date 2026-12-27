@@ -1,5 +1,7 @@
-import '../app_controller.dart';
+import '../controller/terminal_workspace.dart';
+import '../controller/workspace_types.dart';
 import '../terminal/connect_progress.dart';
+import '../terminal/terminal_tab_session.dart';
 import 'mcp_prompts.dart';
 import 'mcp_ui.dart';
 import 'mcp_workspace.dart';
@@ -9,7 +11,7 @@ import 'mcp_workspace.dart';
 /// [uiFrame] resolves panes that are not sessions (file managers): see
 /// [McpWorkspace.uiFrame].
 McpWorkspace appMcpWorkspace(
-  AppController app, {
+  TerminalWorkspace app, {
   McpUiDriver? ui,
   bool Function(String tabId)? dialogOpen,
   String? Function(String frameId)? uiFrame,
@@ -18,7 +20,7 @@ McpWorkspace appMcpWorkspace(
   ui: ui,
   requestPasswordExport: requestPasswordExport,
   uiFrame: (id) => uiFrame?.call(id) ?? mcpDefaultUiFrame(id),
-  scope: () => _cloudScope(app),
+  scope: () => app.terminalPolicyScope,
   // Host/session counters are computed by the tool runner from the
   // policy-filtered lists so denied machines are never counted.
   describe: () => {'mode': 'account', 'vault_id': app.currentVaultId},
@@ -68,25 +70,6 @@ McpWorkspace appMcpWorkspace(
       app.openTerminalTab(host, userStarted: false, remoteSpawn: false),
   openConsole: app.openConsoleTab,
 );
-
-/// Identifies the authorization (and stored MCP policy) scope: the pinned
-/// server instance and space, the account and the Vault. Null while locked or
-/// before the server identity is known, which denies all MCP access.
-String? _cloudScope(AppController app) {
-  final instance = app.instance;
-  final session = app.session;
-  if (!app.authenticated ||
-      app.workspaceLocked ||
-      app.activeVault == null ||
-      instance == null ||
-      session == null ||
-      instance.instanceId.isEmpty ||
-      instance.serverSpaceId.isEmpty) {
-    return null;
-  }
-  return 'cloud:${instance.instanceId}:${instance.serverSpaceId}:'
-      '${session.accountId}:${app.currentVaultId}';
-}
 
 // Keep a failed Shell/serial startup identifiable without exposing its
 // synthetic Host id as a saved SSH host. A saved Host opened via

@@ -8,6 +8,8 @@ unset RA_WRITE_VECTORS
 tests=(
   test/workspace_dependencies_test.dart
   test/controller_modules
+  test/page_address_test.dart
+  test/cloud_file_tabs_widget_test.dart
   test/open_workspace_snapshot_test.dart
   test/workspace_layout_test.dart
   test/workspace_tmux_controller_test.dart

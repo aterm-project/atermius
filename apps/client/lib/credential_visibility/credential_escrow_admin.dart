@@ -11,7 +11,7 @@ import 'dart:typed_data';
 import 'package:sodium/sodium_sumo.dart';
 
 import '../api/api_client.dart';
-import '../app_controller.dart';
+import '../controller/credential_workspace.dart';
 import '../crypto/vault_crypto.dart';
 import '../domain/models.dart';
 import 'credential_escrow_crypto.dart';
@@ -41,7 +41,7 @@ class _AdminScope {
       identity = app.identity,
       instance = app.instance;
 
-  final AppController app;
+  final CredentialEscrowAdminWorkspace app;
   final ApiClient? client;
   final String? accountId;
   final DeviceIdentity? identity;
@@ -98,7 +98,7 @@ class PreparedEscrowKey {
 class CredentialEscrowAdmin {
   CredentialEscrowAdmin(this.app);
 
-  final AppController app;
+  final CredentialEscrowAdminWorkspace app;
 
   bool get available =>
       app.isInstanceAdmin &&
@@ -190,12 +190,12 @@ class CredentialEscrowAdmin {
     }
     final prelogin = await app.preloginCurrentAccount(scope.client!);
     scope.verify();
-    if (prelogin['account_id'] != scope.accountId || prelogin['kdf'] is! Map) {
+    final kdf = prelogin['kdf'];
+    if (prelogin['account_id'] != scope.accountId ||
+        kdf is! Map<Object?, Object?>) {
       throw const CredentialEscrowAdminException('wrong_password');
     }
-    final params = KdfParameters.fromJson(
-      Map<String, dynamic>.from(prelogin['kdf'] as Map),
-    );
+    final params = KdfParameters.fromJson(Map<String, Object?>.from(kdf));
     try {
       final key = await app.crypto.unwrapAccountKey(
         password: password,
@@ -468,7 +468,7 @@ class CredentialEscrowViewerSession {
     required this.targetUserId,
   });
 
-  final AppController app;
+  final CredentialEscrowAdminWorkspace app;
   final _AdminScope _scope;
   final VerifiedEscrowKey key;
   final String targetUserId;

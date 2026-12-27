@@ -151,8 +151,14 @@ class _Controller extends AppController {
        );
   final _Api client;
   InstanceInfo info = _info;
+  Completer<void>? connecting;
+  Completer<void>? resumeConnection;
   @override
   Future<void> configureServer(String value, {bool showBusy = true}) async {
+    if (resumeConnection != null) {
+      connecting!.complete();
+      await resumeConnection!.future;
+    }
     if (client.connectError case final error?) throw error;
     api = client;
     instance = info;
@@ -486,6 +492,25 @@ void main() {
       expect(await store.offlineVaults(_base), isNull);
     },
   );
+
+  test('an in-flight retry cannot restart recovery after cached logout', () async {
+    await prepareCache();
+    await controller.restoreLastServer();
+    await waitUntil(() => controller.cachedWorkspace != null);
+    final cached = controller.cachedWorkspace!;
+    final entered = controller.connecting = Completer<void>();
+    final finish = controller.resumeConnection = Completer<void>();
+    final retry = controller.restoreLastServer();
+    await entered.future;
+    await cached.logout();
+    finish.complete();
+    await retry;
+    expect(controller.restoringStoredSession, isFalse);
+    expect(controller.waitingForSessionRestore, isFalse);
+    expect(controller.cachedWorkspace, isNull);
+    expect(controller.session, isNull);
+    expect(await store.sessionResumeHint(_base), isNull);
+  });
 
   test('an offline check cannot publish after another window locks', () async {
     await prepareCache();

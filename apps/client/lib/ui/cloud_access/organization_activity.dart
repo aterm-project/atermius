@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../app_controller.dart';
 import '../../cloud/cloud_access_service.dart';
 import '../../l10n/l10n.dart';
 import '../app_theme.dart';
@@ -15,7 +16,7 @@ class OrganizationActivityPage extends StatefulWidget {
     required this.orgId,
     super.key,
   });
-  final CloudAccessService service;
+  final CloudAccessService<AppController> service;
   final String orgId;
 
   @override

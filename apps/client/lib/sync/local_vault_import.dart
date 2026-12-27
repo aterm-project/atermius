@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
-import '../app_controller.dart';
+import '../controller/import_workspace.dart';
 import '../crypto/jcs.dart';
 import '../crypto/vault_crypto.dart';
 import '../l10n/l10n.dart';
@@ -36,8 +36,7 @@ class LocalImportTargetState {
   final List<PendingOperation> pending;
 }
 
-/// The signed-in account an import writes to: [AppController] in the app
-/// ([AppControllerImportDestination]), a fake in tests.
+/// The signed-in account an import writes to via [AppControllerImportDestination].
 abstract interface class LocalImportDestination implements Listenable {
   /// Signed in, unlocked, and the server instance is known.
   bool get ready;
@@ -79,11 +78,11 @@ abstract interface class LocalImportDestination implements Listenable {
   });
 }
 
-/// [AppController] as the destination of a LocalVault import.
+/// Adapts a [MigrationWorkspace] to the destination of a LocalVault import.
 class AppControllerImportDestination implements LocalImportDestination {
   AppControllerImportDestination(this.app);
 
-  final AppController app;
+  final MigrationWorkspace app;
 
   @override
   void addListener(VoidCallback listener) => app.addListener(listener);

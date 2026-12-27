@@ -147,7 +147,7 @@ void main() {
   Future<CloudAccessService> open(
     WidgetTester tester,
     _Server server,
-    Widget Function(CloudAccessService) page, {
+    Widget Function(CloudAccessService<AppController>) page, {
     bool v2 = true,
     Size size = const Size(800, 1400),
     Locale locale = const Locale('en'),
@@ -206,9 +206,9 @@ void main() {
     return service;
   }
 
-  Widget detail(CloudAccessService service) =>
+  Widget detail(CloudAccessService<AppController> service) =>
       OrganizationDetailPage(service: service, orgId: _org);
-  Widget panel(CloudAccessService service) => Scaffold(
+  Widget panel(CloudAccessService<AppController> service) => Scaffold(
     body: SingleChildScrollView(
       child: VaultGrantsPanel(service: service, vaultId: _vault),
     ),

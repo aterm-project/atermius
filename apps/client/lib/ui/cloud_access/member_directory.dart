@@ -169,7 +169,7 @@ class _OrganizationGroup extends StatefulWidget {
     super.key,
   });
 
-  final CloudAccessService service;
+  final CloudAccessService<AppController> service;
   final String id;
   final String name;
   final int count;
