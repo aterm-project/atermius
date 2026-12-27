@@ -51,6 +51,16 @@ pub(super) async fn create(tx: &mut Tx<'_>, actor: &str, op: &str, v: &Value) ->
     let key = id();
     let mut coupon = None;
     let (title, plan, price, mut amount, days, vaults) = if op == "recharge" {
+        if !payments::available()
+            && !sqlx::query_scalar::<_, bool>(
+                "SELECT channel!='' AND instructions!='' FROM biz_settings",
+            )
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(db)?
+        {
+            return Err(invalid("暂未开放充值渠道"));
+        }
         let sum = number(v, "amount", 1, 100_000_000)?;
         ("余额充值".to_string(), None, sum, sum, 0, 0)
     } else {
@@ -102,11 +112,28 @@ pub(super) async fn create(tx: &mut Tx<'_>, actor: &str, op: &str, v: &Value) ->
   FROM biz_referrals r JOIN users u ON u.user_id=r.owner JOIN biz_settings s
   WHERE r.user_id=? AND u.status='active' AND r.kind!='source' AND (r.kind!='ad' OR EXISTS (SELECT 1 FROM biz_advertisers WHERE user_id=r.owner AND state='approved'))")
   .bind(uid).fetch_optional(&mut **tx).await.map_err(db)?;
-    let (owner, source, rate, hold) = referral.unwrap_or_default();
-    sqlx::query("INSERT INTO biz_orders(id,user_id,kind,plan,title,price,amount,days,vaults,code_id,state,created,affiliate,source,fee_bps,hold_days,note)
- VALUES(?,?,?,?,?,?,?,?,?,?,'pending',?,NULLIF(?,''),NULLIF(?,''),?,?,?)")
+    let (owner, source, mut rate, mut hold) = referral.unwrap_or_default();
+    let mut repeat = None;
+    let mut until = None;
+    if source == "ad" {
+        let plan = advertising::terms(tx, &owner).await?;
+        rate = plan.first;
+        repeat = Some(plan.repeat);
+        hold = plan.hold_days;
+        if plan.term_days > 0 {
+            let joined: i64 =
+                sqlx::query_scalar("SELECT created FROM biz_referrals WHERE user_id=?")
+                    .bind(uid)
+                    .fetch_one(&mut **tx)
+                    .await
+                    .map_err(db)?;
+            until = Some(joined + plan.term_days * 86400);
+        }
+    }
+    sqlx::query("INSERT INTO biz_orders(id,user_id,kind,plan,title,price,amount,days,vaults,code_id,state,created,affiliate,source,fee_bps,hold_days,note,repeat_bps,commission_until)
+ VALUES(?,?,?,?,?,?,?,?,?,?,'pending',?,NULLIF(?,''),NULLIF(?,''),?,?,?,?,?)")
  .bind(&key).bind(uid).bind(op).bind(plan).bind(&title).bind(price).bind(amount).bind(days).bind(vaults).bind(coupon)
- .bind(now()).bind(owner).bind(source).bind(rate).bind(hold).bind(optional(v,"note",240)?).execute(&mut **tx).await.map_err(db)?;
+ .bind(now()).bind(owner).bind(source).bind(rate).bind(hold).bind(optional(v,"note",240)?).bind(repeat).bind(until).execute(&mut **tx).await.map_err(db)?;
     if amount == 0 {
         settle(tx, &key, if op == "grant" { "grant" } else { "coupon" }, "").await?;
     }
@@ -174,7 +201,23 @@ pub(super) async fn settle(
     };
     check(sqlx::query("UPDATE biz_orders SET state='paid',channel=?,ref=?,paid=?,starts=?,ends=? WHERE id=? AND state IN ('pending','submitted')")
   .bind(channel).bind(reference).bind(instant).bind(start).bind(end).bind(key).execute(&mut **tx).await.map_err(db)?)?;
-    let reward = amount * row.get::<i64, _>("fee_bps") / 10000;
+    let mut rate = row.get::<i64, _>("fee_bps");
+    if row.get::<Option<&str>, _>("source") == Some("ad") {
+        let enabled: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM biz_advertisers WHERE user_id=? AND state='approved')",
+        )
+        .bind(row.get::<Option<&str>, _>("affiliate"))
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(db)?;
+        if !enabled || row.get::<Option<i64>,_>("commission_until").is_some_and(|until|instant>=until){
+            rate=0;
+        }else if sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT 1 FROM biz_orders WHERE user_id=? AND kind='plan' AND amount>0 AND paid IS NOT NULL AND id!=?)")
+            .bind(uid).bind(key).fetch_one(&mut **tx).await.map_err(db)?{
+            rate=row.get::<Option<i64>,_>("repeat_bps").unwrap_or(rate);
+        }
+    }
+    let reward = amount * rate / 10000;
     if kind == "plan" && reward > 0 {
         sqlx::query("INSERT INTO biz_rewards(id,user_id,source,kind,ref,amount,release_at,state,created) VALUES(?,?,?,'order',?,?,?,'pending',?)")
    .bind(id()).bind(row.get::<&str,_>("affiliate")).bind(row.get::<&str,_>("source")).bind(key)

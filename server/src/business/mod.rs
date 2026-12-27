@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 use sqlx::{Row, Sqlite, Transaction};
 use uuid::Uuid;
 mod actions;
+mod advertising;
 mod orders;
 mod payments;
 #[cfg(test)]
@@ -202,15 +203,14 @@ async fn click(
     if code.len() != 32 || !code.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(ApiError::not_found());
     }
-    let row=sqlx::query("UPDATE biz_links SET clicks=clicks+1 WHERE id=? AND active=1 AND EXISTS(SELECT 1 FROM users WHERE user_id=owner AND status='active') AND (kind!='ad' OR EXISTS(SELECT 1 FROM biz_advertisers WHERE user_id=owner AND state='approved'))")
- .bind(&code).execute(&state.db).await.map_err(db)?;
-    if row.rows_affected() == 0 {
-        return Err(ApiError::not_found());
-    }
+    let landing: String = sqlx::query_scalar("UPDATE biz_links SET clicks=clicks+1 WHERE id=? AND active=1
+        AND EXISTS(SELECT 1 FROM users WHERE user_id=owner AND status='active')
+        AND (kind!='ad' OR EXISTS(SELECT 1 FROM biz_advertisers WHERE user_id=owner AND state='approved')) RETURNING landing")
+        .bind(&code).fetch_optional(&state.db).await.map_err(db)?.ok_or_else(ApiError::not_found)?;
     Ok((
         StatusCode::FOUND,
         [
-            (header::LOCATION, "/".to_owned()),
+            (header::LOCATION, landing),
             (header::CACHE_CONTROL, "no-store".to_owned()),
             (
                 header::SET_COOKIE,
@@ -253,8 +253,7 @@ pub(crate) async fn attribute(
         .await
         .map_err(db)?;
     if kind == "ad" {
-        sqlx::query("INSERT INTO biz_rewards(id,user_id,source,kind,ref,amount,release_at,state,created) SELECT ?,?,'ad','signup',?,signup,?+hold_days*86400,'pending',? FROM biz_settings WHERE signup>0")
- .bind(id()).bind(owner).bind(user).bind(now()).bind(now()).execute(&mut **tx).await.map_err(db)?;
+        advertising::signup(tx, &owner, user).await?;
     }
     Ok(())
 }

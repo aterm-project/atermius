@@ -191,7 +191,8 @@ pub(super) async fn run(
                 return Err(invalid("类型无效"));
             }
             let code = if kind == "gift" {
-                fresh.to_uppercase()
+                // The redeemable value must be independent of public and audit IDs.
+                id().to_uppercase()
             } else {
                 text(&v, "code", 48)?.to_ascii_uppercase()
             };
@@ -206,7 +207,7 @@ pub(super) async fn run(
                 number(&v, "count", 1, 100000)?
             };
             sqlx::query("INSERT INTO biz_codes(id,kind,digest,label,value,remaining,expires,active,created) VALUES(?,?,?,?,?,?,?,1,?)")
-     .bind(id()).bind(kind).bind(crate::sha256_hex(code.as_bytes())).bind(label).bind(number(&v,"value",1,100_000_000)?)
+     .bind(&fresh).bind(kind).bind(crate::sha256_hex(code.as_bytes())).bind(label).bind(number(&v,"value",1,100_000_000)?)
      .bind(count).bind(now()+number(&v,"days",1,3650)?*86400).bind(now()).execute(&mut *tx).await.map_err(|_|conflict("兑换码已存在"))?;
             result["code"] = json!(code);
         }
@@ -353,6 +354,38 @@ pub(super) async fn run(
                     .map_err(db)?,
                 )?;
             }
+        }
+        "terms" => {
+            let updated = if v["defaults"] == true {
+                None
+            } else {
+                let plan: advertising::Terms = serde_json::from_value(v["terms"].clone())
+                    .map_err(|_| invalid("请检查广告合作计划"))?;
+                plan.validate()?;
+                Some(serde_json::to_string(&plan).map_err(db)?)
+            };
+            check(
+                sqlx::query("UPDATE biz_advertisers SET terms=? WHERE user_id=?")
+                    .bind(updated)
+                    .bind(key)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(db)?,
+            )?;
+        }
+        "landing" => {
+            let target = text(&v, "landing", 64)?;
+            if !matches!(target, "/" | "/user" | "/user/store" | "/user/content") {
+                return Err(invalid("不支持该落地页"));
+            }
+            check(
+                sqlx::query("UPDATE biz_links SET landing=? WHERE id=?")
+                    .bind(target)
+                    .bind(key)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(db)?,
+            )?;
         }
         "apply" => {
             check(sqlx::query("INSERT INTO biz_advertisers(user_id,name,contact,description,state,note,created) VALUES(?,?,?,?,'pending','',?)

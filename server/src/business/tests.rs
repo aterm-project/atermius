@@ -250,6 +250,17 @@ async fn advertiser_review_gifts_wallet_and_private_tickets() {
         json!({"action":"code","kind":"gift","days":30,"value":300}),
     )
     .await;
+    let card_number = gift["code"].as_str().unwrap();
+    for page in [
+        "view/audit-log?admin=true",
+        "view/codes?admin=true&kind=gift",
+    ] {
+        let history = get(&w, &r, page).await.to_string().to_ascii_uppercase();
+        assert!(
+            !history.contains(card_number),
+            "one-use card leaked into {page}"
+        );
+    }
     let redeem = json!({"action":"redeem","code":gift["code"]});
     ok(&w, &a, redeem.clone()).await;
     assert_eq!(act(&w, &b, redeem).await.0, StatusCode::BAD_REQUEST);
@@ -374,4 +385,86 @@ async fn manual_receipts_payout_rejection_and_coupon_release() {
         .0,
         StatusCode::CONFLICT
     );
+}
+
+#[tokio::test]
+async fn advertising_spend_attribution_and_first_vs_repeat_commissions() {
+    let (w, r, a, b) = world().await;
+    let p = create_plan(&w, &r).await;
+    ok(
+        &w,
+        &a,
+        json!({"action":"apply","name":"Publisher","contact":"contact","description":"News"}),
+    )
+    .await;
+    ok(
+        &w,
+        &r,
+        json!({"action":"decide","id":a.user_id,"state":"approved","previous":"pending"}),
+    )
+    .await;
+    let terms = json!({"signup":100,"tiers":[[2,200]],"daily":10,"monthly":300,"first":1000,"repeat":500,"hold_days":0,"term_days":90});
+    ok(
+        &w,
+        &r,
+        json!({"action":"terms","id":a.user_id,"terms":terms}),
+    )
+    .await;
+    let link = ok(
+        &w,
+        &a,
+        json!({"action":"new_link","kind":"ad","title":"Ad","channel":"site"}),
+    )
+    .await;
+    let path = link["url"].as_str().unwrap();
+    let code = path.strip_prefix("/r/").unwrap();
+    ok(
+        &w,
+        &r,
+        json!({"action":"landing","id":code,"landing":"/user/store"}),
+    )
+    .await;
+    assert_eq!(
+        act(
+            &w,
+            &r,
+            json!({"action":"landing","id":code,"landing":"https://invalid.example"})
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    let (s, h, _) = w.call(Method::GET, path, HeaderMap::new(), None).await;
+    assert_eq!(s, StatusCode::FOUND);
+    assert_eq!(h[header::LOCATION], "/user/store");
+    let mut cookies = HeaderMap::new();
+    cookies.insert(header::COOKIE, h[header::SET_COOKIE].clone());
+    let c = w.account("charlie").await;
+    let d = w.account("dave").await;
+    for referral in [&b, &c, &d] {
+        let mut tx = w.state.db.begin().await.unwrap();
+        attribute(&mut tx, &cookies, &referral.user_id, None)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+    }
+    let me = get(&w, &a, "me").await;
+    assert_eq!(me["profile"]["ad_usage"], json!([2, 300, 2]));
+    assert_eq!(me["profile"]["invited"], 3);
+    let first = ok(&w, &b, json!({"action":"plan","plan":p})).await;
+    let next = ok(&w, &b, json!({"action":"plan","plan":p})).await;
+    for (sale, amount) in [(first, 90), (next, 45)] {
+        ok(
+            &w,
+            &r,
+            json!({"action":"confirm","id":sale["id"],"ref":sale["id"]}),
+        )
+        .await;
+        let value: i64 = sqlx::query_scalar("SELECT amount FROM biz_rewards WHERE ref=?")
+            .bind(sale["id"].as_str())
+            .fetch_one(&w.state.db)
+            .await
+            .unwrap();
+        assert_eq!(value, amount);
+    }
 }

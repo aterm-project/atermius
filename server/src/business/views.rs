@@ -42,6 +42,10 @@ pub(super) async fn profile(tx: &mut Tx<'_>, uid: &str, base: i64) -> Result<Val
             .map_err(db)?,
     )?;
     cfg["stripe"] = json!(super::payments::available());
+    if result["advertiser"].is_string() {
+        result["ad_terms"] = json!(advertising::terms(tx, uid).await?);
+        result["ad_usage"] = json!(advertising::usage(tx, uid).await?);
+    }
     result["settings"] = cfg;
     Ok(result)
 }

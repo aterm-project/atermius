@@ -186,6 +186,8 @@ export const labels: Record<string, string> = {
   new_link: "创建链接",
   toggle_link: "切换链接",
   admin_link: "管理链接",
+  landing: "修改落地页",
+  terms: "调整广告合作计划",
   redeem: "兑换",
   transfer: "站内转账",
 };

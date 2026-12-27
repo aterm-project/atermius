@@ -1,3 +1,4 @@
+import { adForm, Terms, landings } from "./terms";
 import { useState, useEffect, type ReactNode } from "react";
 import { Send, Gift, Layers, Plus, Wallet, Users, Clock } from "lucide-react";
 import { api, act, view, ApiError, type Me, type Row } from "./api";
@@ -876,15 +877,16 @@ export function Page({
     case "wallet":
     case "finance":
       if (!admin) {
-        add("余额充值", () =>
-          doAct(
-            "创建充值订单",
-            "recharge",
-            {},
-            [field("amount", "充值金额（元）", "money")],
-            "生成待付款订单后，请前往我的订单选择支付渠道。",
-          ),
-        );
+        if (s.stripe || s.channel)
+          add("余额充值", () =>
+            doAct(
+              "创建充值订单",
+              "recharge",
+              {},
+              [field("amount", "充值金额（元）", "money")],
+              "生成待付款订单后，请前往我的订单选择支付渠道。",
+            ),
+          );
         add(
           "兑换礼品卡",
           () => doAct("兑换礼品卡", "redeem", {}, [field("code", "礼品卡号")]),
@@ -1041,6 +1043,17 @@ export function Page({
       ];
       actions = (r) => (
         <>
+          {btn("合作计划", () => open(adForm(r, s)))}
+          {r.terms &&
+            btn("恢复默认", () =>
+              doAct(
+                "恢复默认合作计划",
+                "terms",
+                { id: r.id, defaults: true },
+                [],
+                r.name,
+              ),
+            )}
           {["pending", "suspended"].includes(r.state) &&
             btn("通过", () =>
               doAct(
@@ -1097,10 +1110,7 @@ export function Page({
               <h2>广告商合作计划</h2>
               {ad && <Badge state={ad} />}
             </div>
-            <p>
-              每个有效注册 {money(s.signup)} · 订单返佣 {s.ad_bps / 100}% ·
-              观察期 {s.hold_days} 天
-            </p>
+            <Terms profile={profile} />
             <p className="muted">
               {profile.decision ||
                 "通过审核后可创建广告推广链接。注册和订单奖励需经审核后结算。"}
@@ -1139,6 +1149,12 @@ export function Page({
         ...(admin ? [identityCol] : []),
         kind,
         ["channel", "渠道"],
+        [
+          "landing",
+          "落地页",
+          (r) =>
+            landings.find(([url]) => url === r.landing)?.[1] || "工作区登录",
+        ],
         ["clicks", "点击"],
         ["registrations", "注册"],
         ["orders", "成交"],
@@ -1147,6 +1163,16 @@ export function Page({
       ];
       actions = (r) => (
         <>
+          {admin &&
+            btn("落地页", () =>
+              doAct(
+                "配置落地页",
+                "landing",
+                { id: r.id },
+                [select("landing", "落地页", landings, r.landing)],
+                r.title,
+              ),
+            )}
           {btn("复制链接", () =>
             open({
               title: r.title,
