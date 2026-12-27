@@ -1,6 +1,6 @@
 import { Managed, managed, levels } from "./nodes";
 import { afterDiscount } from "./amount.mjs";
-import { adForm, Terms, landings } from "./terms";
+import { adForm, Terms, landings as appLandings } from "./terms";
 import { useState, useEffect, type ReactNode } from "react";
 import { Send, Gift, Layers, Plus, Wallet, Users, Clock } from "lucide-react";
 import { api, act, view, ApiError, type Me, type Row } from "./api";
@@ -178,6 +178,23 @@ export function Page({
   const [result, set] = useState<Row | null>(null),
     [failure, fail] = useState(""),
     [loading, wait] = useState(false);
+  const [landings, setLandings] = useState(appLandings);
+  useEffect(() => {
+    if (!["aff", "links", "advertiser"].includes(page)) return;
+    const controller = new AbortController();
+    fetch("/cloud/destinations.json", { signal: controller.signal, cache: "no-cache" })
+      .then((res) => res.json())
+      .then((rows) => {
+        if (!Array.isArray(rows)) return;
+        const choices = rows.filter((row): row is [string, string] =>
+          Array.isArray(row) && typeof row[0] === "string" &&
+          /^\/cloud\/(?:[a-z0-9-]+\/)*$/.test(row[0]) && typeof row[1] === "string"
+        );
+        if (!controller.signal.aborted) setLandings([...appLandings, ...choices]);
+      })
+      .catch(() => {}); // Older installations only have workspace destinations.
+    return () => controller.abort();
+  }, [page]);
   const tabs: Record<string, [string, string][]> = {
     orders: [
       ["", "全部订单"],
@@ -537,6 +554,7 @@ export function Page({
           : []),
         field("title", "推广名称"),
         field("channel", "渠道，如官网、社群或博客"),
+        select("landing", "落地页", landings, landings.find(([url]) => url === "/cloud/zh/")?.[0] || "/"),
       ],
       "链接用于来源归因。受邀人仍须持有有效注册邀请码。",
     );

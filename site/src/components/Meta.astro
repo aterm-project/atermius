@@ -1,0 +1,54 @@
+---
+import {copy,localizedPath,type Lang} from '../i18n';
+import {titleFor} from '../content/library';
+import {plans,text,markers} from '../content/core';
+import type { SiteAssets } from '../types';
+interface Props {lang:Lang; base:string; title:string; description:string; assets:SiteAssets; page?:string; hosted?:boolean; shot?:string}
+const {lang,base,title,description,assets,page='',hosted=false,shot='split'}=Astro.props as Props;
+const absolute=(path:string)=>new URL(path,Astro.site).href;
+const location=(route:string,language:Lang=lang)=>absolute(localizedPath(base,language,route));
+const canonical=location(page);
+const root=location('');
+const name=hosted?'Atermius Cloud':'Atermius';
+const image=absolute(base+'media/share-'+shot+'.jpg');
+const language=copy[lang].locale;
+const article=page.includes('/');
+const crumbs=['',...(article?[page.split('/')[0]]:[]),...(page?[page]:[])];
+const graph=[
+  {'@type':'WebSite','@id':root+'#website',name,url:root,inLanguage:language},
+  {'@type':article?'TechArticle':'WebPage','@id':canonical+'#page',name:title,headline:title,description,url:canonical,image,inLanguage:language,isPartOf:{'@id':root+'#website'},about:{'@id':root+'#app'}},
+  {'@type':'SoftwareApplication','@id':root+'#app',name,url:root,applicationCategory:'DeveloperApplication',operatingSystem:hosted?'Web, Linux, Windows, macOS, iOS, Android':'Windows, macOS, Linux, Android, iOS, Web',
+   ...(hosted&&page==='pricing'?{offers:plans.flatMap(p=>(p.price?[30,365]:[30]).map(days=>({'@type':'Offer',name:p.name+' · '+days+(lang==='zh'?' 天':' days'),priceCurrency:'USD',price:(p.price*(days===365?10:1)).toFixed(2),url:location('plans/'+p.key)})))}:{})},
+  ...(page?[{'@type':'BreadcrumbList',itemListElement:crumbs.map((p,i)=>({'@type':'ListItem',position:i+1,name:titleFor(p,lang,hosted),item:location(p)}))}]:[])
+];
+const schema=JSON.stringify({'@context':'https://schema.org','@graph':graph}).replaceAll('<','\\u003c');
+---
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{title}</title>
+<meta name="description" content={description} />
+<meta name="robots" content="index,follow,max-image-preview:large" />
+<meta name="theme-color" content={hosted?'#091523':'#0b0c1b'} />
+<link rel="canonical" href={canonical} />
+<link rel="alternate" hreflang="en" href={location(page,'en')} />
+<link rel="alternate" hreflang="zh-CN" href={location(page,'zh')} />
+<link rel="alternate" hreflang="x-default" href={location(page,'en')} />
+<link rel="icon" type="image/svg+xml" href={base+'favicon.svg'} />
+<meta property="og:type" content={article?'article':'website'} />
+<meta property="og:site_name" content={name} />
+<meta property="og:locale" content={lang==='zh'?'zh_CN':'en_US'} />
+<meta property="og:locale:alternate" content={lang==='zh'?'en_US':'zh_CN'} />
+<meta property="og:title" content={title} />
+<meta property="og:description" content={description} />
+<meta property="og:url" content={canonical} />
+<meta property="og:image" content={image} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content={text(markers[shot],lang)} />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:title" content={title} />
+<meta name="twitter:description" content={description} />
+<meta name="twitter:image" content={image} />
+<link rel="stylesheet" href={assets.css} />
+<script is:inline type="application/ld+json" set:html={schema}></script>
+<script is:inline type="module" src={assets.script}></script>

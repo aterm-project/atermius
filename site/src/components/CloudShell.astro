@@ -1,0 +1,48 @@
+---
+import Meta from './Meta.astro';
+import Icon from './Icon.astro';
+import Mark from './Mark.astro';
+import {copy,localizedPath,type Lang} from '../i18n';
+import {site,basePath} from '../../astro.config.mjs';
+import {titleFor} from '../content/library';
+import type {SiteAssets} from '../types';
+const {lang,base,page,assets,title,description,shot}=Astro.props as {lang:Lang;base:string;page:string;assets:SiteAssets;title:string;description:string;shot?:string};
+const zh=lang==='zh';
+const go=(path='')=>localizedPath(base,lang,path);
+const product=localizedPath(site+basePath,lang);
+const other=zh?'en':'zh';
+const nav=['features','solutions','pricing','compare','partners'];
+---
+<html lang={copy[lang].locale}>
+  <head><Meta {lang} {base} {page} {assets} {title} {description} {shot} hosted /></head>
+  <body class="cloud-site">
+    <a href="#main" class="skip-link">{copy[lang].skip}</a>
+    <header class="header">
+      <div class="frame header-inner">
+        <a class="brand" href={go()}><Mark/><span>Atermius <em>Cloud</em></span></a>
+        <nav class="primary-nav" aria-label={copy[lang].nav.menu}>
+          {nav.map(key=><a href={go(key)} aria-current={key===page?'page':undefined}>{titleFor(key,lang,true)}</a>)}
+        </nav>
+        <div class="header-actions">
+          <a class="language" href={localizedPath(base,other,page)} lang={copy[other].locale}>{copy[lang].nav.lang}</a>
+          <a class="button button-primary button-compact" href="/">{zh?'登录':'Sign in'} <Icon name="arrow" size={15}/></a>
+        </div>
+        <details class="mobile-nav">
+          <summary aria-label={copy[lang].nav.menu}><Icon name="menu"/></summary>
+          <nav>{[...nav,'plans'].map(key=><a href={go(key)}>{titleFor(key,lang,true)}</a>)}
+            <a href={product}>{zh?'客户端官网':'Desktop & mobile'}</a>
+          </nav>
+        </details>
+      </div>
+    </header>
+    <main id="main" tabindex="-1"><slot /></main>
+    <footer class="cloud-bottom"><div class="frame">
+      <div><a class="brand" href={go()}><Mark size={25}/><span>Atermius <em>Cloud</em></span></a>
+        <p>{zh?'云端互联与终端协作':'Remote access and shared terminals'}</p>
+      </div>
+      <nav><strong>{zh?'云服务':'Cloud'}</strong>{['features','solutions','compare'].map(k=><a href={go(k)}>{titleFor(k,lang,true)}</a>)}</nav>
+      <nav><strong>{zh?'订阅':'Subscription'}</strong>{['pricing','plans','partners'].map(k=><a href={go(k)}>{titleFor(k,lang,true)}</a>)}</nav>
+      <nav><strong>Atermius</strong><a href={product}>{zh?'产品介绍':'Product tour'}</a><a href={product+'download/'}>{zh?'客户端下载':'Downloads'}</a><a href={product+'guides/'}>{zh?'操作指南':'Guides'}</a></nav>
+    </div></footer>
+  </body>
+</html>

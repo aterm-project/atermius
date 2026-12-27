@@ -5,13 +5,19 @@ import SentenceText from './SentenceText.astro';
 import Shell from './Shell.astro';
 import Shot from './Shot.astro';
 import Story from './Story.astro';
-import { BLOB, copy, DEFAULT_LANG, localizedPath, platforms, RELEASES, type Lang } from '../i18n';
+import { cloudSite,cloudBase } from '../../astro.config.mjs';
+import { clients } from '../content/clients';
+import { markers, text } from '../content/core';
+import { copy, DEFAULT_LANG, localizedPath, platforms, RELEASES, type Lang } from '../i18n';
 import { additionalTourGroups, tour } from '../tour';
 import type { SiteAssets } from '../types';
 
 const { lang = DEFAULT_LANG, base, assets } = Astro.props as { lang?: Lang; base: string; assets: SiteAssets };
 const t = copy[lang];
-const title = lang === 'zh' ? 'Atermius — SSH、SFTP 与远程桌面工作区' : 'Atermius — SSH, SFTP, RDP & VNC';
+const zh=lang==='zh';
+const cloud=localizedPath(cloudSite+cloudBase,lang);
+const views=[['split',zh?'分屏终端':'Terminals'],['home',zh?'主机管理':'Hosts'],['files',zh?'文件传输':'SFTP']];
+const title = lang === 'zh' ? 'Atermius 跨平台 SSH 客户端、SFTP 与远程桌面' : 'Atermius | Cross-platform SSH client, SFTP, RDP & VNC';
 const go = (group: string) => localizedPath(base, lang, group);
 ---
 <Shell lang={lang} base={base} assets={assets} title={title} description={t.description}>
@@ -24,12 +30,20 @@ const go = (group: string) => localizedPath(base, lang, group);
         <p class="hero-intro" data-hero-beat><SentenceText text={t.hero.intro} lang={lang} /></p>
         <div class="actions hero-actions" data-hero-beat>
           <a class="button button-primary" href="#download"><Icon name="down" size={17} />{t.hero.primary}</a>
-          <a class="button button-secondary" href="#mcp"><Icon name="play" size={16} />{t.hero.secondary}</a>
+          <a class="button button-secondary" href={cloud}><Icon name="cloud" size={17} />{zh?'了解云服务':'Explore Cloud'}</a>
         </div>
+        <nav class="hero-notes" data-hero-beat><a href="#mcp"><Icon name="play" size={14}/>{t.hero.secondary}</a><a href={go('guides')}>{zh?'查看操作指南':'Browse guides'} <Icon name="arrow" size={14}/></a></nav>
       </div>
       <div class="hero-visual" data-hero-visual>
         <div class="stage-light" data-stage-light aria-hidden="true"></div>
-        <Shot shot={assets.screenshots.split} alt={t.hero.caption} caption={t.hero.caption} expand={t.expand} framed eager sizes="(min-width: 1220px) 1100px, 94vw" />
+        <div class="view-picker" data-view-picker hidden>
+          {views.map(([key,label],i)=><button data-switch={key} aria-pressed={i===0?'true':'false'}>{label}</button>)}
+        </div>
+        <div class="view-screen">
+          {views.map(([key],i)=><div data-view={key} hidden={i!==0}>
+            <Shot shot={assets.screenshots[key]} alt={text(markers[key],lang)} expand={t.expand} eager={i===0} sizes="(min-width: 1040px) 720px, 94vw" />
+          </div>)}
+        </div>
       </div>
     </div>
   </section>
@@ -43,6 +57,11 @@ const go = (group: string) => localizedPath(base, lang, group);
     </div>
   </section>
 
+  <section class="frame paths">
+    <a href={go('guides/ssh')}><Icon name="terminal"/><h2>{zh?'本机直连':'Connect locally'}</h2><p>{zh?'从第一条 SSH 连接开始，主机和密钥留在自己的设备。':'Start with a direct SSH connection. Keep hosts and keys on your device.'}</p><span>{zh?'首次连接':'First connection'} →</span></a>
+    <a href={go('guides/self-host')}><Icon name="server"/><h2>{zh?'自己部署':'Host it yourself'}</h2><p>{zh?'在自有服务器上用 Docker 部署，自己管理账户、存储和访问路径。':'Run the server on Docker and manage your own accounts, storage and routes.'}</p><span>{zh?'查看部署指南':'Deployment guide'} →</span></a>
+    <a href={cloud}><Icon name="cloud"/><h2>Atermius Cloud</h2><p>{zh?'从免费密钥同步开始，按需增加跨设备互联、云端 SSH 和团队席位。':'Start with free key sync. Add remote access, hosted SSH and team seats as needed.'}</p><span>{zh?'探索云服务':'Explore Cloud'} ↗</span></a>
+  </section>
   <McpDemo lang={lang} guide={go('mcp')} />
 
   <section class="frame section" id="features" data-palette-stop="connect">
@@ -95,8 +114,8 @@ const go = (group: string) => localizedPath(base, lang, group);
       </div>
     </div>
     <ul class="platform-list" role="list" data-stagger>
-      {t.download.rows.map(([name, detail, doc, icon]) =>
-        <li><a href={BLOB + 'docs/install/' + doc}>
+      {t.download.rows.map(([name, detail, , icon],index) =>
+        <li><a href={go(clients[index].slug)}>
           <Icon name={icon} size={20} />
           <span><strong>{name}</strong><small>{detail}</small></span>
           <span class="platform-guide">{t.download.guide}</span><Icon name="external" size={17} />

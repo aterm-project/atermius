@@ -430,18 +430,9 @@ pub(super) async fn run(
             )?;
         }
         "landing" => {
-            let target = text(&v, "landing", 64)?;
-            if !matches!(target, "/" | "/user" | "/user/store" | "/user/content") {
-                return Err(invalid("不支持该落地页"));
-            }
-            check(
-                sqlx::query("UPDATE biz_links SET landing=? WHERE id=?")
-                    .bind(target)
-                    .bind(key)
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(db)?,
-            )?;
+            let (app,public)=landing(&state,text(&v,"landing",128)?).await?;
+            check(sqlx::query("UPDATE biz_links SET landing=?,public_path=? WHERE id=?")
+                .bind(app).bind(public).bind(key).execute(&mut *tx).await.map_err(db)?)?;
         }
         "apply" => {
             check(sqlx::query("INSERT INTO biz_advertisers(user_id,name,contact,description,state,note,created) VALUES(?,?,?,?,'pending','',?)
@@ -483,8 +474,9 @@ pub(super) async fn run(
             } else if kind != "aff" {
                 return Err(invalid("推广类型无效"));
             }
-            check(sqlx::query("INSERT INTO biz_links(id,owner,kind,title,channel,active,created) SELECT ?1,?2,?3,?4,?5,1,?6 WHERE (SELECT COUNT(*) FROM biz_links WHERE owner=?2)<200")
-     .bind(&fresh).bind(owner).bind(kind).bind(text(&v,"title",80)?).bind(text(&v,"channel",60)?).bind(now()).execute(&mut *tx).await.map_err(db)?)?;
+            let (app,public)=landing(&state,v["landing"].as_str().unwrap_or("/")).await?;
+            check(sqlx::query("INSERT INTO biz_links(id,owner,kind,title,channel,active,created,landing,public_path) SELECT ?1,?2,?3,?4,?5,1,?6,?7,?8 WHERE (SELECT COUNT(*) FROM biz_links WHERE owner=?2)<200")
+     .bind(&fresh).bind(owner).bind(kind).bind(text(&v,"title",80)?).bind(text(&v,"channel",60)?).bind(now()).bind(app).bind(public).execute(&mut *tx).await.map_err(db)?)?;
             result["url"] = json!(format!("/r/{fresh}"));
         }
         "toggle_link" | "admin_link" => {
@@ -555,4 +547,15 @@ async fn message(tx: &mut Tx<'_>, key: &str, staff: bool, v: &Value) -> Result<(
         .await
         .map_err(db)?;
     Ok(())
+}
+
+async fn landing<'a>(state:&AppState,target:&'a str)->Result<(&'a str,Option<&'a str>)>{
+    if matches!(target,"/"|"/user"|"/user/store"|"/user/content"){return Ok((target,None))}
+    if target.starts_with("/cloud/") && target.ends_with('/') && target.len()<=128 &&
+       !target.contains("//") && target.bytes().all(|c| c.is_ascii_lowercase()||c.is_ascii_digit()||c==b'/'||c==b'-')
+       && let Some(web)=&state.config.web_dir
+       && tokio::fs::try_exists(web.join(&target[1..]).join("index.html")).await.unwrap_or(false) {
+         return Ok(("/",Some(target)))
+    }
+    Err(invalid("不支持该落地页"))
 }

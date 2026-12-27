@@ -121,6 +121,8 @@ export function Gate({
           {failed ? "重新连接" : denied ? "打开用户中心" : "使用 Atermius 登录"}{" "}
           <ArrowRight size={18} />
         </a>
+        <a href="/cloud/zh/" className="gate-back">了解 Atermius Cloud</a>
+        <a href="/cloud/zh/pricing/" className="gate-back">比较套餐与价格</a>
         <a href="/" className="gate-back">
           返回工作区
         </a>

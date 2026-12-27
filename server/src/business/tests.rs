@@ -957,3 +957,37 @@ async fn sponsored_agent_requires_approval_and_never_lists_private_nodes() {
     ok(&w, &a, json!({"action":"seat_remove","id":b.user_id})).await;
     assert_eq!(call().await.0, StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn campaign_destinations_use_localized_static_pages_and_keep_the_source_cookie(){
+    use std::sync::Arc;
+    let (mut w,r,a,_)=world().await;
+    let web=w.state.config.data_dir.join("public");
+    std::fs::create_dir_all(web.join("cloud/zh/pricing")).unwrap();
+    std::fs::write(web.join("index.html"),"workspace").unwrap();
+    std::fs::write(web.join("cloud/zh/pricing/index.html"),"plans").unwrap();
+    std::fs::write(web.join("sitemap.xml"),"<urlset/>").unwrap();
+    Arc::make_mut(&mut w.state.config).web_dir=Some(web);
+    let target="/cloud/zh/pricing/";
+    let link=ok(&w,&a,json!({"action":"new_link","title":"Sale","channel":"blog","kind":"aff","landing":target})).await;
+    let path=link["url"].as_str().unwrap();
+    let id=path.strip_prefix("/r/").unwrap();
+    let (s,h,_)=w.call(Method::GET,path,HeaderMap::new(),None).await;
+    assert_eq!(s,StatusCode::FOUND);
+    assert_eq!(h[header::LOCATION],target);
+    assert!(h.contains_key(header::SET_COOKIE));
+    assert_eq!(h[header::CACHE_CONTROL],"no-store");
+    assert_eq!(get(&w,&a,"view/links").await["items"][0]["landing"],target);
+    for bad in ["/cloud/../","//evil.invalid/","/cloud/not-found/","/cloud/%2e%2e/","/cloud//zh/pricing/"]{
+        assert_eq!(act(&w,&r,json!({"action":"landing","id":id,"landing":bad})).await.0,StatusCode::BAD_REQUEST);
+    }
+    let (s,h,_)=w.call(Method::GET,target,HeaderMap::new(),None).await;
+    assert_eq!(s,StatusCode::OK);
+    assert!(!h.contains_key("x-robots-tag"));
+    let (s,h,_)=w.call(Method::GET,"/cloud/zh/pricing?utm_source=link",HeaderMap::new(),None).await;
+    assert_eq!(s,StatusCode::PERMANENT_REDIRECT);
+    assert_eq!(h[header::LOCATION],"/cloud/zh/pricing/?utm_source=link");
+    assert_eq!(w.call(Method::GET,"/cloud/missing/",HeaderMap::new(),None).await.0,StatusCode::NOT_FOUND);
+    assert_eq!(w.call(Method::GET,"/sitemap.xml",HeaderMap::new(),None).await.1[header::CONTENT_TYPE],"application/xml; charset=utf-8");
+    assert_eq!(w.call(Method::GET,"/settings",HeaderMap::new(),None).await.1["x-robots-tag"],"noindex");
+}

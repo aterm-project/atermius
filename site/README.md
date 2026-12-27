@@ -1,26 +1,27 @@
-# Atermius product site
+# Atermius public websites
 
-The static site has an overview and seven guides in English and Simplified Chinese. English is the default language at [aterm-project.github.io/atermius](https://aterm-project.github.io/atermius/). Visitors can switch to the [Chinese overview](https://aterm-project.github.io/atermius/zh/) under `/zh/`. The guides cover connections, workspace, sync and deployment, file transfer, remote desktop, mobile use, and AI with MCP.
+The [product site](https://aterm-project.github.io/atermius/) covers the native clients, self-hosting, installation and practical guides. [Atermius Cloud](https://business.kirito.cc/cloud/) covers hosted features, use cases, USD pricing, comparisons and referrals. Both have corresponding Simplified Chinese URLs under `zh/`. The Cloud host keeps its root for the workspace and its private portals under `/user` and `/admin`.
 
-## Develop and build
+## Build and check
 
 Use Node.js 22.12 or later.
 
 ```bash
 cd site
 npm ci
-npm run dev
 npm run build
-npm run preview
+npm test
 ```
 
-Open [http://localhost:4321/atermius/](http://localhost:4321/atermius/) or the [Chinese preview](http://localhost:4321/atermius/zh/). The development server rebuilds when files in `src/` and `public/` change. Refresh the browser to see edits. `npm run build` writes the static site to `dist/`. `SITE_URL` and `SITE_BASE` control canonical URLs and the deployment path, and `PORT` sets the local server port.
+The build writes the product site to `dist/` and the hosted files to `cloud-dist/`. Set `SITE_URL`, `SITE_BASE` and `CLOUD_SITE_URL` before building to change canonical URLs. Both outputs include a sitemap with reciprocal language links. The Cloud output includes a host-level robots file and `cloud/destinations.json` for the referral and advertising selector. Only published internal page directories can be used for campaign links.
 
-Set `HOST=0.0.0.0` to serve the preview on all IPv4 interfaces, or `HOST=::` for IPv6 and dual-stack access where supported. For example, run `HOST=:: PORT=4321 npm run preview` after building.
+Use `./deploy.sh` for the existing GitHub Pages branch. The business branch includes the Cloud files in its web build after Flutter creates the workspace cache manifest. Deploy the Cloud files and their root-level sitemap and robots file with the correct API and portal build. Keep the workspace and its downloads in place. Check published URLs with `X-Art-Check: 1`.
+
+## Authoring
+
+Add both languages in the same topic in `src/content/`. Choose a real product screenshot, provide a practical use case and link to related tasks. Keep hosted prices and eligibility aligned with the subscription catalog. The build derives category pages, navigation, canonical URLs and campaign choices from the route list. The static checks cover link reachability, assets, duplicate metadata, both languages and cost estimates.
 
 The build uses Astro's standalone compiler and render runtime for `.astro` templates, Feather for interface icons, esbuild for CSS and browser JavaScript, and Sharp for responsive screenshots. Swup handles transitions, metadata, in-page navigation and focus. GSAP ScrollTrigger drives the reading progress, the five-chapter overview, and the color transitions between sections. The site's motion respects the operating system's reduced-motion preference. The generated pages and links also work with JavaScript disabled.
-
-`./deploy.sh` builds and publishes the static output to the existing GitHub Pages branch.
 
 ## Content and screenshots
 

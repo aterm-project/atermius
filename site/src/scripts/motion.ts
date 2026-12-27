@@ -1,6 +1,8 @@
+import { mountPicker } from './picker';
 import '@fontsource-variable/inter/wght.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
 import '../styles/global.css';
+import '../styles/guide.css';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Swup from 'swup';
@@ -43,6 +45,7 @@ function mountPage(initial: boolean) {
   document.documentElement.lang = page.lang;
   const controller = new AbortController();
   const { signal } = controller;
+  mountPicker(page, signal);
   const lightbox = page.querySelector<HTMLDialogElement>('[data-lightbox]')!;
   const lightboxImage = lightbox.querySelector<HTMLImageElement>('[data-lightbox-image]')!;
   const shotStatus = lightbox.querySelector<HTMLElement>('[data-shot-status]')!;
@@ -152,7 +155,7 @@ function mountReveals(page: HTMLElement, initial: boolean, wide: boolean, contex
   const stage = page.querySelector<HTMLElement>('[data-stage]')!;
   const ambient = stage.querySelector<HTMLElement>('[data-ambient]');
   const light = stage.querySelector<HTMLElement>('[data-stage-light]');
-  const heroShot = stage.querySelector<HTMLElement>('.screenshot');
+  const heroShot = stage.querySelector<HTMLElement>('.view-screen, .screenshot');
 
   if (!location.hash && window.scrollY < 120) {
     const entrance = gsap.timeline({ defaults: { ease: 'power3.out' }, delay: initial ? 0.04 : 0.13 });
@@ -167,7 +170,7 @@ function mountReveals(page: HTMLElement, initial: boolean, wide: boolean, contex
   if (ambient) drift.to(ambient, { yPercent: wide ? 17 : 7, scale: wide ? 1.07 : 1.03 }, 0);
   if (light && heroShot) {
     drift.to(light, { xPercent: wide ? 9 : 4, scale: wide ? 1.2 : 1.08, opacity: 0.64 }, 0);
-    drift.to(heroShot, { y: wide ? -46 : -15 }, 0);
+    drift.to(heroShot, { y: wide ? 12 : 5 }, 0);
   }
 
   const roots = [...page.querySelectorAll('.tour-entry, [data-reveal], [data-stagger]')]

@@ -123,7 +123,7 @@ pub(super) async fn apply_response_security_headers(request: Request, next: Next
             HeaderValue::from_static("same-origin"),
         );
     }
-    if path.starts_with("/api/")
+    if path.starts_with("/r/") || path.starts_with("/api/")
         || path.starts_with("/health/")
         || path == "/s"
         || path.starts_with("/s/")
@@ -160,11 +160,12 @@ pub(super) async fn spa_fallback(
         return ApiError::not_found().into_response();
     };
     let page = uri.path().trim_end_matches('/');
+    let marketing = state.online_enabled && (page == "/cloud" || page.starts_with("/cloud/"));
     let portal = page == "/admin" || page == "/user" || page.starts_with("/user/") ||
         matches!(page.strip_prefix("/admin/"), Some("nodes" | "resources" | "users" | "online" | "orders" | "plans" | "finance" | "coupons" | "gifts" | "wallets" | "withdrawals" | "aff" | "links" | "advertisers" | "content" | "tickets" | "settings" | "audit-log" | "groups" | "payments" | "rewards" | "reports"));
     if portal && state.online_enabled && uri.query()!=Some("workspace=1")
         && let Ok(index)=tokio::fs::read(root.join("business/index.html")).await {
-        return axum::response::Html(index).into_response();
+        return private_page(index);
     }
     let relative = uri.path().trim_start_matches('/');
     if !relative.is_empty() && !relative.split('/').any(|part| part == "." || part == "..") {
@@ -180,6 +181,17 @@ pub(super) async fn spa_fallback(
                     if let Ok(file) = tokio::fs::canonicalize(&file).await {
                         if file.starts_with(&root) {
                             if let Ok(bytes) = tokio::fs::read(&file).await {
+                                // These URLs are also used by the campaign picker. Only
+                                // redirect to a validated internal directory with an index.
+                                if marketing && file.file_name().is_some_and(|name| name=="index.html")
+                                    && !uri.path().ends_with('/') {
+                                    let dir = uri.path().strip_suffix("/index.html").unwrap_or(page);
+                                    if !dir.bytes().all(|c| c.is_ascii_alphanumeric() || c==b'/' || c==b'-') {
+                                        return ApiError::not_found().into_response();
+                                    }
+                                    let suffix=uri.query().map(|q|format!("?{q}")).unwrap_or_default();
+                                    return axum::response::Redirect::permanent(&format!("{dir}/{suffix}")).into_response();
+                                }
                                 let mime =
                                     match file.extension().and_then(|v| v.to_str()).unwrap_or("") {
                                         "html" => "text/html; charset=utf-8",
@@ -187,6 +199,8 @@ pub(super) async fn spa_fallback(
                                         "mjs" => "text/javascript; charset=utf-8",
                                         "css" => "text/css; charset=utf-8",
                                         "json" => "application/json",
+                                        "xml" => "application/xml; charset=utf-8",
+                                        "txt" => "text/plain; charset=utf-8",
                                         "svg" => "image/svg+xml",
                                         "png" => "image/png",
                                         "jpg" | "jpeg" => "image/jpeg",
@@ -201,6 +215,9 @@ pub(super) async fn spa_fallback(
                                     CONTENT_TYPE,
                                     axum::http::HeaderValue::from_static(mime),
                                 );
+                                if state.online_enabled && mime.starts_with("text/html") && !marketing {
+                                    response.headers_mut().insert("x-robots-tag",HeaderValue::from_static("noindex"));
+                                }
                                 return response;
                             }
                         }
@@ -209,6 +226,7 @@ pub(super) async fn spa_fallback(
             }
         }
     }
+    if marketing {return ApiError::not_found().into_response();}
     // Missing asset paths should remain 404s; extensionless paths are Flutter SPA routes.
     if uri
         .path()
@@ -223,6 +241,7 @@ pub(super) async fn spa_fallback(
         _ => return ApiError::not_found().into_response(),
     };
     match tokio::fs::read(index).await {
+        Ok(bytes) if state.online_enabled => private_page(bytes),
         Ok(bytes) => {
             let mut response = bytes.into_response();
             response.headers_mut().insert(
@@ -233,4 +252,10 @@ pub(super) async fn spa_fallback(
         }
         Err(_) => ApiError::not_found().into_response(),
     }
+}
+
+fn private_page(bytes:Vec<u8>)->Response{
+    let mut response=axum::response::Html(bytes).into_response();
+    response.headers_mut().insert("x-robots-tag", HeaderValue::from_static("noindex"));
+    response
 }

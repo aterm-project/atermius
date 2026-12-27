@@ -126,7 +126,7 @@ pub(super) async fn list(
  "wallets" if f.admin=>"SELECT u.user_id AS id,u.username,COALESCE(SUM(l.amount) FILTER(WHERE pocket='balance'),0) AS balance,COALESCE(SUM(l.amount) FILTER(WHERE pocket='earnings'),0) AS earnings,COUNT(l.id) AS entries FROM users u LEFT JOIN biz_ledger l ON l.user_id=u.user_id GROUP BY u.user_id ORDER BY entries DESC,u.username",
  "withdrawals"=>"SELECT p.*,u.username FROM biz_payouts p LEFT JOIN users u ON u.user_id=p.user_id WHERE ?2 OR p.user_id=?1 ORDER BY p.created DESC,p.id",
  "rewards"=>"SELECT r.id,r.amount,r.source,r.kind,r.state,r.created,r.release_at,CASE WHEN ?2 OR r.kind='order' THEN r.ref END AS ref,u.username FROM biz_rewards r LEFT JOIN users u ON u.user_id=r.user_id WHERE (?2 OR r.user_id=?1) AND (?4='' OR r.kind=?4 OR r.source=?4) ORDER BY r.created DESC,r.id",
- "links"=>"SELECT l.*,u.username,(SELECT COUNT(*) FROM biz_referrals WHERE link_id=l.id) AS registrations,
+ "links"=>"SELECT l.id,l.owner,l.kind,l.title,l.channel,l.active,l.clicks,l.created,COALESCE(l.public_path,l.landing) AS landing,u.username,(SELECT COUNT(*) FROM biz_referrals WHERE link_id=l.id) AS registrations,
  (SELECT COUNT(*) FROM biz_referrals f JOIN biz_orders o ON f.user_id=o.user_id WHERE f.link_id=l.id AND o.state='paid' AND o.kind='plan') AS orders,
  (SELECT COALESCE(SUM(o.amount),0) FROM biz_referrals f JOIN biz_orders o ON f.user_id=o.user_id WHERE f.link_id=l.id AND o.state='paid' AND o.kind='plan') AS revenue
  FROM biz_links l JOIN users u ON u.user_id=l.owner WHERE (?2 OR l.owner=?1) AND (?4='' OR l.kind=?4) ORDER BY l.created DESC,l.id",
