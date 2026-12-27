@@ -64,7 +64,7 @@ def controls(frame, settings, use_uia):
     # The optional Windows reader runs only in the paired interactive desktop.
     # Never pass caller or screen text as command arguments.
     if use_uia and settings.get("windows_controls") and os.name == "nt":
-        cmd = ["powershell.exe", "-NoProfile", "-NonInteractive", "-File",
+        cmd = [settings.get("powershell", "powershell.exe"), "-NoProfile", "-NonInteractive", "-File",
                str(Path(__file__).with_name("windows-controls.ps1"))]
         raw = subprocess.run(cmd, check=True, capture_output=True, timeout=4).stdout
         tree = json.loads(raw.decode("utf-8-sig"))
