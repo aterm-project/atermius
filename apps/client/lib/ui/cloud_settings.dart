@@ -190,6 +190,7 @@ class CloudSettingsPage extends StatelessWidget {
     super.key,
     required this.app,
     this.sectionToOpen,
+    this.iosSections = const [],
     this.syncSection,
     required this.openSessions,
     this.webAppUpdateMonitor,
@@ -198,6 +199,7 @@ class CloudSettingsPage extends StatelessWidget {
   });
   final AppController app;
   final String? sectionToOpen;
+  final List<SettingsSection> iosSections;
   final Widget? syncSection;
   final int Function() openSessions;
   final WebAppUpdateMonitor? webAppUpdateMonitor;
@@ -213,6 +215,7 @@ class CloudSettingsPage extends StatelessWidget {
       key: const ValueKey('cloud_settings'),
       sectionToOpen: sectionToOpen,
       sections: [
+        ...iosSections,
         SettingsSection(
           id: 'workspace',
           title: context.l10n.workspace,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../api/api_client.dart';
@@ -16,9 +17,11 @@ import '../../l10n/l10n.dart';
 import '../../remote_access/contracts.dart' show RemoteDirectory;
 import '../../ssh/cloud_ssh.dart';
 import '../../ssh/scp_transfer_types.dart';
+import '../../telnet/telnet_ui.dart' show hostProtocolIcon;
 import '../app_density.dart';
 import '../app_motion.dart';
 import '../app_theme.dart';
+import '../cloud_access/organizations_page.dart';
 import '../cloud_access/share_host_dialog.dart' show showCloudShareDialog;
 import '../cloud_access/team_vaults.dart';
 import '../cloud_ssh.dart';
@@ -35,6 +38,9 @@ import '../host_attachments_dialog.dart';
 import '../host_card_layout.dart';
 import '../host_search_field.dart';
 import '../host_search_palette.dart';
+import '../host_system_icon.dart';
+import '../ios_native/ios_hosts_tab.dart';
+import '../ios_native/ios_native.dart';
 import '../mcp_ui_protected.dart';
 import '../mcp_ui_scope.dart';
 import '../multi_protocol_dialogs.dart';
@@ -50,10 +56,14 @@ import 'host_card.dart';
 import 'page_widgets.dart';
 import 'sync_status.dart';
 
+part 'hosts_page_ios.dart';
+
 class CloudHostsPage extends StatefulWidget {
   const CloudHostsPage({
     super.key,
     this.files = false,
+    this.iosNavigator,
+    this.homeActions = const [],
     required this.onQuickConnect,
     required this.app,
     required this.onOpenWindowCombination,
@@ -76,6 +86,8 @@ class CloudHostsPage extends StatefulWidget {
   /// Hosts, local shells, window sets, cloud windows, group connects, typed
   /// connect commands); a card opens [onOpenFiles] after asking SFTP or SCP.
   final bool files;
+  final Widget? iosNavigator;
+  final List<WorkspaceAction> homeActions;
   @override
   State<CloudHostsPage> createState() => _HostsPageState();
 }
@@ -233,6 +245,7 @@ class _HostsPageState extends State<CloudHostsPage>
           ];
     final colors = mixed ? homeVaultColors(app) : const <String, Color>{};
     final source = Map<HostRecord, VaultDescriptor>.identity();
+    final mixedHosts = <HostRecord>[];
     final labels = <String, Map<String, String>>{};
     final groupsByVault = <String, Map<String, GroupRecord>>{};
     final hostNames = <String, Map<String, String>>{};
@@ -245,15 +258,28 @@ class _HostsPageState extends State<CloudHostsPage>
       hostNames[id] = {for (final h in catalog.hosts) h.id: h.name};
       if (mixed) {
         for (final host in catalog.hosts) {
-          source[host] = catalog.vault;
+          // Equal records can even share an instance (e.g. an imported copy).
+          // Each displayed row still has one unambiguous source.
+          final row = source.containsKey(host) ? host.copyWith() : host;
+          mixedHosts.add(row);
+          source[row] = catalog.vault;
         }
       }
     }
     VaultDescriptor origin(HostRecord h) => source[h] ?? active;
     String cardId(HostRecord h) => mixed ? '${origin(h).id}/${h.id}' : h.id;
+    final selection = app.vaultSelectionToken;
+    bool currentSelection() =>
+        mounted &&
+        !app.workspaceLocked &&
+        app.authScopeToken == auth &&
+        app.activeVault?.id == active.id &&
+        app.vaultSelectionToken == selection;
     void run(HostRecord h, FutureOr<void> Function(HostRecord) action) {
+      if (!currentSelection()) return;
       if (mixed) {
-        unawaited(_inVault(origin(h), h, auth, action));
+        final vault = source[h];
+        if (vault != null) unawaited(_inVault(vault, h, auth, action));
       } else {
         action(h);
       }
@@ -325,36 +351,13 @@ class _HostsPageState extends State<CloudHostsPage>
         files || (mixed && !app.homeIncludesVault(active.id))
         ? const <HostRecord>[]
         : app.hostsNeedingGroupRepair;
-    final query = _homeSearch.text.trim().toLowerCase();
-
-    QuickConnectRequest? command;
-    if (!files) {
-      try {
-        command = QuickConnectRequest.parse(_homeSearch.text);
-      } on FormatException {
-        // HostSearchField displays syntax guidance while typing.
-      }
-    }
     // Files need SSH: the files mode lists the Hosts that offer it, each as
     // its SSH view.
     final hosts = files
         ? sshHostViews(app.hosts)
         : mixed
-        ? [for (final v in catalogs) ...v.hosts]
+        ? mixedHosts
         : app.hosts;
-    var visible = HostSortController.instance.sorted(
-      hosts
-          .where(
-            (host) => command != null
-                ? quickConnectHostViews(command, [host]).isNotEmpty
-                : '${host.name} ${host.address} ${host.endpoints.map((e) => e.username).join(' ')} ${host.tags.join(' ')} ${labels[origin(host).id]?[host.groupId] ?? ''}'
-                      .toLowerCase()
-                      .contains(query),
-          )
-          .toList(),
-      scope: app.hostSortScope,
-      scopeFor: mixed ? (h) => scope[origin(h).id] : null,
-    );
     // Hosts that share their address with a Host they could merge with.
     final mergeGroups = files || mixed || !canWrite
         ? const <SameAddressHostGroup>[]
@@ -363,13 +366,6 @@ class _HostsPageState extends State<CloudHostsPage>
       for (final group in mergeGroups)
         for (final host in group.hosts) host.id,
     };
-    if (runningHosts.isNotEmpty) {
-      bool running(HostRecord h) => runningHosts.contains(keyFor(h));
-      visible = [
-        ...visible.where(running),
-        ...visible.where((h) => !running(h)),
-      ];
-    }
     void connect(HostRecord host) {
       final key = keyFor(host);
       run(
@@ -397,6 +393,264 @@ class _HostsPageState extends State<CloudHostsPage>
 
     final shareAvailable = _cloudShareAvailable(app);
     final putInVaultAvailable = _putInVaultAvailable(app);
+    // Resolve actions once against the original catalog row, including
+    // its Vault and running sessions. Both renderers use the same callbacks.
+    CloudHostCard cardContent(
+      HostRecord host, {
+      bool compact = false,
+      bool foldFavorite = true,
+    }) {
+      final vault = origin(host);
+      final current = vault.id == active.id;
+      final hostKey = keyFor(host);
+      final canEdit = vault.canWrite && vault.status == 'active';
+      return CloudHostCard(
+        host: host,
+        source: mixed
+            ? (
+                color: colors[vault.id],
+                label: credentialVisibilityVaultMenuLabel(
+                  context.l10n,
+                  vault,
+                  teamVaultDisplayName(app, vault.id),
+                ),
+              )
+            : null,
+        cloudRunning: runningCloudHosts.contains(hostKey),
+        liveDevice: deviceWindows[hostKey]?.first.device.name,
+        cloudPreferred:
+            !files &&
+            host.connectionSource == HostConnectionSource.server &&
+            (host.protocol == HostProtocol.ssh
+                ? current
+                      ? app.canStartCloudSsh(host)
+                      : app.cloudSshAvailable
+                : app.serverSourceAvailable(host.protocol)),
+        protocolBadges: !files,
+        sourceDevice: sourceDevice(host),
+        compact: compact,
+        foldFavorite: foldFavorite,
+        canWrite: canEdit,
+        group: groupsByVault[vault.id]?[host.groupId],
+        groupReferenceIssue: current ? hostGroupReferenceIssues[host.id] : null,
+        jumpHostName: host.jumpHostId == null
+            ? null
+            : hostNames[vault.id]?[host.jumpHostId] ??
+                  context.l10n.unavailableJumpHost,
+        jumpHostRouteIssue: current ? jumpHostRouteIssues[host.id] : null,
+        onConnect: () => connect(host),
+        onConnectNew:
+            !files &&
+                (deviceWindows.containsKey(hostKey) ||
+                    joinable.containsKey(hostKey) ||
+                    (cloudWindows.containsKey(hostKey) &&
+                        host.prefersCloudSsh != false))
+            ? () => run(host, (h) => _connect(h, fresh: true))
+            : null,
+        onConnectViaCloud:
+            current &&
+                host.supports(HostProtocol.ssh) &&
+                app.canStartCloudSsh(host.forProtocol(HostProtocol.ssh))
+            ? () => run(
+                host,
+                (h) =>
+                    _connect(h.forProtocol(HostProtocol.ssh), viaCloud: true),
+              )
+            : null,
+        onOpenWith: files
+            ? null
+            : (protocol) => protocol == host.protocol
+                  ? connect(host)
+                  : run(host, (h) => _openHostWith(h, protocol)),
+        onTap: files ? () => _chooseFiles(host) : null,
+        onSftp: () =>
+            run(host, (h) => _openHostFiles(h.forProtocol(HostProtocol.ssh))),
+        onScp: () => run(
+          host,
+          (h) => _openHostFiles(
+            h.forProtocol(HostProtocol.ssh),
+            SshTransferProtocol.scp,
+          ),
+        ),
+        onEdit: () => run(host, (h) => _editHost(context, h)),
+        onDelete: () => run(host, (h) => _deleteHost(context, h)),
+        onMerge: mergeableIds.contains(host.id)
+            ? () => run(host, (h) => _mergeHosts(context, focusHostId: h.id))
+            : null,
+        onFavorite: () => run(
+          host,
+          (h) => app.saveHostFromEditor(
+            original: h.canonical,
+            edited: h.canonical.copyWith(isFavorite: !h.isFavorite),
+          ),
+        ),
+        onAttachments: () => run(
+          host,
+          (h) => showHostAttachmentsDialog(context, app: app, host: h),
+        ),
+        activity: current
+            ? HostActivitySign(
+                hostId: host.id,
+                people: app.hostActivity.othersOn(host.id),
+                maintenance: app.hostActivity.maintenanceOn(host.id),
+              )
+            : null,
+        activityRows: current
+            ? (context) => hostActivityRows(context, app.hostActivity, host.id)
+            : null,
+        onMaintenance: current && canEdit && app.hostActivity.available
+            ? () => run(host, (h) => showHostMaintenanceDialog(context, app, h))
+            : null,
+        onHistory: app.recordHistorySupported
+            ? () => run(
+                host,
+                (h) => showRecordHistoryDialog(
+                  context,
+                  app: app,
+                  recordId: h.id,
+                  recordName: h.name,
+                ),
+              )
+            : null,
+        onShare: shareAvailable
+            ? () => run(
+                host,
+                (h) => showCloudShareDialog(context, app: app, host: h),
+              )
+            : null,
+        onPutInVault: putInVaultAvailable
+            ? () => run(
+                host,
+                (h) => showPutHostsInVaultDialog(context, app: app, hosts: [h]),
+              )
+            : null,
+      );
+    }
+
+    Widget protect(HostRecord host, Widget content, {Key? key}) {
+      // MCP policies are resolved in the selected Vault only.
+      return origin(host).id == active.id
+          ? McpUiScope.host(host.id, key: key, child: content)
+          : McpUiProtected(key: key, child: content);
+    }
+
+    if (isIosPhone(context)) {
+      final live = {
+        for (final tab in app.visibleTerminalTabs)
+          if (!tab.closed &&
+              tab.host != null &&
+              (tab.state == 'connected' || tab.state == 'connecting'))
+            (tab.cloudVaultId ?? active.id, tab.host!.id),
+        ...runningHosts,
+      };
+      final iosCards = Map<HostRecord, CloudHostCard>.identity();
+      CloudHostCard item(HostRecord host) =>
+          iosCards.putIfAbsent(host, () => cardContent(host));
+      final editable = !mixed && active.canWrite && active.status == 'active';
+      return IosWorkspaceScope(
+        data: IosWorkspaceData(
+          hosts: hosts,
+          groups: mixed ? const [] : app.groups,
+          hostKeyPrefix: 'cloud',
+          hostSortScope: app.hostSortScope,
+          hostSortScopeFor: mixed ? (h) => scope[origin(h).id] : null,
+          hostGroupLabel: mixed
+              ? (h) => (labels[origin(h).id]?[h.groupId])
+              : null,
+          prioritizeHost: runningHosts.isEmpty
+              ? null
+              : (h) => runningHosts.contains(keyFor(h)),
+          search: _homeSearch,
+          refresh: _refreshCatalog,
+          quickConnect: widget.onQuickConnect,
+          showHosts: () => app.showWorkspacePage(WorkspacePage.hosts),
+          connect: connect,
+          edit: (h) {
+            if (item(h).canWrite) item(h).onEdit();
+          },
+          delete: (h) {
+            if (item(h).canWrite) item(h).onDelete();
+          },
+          hostActions: (h) => item(h).actions(context),
+          hostRowBuilder: (host, onTap) => protect(
+            host,
+            _iosHostRow(
+              context,
+              item(host),
+              live.contains(keyFor(host)),
+              onTap,
+            ),
+            key: ValueKey(cardId(host)),
+          ),
+          openHostFiles: (host, protocol) {
+            if (currentSelection()) unawaited(_openHostFiles(host, protocol));
+          },
+          connectGroup: (group) {
+            if (currentSelection()) unawaited(widget.onOpenGroup(group));
+          },
+          editGroup: editable
+              ? (group) {
+                  if (currentSelection()) unawaited(_editGroup(context, group));
+                }
+              : null,
+          deleteGroup: editable
+              ? (group) {
+                  if (currentSelection()) unawaited(_deleteIosGroup(group));
+                }
+              : null,
+          groupActions: (group) =>
+              _iosGroupActions(context, group, editable, currentSelection),
+          addMenu: _iosAddMenu(
+            context,
+            canAdd: canAdd && (mixed || active.status == 'active'),
+            current: currentSelection,
+          ),
+          moreMenu: _iosMoreMenu(context, mergeable: mergeGroups.isNotEmpty),
+          hostHeader: files
+              ? null
+              : _iosHostHeader(
+                  context,
+                  active: active,
+                  mixed: mixed,
+                  needsRepair: hostsNeedingGroupRepair,
+                  current: currentSelection,
+                ),
+        ),
+        child:
+            widget.iosNavigator ??
+            CupertinoTabView(builder: (_) => IosHostsTab(files: files)),
+      );
+    }
+    final query = _homeSearch.text.trim().toLowerCase();
+
+    QuickConnectRequest? command;
+    if (!files) {
+      try {
+        command = QuickConnectRequest.parse(_homeSearch.text);
+      } on FormatException {
+        // HostSearchField displays syntax guidance while typing.
+      }
+    }
+    var visible = HostSortController.instance.sorted(
+      hosts
+          .where(
+            (host) => command != null
+                ? quickConnectHostViews(command, [host]).isNotEmpty
+                : '${host.name} ${host.address} ${host.endpoints.map((e) => e.username).join(' ')} ${host.tags.join(' ')} ${labels[origin(host).id]?[host.groupId] ?? ''}'
+                      .toLowerCase()
+                      .contains(query),
+          )
+          .toList(),
+      scope: app.hostSortScope,
+      scopeFor: mixed ? (h) => scope[origin(h).id] : null,
+    );
+    if (runningHosts.isNotEmpty) {
+      bool running(HostRecord h) => runningHosts.contains(keyFor(h));
+      visible = [
+        ...visible.where(running),
+        ...visible.where((h) => !running(h)),
+      ];
+    }
     // Where each card is now, so a card keeps its element (hover, ink, an
     // open menu) when the list is filtered or sorted again.
     final cardIndex = <String, int>{
@@ -686,149 +940,12 @@ class _HostsPageState extends State<CloudHostsPage>
         // Runs for the cards near the viewport only (the delegates below
         // build on demand): keep it free of scans over the Vault.
         Widget card(HostRecord host, {Key? key}) {
-          final vault = origin(host);
-          final current = vault.id == active.id;
-          final hostKey = keyFor(host);
-          final canEdit = vault.canWrite && vault.status == 'active';
-          final content = CloudHostCard(
-            host: host,
-            source: mixed
-                ? (
-                    color: colors[vault.id],
-                    label: credentialVisibilityVaultMenuLabel(
-                      context.l10n,
-                      vault,
-                      teamVaultDisplayName(app, vault.id),
-                    ),
-                  )
-                : null,
-            cloudRunning: runningCloudHosts.contains(hostKey),
-            liveDevice: deviceWindows[hostKey]?.first.device.name,
-            cloudPreferred:
-                !files &&
-                host.connectionSource == HostConnectionSource.server &&
-                (host.protocol == HostProtocol.ssh
-                    ? current
-                          ? app.canStartCloudSsh(host)
-                          : app.cloudSshAvailable
-                    : app.serverSourceAvailable(host.protocol)),
-            protocolBadges: !files,
-            sourceDevice: sourceDevice(host),
+          final content = cardContent(
+            host,
             compact: compact,
             foldFavorite: foldFavorite,
-            canWrite: canEdit,
-            group: groupsByVault[vault.id]?[host.groupId],
-            groupReferenceIssue: current
-                ? hostGroupReferenceIssues[host.id]
-                : null,
-            jumpHostName: host.jumpHostId == null
-                ? null
-                : hostNames[vault.id]?[host.jumpHostId] ??
-                      context.l10n.unavailableJumpHost,
-            jumpHostRouteIssue: current ? jumpHostRouteIssues[host.id] : null,
-            onConnect: () => connect(host),
-            onConnectNew:
-                !files &&
-                    (deviceWindows.containsKey(hostKey) ||
-                        joinable.containsKey(hostKey) ||
-                        (cloudWindows.containsKey(hostKey) &&
-                            host.prefersCloudSsh != false))
-                ? () => run(host, (h) => _connect(h, fresh: true))
-                : null,
-            onConnectViaCloud:
-                current &&
-                    host.supports(HostProtocol.ssh) &&
-                    app.canStartCloudSsh(host.forProtocol(HostProtocol.ssh))
-                ? () => run(
-                    host,
-                    (h) => _connect(
-                      h.forProtocol(HostProtocol.ssh),
-                      viaCloud: true,
-                    ),
-                  )
-                : null,
-            onOpenWith: files
-                ? null
-                : (protocol) => protocol == host.protocol
-                      ? connect(host)
-                      : run(host, (h) => _openHostWith(h, protocol)),
-            onTap: files ? () => _chooseFiles(host) : null,
-            onSftp: () => run(
-              host,
-              (h) => _openHostFiles(h.forProtocol(HostProtocol.ssh)),
-            ),
-            onScp: () => run(
-              host,
-              (h) => _openHostFiles(
-                h.forProtocol(HostProtocol.ssh),
-                SshTransferProtocol.scp,
-              ),
-            ),
-            onEdit: () => run(host, (h) => _editHost(context, h)),
-            onDelete: () => run(host, (h) => _deleteHost(context, h)),
-            onMerge: mergeableIds.contains(host.id)
-                ? () => unawaited(_mergeHosts(context, focusHostId: host.id))
-                : null,
-            onFavorite: () => run(
-              host,
-              (h) => app.saveHostFromEditor(
-                original: h.canonical,
-                edited: h.canonical.copyWith(isFavorite: !h.isFavorite),
-              ),
-            ),
-            onAttachments: () => run(
-              host,
-              (h) => showHostAttachmentsDialog(context, app: app, host: h),
-            ),
-            activity: current
-                ? HostActivitySign(
-                    hostId: host.id,
-                    people: app.hostActivity.othersOn(host.id),
-                    maintenance: app.hostActivity.maintenanceOn(host.id),
-                  )
-                : null,
-            activityRows: current
-                ? (context) =>
-                      hostActivityRows(context, app.hostActivity, host.id)
-                : null,
-            onMaintenance: current && canEdit && app.hostActivity.available
-                ? () => run(
-                    host,
-                    (h) => showHostMaintenanceDialog(context, app, h),
-                  )
-                : null,
-            onHistory: app.recordHistorySupported
-                ? () => run(
-                    host,
-                    (h) => showRecordHistoryDialog(
-                      context,
-                      app: app,
-                      recordId: h.id,
-                      recordName: h.name,
-                    ),
-                  )
-                : null,
-            onShare: shareAvailable
-                ? () => run(
-                    host,
-                    (h) => showCloudShareDialog(context, app: app, host: h),
-                  )
-                : null,
-            onPutInVault: putInVaultAvailable
-                ? () => run(
-                    host,
-                    (h) => showPutHostsInVaultDialog(
-                      context,
-                      app: app,
-                      hosts: [h],
-                    ),
-                  )
-                : null,
           );
-          // MCP policies are resolved in the selected Vault only.
-          return current
-              ? McpUiScope.host(host.id, key: key, child: content)
-              : McpUiProtected(key: key, child: content);
+          return protect(host, content, key: key);
         }
 
         // One lazy scroll view for the whole page: only the cards near the
@@ -1018,6 +1135,17 @@ class _HostsPageState extends State<CloudHostsPage>
       showCloudHostEditor(context, app, existing: existing);
 
   Future<void> _editGroup(BuildContext context, [GroupRecord? existing]) async {
+    if (isIosPhone(context)) {
+      await showIosFormSheet<void>(
+        context,
+        builder: (_) => ServerGroupEditorDialog(
+          app: app,
+          existing: existing,
+          iosSheet: true,
+        ),
+      );
+      return;
+    }
     await showAppDialog<void>(
       context: context,
       builder: (context) =>
@@ -1028,7 +1156,14 @@ class _HostsPageState extends State<CloudHostsPage>
   Future<void> _deleteHost(BuildContext context, HostRecord host) async {
     final selection = app.vaultSelectionToken;
     final auth = app.authScopeToken;
-    final ok = await confirmRecordDeletion(context, host.name);
+    final ok = isIosPhone(context)
+        ? await showIosDestructiveConfirm(
+            context,
+            title: context.l10n.deleteThisItem,
+            message: context.l10n.hostsDeleteConfirmBody(host.name),
+            action: context.l10n.delete2,
+          )
+        : await confirmRecordDeletion(context, host.name);
     if (ok != true ||
         !mounted ||
         app.workspaceLocked ||

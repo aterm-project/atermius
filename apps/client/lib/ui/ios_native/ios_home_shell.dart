@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../l10n/l10n.dart';
@@ -7,7 +8,7 @@ import 'ios_tab_scaffold.dart';
 
 /// iPhone 一级导航壳（蓝图 §3 / 视觉附录 §1.1–§1.3）：
 ///
-/// - 默认承载 5 个一级 Tab：**主机 / 片段 / 转发 / 钥匙串 / 设置**。
+/// - 默认承载 5 个一级 Tab：**主机 / 文件 / 片段 / 钥匙串 / 设置**。
 /// - 封装 [IosTabScaffold]（悬浮胶囊玻璃 TabBar + 每 Tab 独立 Navigator + 底部占位下发）。
 /// - 统一包裹 `TooltipVisibility(visible: false)`，抑制长按黑框 Tooltip。
 /// - 支持底部 [accessory]（`IosLiveSessionPill`）弹簧入场。
@@ -18,14 +19,15 @@ class IosHomeShell extends StatefulWidget {
     required this.selected,
     required this.onSelect,
     required this.tabBuilder,
+    this.tabWrapper,
     this.accessory,
     this.badges = const {},
   });
 
   static const List<HomeDestination> defaultDestinations = <HomeDestination>[
     HomeDestination.hosts,
+    if (!kIsWeb) HomeDestination.files,
     HomeDestination.snippets,
-    HomeDestination.forwarding,
     HomeDestination.keychain,
     HomeDestination.settings,
   ];
@@ -35,6 +37,12 @@ class IosHomeShell extends StatefulWidget {
   final ValueChanged<HomeDestination> onSelect;
   final Widget Function(BuildContext context, HomeDestination destination)
   tabBuilder;
+  final Widget Function(
+    BuildContext context,
+    HomeDestination destination,
+    Widget navigator,
+  )?
+  tabWrapper;
 
   /// 底部 TabBar 上方 8pt 的实时会话胶囊（无活跃会话时传 `null`）。
   final Widget? accessory;
@@ -63,16 +71,17 @@ class IosHomeShellState extends State<IosHomeShell> {
     return 0;
   }
 
-  static IconData _iconFor(HomeDestination destination) => switch (destination) {
-    HomeDestination.hosts => IosIcons.hosts,
-    HomeDestination.files => IosIcons.folder,
-    HomeDestination.groups => IosIcons.folder,
-    HomeDestination.logs => Icons.receipt_long_rounded,
-    HomeDestination.forwarding => IosIcons.forwarding,
-    HomeDestination.snippets => IosIcons.snippets,
-    HomeDestination.keychain => IosIcons.keychain,
-    HomeDestination.settings => IosIcons.settings,
-  };
+  static IconData _iconFor(HomeDestination destination) =>
+      switch (destination) {
+        HomeDestination.hosts => IosIcons.hosts,
+        HomeDestination.files => IosIcons.folder,
+        HomeDestination.groups => IosIcons.folder,
+        HomeDestination.logs => Icons.receipt_long_rounded,
+        HomeDestination.forwarding => IosIcons.forwarding,
+        HomeDestination.snippets => IosIcons.snippets,
+        HomeDestination.keychain => IosIcons.keychain,
+        HomeDestination.settings => IosIcons.settings,
+      };
 
   static String _shortLabelFor(BuildContext context, HomeDestination dest) {
     final lang = Localizations.localeOf(context).languageCode;
@@ -132,6 +141,13 @@ class IosHomeShellState extends State<IosHomeShell> {
         accessory: widget.accessory == null
             ? null
             : _AccessoryEntrance(child: widget.accessory!),
+        tabWrapper: widget.tabWrapper == null
+            ? null
+            : (tabContext, index, navigator) => widget.tabWrapper!(
+                tabContext,
+                widget.destinations[index],
+                navigator,
+              ),
         tabBuilder: (tabContext, index) =>
             widget.tabBuilder(tabContext, widget.destinations[index]),
       ),

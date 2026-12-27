@@ -396,6 +396,10 @@ class KeychainPage extends StatefulWidget {
     this.onRetry,
     this.scopeLabel,
     this.footer,
+    this.onView,
+    this.onHistory,
+    this.canDelete,
+    this.onRefresh,
     this.onOpenKnownHosts,
     this.backLabel,
   });
@@ -414,6 +418,10 @@ class KeychainPage extends StatefulWidget {
   final String rowKeyPrefix;
   final ValueChanged<KeychainEntry> onEdit;
   final ValueChanged<KeychainEntry> onDelete;
+  final ValueChanged<KeychainEntry>? onView;
+  final ValueChanged<KeychainEntry>? onHistory;
+  final bool Function(KeychainEntry)? canDelete;
+  final Future<void> Function()? onRefresh;
   final String? scopeLabel;
   final Widget? footer;
 
@@ -662,7 +670,16 @@ class _KeychainPageState extends State<KeychainPage> {
                   entry: entry,
                   enabled: enabled,
                   onEdit: () => widget.onEdit(entry),
-                  onDelete: () => widget.onDelete(entry),
+                  onView:
+                      !widget.busy && !widget.canWrite && widget.onView != null
+                      ? () => widget.onView!(entry)
+                      : null,
+                  onHistory: !widget.busy && widget.onHistory != null
+                      ? () => widget.onHistory!(entry)
+                      : null,
+                  onDelete: widget.canDelete?.call(entry) == false
+                      ? null
+                      : () => widget.onDelete(entry),
                 ),
             ],
           ),
@@ -679,7 +696,8 @@ class _KeychainPageState extends State<KeychainPage> {
         backLabel: widget.backLabel,
         trailing: trailing,
         searchField: isSubpage ? null : searchField,
-        onRefresh: IosWorkspaceScope.maybeOf(context)?.refresh,
+        onRefresh:
+            widget.onRefresh ?? IosWorkspaceScope.maybeOf(context)?.refresh,
         slivers: slivers,
       ),
     );
@@ -967,13 +985,17 @@ class _IosKeychainRow extends StatelessWidget {
     required this.enabled,
     required this.onEdit,
     required this.onDelete,
+    this.onView,
+    this.onHistory,
     required this.rowKeyPrefix,
   });
 
   final KeychainEntry entry;
   final bool enabled;
   final VoidCallback onEdit;
-  final VoidCallback onDelete;
+  final VoidCallback? onDelete;
+  final VoidCallback? onView;
+  final VoidCallback? onHistory;
   final String rowKeyPrefix;
 
   @override
@@ -1021,11 +1043,27 @@ class _IosKeychainRow extends StatelessWidget {
         key: inPreview ? null : ValueKey('keychain_usage_${entry.id}'),
       ),
       accessory: IosRowAccessory.chevron,
-      enabled: enabled,
-      onTap: inPreview || !enabled ? null : onEdit,
+      enabled: enabled || onView != null,
+      onTap: inPreview
+          ? null
+          : enabled
+          ? onEdit
+          : onView,
     );
 
     final contextActions = <Widget>[
+      if (onHistory != null)
+        Builder(
+          builder: (menuCtx) => CupertinoContextMenuAction(
+            key: ValueKey('credential_history_${entry.id}'),
+            trailingIcon: Icons.history_rounded,
+            onPressed: () {
+              Navigator.of(menuCtx).pop();
+              onHistory!();
+            },
+            child: Text(l10n.recordHistoryTitle),
+          ),
+        ),
       if (enabled) ...[
         Builder(
           builder: (menuCtx) => CupertinoContextMenuAction(
@@ -1037,17 +1075,18 @@ class _IosKeychainRow extends StatelessWidget {
             child: Text(l10n.editCredential),
           ),
         ),
-        Builder(
-          builder: (menuCtx) => CupertinoContextMenuAction(
-            isDestructiveAction: true,
-            trailingIcon: IosIcons.delete,
-            onPressed: () {
-              Navigator.of(menuCtx).pop();
-              onDelete();
-            },
-            child: Text(l10n.deleteCredential),
+        if (onDelete != null)
+          Builder(
+            builder: (menuCtx) => CupertinoContextMenuAction(
+              isDestructiveAction: true,
+              trailingIcon: IosIcons.delete,
+              onPressed: () {
+                Navigator.of(menuCtx).pop();
+                onDelete!();
+              },
+              child: Text(l10n.deleteCredential),
+            ),
           ),
-        ),
       ],
     ];
 
@@ -1059,8 +1098,10 @@ class _IosKeychainRow extends StatelessWidget {
               if (animation.value < CupertinoContextMenu.animationOpensAt) {
                 return buildRow(inPreview: false);
               }
-              final maxW =
-                  (MediaQuery.sizeOf(ctx).width - 40).clamp(240.0, 360.0);
+              final maxW = (MediaQuery.sizeOf(ctx).width - 40).clamp(
+                240.0,
+                360.0,
+              );
               // A Center that fills the height would leave the menu none.
               return Center(
                 heightFactor: 1,
@@ -1084,14 +1125,15 @@ class _IosKeychainRow extends StatelessWidget {
     return IosSwipeActionCell(
       enabled: enabled,
       trailing: [
-        IosSwipeAction(
-          key: ValueKey('ios_keychain_swipe_delete_${entry.id}'),
-          label: l10n.delete,
-          icon: IosIcons.delete,
-          color: c.destructive,
-          destructive: true,
-          onTap: onDelete,
-        ),
+        if (onDelete != null)
+          IosSwipeAction(
+            key: ValueKey('ios_keychain_swipe_delete_${entry.id}'),
+            label: l10n.delete,
+            icon: IosIcons.delete,
+            color: c.destructive,
+            destructive: true,
+            onTap: onDelete!,
+          ),
         IosSwipeAction(
           key: ValueKey('ios_keychain_swipe_edit_${entry.id}'),
           label: l10n.edit,

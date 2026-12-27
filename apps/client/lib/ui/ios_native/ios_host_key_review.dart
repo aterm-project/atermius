@@ -17,6 +17,7 @@ class IosHostKeyReview extends StatelessWidget {
     required this.rejectLabel,
     required this.approveLabel,
     required this.onAnswer,
+    this.details,
     this.destructive = false,
     this.rejectKey,
     this.approveKey,
@@ -24,6 +25,7 @@ class IosHostKeyReview extends StatelessWidget {
 
   final String title;
   final String message;
+  final Widget? details;
   final String rejectLabel;
   final String approveLabel;
   final ValueChanged<bool> onAnswer;
@@ -102,6 +104,7 @@ class IosHostKeyReview extends StatelessWidget {
                                   color: c.label,
                                 ),
                               ),
+                              ?details,
                             ],
                           ),
                         ),

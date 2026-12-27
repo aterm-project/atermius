@@ -38,6 +38,7 @@ class IosSessionBar extends StatelessWidget {
     required this.onSftp,
     this.onToggleTools,
     this.actions = const [],
+    this.paneActions,
     this.transferProgress,
     this.transferActive = false,
     this.backgroundColor,
@@ -64,6 +65,10 @@ class IosSessionBar extends StatelessWidget {
 
   /// 终端扩展操作（如搜索终端、SCP、端口转发、连接属性）。
   final List<WorkspaceAction> actions;
+
+  /// Resolve pane-owned tools when opening the menu. On the first build
+  /// the terminal can still be mounting under this bar.
+  final List<WorkspaceAction> Function()? paneActions;
 
   /// 传输进度 `0.0..1.0`；仅已知有活跃传输但无百分比时可设 [transferActive] 为 true。
   final double? transferProgress;
@@ -119,6 +124,7 @@ class IosSessionBar extends StatelessWidget {
           Icons.network_check_rounded,
           onProbeHealth!,
         ),
+      ...?paneActions?.call(),
       for (final action in actions)
         if (!_isDisconnectAction(action)) action,
     ];

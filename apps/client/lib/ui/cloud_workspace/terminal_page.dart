@@ -395,6 +395,23 @@ class CloudTerminalPageState extends State<CloudTerminalPage> {
     );
   }
 
+  /// The phone bar provides its own dedicated file and close controls.
+  /// Other actions retain their original pane, target and permission checks.
+  List<WorkspaceAction> phonePaneActions(String id) {
+    final tab = app.terminalTabFor(id);
+    if (!mounted || tab == null || tab.closed || tab.desktop != null) {
+      return const [];
+    }
+    return [
+      for (final action in _terminalMenuActions(tab))
+        if (action.id != 'terminal-disconnect' &&
+            action.id != 'terminal-open-files' &&
+            action.id != 'terminal-properties' &&
+            !action.id.startsWith('terminal-close-'))
+          action,
+    ];
+  }
+
   /// The function menu of one terminal session (SSH, Telnet or local
   /// console). It lives in the white handle of the session's pane (or in the
   /// header of a saved-layout pane) instead of a header row above the

@@ -12,6 +12,7 @@ import '../admin_table.dart';
 import '../app_density.dart';
 import '../app_motion.dart';
 import '../app_theme.dart';
+import '../ios_native/ios_native.dart';
 import '../page_kit.dart';
 import '../surfaces.dart';
 import '../workspace_details.dart';
@@ -120,6 +121,43 @@ class CloudDevicesPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isIosPhone(context)) {
+      final canApprove = app.activeVault == null || app.activeVault!.canWrite;
+      return IosLargeTitlePage(
+        title: context.l10n.trustedDevices,
+        largeTitle: false,
+        backLabel: context.l10n.settings,
+        onRefresh: () => _refreshDevicesFromUi(app),
+        slivers: [
+          SliverToBoxAdapter(
+            child: IosListSection(
+              children: [
+                IosListActionRow(
+                  icon: Icons.person_add_alt_1_rounded,
+                  label: context.l10n.approveEnrollment,
+                  onTap: canApprove ? () => _approveDevice(context, app) : null,
+                ),
+              ],
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: IosMetrics.sectionMargin,
+              ),
+              child: _deviceList(context),
+            ),
+          ),
+          if (app.activeVault != null)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(IosMetrics.sectionMargin),
+                child: VaultRedactionReadinessPanel(app: app),
+              ),
+            ),
+        ],
+      );
+    }
     final approve = app.activeVault == null
         ? FilledButton.icon(
             onPressed: () => _approveDevice(context, app),

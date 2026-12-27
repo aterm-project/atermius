@@ -10,8 +10,10 @@ import '../app_density.dart';
 import '../app_menu.dart';
 import '../app_motion.dart';
 import '../app_theme.dart';
+import '../ios_native/ios_native.dart';
 import '../page_kit.dart';
 import '../surfaces.dart';
+import '../workspace_controls.dart';
 import '../workspace_widgets.dart';
 import 'library_cards.dart';
 import 'page_widgets.dart';
@@ -22,11 +24,132 @@ class CloudSavedWorkspacesPage extends StatelessWidget {
   const CloudSavedWorkspacesPage({super.key, required this.app});
   final AppController app;
 
+  Widget _iosLayout(
+    BuildContext context,
+    WorkspaceRecord workspace,
+    bool canWrite,
+  ) {
+    final l10n = context.l10n;
+    final generation = app.vaultSelectionGeneration;
+    WorkspaceAction action(String id, String label, IconData icon) =>
+        WorkspaceAction(id, label, icon, () {
+          if (context.mounted &&
+              !app.workspaceLocked &&
+              app.vaultSelectionGeneration == generation &&
+              app.activeVault?.canWrite == true) {
+            unawaited(_runWorkspaceAction(context, app, workspace, id));
+          }
+        }, destructive: id == 'delete');
+    return IosListSection(
+      key: ValueKey('saved-workspace-${workspace.id}'),
+      children: [
+        IosListRow(
+          leading: _WorkspaceLayoutThumbnail(
+            workspace: workspace,
+            knownHostIds: app.hosts.map((host) => host.id).toSet(),
+            compact: true,
+          ),
+          title: Text(workspace.name),
+          subtitle: Text(
+            workspace.layoutTree == null
+                ? l10n.countTabs(workspace.panes.length)
+                : _workspaceSplitDescriptions(workspace.layoutTree!)
+                      .join(' · '),
+          ),
+          trailing: canWrite
+              ? Builder(
+                  builder: (button) => IosBarButton(
+                    icon: IosIcons.more,
+                    semanticLabel: l10n.workspaceActions,
+                    onPressed: () => showIosPullDownMenu(
+                      context,
+                      anchor: iosWidgetRect(button),
+                      sections: [
+                        [
+                          action('rename', l10n.rename, IosIcons.edit),
+                          action('duplicate', l10n.duplicate, IosIcons.copy),
+                        ],
+                        [action('delete', l10n.delete2, IosIcons.delete)],
+                      ],
+                    ),
+                  ),
+                )
+              : null,
+        ),
+        for (final (index, pane) in workspace.panes.indexed)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: _WorkspacePaneSummary(
+              app: app,
+              workspace: workspace,
+              pane: pane,
+              index: index,
+              canWrite: canWrite,
+              compact: true,
+            ),
+          ),
+        IosListActionRow(
+          key: ValueKey('workspace-preview-${workspace.id}'),
+          icon: Icons.preview_rounded,
+          label: l10n.previewDisconnectedLayout,
+          onTap: () => app.stageWorkspace(workspace.id),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final canWrite = app.activeVault?.canWrite == true;
     final canSaveCurrent = app.terminalTabs.isNotEmpty;
     final canCreateSplit = canWrite && app.hosts.length >= 2;
+    if (isIosPhone(context)) {
+      final l10n = context.l10n;
+      return IosLargeTitlePage(
+        title: l10n.savedWorkspaces,
+        largeTitle: false,
+        backLabel: l10n.settings,
+        slivers: [
+          SliverToBoxAdapter(
+            child: IosListSection(
+              footer: canWrite ? null : l10n.workspacesReadOnlyNotice,
+              children: [
+                IosListActionRow(
+                  key: const ValueKey('workspace-save-current'),
+                  icon: Icons.bookmark_add_rounded,
+                  label: l10n.saveCurrentTabs,
+                  onTap: canWrite && canSaveCurrent
+                      ? () => _saveCurrentWorkspace(context, app)
+                      : null,
+                ),
+                IosListActionRow(
+                  key: const ValueKey('workspace-create-split'),
+                  icon: Icons.splitscreen_rounded,
+                  label: l10n.createSplitWorkspace,
+                  onTap: canCreateSplit
+                      ? () => createSplitWorkspace(context, app)
+                      : null,
+                ),
+              ],
+            ),
+          ),
+          if (app.savedWorkspaces.isEmpty)
+            SliverIosEmptyState(
+              child: IosEmptyState(
+                icon: Icons.view_quilt_rounded,
+                title: l10n.noSavedWorkspaces,
+                message: canSaveCurrent
+                    ? l10n.saveTheCurrentTerminalTabsTo
+                    : l10n.openOneOrMoreTabsOn,
+                actionLabel: canSaveCurrent ? null : l10n.hosts,
+                onAction: () => app.showWorkspacePage(WorkspacePage.hosts),
+              ),
+            ),
+          for (final workspace in app.savedWorkspaces)
+            SliverToBoxAdapter(child: _iosLayout(context, workspace, canWrite)),
+        ],
+      );
+    }
     return SingleChildScrollView(
       padding: AppDensity.of(context).pagePadding,
       child: Column(

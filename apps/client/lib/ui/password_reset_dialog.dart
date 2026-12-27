@@ -6,6 +6,8 @@ import '../auth/password_reset.dart';
 import '../l10n/l10n.dart';
 import 'app_density.dart';
 import 'app_theme.dart';
+import 'ios_native/ios_auth_form.dart';
+import 'ios_native/ios_native.dart';
 import 'password_field.dart';
 
 class PasswordResetDialog extends StatefulWidget {
@@ -93,6 +95,35 @@ class _PasswordResetDialogState extends State<PasswordResetDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    if (isIosPhone(context)) {
+      return PopScope(
+        canPop: !_busy,
+        child: IosSheetScaffold(
+          title: l10n.resetPassword,
+          onCancel: () {
+            if (!_busy) Navigator.pop(context);
+          },
+          children: [
+            IosAuthMessage(l10n.resetOnDevice),
+            IosRecoveryFields(
+              username: _name,
+              code: _code,
+              password: _password,
+              confirmation: _confirmation,
+              busy: _busy,
+              onSubmit: _submit,
+            ),
+            if (_error case final error?) IosAuthMessage(error, error: true),
+            IosAuthButton(
+              key: const ValueKey('reset_submit'),
+              label: l10n.resetPassword,
+              busy: _busy,
+              onPressed: _submit,
+            ),
+          ],
+        ),
+      );
+    }
     return PopScope(
       canPop: !_busy,
       child: AlertDialog(

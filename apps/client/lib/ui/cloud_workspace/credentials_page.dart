@@ -10,12 +10,14 @@ import '../app_menu.dart';
 import '../app_motion.dart';
 import '../app_theme.dart';
 import '../keychain_page.dart';
+import '../ios_native/ios_native.dart';
 import '../page_kit.dart';
 import '../record_history_dialog.dart';
 import '../surfaces.dart';
 import '../vault_record_editors.dart';
 import '../workspace_widgets.dart';
 import 'page_widgets.dart';
+import 'sync_status.dart';
 
 /// Whether any protocol of [host] signs in with Keychain item [id].
 bool _hostUsesCredential(HostRecord host, String id) =>
@@ -80,7 +82,28 @@ class _CredentialsPageState extends State<CloudCredentialsPage> {
         recordName: credential.name,
       );
     } else if (value == 'delete') {
-      if (await confirmRecordDeletion(context, credential.name) != true) return;
+      if (isIosPhone(context)) {
+        final generation = app.vaultSelectionGeneration;
+        final auth = app.authScopeToken;
+        final confirmed = await showIosDestructiveConfirm(
+          context,
+          title: credential.name,
+          action: context.l10n.deleteCredential,
+        );
+        if (!confirmed ||
+            !context.mounted ||
+            app.authScopeToken != auth ||
+            app.vaultSelectionGeneration != generation ||
+            app.workspaceLocked ||
+            app.activeVault?.canWrite != true ||
+            !app.credentials.contains(credential) ||
+            _usedBy(context, credential.id).isNotEmpty) {
+          return;
+        }
+      } else if (await confirmRecordDeletion(context, credential.name) !=
+          true) {
+        return;
+      }
       try {
         await app.deleteCredential(credential);
       } catch (error) {
@@ -96,6 +119,53 @@ class _CredentialsPageState extends State<CloudCredentialsPage> {
   @override
   Widget build(BuildContext context) {
     final canWrite = app.activeVault?.canWrite == true;
+    if (isIosPhone(context)) {
+      final generation = app.vaultSelectionGeneration;
+      final auth = app.authScopeToken;
+      void open(KeychainEntry entry, String action) {
+        if (!mounted ||
+            app.workspaceLocked ||
+            app.authScopeToken != auth ||
+            app.vaultSelectionGeneration != generation) {
+          return;
+        }
+        final credential = app.credentials
+            .where((c) => c.id == entry.id)
+            .firstOrNull;
+        if (credential != null) {
+          unawaited(_onAction(context, credential, action));
+        }
+      }
+
+      return KeychainPage(
+        key: ValueKey(app.currentVaultId),
+        entries: [
+          for (final credential in app.credentials)
+            KeychainEntry(
+              id: credential.id,
+              name: credential.name,
+              username: credential.username,
+              kind: credential.kind,
+              keyFingerprint: credential.fingerprint,
+              certificate: credential.certificate,
+              usedBy: _usedBy(context, credential.id),
+            ),
+        ],
+        canWrite: canWrite,
+        scopeLabel: app.currentVaultName,
+        rowKeyPrefix: 'cloud_credential_',
+        emptyText: context.l10n.noCredentialsSaved,
+        onRefresh: () => runSyncFromUi(app),
+        onAdd: () => editVaultCredential(context, app),
+        onView: (entry) => open(entry, 'view'),
+        onEdit: (entry) => open(entry, 'edit'),
+        onHistory: app.recordHistorySupported
+            ? (entry) => open(entry, 'history')
+            : null,
+        canDelete: (entry) => entry.usedBy.isEmpty,
+        onDelete: (entry) => open(entry, 'delete'),
+      );
+    }
     final query = _search.text.trim().toLowerCase();
     final kinds = {
       for (final credential in app.credentials)

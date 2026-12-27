@@ -1,9 +1,11 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../l10n/l10n.dart';
 import 'app_density.dart';
 import 'app_motion.dart';
 import 'app_theme.dart';
+import 'ios_native/ios_native.dart';
 
 /// Development-only "allow insecure connection" switch shown wherever the
 /// account server address is entered. It only reports the user's intent;
@@ -83,6 +85,36 @@ Future<bool> confirmAllowInsecureServer(
   required String origin,
   required bool web,
 }) async {
+  if (isIosPhone(context)) {
+    final l10n = context.l10n;
+    return await showCupertinoDialog<bool>(
+          context: context,
+          builder: (dialogContext) => CupertinoAlertDialog(
+            key: const ValueKey('allow_insecure_server_dialog'),
+            title: Text(l10n.allowInsecureServerConfirmTitle),
+            content: Text(
+              web
+                  ? l10n.allowInsecureServerConfirmBodyWeb(origin)
+                  : l10n.allowInsecureServerConfirmBody(origin),
+            ),
+            actions: [
+              CupertinoDialogAction(
+                key: const ValueKey('allow_insecure_server_cancel'),
+                isDefaultAction: true,
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(l10n.cancel2),
+              ),
+              CupertinoDialogAction(
+                key: const ValueKey('allow_insecure_server_confirm'),
+                isDestructiveAction: true,
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(l10n.allowInsecureServerConfirmAction),
+              ),
+            ],
+          ),
+        ) ==
+        true;
+  }
   final confirmed = await showAppDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
@@ -152,6 +184,42 @@ class InsecureServerIndicator extends StatelessWidget {
         ? BorderRadius.zero
         : BorderRadius.circular(AppDensity.of(context).radiusMd);
     final label = context.l10n.insecureServerIndicator;
+    if (isIosPhone(context)) {
+      final c = IosColors.of(context);
+      return Semantics(
+        container: true,
+        button: true,
+        label: '$label. ${context.l10n.insecureServerAppliesTo(origin)}',
+        child: ClipRSuperellipse(
+          borderRadius: strip ? BorderRadius.zero : BorderRadius.circular(18),
+          child: IosPressable(
+            color: palette.warningContainer,
+            onTap: () => showInsecureServerDetails(context, origin: origin),
+            child: ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.gpp_maybe_outlined, size: 20, color: c.warning),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        showOrigin ? '$label\n$origin' : label,
+                        style: IosType.footnote.copyWith(color: c.label),
+                      ),
+                    ),
+                    Icon(IosIcons.info, size: 18, color: c.warning),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return Semantics(
       container: true,
       button: true,
@@ -221,50 +289,85 @@ class InsecureServerIndicator extends StatelessWidget {
 Future<void> showInsecureServerDetails(
   BuildContext context, {
   required String origin,
-}) => showAppDialog<void>(
-  context: context,
-  builder: (dialogContext) => AlertDialog(
-    key: const ValueKey('insecure_server_details'),
-    icon: Icon(Icons.gpp_maybe_outlined, color: dialogContext.palette.orange),
-    title: Text(dialogContext.l10n.insecureServerDetailTitle),
-    content: SizedBox(
-      width: appDialogWidth(dialogContext, 440),
-      child: SingleChildScrollView(
-        child: Column(
+}) {
+  if (isIosPhone(context)) {
+    final l10n = context.l10n;
+    return showCupertinoDialog<void>(
+      context: context,
+      builder: (dialogContext) => CupertinoAlertDialog(
+        key: const ValueKey('insecure_server_details'),
+        title: Text(l10n.insecureServerDetailTitle),
+        content: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const SizedBox(height: 8),
             SelectableText(
               origin,
               key: const ValueKey('insecure_server_details_origin'),
-              style: const TextStyle(
-                fontFamily: 'monospace',
-                fontWeight: FontWeight.w600,
-              ),
+              style: IosType.mono,
             ),
-            const SizedBox(height: 12),
-            Text(
-              dialogContext.l10n.insecureServerDetailBody(origin),
-              style: const TextStyle(height: 1.45),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              dialogContext.l10n.insecureServerDetailTurnOff,
-              style: TextStyle(
-                height: 1.45,
-                color: dialogContext.palette.muted,
-              ),
-            ),
+            const SizedBox(height: 8),
+            Text(l10n.insecureServerDetailBody(origin)),
+            const SizedBox(height: 8),
+            Text(l10n.insecureServerDetailTurnOff),
           ],
         ),
+        actions: [
+          CupertinoDialogAction(
+            key: const ValueKey('insecure_server_details_close'),
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(l10n.close),
+          ),
+        ],
       ),
+    );
+  }
+  return showAppDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      key: const ValueKey('insecure_server_details'),
+      icon: Icon(Icons.gpp_maybe_outlined, color: dialogContext.palette.orange),
+      title: Text(dialogContext.l10n.insecureServerDetailTitle),
+      content: SizedBox(
+        width: appDialogWidth(dialogContext, 440),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SelectableText(
+                origin,
+                key: const ValueKey('insecure_server_details_origin'),
+                style: const TextStyle(
+                  fontFamily: 'monospace',
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                dialogContext.l10n.insecureServerDetailBody(origin),
+                style: const TextStyle(height: 1.45),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                dialogContext.l10n.insecureServerDetailTurnOff,
+                style: TextStyle(
+                  height: 1.45,
+                  color: dialogContext.palette.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          key: const ValueKey('insecure_server_details_close'),
+          onPressed: () => Navigator.pop(dialogContext),
+          child: Text(dialogContext.l10n.close),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        key: const ValueKey('insecure_server_details_close'),
-        onPressed: () => Navigator.pop(dialogContext),
-        child: Text(dialogContext.l10n.close),
-      ),
-    ],
-  ),
-);
+  );
+}

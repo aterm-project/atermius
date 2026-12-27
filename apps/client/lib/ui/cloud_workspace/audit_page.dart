@@ -6,6 +6,7 @@ import '../../app_controller.dart';
 import '../../l10n/l10n.dart';
 import '../app_density.dart';
 import '../app_theme.dart';
+import '../ios_native/ios_native.dart';
 import '../page_kit.dart';
 import '../settings_controls.dart';
 import '../surfaces.dart';
@@ -105,6 +106,54 @@ class CloudAuditPage extends StatelessWidget {
         footer: _AuditPager(app: app, count: events.length),
       );
     }
+    final records = <Widget>[
+      if (vaultSelected) ...[
+        _AuditInlineNotice(
+          icon: cannotReadVault
+              ? Icons.info_outline_rounded
+              : Icons.lock_outline_rounded,
+          color: cannotReadVault ? palette.orange : palette.teal,
+          text: cannotReadVault
+              ? context.l10n.vaultScopedAuditIsAvailableOnly
+              : context.l10n.showingEventsForCurrentvaultnameSwitchingThe(
+                  app.currentVaultName,
+                ),
+        ),
+        const SizedBox(height: 12),
+      ],
+      content,
+      if (showPager && !showEvents) ...[
+        const SizedBox(height: 10),
+        _AuditFrame(
+          children: [_AuditPager(app: app, count: events.length)],
+        ),
+      ],
+    ];
+    if (isIosPhone(context)) {
+      return IosLargeTitlePage(
+        title: context.l10n.auditRecords,
+        largeTitle: false,
+        backLabel: context.l10n.settings,
+        onRefresh: app.auditLoading ? null : app.refreshAudit,
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: IosMetrics.sectionMargin,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _scopeSwitcher(context),
+                  const SizedBox(height: 16),
+                  ...records,
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return SingleChildScrollView(
       padding: AppDensity.of(context).pagePadding,
       child: Column(
@@ -128,27 +177,7 @@ class CloudAuditPage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 18),
-          if (vaultSelected) ...[
-            _AuditInlineNotice(
-              icon: cannotReadVault
-                  ? Icons.info_outline_rounded
-                  : Icons.lock_outline_rounded,
-              color: cannotReadVault ? palette.orange : palette.teal,
-              text: cannotReadVault
-                  ? context.l10n.vaultScopedAuditIsAvailableOnly
-                  : context.l10n.showingEventsForCurrentvaultnameSwitchingThe(
-                      app.currentVaultName,
-                    ),
-            ),
-            const SizedBox(height: 12),
-          ],
-          content,
-          if (showPager && !showEvents) ...[
-            const SizedBox(height: 10),
-            _AuditFrame(
-              children: [_AuditPager(app: app, count: events.length)],
-            ),
-          ],
+          ...records,
         ],
       ),
     );
@@ -645,7 +674,8 @@ String _auditActionLabel(String action) => switch (action) {
   'auth.login_failed' => currentL10n.signInFailed,
   'auth.logout_succeeded' => currentL10n.signedOut,
   'auth.password_set_by_admin' => currentL10n.passwordSetByAdmin,
-  'auth.password_changed' || 'auth.password_reset' => currentL10n.masterPasswordChanged,
+  'auth.password_changed' ||
+  'auth.password_reset' => currentL10n.masterPasswordChanged,
   'auth.password_change_failed' => currentL10n.couldntChangeTheMasterPassword,
   'auth.refresh_reuse_detected' =>
     currentL10n.refreshCredentialReplayDetectedTheRelated,

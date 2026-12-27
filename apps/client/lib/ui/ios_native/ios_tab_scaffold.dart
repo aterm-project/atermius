@@ -103,7 +103,9 @@ class IosGlassTabBar extends StatelessWidget {
                       decoration: ShapeDecoration(
                         shape: const StadiumBorder(),
                         color: Color.alphaBlend(
-                          Colors.white.withValues(alpha: c.isDark ? 0.06 : 0.25),
+                          Colors.white.withValues(
+                            alpha: c.isDark ? 0.06 : 0.25,
+                          ),
                           c.tint.withValues(alpha: 0.16),
                         ),
                       ),
@@ -168,7 +170,7 @@ class _TabBarItem extends StatelessWidget {
               ),
             ],
           );
-    // Six tabs share a phone's width: shrink a long label rather than cut it.
+    // Shrink a long label to the width available on a compact phone.
     final label = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 3),
       child: FittedBox(
@@ -252,6 +254,7 @@ class IosTabScaffold extends StatefulWidget {
     required this.currentIndex,
     required this.onTabSelected,
     required this.tabBuilder,
+    this.tabWrapper,
     this.accessory,
   });
 
@@ -259,6 +262,11 @@ class IosTabScaffold extends StatefulWidget {
   final int currentIndex;
   final ValueChanged<int> onTabSelected;
   final IosTabBuilder tabBuilder;
+
+  /// A tab's data provider belongs above its Navigator so that pushed
+  /// pages (including nested group folders) observe the same live data.
+  final Widget Function(BuildContext context, int index, Widget navigator)?
+  tabWrapper;
 
   /// TabBar 上方 8pt 的附件（Live Session Pill）；null 时不占位。
   final Widget? accessory;
@@ -281,6 +289,20 @@ class IosTabScaffoldState extends State<IosTabScaffold> {
       controller.dispose();
     }
     super.dispose();
+  }
+
+  Widget _tab(int index) {
+    final navigator = Navigator(
+      key: _keyFor(index),
+      onGenerateRoute: (settings) => CupertinoPageRoute<void>(
+        settings: settings,
+        builder: (_) => _IosTabRoot(index: index),
+      ),
+    );
+    final wrap = widget.tabWrapper;
+    return wrap == null
+        ? navigator
+        : Builder(builder: (context) => wrap(context, index, navigator));
   }
 
   void _handleTap(int index) {
@@ -329,6 +351,7 @@ class IosTabScaffoldState extends State<IosTabScaffold> {
             children: [
               for (final index in _visited.toList()..sort())
                 Offstage(
+                  key: ValueKey(widget.items[index].id),
                   offstage: index != current,
                   child: TickerMode(
                     enabled: index == current,
@@ -339,13 +362,7 @@ class IosTabScaffoldState extends State<IosTabScaffold> {
                           index,
                           CupertinoApp.createCupertinoHeroController,
                         ),
-                        child: Navigator(
-                          key: _keyFor(index),
-                          onGenerateRoute: (settings) => CupertinoPageRoute<void>(
-                            settings: settings,
-                            builder: (_) => _IosTabRoot(index: index),
-                          ),
-                        ),
+                        child: _tab(index),
                       ),
                     ),
                   ),
@@ -367,7 +384,10 @@ class IosTabScaffoldState extends State<IosTabScaffold> {
               right: media.padding.right + IosMetrics.tabBarMargin,
               bottom: tabTotal + IosMetrics.accessoryGap,
               height: accessoryHeight,
-              child: _KeyboardHide(hidden: keyboardUp, child: widget.accessory!),
+              child: _KeyboardHide(
+                hidden: keyboardUp,
+                child: widget.accessory!,
+              ),
             ),
           Positioned(
             left: media.padding.left + IosMetrics.tabBarMargin,

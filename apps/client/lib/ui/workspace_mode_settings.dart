@@ -56,7 +56,9 @@ class _ScopedWorkspaceModeSettingsState
     setState(() => _switching = true);
     try {
       await action();
-      if (mounted && route is DialogRoute && route.isCurrent) {
+      if (mounted &&
+          route?.isCurrent == true &&
+          (route is DialogRoute || route is CupertinoSheetRoute)) {
         Navigator.of(context).pop();
       }
     } catch (_) {

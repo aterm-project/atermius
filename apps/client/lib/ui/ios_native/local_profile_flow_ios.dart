@@ -268,13 +268,6 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
 
   /// iPhone 解锁后的一级导航壳：主导航 + 实时会话胶囊 + Scope 数据下发。
   Widget _iosHomeShell(BuildContext context, UnlockedLocalProfile active) {
-    final destinations = <HomeDestination>[
-      HomeDestination.hosts,
-      if (!kIsWeb) HomeDestination.files,
-      HomeDestination.snippets,
-      HomeDestination.keychain,
-      HomeDestination.settings,
-    ];
     final hasAnyLiveTab =
         _visibleSessions.isNotEmpty || _files.entries.isNotEmpty;
 
@@ -292,7 +285,6 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
           data: _buildIosWorkspaceData(context, active),
           child: IosHomeShell(
             key: _iosShellKey,
-            destinations: destinations,
             selected: _workspace == _LocalWorkspace.forwarding
                 ? HomeDestination.settings
                 : _homeDestinationFor(_workspace),
@@ -415,178 +407,67 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
       usesWallpaper: true,
     );
     final isFileTab = _files.find(_selectedTabId) != null;
-    // Over a whole-window wallpaper the bar and the status-bar inset take the
-    // terminal's overlay, as the workspace tab bar and the Android status bar
-    // do. [terminalBackground] is set while the page is a terminal.
-    final overlayBackground =
-        loadingBackground == null &&
-            !isFileTab &&
-            terminalBackground != null &&
-            wallpaperTerminalBarTinted(context)
-        ? terminalBackground
-        : null;
-    // A surface that shows the wallpaper follows the image and the user's
-    // opacity: status text by the contrast rule of the Android status icons.
-    SystemUiOverlayStyle overWallpaper(Color? terminalBackground) =>
-        wallpaperBarIconBrightness(
-              context,
-              terminalBackground: terminalBackground,
-              backgroundColor: null,
-            ) ==
-            Brightness.light
-        ? SystemUiOverlayStyle.light
-        : SystemUiOverlayStyle.dark;
-    SystemUiOverlayStyle onColor(Brightness surface) =>
-        surface == Brightness.dark
-        ? SystemUiOverlayStyle.light
-        : SystemUiOverlayStyle.dark;
-    // Pages of Home and a file page continue a whole-window wallpaper.
-    final pageStatusBar = wallpaperWindowActive(context)
-        ? overWallpaper(null)
-        : null;
-    final detailStatusBar = loadingBackground != null
-        ? onColor(ThemeData.estimateBrightnessForColor(loadingBackground))
-        : isFileTab
-        ? pageStatusBar ?? onColor(Theme.of(context).brightness)
-        : overlayBackground != null
-        ? overWallpaper(overlayBackground)
-        : onColor(
-            ThemeData.estimateBrightnessForColor(terminalPalette.background),
-          );
-
-    return IosPushStack(
+    final sshActions = flattenWorkspaceActions(homeActions)
+        .where((action) => action.id.startsWith('local_ssh_'))
+        .toList(growable: false);
+    return IosSessionStack(
+      home: home,
+      detail: terminalChild,
       showDetail: _selectedTabId != 'hosts',
-      homeStatusBarStyle: pageStatusBar,
-      detailStatusBarStyle: detailStatusBar,
-      onPopGesture: () => _selectTerminalTab('hosts'),
+      onBack: () => _selectTerminalTab('hosts'),
       onShown: () {
         if (!terminalTouchKeyboardOnDemand) {
           activeSession?.viewKey.currentState?.terminalFocus.requestFocus();
         }
       },
-      home: home,
-      detail: _iosDetailLayer(
-        context,
-        homeActions: homeActions,
-        activeSession: activeSession,
-        workspaceHeight: workspaceHeight,
-        terminalPalette: terminalPalette,
-        isFileTab: isFileTab,
-        terminalChild: terminalChild,
-        loadingBackground: loadingBackground,
-        overlayBackground: overlayBackground,
-      ),
-    );
-  }
-
-  Widget _iosDetailLayer(
-    BuildContext context, {
-    required List<WorkspaceAction> homeActions,
-    required LocalTerminalSession? activeSession,
-    required double workspaceHeight,
-    required TerminalTheme terminalPalette,
-    required bool isFileTab,
-    required Widget terminalChild,
-    required Color? loadingBackground,
-    required Color? overlayBackground,
-  }) {
-    final media = MediaQuery.of(context);
-    final keyboardBottom = media.viewInsets.bottom;
-    final hasKeybar = _hasSharedTerminalKeybar(activeSession);
-    final sshActions = flattenWorkspaceActions(homeActions)
-        .where((action) => action.id.startsWith('local_ssh_'))
-        .toList(growable: false);
-
-    // 外层 Scaffold 设为 resizeToAvoidBottomInset: false 以保证 Home 浮层不被软键盘顶起；
-    // 终端 detail 层显式消费 viewInsets.bottom，并在键盘升起时移除底部安全区留白，使快捷按键栏紧贴软键盘。
-    final adjustedMedia = media.copyWith(
-      viewInsets: media.viewInsets.copyWith(bottom: 0),
-      padding: keyboardBottom > 0
-          ? media.padding.copyWith(bottom: 0)
-          : media.padding,
-    );
-
-    // A file page is a page like those of Home: it continues a whole-window
-    // wallpaper under the window's overlay, with a clear bar above it.
-    final filePage = isFileTab && loadingBackground == null;
-    // One surface from the status bar to the home indicator: the terminal's
-    // wallpaper overlay when it is shown, a file page's backdrop, else the
-    // page's opaque color. The slot structure is the same in every case, so
-    // the sessions keep their State.
-    return WallpaperPageBackdrop(
-      color: filePage ? IosColors.of(context).groupedBackground : null,
-      child: WallpaperTerminalBar(
-      terminalBackground: overlayBackground,
-      backgroundColor: overlayBackground != null || filePage
-          ? null
-          : loadingBackground ?? terminalPalette.background,
-      child: AnimatedPadding(
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOutCubic,
-        padding: EdgeInsets.only(bottom: keyboardBottom),
-        child: MediaQuery(
-          data: adjustedMedia,
-          child: Column(
-            children: [
-              ListenableBuilder(
-                listenable: _iosSessionListenable(),
-                builder: (barContext, _) => IosSessionBar(
-                  previewBuilder: _tabPreview,
-                  sessions: _buildIosLiveWorkspaceTabs(barContext),
-                  selectedId: _selectedTabId,
-                  onBack: () => _selectTerminalTab('hosts'),
-                  onSelect: _selectTerminalTab,
-                  onClose: _closeTerminalTab,
-                  onDisconnect: (id) =>
-                      unawaited(_disconnectTerminalSession(id)),
-                  onSftp: (id) => unawaited(_openSessionFilesById(id)),
-                  onToggleTools: activeSession?.connection != null
-                      ? () => activeSession!.viewKey.currentState?.toggleTools()
-                      : null,
-                  actions: sshActions,
-                  activeHealth:
-                      activeSession != null && activeSession.connected.value
-                      ? sshConnectionHealthOf(activeSession.connection)
-                      : null,
-                  onProbeHealth:
-                      activeSession != null &&
-                          activeSession.connected.value &&
-                          activeSession.connection != null
-                      ? () => unawaited(
-                          probeSshConnectionLiveness(activeSession.connection),
-                        )
-                      : null,
-                  transferActive: sshTransferActivity.activeCount > 0,
-                  backgroundColor:
-                      loadingBackground ??
-                      (isFileTab ? null : terminalPalette.background),
-                  onTerminalOverlay: overlayBackground != null,
-                  onWallpaperPage: filePage && wallpaperWindowActive(barContext),
-                  sessionSubtitles: _iosSessionSubtitles(barContext),
-                  onNewConnection: () {
-                    _selectTerminalTab('hosts');
-                    _selectHomeDestination(HomeDestination.hosts);
-                  },
-                ),
-              ),
-              Expanded(
-                child: SafeArea(
-                  top: false,
-                  bottom: !hasKeybar && keyboardBottom == 0,
-                  child: terminalChild,
-                ),
-              ),
-              _sharedTerminalKeybar(
-                activeSession,
-                (workspaceHeight - keyboardBottom).clamp(
-                  120.0,
-                  workspaceHeight,
-                ),
-              ),
-            ],
-          ),
+      terminalColor: terminalPalette.background,
+      loadingBackground: loadingBackground,
+      terminalBackground: terminalBackground,
+      isFileTab: isFileTab,
+      hasKeybar: _hasSharedTerminalKeybar(activeSession),
+      keybar: _sharedTerminalKeybar(
+        activeSession,
+        (workspaceHeight - MediaQuery.viewInsetsOf(context).bottom).clamp(
+          120.0,
+          workspaceHeight,
         ),
       ),
+      barBuilder: (background, onOverlay, onWallpaper) => ListenableBuilder(
+        listenable: _iosSessionListenable(),
+        builder: (barContext, _) => IosSessionBar(
+          previewBuilder: _tabPreview,
+          sessions: _buildIosLiveWorkspaceTabs(barContext),
+          selectedId: _selectedTabId,
+          onBack: () => _selectTerminalTab('hosts'),
+          onSelect: _selectTerminalTab,
+          onClose: _closeTerminalTab,
+          onDisconnect: (id) => unawaited(_disconnectTerminalSession(id)),
+          onSftp: (id) => unawaited(_openSessionFilesById(id)),
+          onToggleTools: activeSession?.connection != null
+              ? () => activeSession!.viewKey.currentState?.toggleTools()
+              : null,
+          actions: sshActions,
+          activeHealth: activeSession != null && activeSession.connected.value
+              ? sshConnectionHealthOf(activeSession.connection)
+              : null,
+          onProbeHealth:
+              activeSession != null &&
+                  activeSession.connected.value &&
+                  activeSession.connection != null
+              ? () => unawaited(
+                  probeSshConnectionLiveness(activeSession.connection),
+                )
+              : null,
+          transferActive: sshTransferActivity.activeCount > 0,
+          backgroundColor: background,
+          onTerminalOverlay: onOverlay,
+          onWallpaperPage: onWallpaper,
+          sessionSubtitles: _iosSessionSubtitles(barContext),
+          onNewConnection: () {
+            _selectTerminalTab('hosts');
+            _selectHomeDestination(HomeDestination.hosts);
+          },
+        ),
       ),
     );
   }

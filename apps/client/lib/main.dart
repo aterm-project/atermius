@@ -66,6 +66,7 @@ import 'ui/app_shell.dart';
 import 'ui/app_density.dart';
 import 'ui/app_theme.dart';
 import 'ui/apple_hig.dart';
+import 'ui/ios_native/ios_entry_header.dart';
 import 'ui/ios_native/ios_native.dart';
 import 'ui/auth_flow.dart';
 import 'ui/browser_storage_status_card.dart';
@@ -74,6 +75,7 @@ import 'ui/local_profile_flow.dart';
 import 'ui/local_vault_import_card.dart';
 import 'ui/locked_workspace_screen.dart';
 import 'ui/offline_workspace_screen.dart';
+import 'ui/settings_scaffold.dart' show SettingsCard, SettingsCards;
 import 'l10n/l10n.dart';
 import 'storage/app_language_store.dart';
 import 'storage/app_theme_store.dart';
@@ -111,6 +113,8 @@ import 'storage/local_vault_database.dart';
 import 'ui/cloud_access/guest_app.dart';
 import 'web/page_address.dart';
 import 'web/splash_bridge.dart';
+
+part 'ui/ios_native/workspace_entry_ios.dart';
 
 Future<void> main(List<String> arguments) async {
   // Desktop: a newer version that was installed in the background takes over
@@ -586,8 +590,8 @@ class _StartupRecovery extends StatelessWidget {
         backgroundColor: c.groupedBackground,
         body: SafeArea(
           child: Center(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
               child: Semantics(
                 container: true,
                 liveRegion: !starting,
@@ -741,6 +745,9 @@ class AtermiusApp extends StatefulWidget {
 }
 
 class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
+  // Resizing across the phone threshold moves the form into or out of the
+  // outer settings frame. Keep its draft and any active verification step.
+  final _authFlowKey = GlobalKey();
   AppController? _controller;
   LocalProfileCatalog? _localCatalog;
   LocalProfileService? _localService;
@@ -1410,6 +1417,12 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
 
   Widget _withModeSettings(BuildContext context, Widget child) {
     if (widget.modeStore == null) return child;
+    if (isIosPhone(context)) {
+      return IosEntryLayout(
+        action: const _IosWorkspaceSettingsButton(),
+        child: child,
+      );
+    }
     return Scaffold(
       backgroundColor: WindowChromeScope.hasBackgroundOf(context)
           ? Colors.transparent
@@ -1468,22 +1481,29 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
   /// fallback release paths can reveal it, so it reuses the splash language:
   /// the same thin bar, in the theme's accent, as the top preload strip in web/index.html —
   /// never a second, differently styled full-screen spinner.
-  static const Widget _serverStartupSurface = Scaffold(
-    body: Center(
-      child: SizedBox(
-        width: 140,
-        child: LinearProgressIndicator(
-          minHeight: 2,
-          backgroundColor: Color(0x22FFFFFF),
+  static Widget _serverStartupSurface(BuildContext context) {
+    if (isIosPhone(context)) {
+      return const IosGroupedBackground(
+        child: Center(child: CupertinoActivityIndicator(radius: 13)),
+      );
+    }
+    return const Scaffold(
+      body: Center(
+        child: SizedBox(
+          width: 140,
+          child: LinearProgressIndicator(
+            minHeight: 2,
+            backgroundColor: Color(0x22FFFFFF),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _serverWorkspace() {
     final controller = _controller;
     if (controller == null) {
-      return _serverStartupSurface;
+      return const Builder(builder: _serverStartupSurface);
     }
     return AnimatedBuilder(
       animation: controller,
@@ -1510,7 +1530,7 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
           );
         }
         if (controller.restoringStoredSession) {
-          return _serverStartupSurface;
+          return _serverStartupSurface(context);
         }
         final bar = kIsWeb ? browserPageAddressBar() : null;
         final deviceLogin = bar != null && isDeviceLoginPath(bar.path);
@@ -1586,7 +1606,16 @@ class _AtermiusAppState extends State<AtermiusApp> with WidgetsBindingObserver {
             ),
           );
         }
-        return _withModeSettings(context, AuthFlow(controller: controller));
+        // The iPhone form has its own toolbar. Keep all actions in one safe area.
+        final phone = isIosPhone(context);
+        final form = AuthFlow(
+          key: _authFlowKey,
+          controller: controller,
+          iosSettingsButton: phone && widget.modeStore != null
+              ? const _IosWorkspaceSettingsButton()
+              : null,
+        );
+        return phone ? form : _withModeSettings(context, form);
       },
     );
   }
@@ -1626,7 +1655,10 @@ class _ProfileModeChooser extends StatelessWidget {
   final VoidCallback onReloadLocal;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) =>
+      isIosPhone(context) ? _buildIos(context) : _buildStandard(context);
+
+  Widget _buildStandard(BuildContext context) => Scaffold(
     body: SafeArea(
       child: SingleChildScrollView(
         child: Center(

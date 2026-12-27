@@ -12,6 +12,10 @@ import '../app_motion.dart';
 import '../app_theme.dart';
 import '../ios_native/ios_mode.dart';
 import '../ios_native/ios_snippet_copy.dart';
+import '../ios_native/ios_native.dart'
+    show IosSnippetItem, IosSnippetLibrary, showIosDestructiveConfirm;
+import '../ios_native/ios_snippets_tab.dart';
+import '../workspace_controls.dart';
 import '../page_kit.dart';
 import '../record_history_dialog.dart';
 import '../surfaces.dart';
@@ -20,15 +24,125 @@ import 'library_cards.dart';
 import 'page_widgets.dart';
 import 'snippet_editor.dart';
 import 'snippet_execution.dart';
+import 'sync_status.dart';
 
 class CloudSnippetsPage extends StatelessWidget {
   const CloudSnippetsPage({super.key, required this.app});
   final AppController app;
 
+  Widget _iosLibrary(BuildContext context, bool canWrite, int targets) {
+    final l10n = context.l10n;
+    final generation = app.vaultSelectionGeneration;
+    final auth = app.authScopeToken;
+    final vault = app.currentVaultId;
+    bool current() =>
+        context.mounted &&
+        app.authScopeToken == auth &&
+        app.currentVaultId == vault &&
+        app.vaultSelectionGeneration == generation &&
+        !app.workspaceLocked;
+    SnippetRecord? resolve(String id) =>
+        current() ? app.snippets.where((s) => s.id == id).firstOrNull : null;
+
+    Future<void> remove(String id) async {
+      final snippet = resolve(id);
+      if (snippet == null ||
+          !await showIosDestructiveConfirm(
+            context,
+            title: snippet.title,
+            action: l10n.deleteSnippet,
+          )) {
+        return;
+      }
+      if (!identical(resolve(id), snippet) ||
+          app.activeVault?.canWrite != true) {
+        return;
+      }
+      try {
+        await app.deleteSnippet(snippet);
+      } catch (error) {
+        if (context.mounted) {
+          showWorkspaceNotice(context, app.friendlyError(error), error: true);
+        }
+      }
+    }
+
+    return IosSnippetsTab(
+      key: ValueKey(vault),
+      footer: canWrite ? null : l10n.snippetsReadOnlyNotice,
+      library: IosSnippetLibrary(
+        snippets: [
+          for (final snippet in app.snippets)
+            IosSnippetItem(
+              id: snippet.id,
+              title: snippet.title,
+              tags: snippet.tags,
+              preview: snippet.executionMode == SnippetExecutionMode.script
+                  ? l10n.scriptShell(snippet.shell)
+                  : snippet.program,
+              actions: [
+                if (snippet.executionMode == SnippetExecutionMode.bashCommand &&
+                    targets > 1)
+                  WorkspaceAction(
+                    'snippet-batch-run-${snippet.id}',
+                    l10n.reviewOnCountConnectedHosts(targets),
+                    Icons.dns_rounded,
+                    () {
+                      if (resolve(snippet.id) case final item?) {
+                        return runSnippetBatch(context, app, item);
+                      }
+                    },
+                  ),
+                if (app.recordHistorySupported)
+                  WorkspaceAction(
+                    'snippet_history_${snippet.id}',
+                    l10n.recordHistoryTitle,
+                    Icons.history_rounded,
+                    () {
+                      if (current()) {
+                        return showRecordHistoryDialog(
+                          context,
+                          app: app,
+                          recordId: snippet.id,
+                          recordName: snippet.title,
+                        );
+                      }
+                    },
+                  ),
+              ],
+            ),
+        ],
+        refresh: () => runSyncFromUi(app),
+        addSnippet: canWrite ? () => editSnippet(context, app) : null,
+        editSnippet: canWrite
+            ? (id) {
+                if (resolve(id) case final item?) {
+                  unawaited(editSnippet(context, app, item));
+                }
+              }
+            : null,
+        deleteSnippet: canWrite ? remove : null,
+        runSnippet: (id) {
+          if (resolve(id) case final item?) {
+            unawaited(runSnippet(context, app, item));
+          }
+        },
+        copySnippet: (id) {
+          if (resolve(id) case final item?) {
+            unawaited(copyIosSnippet(context, item));
+          }
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final canWrite = app.activeVault?.canWrite == true;
     final batchTargetCount = availableSnippetTargets(app).length;
+    if (isIosPhone(context)) {
+      return _iosLibrary(context, canWrite, batchTargetCount);
+    }
     return SingleChildScrollView(
       padding: AppDensity.of(context).pagePadding,
       child: Column(

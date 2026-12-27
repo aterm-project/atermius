@@ -289,6 +289,10 @@ class _IosSettingsRootPage extends StatelessWidget {
         return KeyedSubtree(
           key: const ValueKey('ios_settings_category_list'),
           child: IosLargeTitlePage(
+            // A tab can pause a push mid-flight. Rotation replaces this
+            // sliver with a fixed bar, invalidating a retained bar Hero.
+            // Keep the native page push and swipe-back transition.
+            transitionBetweenRoutes: false,
             title: title,
             slivers: [
               for (final group in groups)

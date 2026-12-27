@@ -13,6 +13,7 @@ class IosSnippetItem {
     required this.title,
     required this.preview,
     this.tags = const [],
+    this.actions = const [],
   });
 
   final String id;
@@ -21,6 +22,32 @@ class IosSnippetItem {
   /// 命令预览（单行等宽显示）。
   final String preview;
   final List<String> tags;
+  final List<WorkspaceAction> actions;
+}
+
+/// The cloud library has its own permissions and does not need the Hosts
+/// navigator or its search controller. Local mode supplies both together.
+@immutable
+class IosSnippetLibrary {
+  const IosSnippetLibrary({
+    this.snippets = const [],
+    this.busy = false,
+    this.refresh,
+    this.addSnippet,
+    this.editSnippet,
+    this.deleteSnippet,
+    this.runSnippet,
+    this.copySnippet,
+  });
+
+  final List<IosSnippetItem> snippets;
+  final bool busy;
+  final Future<void> Function()? refresh;
+  final VoidCallback? addSnippet;
+  final void Function(String snippetId)? editSnippet;
+  final void Function(String snippetId)? deleteSnippet;
+  final void Function(String snippetId)? runSnippet;
+  final void Function(String snippetId)? copySnippet;
 }
 
 /// iOS Phone 各 Tab 页面共享的数据快照 + 回调（flow 每次 build 重新下发）。
@@ -28,10 +55,17 @@ class IosSnippetItem {
 /// 被 push 的页面**只能**通过 [IosWorkspaceScope.of] 读取，禁止在路由 builder
 /// 闭包里捕获 flow 状态（否则 push 出去的页面不会随 flow 的 setState 刷新）。
 @immutable
-class IosWorkspaceData {
+class IosWorkspaceData extends IosSnippetLibrary {
   const IosWorkspaceData({
     required this.hosts,
     this.hostSortScope,
+    this.hostSortScopeFor,
+    this.hostGroupLabel,
+    this.prioritizeHost,
+    this.hostHeader,
+    this.hostRowBuilder,
+    this.hostKeyPrefix = 'local',
+    this.groupActions,
     required this.groups,
     required this.search,
     required this.connect,
@@ -39,8 +73,8 @@ class IosWorkspaceData {
     required this.delete,
     required this.hostActions,
     this.liveHostIds = const {},
-    this.snippets = const [],
-    this.busy = false,
+    super.snippets,
+    super.busy,
     this.groupConnecting = false,
     this.hostListError,
     this.openFiles,
@@ -54,26 +88,34 @@ class IosWorkspaceData {
     this.deleteGroup,
     this.addGroup,
     this.quickConnect,
-    this.refresh,
+    super.refresh,
     this.retryHosts,
-    this.addSnippet,
-    this.editSnippet,
-    this.deleteSnippet,
-    this.runSnippet,
-    this.copySnippet,
+    super.addSnippet,
+    super.editSnippet,
+    super.deleteSnippet,
+    super.runSnippet,
+    super.copySnippet,
     this.copyAddress,
   });
 
   final List<HostRecord> hosts;
   final String? hostSortScope;
 
+  /// A multi-Vault catalog can contain equal record IDs from different
+  /// Vaults. Resolve labels, ordering and actions against the displayed row.
+  final String? Function(HostRecord host)? hostSortScopeFor;
+  final String? Function(HostRecord host)? hostGroupLabel;
+  final bool Function(HostRecord host)? prioritizeHost;
+  final Widget? hostHeader;
+  final Widget Function(HostRecord host, VoidCallback? onTap)? hostRowBuilder;
+  final String hostKeyPrefix;
+  final List<WorkspaceAction> Function(GroupRecord group)? groupActions;
+
   /// 分组（local 由 `LocalGroupRecord.group` 映射）。
   final List<GroupRecord> groups;
 
   /// 有活跃会话的主机 → 行内显示在线状态点。
   final Set<String> liveHostIds;
-  final List<IosSnippetItem> snippets;
-  final bool busy;
   final bool groupConnecting;
   final String? hostListError;
 
@@ -108,14 +150,7 @@ class IosWorkspaceData {
   final void Function(GroupRecord group)? deleteGroup;
   final VoidCallback? addGroup;
   final void Function(QuickConnectRequest request)? quickConnect;
-  final Future<void> Function()? refresh;
   final VoidCallback? retryHosts;
-
-  final VoidCallback? addSnippet;
-  final void Function(String snippetId)? editSnippet;
-  final void Function(String snippetId)? deleteSnippet;
-  final void Function(String snippetId)? runSnippet;
-  final void Function(String snippetId)? copySnippet;
 
   /// 指定分组下的直接主机。
   List<HostRecord> hostsInGroup(String? groupId) =>

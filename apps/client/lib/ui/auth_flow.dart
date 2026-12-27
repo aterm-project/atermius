@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +18,9 @@ import '../l10n/l10n.dart';
 import 'app_language_settings.dart';
 import 'app_density.dart';
 import 'insecure_server_widgets.dart';
+import 'ios_native/ios_auth_form.dart';
+import 'ios_native/ios_entry_header.dart';
+import 'ios_native/ios_native.dart';
 import 'mcp_ui_protected.dart';
 import 'password_field.dart';
 import 'password_reset_dialog.dart';
@@ -24,6 +28,8 @@ import 'credential_visibility/credential_visibility_widgets.dart';
 import 'wallpaper.dart' show wallpaperWindowActive;
 import 'window_caption.dart';
 import 'workspace_controls.dart';
+
+part 'ios_native/auth_flow_ios.dart';
 
 class _RecoveryInput {
   const _RecoveryInput({
@@ -44,11 +50,15 @@ class _RecoveryInput {
 class AuthFlow extends StatefulWidget {
   const AuthFlow({
     required this.controller,
+    this.iosSettingsButton,
     @visibleForTesting this.webForTesting,
     super.key,
   });
 
   final AppController controller;
+
+  /// Optional workspace switcher alongside the iPhone language and theme controls.
+  final Widget? iosSettingsButton;
 
   /// The sign-in form and the window caption share a solid canvas.
   static BoxDecoration? background(BuildContext context) =>
@@ -71,7 +81,10 @@ class _AuthFlowState extends State<AuthFlow> {
   final _mfaCode = TextEditingController();
   final _confirmPassword = TextEditingController();
   final _bootstrap = TextEditingController();
-  final _deviceName = TextEditingController(text: 'Atermius Web');
+  final _deviceName = TextEditingController();
+  bool _initializedDeviceName = false;
+  String get _defaultDeviceName =>
+      isIosPhone(context) ? 'Atermius iPhone' : 'Atermius Web';
   final _vaultName = TextEditingController(text: currentL10n.personalVault);
   final _recoveryUsername = TextEditingController();
   final _recoveryCode = TextEditingController();
@@ -119,6 +132,15 @@ class _AuthFlowState extends State<AuthFlow> {
     _server.addListener(_onServerAddressChanged);
     app.addListener(_scheduleServerIdentityWarning);
     _scheduleServerIdentityWarning();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initializedDeviceName) {
+      _initializedDeviceName = true;
+      _deviceName.text = _defaultDeviceName;
+    }
   }
 
   @override
@@ -206,6 +228,12 @@ class _AuthFlowState extends State<AuthFlow> {
 
   @override
   Widget build(BuildContext context) {
+    if (isIosPhone(context) && !_hosted) {
+      return ListenableBuilder(
+        listenable: app,
+        builder: (context, _) => _buildIosAuth(context),
+      );
+    }
     final stage = app.stage;
     final framed = WindowChromeScope.hasBackgroundOf(context);
     final background = framed ? null : AuthFlow.background(context);
@@ -475,50 +503,52 @@ class _AuthFlowState extends State<AuthFlow> {
   Widget _loginForm() =>
       _loginChallenge == null ? _standardLoginForm() : _mfaLoginForm();
 
-  Widget _loginOptions() {
+  Widget _loginOptions() => WorkspaceOverflowMenu(
+    key: const ValueKey('auth_login_options'),
+    icon: const Icon(Icons.tune_rounded),
+    actions: _loginActions(),
+  );
+
+  List<WorkspaceAction> _loginActions() {
     final legacyEnrollment =
         app.instance != null &&
         !app.instance!.capabilities.contains('password_device_enrollment');
     final enabled = !app.busy && !app.hasPreparedFullAccountRecovery;
-    return WorkspaceOverflowMenu(
-      key: const ValueKey('auth_login_options'),
-      icon: const Icon(Icons.tune_rounded),
-      actions: [
+    return [
+      WorkspaceAction(
+        'auth_change_server',
+        context.l10n.changeServer,
+        Icons.dns_outlined,
+        () {
+          _password.clear();
+          app.setStage(ClientStage.server);
+        },
+        enabled: enabled,
+      ),
+      if (legacyEnrollment) ...[
         WorkspaceAction(
-          'auth_change_server',
-          context.l10n.changeServer,
-          Icons.dns_outlined,
-          () {
-            _password.clear();
-            app.setStage(ClientStage.server);
-          },
+          'auth_request_device',
+          context.l10n.addThisDevice,
+          Icons.add_to_home_screen_rounded,
+          _requestDevice,
           enabled: enabled,
         ),
-        if (legacyEnrollment) ...[
-          WorkspaceAction(
-            'auth_request_device',
-            context.l10n.addThisDevice,
-            Icons.add_to_home_screen_rounded,
-            _requestDevice,
-            enabled: enabled,
-          ),
-          WorkspaceAction(
-            'auth_import_approval',
-            context.l10n.importApproval,
-            Icons.qr_code_2_rounded,
-            _importDeviceApproval,
-            enabled: enabled,
-          ),
-        ],
         WorkspaceAction(
-          'auth_cancel_deletion',
-          context.l10n.cancelScheduledAccountDeletion,
-          Icons.restore_rounded,
-          _cancelAccountDeletion,
-          enabled: enabled && !app.accountLifecycleBusy,
+          'auth_import_approval',
+          context.l10n.importApproval,
+          Icons.qr_code_2_rounded,
+          _importDeviceApproval,
+          enabled: enabled,
         ),
       ],
-    );
+      WorkspaceAction(
+        'auth_cancel_deletion',
+        context.l10n.cancelScheduledAccountDeletion,
+        Icons.restore_rounded,
+        _cancelAccountDeletion,
+        enabled: enabled && !app.accountLifecycleBusy,
+      ),
+    ];
   }
 
   Widget _standardLoginForm() {
@@ -547,7 +577,8 @@ class _AuthFlowState extends State<AuthFlow> {
           icon: const Icon(Icons.lock_open_rounded),
           label: Text(context.l10n.signInAndUnlock),
         ),
-        if (app.instance?.capabilities.contains(passwordResetCapability) == true)
+        if (app.instance?.capabilities.contains(passwordResetCapability) ==
+            true)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -659,12 +690,7 @@ class _AuthFlowState extends State<AuthFlow> {
         if (recoveryAvailable)
           TextButton(
             key: const ValueKey('mfa_use_recovery_code'),
-            onPressed: app.busy
-                ? null
-                : () => setState(() {
-                    _useMfaRecoveryCode = !_useMfaRecoveryCode;
-                    _mfaCode.clear();
-                  }),
+            onPressed: app.busy ? null : _switchMfaMethod,
             child: Text(
               usingRecovery
                   ? context.l10n.useAuthenticatorCode
@@ -678,6 +704,13 @@ class _AuthFlowState extends State<AuthFlow> {
         ),
       ],
     );
+  }
+
+  void _switchMfaMethod() {
+    setState(() {
+      _useMfaRecoveryCode = !_useMfaRecoveryCode;
+      _mfaCode.clear();
+    });
   }
 
   void _cancelMfaLogin() {
@@ -912,6 +945,7 @@ class _AuthFlowState extends State<AuthFlow> {
 
     return showAppDialog<bool>(
       context: context,
+      motion: _authFormMotion,
       barrierDismissible: false,
       builder: (dialogContext) {
         final l10n = dialogContext.l10n;
@@ -920,40 +954,67 @@ class _AuthFlowState extends State<AuthFlow> {
           fontSize: 12,
         );
         final replaced = review is PendingInstanceReplacement;
+        final confirmKey = ValueKey(
+          replaced
+              ? 'confirm_instance_replacement'
+              : 'confirm_instance_identity_recovery',
+        );
+        final details = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SelectableText(baseUrl),
+            const SizedBox(height: 8),
+            Text(
+              replaced
+                  ? l10n.serverReinstalledBody
+                  : l10n.theServerReturnedADifferentSigning,
+            ),
+            if (insecureOrigin != null) ...[
+              const SizedBox(height: 10),
+              InsecureServerIndicator(
+                key: const ValueKey('insecure_server_recovery_indicator'),
+                origin: insecureOrigin,
+              ),
+            ],
+            if (previous != null) ...[
+              const SizedBox(height: 12),
+              Text(l10n.previouslyTrustedFingerprintSha256),
+              SelectableText(previous, style: fingerprintStyle),
+            ],
+            const SizedBox(height: 12),
+            Text(l10n.fingerprintReturnedByThisServerSha),
+            SelectableText(candidate, style: fingerprintStyle),
+          ],
+        );
+        void confirm() => Navigator.of(dialogContext).pop(true);
+        if (isIosPhone(dialogContext)) {
+          return IosSheetScaffold(
+            key: const ValueKey('server_identity_warning'),
+            title: l10n.serverIdentityChangedPrompt,
+            cancelLabel: l10n.cancel2,
+            children: [
+              IosListSection(
+                children: [
+                  Padding(padding: const EdgeInsets.all(16), child: details),
+                ],
+              ),
+              IosAuthButton(
+                key: confirmKey,
+                label: l10n.continueLabel,
+                destructive: true,
+                onPressed: confirm,
+              ),
+            ],
+          );
+        }
         return AlertDialog(
           key: const ValueKey('server_identity_warning'),
           scrollable: true,
           title: Text(l10n.serverIdentityChangedPrompt),
           content: SizedBox(
             width: appDialogWidth(dialogContext, 480),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SelectableText(baseUrl),
-                const SizedBox(height: 8),
-                Text(
-                  replaced
-                      ? l10n.serverReinstalledBody
-                      : l10n.theServerReturnedADifferentSigning,
-                ),
-                if (insecureOrigin != null) ...[
-                  const SizedBox(height: 10),
-                  InsecureServerIndicator(
-                    key: const ValueKey('insecure_server_recovery_indicator'),
-                    origin: insecureOrigin,
-                  ),
-                ],
-                if (previous != null) ...[
-                  const SizedBox(height: 12),
-                  Text(l10n.previouslyTrustedFingerprintSha256),
-                  SelectableText(previous, style: fingerprintStyle),
-                ],
-                const SizedBox(height: 12),
-                Text(l10n.fingerprintReturnedByThisServerSha),
-                SelectableText(candidate, style: fingerprintStyle),
-              ],
-            ),
+            child: details,
           ),
           actions: [
             TextButton(
@@ -962,12 +1023,8 @@ class _AuthFlowState extends State<AuthFlow> {
               child: Text(l10n.cancel2),
             ),
             FilledButton(
-              key: ValueKey(
-                replaced
-                    ? 'confirm_instance_replacement'
-                    : 'confirm_instance_identity_recovery',
-              ),
-              onPressed: () => Navigator.of(dialogContext).pop(true),
+              key: confirmKey,
+              onPressed: confirm,
               child: Text(l10n.continueLabel),
             ),
           ],
@@ -999,6 +1056,7 @@ class _AuthFlowState extends State<AuthFlow> {
 
   Future<void> _resetPassword() async {
     final name = await showAppDialog<String>(
+      motion: _authFormMotion,
       context: context,
       barrierDismissible: false,
       builder: (_) => McpUiProtected(
@@ -1008,7 +1066,7 @@ class _AuthFlowState extends State<AuthFlow> {
     if (!mounted || name == null) return;
     _username.text = name;
     _password.clear();
-    AppNotices.of(context).show(context.l10n.resetSucceeded);
+    _showSuccess(context.l10n.resetSucceeded);
   }
 
   Future<void> _recoverAccount() async {
@@ -1020,6 +1078,7 @@ class _AuthFlowState extends State<AuthFlow> {
     _RecoveryInput? input;
     try {
       input = await showAppDialog<_RecoveryInput>(
+        motion: _authFormMotion,
         context: context,
         builder: (dialogContext) {
           void submit() => Navigator.pop(
@@ -1032,6 +1091,25 @@ class _AuthFlowState extends State<AuthFlow> {
               deviceName: _recoveryDeviceName.text,
             ),
           );
+          if (isIosPhone(dialogContext)) {
+            return IosSheetScaffold(
+              title: dialogContext.l10n.recoverAccount,
+              children: [
+                IosRecoveryFields(
+                  username: _recoveryUsername,
+                  code: _recoveryCode,
+                  password: _recoveryNewPassword,
+                  confirmation: _recoveryConfirmation,
+                  deviceName: _recoveryDeviceName,
+                  onSubmit: submit,
+                ),
+                IosAuthButton(
+                  label: dialogContext.l10n.verifyRecoveryCode,
+                  onPressed: submit,
+                ),
+              ],
+            );
+          }
           return AlertDialog(
             scrollable: true,
             title: Text(context.l10n.recoverAccount),
@@ -1141,8 +1219,7 @@ class _AuthFlowState extends State<AuthFlow> {
       _username.text = input.username.trim();
       _password.clear();
       if (mounted) {
-        AppNotices.of(context)
-            .show(context.l10n.accountRecoveredSignInWithYour);
+        _showSuccess(context.l10n.accountRecoveredSignInWithYour);
       }
     } catch (error) {
       await app.cancelPreparedAccountRecovery();
@@ -1157,7 +1234,7 @@ class _AuthFlowState extends State<AuthFlow> {
     try {
       await app.completePreparedAccountRecovery();
       if (mounted) {
-        AppNotices.of(context).show(context.l10n.accountRecoveredSignInWithThe);
+        _showSuccess(context.l10n.accountRecoveredSignInWithThe);
       }
     } catch (error) {
       if (mounted) _showError(app.errorMessage ?? app.friendlyError(error));
@@ -1171,99 +1248,146 @@ class _AuthFlowState extends State<AuthFlow> {
     bool? copyFeedback;
     return await showAppDialog<bool>(
           context: context,
+          motion: _authFormMotion,
           barrierDismissible: false,
           builder: (dialogContext) => StatefulBuilder(
-            builder: (dialogContext, setDialogState) => AlertDialog(
-              scrollable: true,
-              title: Text(context.l10n.storeTheNewRecoveryCode),
-              content: SizedBox(
-                width: appDialogWidth(context, 440),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            builder: (dialogContext, setDialogState) {
+              final l10n = dialogContext.l10n;
+              Future<void> copy() async {
+                setDialogState(() => copyFeedback = null);
+                try {
+                  SensitiveClipboard.markSecret(code);
+                  await Clipboard.setData(ClipboardData(text: code));
+                  if (dialogContext.mounted) {
+                    setDialogState(() => copyFeedback = true);
+                  }
+                } catch (_) {
+                  if (dialogContext.mounted) {
+                    setDialogState(() => copyFeedback = false);
+                  }
+                }
+              }
+
+              final display = Semantics(
+                key: const ValueKey('full_recovery_new_code_semantics'),
+                label: l10n.newAccountRecoveryCodeCode(code),
+                excludeSemantics: true,
+                child: SelectableText(
+                  code,
+                  key: const ValueKey('full_recovery_new_code'),
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 16),
+                ),
+              );
+              final feedback = copyFeedback == null
+                  ? null
+                  : copyFeedback!
+                  ? l10n.recoveryCodeCopiedFeedback
+                  : l10n.recoveryCodeCopyFailedFeedback;
+              void change(bool? value) =>
+                  setDialogState(() => confirmed = value == true);
+              void commit() => Navigator.pop(dialogContext, true);
+              if (isIosPhone(dialogContext)) {
+                return IosSheetScaffold(
+                  title: l10n.storeTheNewRecoveryCode,
+                  cancelLabel: l10n.cancelRecovery,
                   children: [
-                    Text(context.l10n.thisReplacesTheOldCodeStore),
-                    const SizedBox(height: 14),
-                    Semantics(
-                      key: const ValueKey('full_recovery_new_code_semantics'),
-                      label: context.l10n.newAccountRecoveryCodeCode(code),
-                      excludeSemantics: true,
-                      child: SelectableText(
-                        code,
-                        key: const ValueKey('full_recovery_new_code'),
-                        style: const TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 16,
+                    IosAuthMessage(l10n.thisReplacesTheOldCodeStore),
+                    IosListSection(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: display,
                         ),
-                      ),
+                        IosListRow(
+                          title: Text(l10n.copyCode),
+                          tinted: true,
+                          onTap: copy,
+                        ),
+                      ],
                     ),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: () async {
-                          setDialogState(() => copyFeedback = null);
-                          try {
-                            SensitiveClipboard.markSecret(code);
-                            await Clipboard.setData(ClipboardData(text: code));
-                            if (dialogContext.mounted) {
-                              setDialogState(() => copyFeedback = true);
-                            }
-                          } catch (_) {
-                            if (dialogContext.mounted) {
-                              setDialogState(() => copyFeedback = false);
-                            }
-                          }
-                        },
-                        icon: const Icon(Icons.copy_rounded),
-                        label: Text(context.l10n.copyCode),
-                      ),
-                    ),
-                    if (copyFeedback != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4, right: 8),
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            copyFeedback!
-                                ? dialogContext.l10n.recoveryCodeCopiedFeedback
-                                : dialogContext
-                                      .l10n
-                                      .recoveryCodeCopyFailedFeedback,
-                            style: Theme.of(dialogContext).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: copyFeedback!
-                                      ? context.palette.teal
-                                      : Theme.of(dialogContext)
-                                            .colorScheme
-                                            .error,
-                                ),
+                    if (feedback != null)
+                      IosAuthMessage(feedback, error: copyFeedback == false),
+                    IosListSection(
+                      children: [
+                        Semantics(
+                          checked: confirmed,
+                          child: IosListRow(
+                            title: Text(l10n.iStoredThisCodeSecurely),
+                            accessory: confirmed
+                                ? IosRowAccessory.checkmark
+                                : IosRowAccessory.none,
+                            onTap: () => change(!confirmed),
                           ),
                         ),
-                      ),
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: confirmed,
-                      onChanged: (value) =>
-                          setDialogState(() => confirmed = value == true),
-                      title: Text(context.l10n.iStoredThisCodeSecurely),
-                      controlAffinity: ListTileControlAffinity.leading,
+                      ],
+                    ),
+                    IosAuthButton(
+                      label: l10n.commitRecovery,
+                      onPressed: confirmed ? commit : null,
                     ),
                   ],
+                );
+              }
+              return AlertDialog(
+                scrollable: true,
+                title: Text(l10n.storeTheNewRecoveryCode),
+                content: SizedBox(
+                  width: appDialogWidth(dialogContext, 440),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(l10n.thisReplacesTheOldCodeStore),
+                      const SizedBox(height: 14),
+                      display,
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton.icon(
+                          onPressed: copy,
+                          icon: const Icon(Icons.copy_rounded),
+                          label: Text(l10n.copyCode),
+                        ),
+                      ),
+                      if (feedback != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4, right: 8),
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              feedback,
+                              style: Theme.of(dialogContext).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: copyFeedback!
+                                        ? context.palette.teal
+                                        : Theme.of(dialogContext)
+                                              .colorScheme
+                                              .error,
+                                  ),
+                            ),
+                          ),
+                        ),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: confirmed,
+                        onChanged: change,
+                        title: Text(l10n.iStoredThisCodeSecurely),
+                        controlAffinity: ListTileControlAffinity.leading,
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogContext, false),
-                  child: Text(context.l10n.cancelRecovery),
-                ),
-                FilledButton(
-                  onPressed: confirmed
-                      ? () => Navigator.pop(dialogContext, true)
-                      : null,
-                  child: Text(context.l10n.commitRecovery),
-                ),
-              ],
-            ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext, false),
+                    child: Text(l10n.cancelRecovery),
+                  ),
+                  FilledButton(
+                    onPressed: confirmed ? commit : null,
+                    child: Text(l10n.commitRecovery),
+                  ),
+                ],
+              );
+            },
           ),
         ) ??
         false;
@@ -1314,86 +1438,123 @@ class _AuthFlowState extends State<AuthFlow> {
 
   Future<void> _requestDevice() async {
     final email = TextEditingController(text: _username.text);
-    final name = TextEditingController(text: 'Atermius Web');
+    final name = TextEditingController(text: _defaultDeviceName);
     String? request;
     await showAppDialog<void>(
       context: context,
+      motion: _authFormMotion,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          scrollable: true,
-          title: Text(context.l10n.requestThisDevice),
-          content: SizedBox(
-            width: appDialogWidth(context, 480),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+        builder: (context, setDialogState) {
+          final l10n = context.l10n;
+          Future<void> copy() async {
+            await Clipboard.setData(ClipboardData(text: request!));
+            if (context.mounted) _showSuccess(l10n.requestJsonCopied);
+          }
+
+          Future<void> generate() async {
+            try {
+              final value = await app.createDeviceEnrollmentRequest(
+                username: email.text,
+                name: name.text,
+              );
+              if (context.mounted) setDialogState(() => request = value);
+            } catch (error) {
+              if (context.mounted) _showError(app.friendlyError(error));
+            }
+          }
+
+          if (isIosPhone(context)) {
+            return IosSheetScaffold(
+              title: l10n.requestThisDevice,
+              cancelLabel: l10n.close,
               children: [
-                TextField(
-                  controller: email,
-                  decoration: InputDecoration(
-                    labelText: context.l10n.emailOrUsername,
-                  ),
+                IosListSection(
+                  children: [
+                    IosTextFieldRow(
+                      label: l10n.emailOrUsername,
+                      controller: email,
+                      textInputAction: TextInputAction.next,
+                      enabled: request == null,
+                    ),
+                    IosTextFieldRow(
+                      label: l10n.deviceName,
+                      controller: name,
+                      enabled: request == null,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: name,
-                  decoration: InputDecoration(
-                    labelText: context.l10n.deviceName,
-                  ),
-                ),
-                if (request != null) ...[
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    height: 180,
-                    child: TextField(
-                      controller: TextEditingController(text: request),
-                      readOnly: true,
-                      maxLines: 8,
-                      decoration: InputDecoration(
-                        labelText: context.l10n.copyThisEnrollmentJson,
+                if (request != null)
+                  IosListSection(
+                    header: l10n.copyThisEnrollmentJson,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: SelectableText(request!, style: IosType.mono),
                       ),
+                    ],
+                  ),
+                IosAuthButton(
+                  label: request == null ? l10n.generateRequest : l10n.copy,
+                  onPressed: request == null ? generate : copy,
+                ),
+              ],
+            );
+          }
+          return AlertDialog(
+            scrollable: true,
+            title: Text(l10n.requestThisDevice),
+            content: SizedBox(
+              width: appDialogWidth(context, 480),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: email,
+                    decoration: InputDecoration(
+                      labelText: l10n.emailOrUsername,
                     ),
                   ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: name,
+                    decoration: InputDecoration(labelText: l10n.deviceName),
+                  ),
+                  if (request != null) ...[
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      height: 180,
+                      child: TextField(
+                        controller: TextEditingController(text: request),
+                        readOnly: true,
+                        maxLines: 8,
+                        decoration: InputDecoration(
+                          labelText: l10n.copyThisEnrollmentJson,
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          ),
-          actions: [
-            if (request != null)
-              TextButton.icon(
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: request!));
-                  if (context.mounted) {
-                    _showError(context.l10n.requestJsonCopied);
-                  }
-                },
-                icon: const Icon(Icons.copy_rounded),
-                label: Text(context.l10n.copy),
               ),
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(context.l10n.close),
             ),
-            FilledButton(
-              onPressed: request == null
-                  ? () async {
-                      try {
-                        final value = await app.createDeviceEnrollmentRequest(
-                          username: email.text,
-                          name: name.text,
-                        );
-                        setDialogState(() => request = value);
-                      } catch (error) {
-                        if (context.mounted) {
-                          _showError(app.friendlyError(error));
-                        }
-                      }
-                    }
-                  : null,
-              child: Text(context.l10n.generateRequest),
-            ),
-          ],
-        ),
+            actions: [
+              if (request != null)
+                TextButton.icon(
+                  onPressed: copy,
+                  icon: const Icon(Icons.copy_rounded),
+                  label: Text(l10n.copy),
+                ),
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(l10n.close),
+              ),
+              FilledButton(
+                onPressed: request == null ? generate : null,
+                child: Text(l10n.generateRequest),
+              ),
+            ],
+          );
+        },
       ),
     );
     email.dispose();
@@ -1404,45 +1565,80 @@ class _AuthFlowState extends State<AuthFlow> {
     final controller = TextEditingController();
     await showAppDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        scrollable: true,
-        title: Text(context.l10n.importApprovedDevice),
-        content: SizedBox(
-          width: appDialogWidth(context, 500),
-          child: TextField(
-            controller: controller,
-            minLines: 6,
-            maxLines: 12,
-            decoration: InputDecoration(
-              labelText: context.l10n.pasteApprovalJson,
-              hintText: '{ "format": "atermius-device-approval-v1", … }',
+      motion: _authFormMotion,
+      builder: (context) {
+        final l10n = context.l10n;
+        const hint = '{ "format": "atermius-device-approval-v1", … }';
+        Future<void> submit() async {
+          try {
+            await app.importDeviceApproval(controller.text);
+            if (context.mounted) Navigator.pop(context);
+          } catch (error) {
+            if (context.mounted) _showError(app.friendlyError(error));
+          }
+        }
+
+        if (isIosPhone(context)) {
+          return IosSheetScaffold(
+            title: l10n.importApprovedDevice,
+            children: [
+              IosListSection(
+                header: l10n.pasteApprovalJson,
+                children: [
+                  IosTextFieldRow(
+                    controller: controller,
+                    placeholder: hint,
+                    mono: true,
+                    minLines: 6,
+                    maxLines: 12,
+                  ),
+                ],
+              ),
+              IosAuthButton(label: l10n.importDeviceKeys, onPressed: submit),
+            ],
+          );
+        }
+        return AlertDialog(
+          scrollable: true,
+          title: Text(l10n.importApprovedDevice),
+          content: SizedBox(
+            width: appDialogWidth(context, 500),
+            child: TextField(
+              controller: controller,
+              minLines: 6,
+              maxLines: 12,
+              decoration: InputDecoration(
+                labelText: l10n.pasteApprovalJson,
+                hintText: hint,
+              ),
             ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(context.l10n.cancel2),
-          ),
-          FilledButton(
-            onPressed: () async {
-              try {
-                await app.importDeviceApproval(controller.text);
-                if (context.mounted) Navigator.pop(context);
-              } catch (error) {
-                if (context.mounted) _showError(app.friendlyError(error));
-              }
-            },
-            child: Text(context.l10n.importDeviceKeys),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(l10n.cancel2),
+            ),
+            FilledButton(onPressed: submit, child: Text(l10n.importDeviceKeys)),
+          ],
+        );
+      },
     );
     controller.dispose();
   }
 
-  void _showError(String text) {
-    AppNotices.of(context).show(text);
+  AppDialogMotion get _authFormMotion =>
+      isIosPhone(context) ? AppDialogMotion.sideSheet : AppDialogMotion.center;
+
+  void _showError(String text) => _showFeedback(text, IosToastKind.error);
+  void _showSuccess(String text) => _showFeedback(text, IosToastKind.success);
+
+  void _showFeedback(String text, IosToastKind kind) {
+    if (!mounted) return;
+    if (isIosPhone(context)) {
+      IosToast.show(context, text, kind: kind);
+    } else {
+      AppNotices.of(context).show(text);
+    }
   }
 }
 

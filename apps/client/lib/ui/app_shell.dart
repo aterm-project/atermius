@@ -74,7 +74,12 @@ import 'credential_visibility/credential_visibility_widgets.dart';
 import 'dialog_frames.dart';
 import 'file_workspace_tabs.dart';
 import 'group_session_layout.dart';
-import 'home_sidebar.dart' show HomeSidebarFrame, HomeSidebarLayout;
+import 'home_sidebar.dart'
+    show
+        HomeDestination,
+        HomeSidebarFrame,
+        HomeSidebarLayout,
+        homeDestinationLabel;
 import 'home_vault_switch.dart';
 import 'host_activity_ui.dart';
 import 'host_file_session.dart';
@@ -82,6 +87,8 @@ import 'host_login_copy.dart';
 import 'host_search_field.dart';
 import 'host_search_palette.dart';
 import 'insecure_server_widgets.dart';
+import 'ios_native/ios_hosts_tab.dart';
+import 'ios_native/ios_native.dart';
 import 'mcp_password_export.dart';
 import 'mcp_ui_protected.dart';
 import 'mcp_ui_semantics.dart';
@@ -116,6 +123,8 @@ export 'cloud_workspace/terminal_page.dart' show terminalStateLabel;
 export 'vault_lifecycle.dart' show VaultLifecycleTile;
 export 'vault_record_editors.dart'
     show editRecordOfOpenVault, hostEditorConnectionSources;
+
+part 'ios_native/app_shell_ios.dart';
 
 const _uuid = Uuid();
 
@@ -254,6 +263,8 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
         source: _sshForwardingSource,
       );
   String? _selectedFileId;
+  WorkspacePage _lastHomePage = WorkspacePage.hosts;
+  String? _iosHomeFileId;
   String? _filesScope;
   bool _launchHandled = false;
   bool _launchRunning = false;
@@ -1059,7 +1070,12 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
         if (!tab.closed && tab.state == 'connected' && tab.connection != null)
           tab.id: tab.connection!,
     });
-    if (app.page != WorkspacePage.terminal) _selectedFileId = null;
+    if (app.page != WorkspacePage.terminal) {
+      _selectedFileId = null;
+      if (!_adminSiteShown) _lastHomePage = app.page;
+    } else {
+      _iosHomeFileId = null;
+    }
     final visible = {
       ...app.visibleTerminalTabs.map((tab) => tab.id),
       ..._fileTabs.entries.map((entry) => entry.id),
@@ -1071,7 +1087,12 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
       if (!visible.contains(id)) _sessionWorkspace.remove(id);
     }
     _retainDialogFrames(visible);
-    final active = _selectedFileId ?? app.activeTerminalTabId;
+    // A phone can return Home from SFTP without closing the file pane.
+    // Keep its controller and scroll position until another tab is chosen.
+    final active =
+        _selectedFileId ??
+        _fileTabs.find(_iosHomeFileId ?? '')?.id ??
+        app.activeTerminalTabId;
     if (active != null &&
         visible.contains(active) &&
         _sessionWorkspace.selectedId != active) {
@@ -2800,9 +2821,19 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         if (!_saidByVisiblePane(message)) {
-          AppNotices.maybeOf(context)
-            ?..clear()
-            ..show(message);
+          if (isIosPhone(context)) {
+            IosToast.show(
+              context,
+              message,
+              kind: app.errorMessage == null
+                  ? IosToastKind.info
+                  : IosToastKind.error,
+            );
+          } else {
+            AppNotices.maybeOf(context)
+              ?..clear()
+              ..show(message);
+          }
         }
         if (app.errorMessage != null) app.errorMessage = null;
         if (app.noticeMessage != null) app.noticeMessage = null;
@@ -2832,6 +2863,167 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
           !tab.connectProgress.isLoading;
     });
   }
+
+  Widget _databaseRecoveryWarning(BuildContext context) => Container(
+    key: const ValueKey('database_recovery_required'),
+    width: double.infinity,
+    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+    color: context.palette.errorContainer,
+    child: Text(
+      context.l10n.localStorageNeedsRecoveryReadingEditing,
+      style: TextStyle(color: context.palette.onErrorContainer),
+    ),
+  );
+
+  CloudWorkspacePage _cloudPage(
+    WorkspacePage shownPage, {
+    String? previewId,
+    Widget? iosNavigator,
+    List<WorkspaceAction> homeActions = const [],
+  }) => CloudWorkspacePage(
+    page: shownPage,
+    iosNavigator: iosNavigator,
+    homeActions: homeActions,
+    previewId: previewId,
+    terminalPageKey: previewId == null ? _terminalPageKey : null,
+    terminalTools: _terminalTools,
+    onQuickConnect: (request) => unawaited(_quickConnect(request)),
+    fileTabs: _fileTabs,
+    onOpenWindowCombination: _openWindowCombination,
+    openingCombination: _openingCombination,
+    onWorkspaceSelect: _selectWorkspaceTab,
+    onWorkspaceClose: (id) => unawaited(_closeWorkspaceTab(id)),
+    onEndCloudSsh: _endCloudWorkspaceTab,
+    onWorkspaceUnsplit: _unsplitWorkspaceTab,
+    onWorkspaceDuplicate: (id) => unawaited(_duplicateWorkspaceTab(id)),
+    onWorkspaceSplit: (id, axis) =>
+        unawaited(_splitSession(id, axis, newSession: true)),
+    workspaceSplitTargets: () => _tabOrder.arrange<String>([
+      for (final tab in app.visibleTerminalTabs)
+        if (!tab.closed) tab.id,
+      for (final file in _fileTabs.entries) file.id,
+    ], (id) => id),
+    app: app,
+    onOpenFiles: _openHostFiles,
+    onSessionFiles: (id) => unawaited(_openSessionFiles(id)),
+    onOpenGroup: _openGroup,
+    onSaveGroupLayout: _saveGroupLayout,
+    onResetGroupLayout: _resetGroupLayout,
+    sessionWorkspace: _sessionWorkspace,
+    dragScope: _cloudDragScope,
+    enableWebCommandSuggestionsForTesting:
+        widget.enableWebCommandSuggestionsForTesting,
+    localImport: widget.localImport,
+    webAppUpdateMonitor: _webUpdateMonitor,
+    onArchiveExportStarting: _onArchiveExportStarting,
+    onArchiveExport: _onArchiveExported,
+    forwardingBuilder: _forwardingPageBuilder,
+  );
+
+  List<WorkspaceAction> _homeActions(BuildContext context) =>
+      cloudHomeMenuActions(
+        context,
+        app,
+        onNavigate: (page) {
+          setState(() => _selectedFileId = null);
+          app.showWorkspacePage(page);
+        },
+        onShowRemoteDevices: _showRemoteDevices,
+        onSaveWindowCombination: _saveWindowCombination,
+        openingCombination: _openingCombination,
+        forwarding: _forwardingPageBuilder != null,
+        onLaunchLocalShell: (launch) async {
+          setState(() => _selectedFileId = null);
+          try {
+            await app.openLocalShellTab(launch: launch);
+          } catch (error) {
+            if (mounted && context.mounted) {
+              showWorkspaceNotice(
+                context,
+                app.friendlyError(error),
+                error: true,
+              );
+            }
+          }
+        },
+      );
+
+  List<WorkspaceTab> _liveTabs(BuildContext context) =>
+      _tabOrder.arrange<WorkspaceTab>([
+        for (final tab in app.visibleTerminalTabs)
+          WorkspaceTab(
+            id: tab.id,
+            // A Host with several protocols names the one the
+            // tab uses.
+            title:
+                tab.cloudSession?.windowName ??
+                switch (tab.host) {
+                  final host? when host.isMultiProtocol =>
+                    '${host.name} · ${host.protocol.label}',
+                  final host? => host.name,
+                  null => context.l10n.terminal,
+                },
+            icon: switch (tab.host?.protocol) {
+              final protocol? => hostSessionIcon(protocol),
+              null => null,
+            },
+            // The current record, so the tab follows the home
+            // page card when the operating system is identified
+            // during this very session.
+            host: tab.moved != null
+                ? app.movedTabHost(tab)
+                : (tab.console != null && !tab.remoteSpawnedHost) ||
+                      tab.host == null
+                ? null
+                : app.hosts
+                          .where((host) => host.id == tab.host!.id)
+                          .firstOrNull
+                          ?.tryForProtocol(tab.host!.protocol) ??
+                      tab.host,
+            isConnected: tab.state == 'connected',
+            needsAttention:
+                tab.connectProgress.question != null ||
+                (tab.cloudRoster.value?.requests.isNotEmpty ?? false),
+            canDisconnect:
+                tab.host?.protocol.isTerminal == true &&
+                (tab.console == null || tab.remoteSpawnedHost) &&
+                (tab.state == 'connected' ||
+                    tab.state == 'connecting' ||
+                    tab.recovery?.automaticEnabled == true),
+            canEndCloudSsh: tab.canEndCloudSsh,
+            isCloud: tab.cloudVaultId != null,
+            remoteDevice: _remoteTabDevice(tab),
+            remoteActions: _remoteTabActions(tab),
+            audio: tab.desktop?.audio,
+            canOpenFiles: tab.moved != null
+                ? tab.moved!.canOpenFiles
+                : tab.cloudVaultId == null &&
+                      tab.host?.protocol == HostProtocol.ssh &&
+                      (kIsWeb ||
+                          tab.connection != null ||
+                          tab.remoteSpawnedHost),
+            status: tab.connectProgress.question != null
+                ? context.l10n.connectProgressStageAwaitingUser
+                : terminalStateLabel(context.l10n, tab.state),
+            canDetach:
+                !tab.isMoved &&
+                ApplicationWindows.instance.supported &&
+                (tab.connection != null ||
+                    tab.telnet != null ||
+                    tab.console != null ||
+                    tab.desktop?.state == 'connected'),
+            canMergeBack: tab.tabMerge != null,
+          ),
+        for (final file in _fileTabs.entries)
+          WorkspaceTab(
+            id: file.id,
+            title: file.title,
+            isFile: true,
+            fileController: file.controller,
+            isConnected: true,
+            canDetach: supportsFilesWindows,
+          ),
+      ], (tab) => tab.id);
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -2911,51 +3103,7 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
                       if (app.activeVault?.status == 'deleting')
                         VaultReadOnlyBanner(vault: app.activeVault!),
                       Expanded(
-                        child: CloudWorkspacePage(
-                          page: shownPage,
-                          previewId: previewId,
-                          terminalPageKey: previewId == null
-                              ? _terminalPageKey
-                              : null,
-                          terminalTools: _terminalTools,
-                          onQuickConnect: (request) =>
-                              unawaited(_quickConnect(request)),
-                          fileTabs: _fileTabs,
-                          onOpenWindowCombination: _openWindowCombination,
-                          openingCombination: _openingCombination,
-                          onWorkspaceSelect: _selectWorkspaceTab,
-                          onWorkspaceClose: (id) =>
-                              unawaited(_closeWorkspaceTab(id)),
-                          onEndCloudSsh: _endCloudWorkspaceTab,
-                          onWorkspaceUnsplit: _unsplitWorkspaceTab,
-                          onWorkspaceDuplicate: (id) =>
-                              unawaited(_duplicateWorkspaceTab(id)),
-                          onWorkspaceSplit: (id, axis) => unawaited(
-                            _splitSession(id, axis, newSession: true),
-                          ),
-                          workspaceSplitTargets: () =>
-                              _tabOrder.arrange<String>([
-                                for (final tab in app.visibleTerminalTabs)
-                                  if (!tab.closed) tab.id,
-                                for (final file in _fileTabs.entries) file.id,
-                              ], (id) => id),
-                          app: app,
-                          onOpenFiles: _openHostFiles,
-                          onSessionFiles: (id) =>
-                              unawaited(_openSessionFiles(id)),
-                          onOpenGroup: _openGroup,
-                          onSaveGroupLayout: _saveGroupLayout,
-                          onResetGroupLayout: _resetGroupLayout,
-                          sessionWorkspace: _sessionWorkspace,
-                          dragScope: _cloudDragScope,
-                          enableWebCommandSuggestionsForTesting:
-                              widget.enableWebCommandSuggestionsForTesting,
-                          localImport: widget.localImport,
-                          webAppUpdateMonitor: _webUpdateMonitor,
-                          onArchiveExportStarting: _onArchiveExportStarting,
-                          onArchiveExport: _onArchiveExported,
-                          forwardingBuilder: _forwardingPageBuilder,
-                        ),
+                        child: _cloudPage(shownPage, previewId: previewId),
                       ),
                     ],
                   ),
@@ -2963,18 +3111,31 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
         );
       }
 
-      final currentPage = workspacePage(null);
+      final iosPhone = isIosPhone(context);
+      final currentPage = iosPhone && !adminSite
+          ? _iosWorkspace(context, chromeSurface)
+          : workspacePage(null);
       final scaffold = Scaffold(
+        resizeToAvoidBottomInset: !iosPhone,
+        backgroundColor: iosPhone
+            ? IosColors.of(context).groupedBackground
+            : null,
         body: SizedBox.expand(
           child: WallpaperStatusBar(
-            backgroundColor: chromeSurface.backgroundColor,
-            terminalBackground: chromeSurface.terminalBackground,
+            backgroundColor: iosPhone ? null : chromeSurface.backgroundColor,
+            terminalBackground: iosPhone
+                ? null
+                : chromeSurface.terminalBackground,
             child: SafeArea(
+              top: !iosPhone || adminSite,
+              bottom: !iosPhone || adminSite,
+              left: !iosPhone || adminSite,
+              right: !iosPhone || adminSite,
               child: DialogFrameLayer(
                 controller: dialogFrames,
                 child: Column(
                   children: [
-                    if (!(adminSite && serverHostedClient))
+                    if (!iosPhone && !(adminSite && serverHostedClient))
                       WorkspaceTabBar(
                         previewBuilder: _tabPreview,
                         onHoverTab: (id) =>
@@ -3012,131 +3173,14 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
                                 app.activeTerminalTab!.desktop == null
                             ? () => _terminalPageKey.currentState?.toggleTools()
                             : null,
-                        homeMenuActions: cloudHomeMenuActions(
-                          context,
-                          app,
-                          onNavigate: (page) {
-                            setState(() => _selectedFileId = null);
-                            app.showWorkspacePage(page);
-                          },
-                          onShowRemoteDevices: _showRemoteDevices,
-                          onSaveWindowCombination: _saveWindowCombination,
-                          openingCombination: _openingCombination,
-                          forwarding: _forwardingPageBuilder != null,
-                          onLaunchLocalShell: (launch) async {
-                            setState(() => _selectedFileId = null);
-                            try {
-                              await app.openLocalShellTab(launch: launch);
-                            } catch (error) {
-                              if (mounted && context.mounted) {
-                                showWorkspaceNotice(
-                                  context,
-                                  app.friendlyError(error),
-                                  error: true,
-                                );
-                              }
-                            }
-                          },
-                        ),
+                        homeMenuActions: _homeActions(context),
                         tabs: [
                           WorkspaceTab(
                             id: 'hosts',
                             title: context.l10n.home,
                             isHome: true,
                           ),
-                          ..._tabOrder.arrange<WorkspaceTab>([
-                            for (final tab in app.visibleTerminalTabs)
-                              WorkspaceTab(
-                                id: tab.id,
-                                // A Host with several protocols names the one the
-                                // tab uses.
-                                title:
-                                    tab.cloudSession?.windowName ??
-                                    switch (tab.host) {
-                                      final host? when host.isMultiProtocol =>
-                                        '${host.name} · ${host.protocol.label}',
-                                      final host? => host.name,
-                                      null => context.l10n.terminal,
-                                    },
-                                icon: switch (tab.host?.protocol) {
-                                  final protocol? => hostSessionIcon(protocol),
-                                  null => null,
-                                },
-                                // The current record, so the tab follows the home
-                                // page card when the operating system is identified
-                                // during this very session.
-                                host: tab.moved != null
-                                    ? app.movedTabHost(tab)
-                                    : (tab.console != null &&
-                                              !tab.remoteSpawnedHost) ||
-                                          tab.host == null
-                                    ? null
-                                    : app.hosts
-                                              .where(
-                                                (host) =>
-                                                    host.id == tab.host!.id,
-                                              )
-                                              .firstOrNull
-                                              ?.tryForProtocol(
-                                                tab.host!.protocol,
-                                              ) ??
-                                          tab.host,
-                                isConnected: tab.state == 'connected',
-                                needsAttention:
-                                    tab.connectProgress.question != null ||
-                                    (tab
-                                            .cloudRoster
-                                            .value
-                                            ?.requests
-                                            .isNotEmpty ??
-                                        false),
-                                canDisconnect:
-                                    tab.host?.protocol.isTerminal == true &&
-                                    (tab.console == null ||
-                                        tab.remoteSpawnedHost) &&
-                                    (tab.state == 'connected' ||
-                                        tab.state == 'connecting' ||
-                                        tab.recovery?.automaticEnabled == true),
-                                canEndCloudSsh: tab.canEndCloudSsh,
-                                isCloud: tab.cloudVaultId != null,
-                                remoteDevice: _remoteTabDevice(tab),
-                                remoteActions: _remoteTabActions(tab),
-                                audio: tab.desktop?.audio,
-                                canOpenFiles: tab.moved != null
-                                    ? tab.moved!.canOpenFiles
-                                    : tab.cloudVaultId == null &&
-                                          tab.host?.protocol ==
-                                              HostProtocol.ssh &&
-                                          (kIsWeb ||
-                                              tab.connection != null ||
-                                              tab.remoteSpawnedHost),
-                                status: tab.connectProgress.question != null
-                                    ? context
-                                          .l10n
-                                          .connectProgressStageAwaitingUser
-                                    : terminalStateLabel(
-                                        context.l10n,
-                                        tab.state,
-                                      ),
-                                canDetach:
-                                    !tab.isMoved &&
-                                    ApplicationWindows.instance.supported &&
-                                    (tab.connection != null ||
-                                        tab.telnet != null ||
-                                        tab.console != null ||
-                                        tab.desktop?.state == 'connected'),
-                                canMergeBack: tab.tabMerge != null,
-                              ),
-                            for (final file in _fileTabs.entries)
-                              WorkspaceTab(
-                                id: file.id,
-                                title: file.title,
-                                isFile: true,
-                                fileController: file.controller,
-                                isConnected: true,
-                                canDetach: supportsFilesWindows,
-                              ),
-                          ], (tab) => tab.id),
+                          ..._liveTabs(context),
                         ],
                         selectedId: selectedTabId,
                         windowOwner: app,
@@ -3201,28 +3245,16 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
                     CredentialVisibilityNoticeHost(app: app),
                     // Development-only insecure server: always visible, on every
                     // page, and never dismissible while the session uses it.
-                    if (app.insecureServerOrigin case final insecureOrigin?)
+                    if (app.insecureServerOrigin case final insecureOrigin?
+                        when !iosPhone || adminSite)
                       InsecureServerIndicator(
                         key: const ValueKey('insecure_server_banner'),
                         origin: insecureOrigin,
                         strip: true,
                       ),
-                    if (app.databaseRecoveryRequired)
-                      Container(
-                        key: const ValueKey('database_recovery_required'),
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 12,
-                        ),
-                        color: context.palette.errorContainer,
-                        child: Text(
-                          context.l10n.localStorageNeedsRecoveryReadingEditing,
-                          style: TextStyle(
-                            color: context.palette.onErrorContainer,
-                          ),
-                        ),
-                      ),
+                    if ((!iosPhone || adminSite) &&
+                        app.databaseRecoveryRequired)
+                      _databaseRecoveryWarning(context),
                     Expanded(
                       // Home (each page) and the admin site are frames; on the
                       // session area every pane is one (SessionWorkspaceView).
@@ -3237,18 +3269,22 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
                           for (final file in _fileTabs.entries) file.id,
                         },
                         groups: _sessionWorkspace.groupedSessionIds,
-                        pageBuilder: (previewId) => IndexedStack(
-                          sizing: StackFit.expand,
-                          index: previewId == null ? 0 : 1,
-                          children: [
-                            currentPage,
-                            if (previewId != null)
-                              ExcludeFocus(child: workspacePage(previewId)),
-                          ],
-                        ),
+                        pageBuilder: (previewId) => iosPhone
+                            ? currentPage
+                            : IndexedStack(
+                                sizing: StackFit.expand,
+                                index: previewId == null ? 0 : 1,
+                                children: [
+                                  currentPage,
+                                  if (previewId != null)
+                                    ExcludeFocus(
+                                      child: workspacePage(previewId),
+                                    ),
+                                ],
+                              ),
                       ),
                     ),
-                    if (!adminSite) _statusBar(),
+                    if (!iosPhone && !adminSite) _statusBar(),
                   ],
                 ),
               ),

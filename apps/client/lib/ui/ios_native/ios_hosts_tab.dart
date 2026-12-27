@@ -154,14 +154,15 @@ class _IosHostsTabState extends State<IosHostsTab> {
   ];
 
   List<List<WorkspaceAction>> _buildMoreSections(IosWorkspaceData scope) => [
-    [
-      WorkspaceAction(
-        'ios_hosts_toggle_group_sections',
-        _groupBySectionLabel,
-        _sectionByGroup ? IosIcons.check : kIosMenuNoIcon,
-        () => setState(() => _sectionByGroup = !_sectionByGroup),
-      ),
-    ],
+    if (scope.hostGroupLabel == null)
+      [
+        WorkspaceAction(
+          'ios_hosts_toggle_group_sections',
+          _groupBySectionLabel,
+          _sectionByGroup ? IosIcons.check : kIosMenuNoIcon,
+          () => setState(() => _sectionByGroup = !_sectionByGroup),
+        ),
+      ],
     _sortActions('ios_hosts_sort_'),
     ...scope.moreMenu,
   ];
@@ -217,19 +218,26 @@ class _IosHostsTabState extends State<IosHostsTab> {
       }
     }
 
-    final filteredHosts = HostSortController.instance.sorted(
+    var filteredHosts = HostSortController.instance.sorted(
       hosts.where((host) {
         if (quickCommand != null) {
           return quickConnectHostViews(quickCommand, [host]).isNotEmpty;
         }
         if (query.isEmpty) return true;
         final haystack =
-            '${host.name} ${host.address} ${host.endpoints.map((e) => e.username).join(' ')} ${host.tags.join(' ')} ${groupLabels[host.groupId] ?? ''}'
+            '${host.name} ${host.address} ${host.endpoints.map((e) => e.username).join(' ')} ${host.tags.join(' ')} ${scope.hostGroupLabel?.call(host) ?? groupLabels[host.groupId] ?? ''}'
                 .toLowerCase();
         return haystack.contains(query);
       }).toList(),
       scope: scope.hostSortScope,
+      scopeFor: scope.hostSortScopeFor,
     );
+    if (scope.prioritizeHost case final running?) {
+      filteredHosts = [
+        ...filteredHosts.where(running),
+        ...filteredHosts.where((h) => !running(h)),
+      ];
+    }
 
     // 分组文件夹进入的是会连接终端的详情页，「文件」不显示。
     final visibleGroups = files
@@ -279,7 +287,11 @@ class _IosHostsTabState extends State<IosHostsTab> {
 
     final searchField = buildIosSearchTextField(
       context,
-      key: ValueKey(files ? 'local_files_search' : 'local_home_search'),
+      key: ValueKey(
+        files
+            ? '${scope.hostKeyPrefix}_files_search'
+            : '${scope.hostKeyPrefix}_home_search',
+      ),
       controller: search,
       placeholder: files ? l10n.filesSearchHint : l10n.searchHostsOrTypeAnSsh,
       onChanged: (_) => setState(() {}),
@@ -304,7 +316,10 @@ class _IosHostsTabState extends State<IosHostsTab> {
       },
     );
 
-    final slivers = <Widget>[];
+    final slivers = <Widget>[
+      if (scope.hostHeader case final header?)
+        SliverToBoxAdapter(child: header),
+    ];
 
     // 语法提示（如 ssh 命令未输完）
     if (quickSyntaxError != null) {
@@ -402,7 +417,7 @@ class _IosHostsTabState extends State<IosHostsTab> {
         quickCommand == null) {
       final primaryAdd = scope.addMenu
           .expand((s) => s)
-          .where((a) => a.enabled)
+          .where((a) => a.enabled && !a.isSubmenu && !a.isDivider)
           .firstOrNull;
       slivers.add(
         SliverIosEmptyState(
@@ -462,7 +477,7 @@ class _IosHostsTabState extends State<IosHostsTab> {
 
       // 2. 主机列表区（支持合并全部主机 或 按分组切分 Section）
       if (filteredHosts.isNotEmpty) {
-        if (_sectionByGroup && query.isEmpty) {
+        if (_sectionByGroup && query.isEmpty && scope.hostGroupLabel == null) {
           slivers.addAll(
             _buildGroupedHostSections(context, scope, filteredHosts),
           );
@@ -471,7 +486,7 @@ class _IosHostsTabState extends State<IosHostsTab> {
           slivers.add(
             SliverToBoxAdapter(
               child: IosListSection(
-                key: const ValueKey('local_host_list'),
+                key: ValueKey('${scope.hostKeyPrefix}_host_list'),
                 headerWidget: IosSectionHeader(
                   _allHostsTitle,
                   trailing: IosPullDownButton(
@@ -500,11 +515,7 @@ class _IosHostsTabState extends State<IosHostsTab> {
                   IosMetrics.hostIconTile,
                 ),
                 children: [
-                  for (final host in filteredHosts)
-                    IosHostRow(
-                      host: host,
-                      onTap: files ? () => _chooseFiles(scope, host) : null,
-                    ),
+                  for (final host in filteredHosts) _hostRow(scope, host),
                 ],
               ),
             ),
@@ -521,6 +532,12 @@ class _IosHostsTabState extends State<IosHostsTab> {
       onRefresh: scope.refresh,
       slivers: slivers,
     );
+  }
+
+  Widget _hostRow(IosWorkspaceData scope, HostRecord host) {
+    final onTap = widget.files ? () => _chooseFiles(scope, host) : null;
+    return scope.hostRowBuilder?.call(host, onTap) ??
+        IosHostRow(host: host, onTap: onTap);
   }
 
   List<Widget> _buildGroupedHostSections(
@@ -544,7 +561,7 @@ class _IosHostsTabState extends State<IosHostsTab> {
 
     return [
       SliverToBoxAdapter(
-        key: const ValueKey('local_host_list'),
+        key: ValueKey('${scope.hostKeyPrefix}_host_list'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -558,13 +575,7 @@ class _IosHostsTabState extends State<IosHostsTab> {
                   IosMetrics.hostIconTile,
                 ),
                 children: [
-                  for (final host in byGroup[groupId]!)
-                    IosHostRow(
-                      host: host,
-                      onTap: widget.files
-                          ? () => _chooseFiles(scope, host)
-                          : null,
-                    ),
+                  for (final host in byGroup[groupId]!) _hostRow(scope, host),
                 ],
               ),
           ],
@@ -605,7 +616,9 @@ class IosGroupFolderRow extends StatelessWidget {
     }
 
     Widget buildRow({required bool inPreview}) => IosListRow(
-      key: inPreview ? null : ValueKey('local_host_group_${group.id}'),
+      key: inPreview
+          ? null
+          : ValueKey('${scope.hostKeyPrefix}_host_group_${group.id}'),
       leading: IosIconTile(icon: IosIcons.folder, color: folderColor),
       title: Text(group.name),
       value: '$count',
@@ -704,9 +717,25 @@ class IosGroupFolderRow extends StatelessWidget {
 /// - 左滑删除/编辑，右滑 SFTP/收藏，长按 `CupertinoContextMenu`
 /// - 保留 `ValueKey('local_host_${host.id}')`
 class IosHostRow extends StatelessWidget {
-  const IosHostRow({super.key, required this.host, this.onTap});
+  const IosHostRow({
+    super.key,
+    required this.host,
+    this.onTap,
+    this.canWrite = true,
+    this.online = false,
+    this.leading,
+    this.details,
+    this.titleTrailing,
+    this.onOpenFiles,
+  });
 
   final HostRecord host;
+  final bool canWrite;
+  final bool online;
+  final Widget? leading;
+  final Widget? details;
+  final Widget? titleTrailing;
+  final VoidCallback? onOpenFiles;
 
   /// 点按行的动作；为空时直接连接（「文件」Tab 改为先选 SFTP / SCP）。
   final VoidCallback? onTap;
@@ -731,8 +760,9 @@ class IosHostRow extends StatelessWidget {
     List<WorkspaceAction> hostActions,
   ) {
     final actions = [
-      // "Open with" each other protocol of a multi-protocol Host.
-      if (!scope.busy && !kIsWeb)
+      // A custom row provides its own protocol actions bound to the source
+      // Vault. A protocol view alone no longer identifies that source.
+      if (scope.hostRowBuilder == null && !scope.busy && !kIsWeb)
         for (final protocol in host.protocols)
           if (protocol != host.protocol)
             WorkspaceAction(
@@ -793,7 +823,8 @@ class IosHostRow extends StatelessWidget {
     final scope = IosWorkspaceScope.of(context);
     final c = IosColors.of(context);
     final l10n = context.l10n;
-    final isOnline = scope.liveHostIds.contains(host.id) || host.online;
+    final isOnline =
+        online || scope.liveHostIds.contains(host.id) || host.online;
     final endpoint = formatIosHostEndpoint(host);
     final canConnect = !scope.busy && !kIsWeb;
     // Files go through the SSH endpoint, whatever the default protocol.
@@ -801,24 +832,29 @@ class IosHostRow extends StatelessWidget {
         !scope.busy &&
         !kIsWeb &&
         host.supports(HostProtocol.ssh) &&
-        scope.openFiles != null;
+        (onOpenFiles != null || scope.openFiles != null);
 
     final rowWidget = IosListRow(
-      key: ValueKey('local_host_${host.id}'),
+      key: ValueKey('${scope.hostKeyPrefix}_host_${host.id}'),
       minHeight: IosMetrics.hostRowHeight,
       leading: IosIconTile(
         size: IosMetrics.hostIconTile,
         radius: IosMetrics.hostIconTileRadius,
         color: c.fill,
-        child: ExcludeSemantics(child: HostSystemIcon(host: host, size: 22)),
+        child:
+            leading ??
+            ExcludeSemantics(child: HostSystemIcon(host: host, size: 22)),
       ),
       title: Text(host.name),
-      titleTrailing: host.isFavorite || isOnline
+      titleTrailing: host.isFavorite || isOnline || titleTrailing != null
           ? Row(
               mainAxisSize: MainAxisSize.min,
               spacing: 5,
               children: [
-                if (host.isFavorite)
+                // A custom trailing slot supplies the Vault's own badges.
+                if (titleTrailing != null)
+                  titleTrailing!
+                else if (host.isFavorite)
                   iosHostFavoriteMark(context, host),
                 if (isOnline)
                   IosStatusDot(
@@ -829,30 +865,37 @@ class IosHostRow extends StatelessWidget {
               ],
             )
           : null,
-      subtitle: host.isMultiProtocol
-          ? Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    endpoint,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                HostProtocolBadges(
-                  key: ValueKey('ios_host_protocols_${host.id}'),
-                  host: host,
-                  dense: true,
-                ),
-              ],
-            )
-          : Text(endpoint),
+      subtitle: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          host.isMultiProtocol
+              ? Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        endpoint,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    HostProtocolBadges(
+                      key: ValueKey('ios_host_protocols_${host.id}'),
+                      host: host,
+                      dense: true,
+                    ),
+                  ],
+                )
+              : Text(endpoint),
+          ?details,
+        ],
+      ),
       monoSubtitle: true,
-      accessory: IosRowAccessory.info,
+      accessory: canWrite ? IosRowAccessory.info : IosRowAccessory.none,
       infoKey: ValueKey('ios_host_info_${host.id}'),
       infoSemanticLabel: l10n.edit,
-      onInfo: scope.busy ? null : () => scope.edit(host),
+      onInfo: scope.busy || !canWrite ? null : () => scope.edit(host),
       enabled: !scope.busy,
       onTap: canConnect
           ? () {
@@ -895,27 +938,31 @@ class IosHostRow extends StatelessWidget {
             label: 'SFTP',
             icon: IosIcons.sftp,
             color: c.tint,
-            onTap: () => scope.openFiles!(host.forProtocol(HostProtocol.ssh)),
+            onTap:
+                onOpenFiles ??
+                () => scope.openFiles!(host.forProtocol(HostProtocol.ssh)),
           ),
         if (favorite != null && favorite.enabled) favorite.swipe(context),
       ],
-      trailing: [
-        IosSwipeAction(
-          key: ValueKey('ios_host_swipe_delete_${host.id}'),
-          label: l10n.delete,
-          icon: IosIcons.delete,
-          color: c.destructive,
-          destructive: true,
-          onTap: () => scope.delete(host),
-        ),
-        IosSwipeAction(
-          key: ValueKey('ios_host_swipe_edit_${host.id}'),
-          label: l10n.edit,
-          icon: IosIcons.edit,
-          color: c.gray,
-          onTap: () => scope.edit(host),
-        ),
-      ],
+      trailing: !canWrite
+          ? const []
+          : [
+              IosSwipeAction(
+                key: ValueKey('ios_host_swipe_delete_${host.id}'),
+                label: l10n.delete,
+                icon: IosIcons.delete,
+                color: c.destructive,
+                destructive: true,
+                onTap: () => scope.delete(host),
+              ),
+              IosSwipeAction(
+                key: ValueKey('ios_host_swipe_edit_${host.id}'),
+                label: l10n.edit,
+                icon: IosIcons.edit,
+                color: c.gray,
+                onTap: () => scope.edit(host),
+              ),
+            ],
       child: withContextMenu,
     );
   }

@@ -83,6 +83,7 @@ class _IosGroupDetailPageState extends State<IosGroupDetailPage> {
     ];
     return [
       primary,
+      if (scope.groupActions != null) scope.groupActions!(group),
       [
         for (final order in HostSortOrder.values)
           WorkspaceAction(
@@ -251,7 +252,9 @@ class _IosGroupDetailPageState extends State<IosGroupDetailPage> {
                 IosMetrics.hostIconTile,
               ),
               children: [
-                for (final host in directHosts) IosHostRow(host: host),
+                for (final host in directHosts)
+                  scope.hostRowBuilder?.call(host, null) ??
+                      IosHostRow(host: host),
               ],
             ),
           ),

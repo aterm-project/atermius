@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../api/api_client.dart';
@@ -10,11 +11,19 @@ import '../../l10n/l10n.dart';
 import '../app_density.dart';
 import '../app_theme.dart';
 import '../group_color_name.dart';
+import '../ios_native/ios_native.dart';
 
 const _uuid = Uuid();
 
 class ServerGroupEditorDialog extends StatefulWidget {
-  const ServerGroupEditorDialog({super.key, required this.app, this.existing});
+  const ServerGroupEditorDialog({
+    super.key,
+    required this.app,
+    this.existing,
+    this.iosSheet = false,
+  });
+
+  final bool iosSheet;
 
   final AppController app;
   final GroupRecord? existing;
@@ -36,6 +45,15 @@ class _ServerGroupEditorDialogState extends State<ServerGroupEditorDialog> {
   String? _error;
 
   AppController get app => widget.app;
+  late final Object _scope;
+  Object get _currentScope =>
+      (app.authScopeToken, app.vaultSelectionToken, app.currentVaultId);
+
+  @override
+  void initState() {
+    super.initState();
+    _scope = _currentScope;
+  }
 
   @override
   void dispose() {
@@ -45,6 +63,13 @@ class _ServerGroupEditorDialogState extends State<ServerGroupEditorDialog> {
 
   Future<void> _save() async {
     if (_saving) return;
+    if (widget.iosSheet &&
+        (app.workspaceLocked ||
+            _scope != _currentScope ||
+            app.activeVault?.canWrite != true)) {
+      setState(() => _error = context.l10n.theWorkspaceChanged);
+      return;
+    }
     final group = GroupRecord(
       id: _groupId,
       name: _name.text.trim(),
@@ -100,6 +125,119 @@ class _ServerGroupEditorDialogState extends State<ServerGroupEditorDialog> {
         );
     final canEdit = app.activeVault?.canWrite == true;
 
+    if (widget.iosSheet) {
+      final l10n = context.l10n;
+      final before = widget.existing;
+      final enabled = !_saving && canEdit;
+      return IosSheetScaffold(
+        title: before == null ? l10n.newHostGroup : l10n.editHostGroup,
+        cancelKey: const ValueKey('server_group_cancel'),
+        actionKey: const ValueKey('server_group_save'),
+        actionLabel: l10n.save2,
+        actionBusy: _saving,
+        actionEnabled: enabled,
+        onAction: _save,
+        isDirty: () =>
+            _name.text != (before?.name ?? '') ||
+            _parentId != before?.parentId ||
+            _color != (before?.color ?? 0) ||
+            _defaultCredentialId != before?.defaultCredentialId,
+        children: [
+          IosListSection(
+            footer: currentCredentialMissing
+                ? l10n.thisGroupDefaultIsUnavailableChoose
+                : null,
+            children: [
+              IosTextFieldRow(
+                fieldKey: const ValueKey('server_group_name'),
+                controller: _name,
+                enabled: enabled,
+                autofocus: before == null,
+                inputFormatters: [LengthLimitingTextInputFormatter(128)],
+                label: l10n.groupName3,
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+              ),
+              IosPickerRow<String>(
+                rowKey: const ValueKey('server_group_parent'),
+                label: l10n.parentGroup2,
+                value: _parentId ?? '',
+                enabled: enabled,
+                placeholder: currentParentMissing
+                    ? l10n.unavailableParentChooseAgain
+                    : null,
+                options: [
+                  IosPickerOption(value: '', label: l10n.topLevelGroup2),
+                  for (final group in validParents)
+                    IosPickerOption(value: group.id, label: group.name),
+                ],
+                onChanged: (value) => setState(() {
+                  _parentId = value.isEmpty ? null : value;
+                  _error = null;
+                }),
+              ),
+              IosPickerRow<int>(
+                rowKey: const ValueKey('server_group_color'),
+                label: l10n.color2,
+                value: displayColor,
+                enabled: enabled,
+                options: [
+                  for (final color in colors)
+                    IosPickerOption(
+                      value: color,
+                      label: color == 0
+                          ? l10n.defaultLabel2
+                          : groupColorName(l10n, color),
+                    ),
+                ],
+                onChanged: (value) => setState(() {
+                  _color = value;
+                  _error = null;
+                }),
+              ),
+              IosPickerRow<String>(
+                rowKey: const ValueKey('server_group_default_credential'),
+                label: l10n.defaultSshCredential,
+                value: _defaultCredentialId ?? '',
+                placeholder: currentCredentialMissing
+                    ? l10n.unavailableCredential
+                    : null,
+                enabled: enabled,
+                options: [
+                  IosPickerOption(value: '', label: l10n.noDefaultCredential2),
+                  for (final credential in app.credentials)
+                    IosPickerOption(
+                      value: credential.id,
+                      label: credential.name,
+                    ),
+                ],
+                onChanged: (value) => setState(() {
+                  _defaultCredentialId = value.isEmpty ? null : value;
+                  _error = null;
+                }),
+              ),
+            ],
+          ),
+          if (_error case final message?)
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: IosMetrics.sectionHeaderInset,
+              ),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  message,
+                  key: const ValueKey('server_group_editor_error'),
+                  style: IosType.footnote.copyWith(
+                    color: IosColors.of(context).destructive,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
     return AlertDialog(
       title: Text(
         widget.existing == null

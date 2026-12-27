@@ -13,6 +13,7 @@ export 'ios_mode.dart';
 export 'ios_pull_down_menu.dart';
 export 'ios_push_stack.dart';
 export 'ios_session_bar.dart';
+export 'ios_session_stack.dart';
 export 'ios_session_switcher.dart';
 export 'ios_sheet.dart';
 export 'ios_swipe_actions.dart';

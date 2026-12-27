@@ -15,7 +15,10 @@ import 'ios_workspace_scope.dart';
 ///
 /// 通过 [IosWorkspaceScope.of] 读取片段数据与新建/编辑/删除回调。
 class IosSnippetsTab extends StatefulWidget {
-  const IosSnippetsTab({super.key});
+  const IosSnippetsTab({super.key, this.library, this.footer});
+
+  final IosSnippetLibrary? library;
+  final String? footer;
 
   @override
   State<IosSnippetsTab> createState() => _IosSnippetsTabState();
@@ -44,7 +47,7 @@ class _IosSnippetsTabState extends State<IosSnippetsTab> {
 
   @override
   Widget build(BuildContext context) {
-    final scope = IosWorkspaceScope.of(context);
+    final scope = widget.library ?? IosWorkspaceScope.of(context);
     final l10n = context.l10n;
 
     final allTags = <String>{
@@ -140,9 +143,9 @@ class _IosSnippetsTabState extends State<IosSnippetsTab> {
         SliverToBoxAdapter(
           child: IosListSection(
             key: const ValueKey('local_snippet_list'),
-            footer: scope.runSnippet == null
+            footer: widget.library == null && scope.runSnippet == null
                 ? l10n.localModeOnlyManagesEncryptedSnippets
-                : null,
+                : widget.footer,
             separatorIndent: IosListSection.indentForIcon(),
             children: [
               for (final item in filtered)
@@ -165,21 +168,16 @@ class _IosSnippetsTabState extends State<IosSnippetsTab> {
 }
 
 class _IosSnippetRow extends StatelessWidget {
-  const _IosSnippetRow({
-    required this.item,
-    required this.scope,
-  });
+  const _IosSnippetRow({required this.item, required this.scope});
 
   final IosSnippetItem item;
-  final IosWorkspaceData scope;
+  final IosSnippetLibrary scope;
 
   @override
   Widget build(BuildContext context) {
     final c = IosColors.of(context);
     final l10n = context.l10n;
-    final cleanPreview = item.preview
-        .replaceAll(RegExp(r'\s+'), ' ')
-        .trim();
+    final cleanPreview = item.preview.replaceAll(RegExp(r'\s+'), ' ').trim();
     final previewText = cleanPreview.isEmpty ? '—' : cleanPreview;
     final primaryAction = scope.runSnippet ?? scope.editSnippet;
 
@@ -254,7 +252,19 @@ class _IosSnippetRow extends StatelessWidget {
               Navigator.of(menuCtx).pop();
               scope.runSnippet!(item.id);
             },
-            child: Text(l10n.terminal),
+            child: Text(l10n.reviewAndRun),
+          ),
+        ),
+      for (final action in item.actions)
+        Builder(
+          builder: (menuCtx) => CupertinoContextMenuAction(
+            key: ValueKey(action.id),
+            trailingIcon: action.icon,
+            onPressed: () {
+              Navigator.of(menuCtx).pop();
+              action.run();
+            },
+            child: Text(action.label),
           ),
         ),
       if (scope.editSnippet != null)
@@ -290,8 +300,10 @@ class _IosSnippetRow extends StatelessWidget {
               if (animation.value < CupertinoContextMenu.animationOpensAt) {
                 return buildRow(inPreview: false);
               }
-              final maxW =
-                  (MediaQuery.sizeOf(ctx).width - 40).clamp(240.0, 360.0);
+              final maxW = (MediaQuery.sizeOf(ctx).width - 40).clamp(
+                240.0,
+                360.0,
+              );
               // A Center that fills the height would leave the menu none.
               return Center(
                 heightFactor: 1,

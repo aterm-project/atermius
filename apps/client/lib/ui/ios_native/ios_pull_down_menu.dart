@@ -5,6 +5,7 @@ import 'package:flutter/services.dart' show HapticFeedback;
 
 import '../workspace_controls.dart' show WorkspaceAction;
 import 'ios_glass.dart';
+import 'ios_icons.dart';
 import 'ios_large_title_page.dart' show iosWidgetRect;
 import 'ios_tokens.dart';
 
@@ -37,7 +38,7 @@ Future<void> showIosPullDownMenu(
       ),
     ),
   );
-  if (selected != null && selected.enabled) {
+  if (context.mounted && selected != null && selected.enabled) {
     unawaited(Future<void>.sync(selected.run));
   }
 }
@@ -108,7 +109,7 @@ class _PullDownRoute extends PopupRoute<WorkspaceAction> {
   );
 }
 
-class _PullDownLayout extends StatelessWidget {
+class _PullDownLayout extends StatefulWidget {
   const _PullDownLayout({
     required this.anchor,
     required this.sections,
@@ -120,7 +121,43 @@ class _PullDownLayout extends StatelessWidget {
   final Animation<double> animation;
 
   @override
+  State<_PullDownLayout> createState() => _PullDownLayoutState();
+}
+
+class _PullDownLayoutState extends State<_PullDownLayout> {
+  final _path = <WorkspaceAction>[];
+
+  List<List<WorkspaceAction>> get _sections {
+    final groups = <List<WorkspaceAction>>[];
+    for (final section
+        in _path.isEmpty ? widget.sections : [_path.last.children]) {
+      var items = <WorkspaceAction>[];
+      for (final item in section) {
+        if (item.isDivider) {
+          if (items.isNotEmpty) groups.add(items);
+          items = [];
+        } else if (!item.isSubmenu || item.children.isNotEmpty) {
+          items.add(item);
+        }
+      }
+      if (items.isNotEmpty) groups.add(items);
+    }
+    return groups;
+  }
+
+  void _select(WorkspaceAction action) {
+    if (action.isSubmenu) {
+      setState(() => _path.add(action));
+    } else {
+      Navigator.of(context).pop(action);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final sections = _sections;
+    final anchor = widget.anchor;
+    final animation = widget.animation;
     final media = MediaQuery.of(context);
     final screen = media.size;
     const width = IosMetrics.menuWidth;
@@ -128,7 +165,8 @@ class _PullDownLayout extends StatelessWidget {
     final left = alignRight
         ? (anchor.right - width).clamp(12.0, screen.width - width - 12)
         : anchor.left.clamp(12.0, screen.width - width - 12);
-    final spaceBelow = screen.height - anchor.bottom - media.padding.bottom - 12;
+    final spaceBelow =
+        screen.height - anchor.bottom - media.padding.bottom - 12;
     final spaceAbove = anchor.top - media.padding.top - 12;
     final below = spaceBelow >= 220 || spaceBelow >= spaceAbove;
     final space = below ? spaceBelow : spaceAbove;
@@ -138,10 +176,7 @@ class _PullDownLayout extends StatelessWidget {
       curve: const Cubic(0.2, 0.9, 0.3, 1.08),
       reverseCurve: Curves.easeIn,
     );
-    final origin = Alignment(
-      alignRight ? 1 : -1,
-      below ? -1 : 1,
-    );
+    final origin = Alignment(alignRight ? 1 : -1, below ? -1 : 1);
     return Stack(
       children: [
         Positioned(
@@ -158,13 +193,25 @@ class _PullDownLayout extends StatelessWidget {
                 constraints: BoxConstraints(maxHeight: maxHeight),
                 child: IosGlassPanel(
                   child: SingleChildScrollView(
+                    key: ValueKey(_path.length),
                     padding: EdgeInsets.zero,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (_path.isNotEmpty)
+                          _PullDownItem(
+                            action: WorkspaceAction(
+                              'ios_menu_back',
+                              MaterialLocalizations.of(context)
+                                  .backButtonTooltip,
+                              Icons.chevron_left_rounded,
+                              () {},
+                            ),
+                            onSelect: (_) => setState(() => _path.removeLast()),
+                          ),
                         for (var s = 0; s < sections.length; s++) ...[
-                          if (s > 0)
+                          if (s > 0 || _path.isNotEmpty)
                             SizedBox(
                               height: 8,
                               child: ColoredBox(
@@ -176,12 +223,14 @@ class _PullDownLayout extends StatelessWidget {
                               SizedBox(
                                 height: IosMetrics.hairline(context),
                                 child: ColoredBox(
-                                  color: IosColors.of(
-                                    context,
-                                  ).separator.withValues(alpha: 0.6),
+                                  color: IosColors.of(context).separator
+                                      .withValues(alpha: 0.6),
                                 ),
                               ),
-                            _PullDownItem(action: sections[s][i]),
+                            _PullDownItem(
+                              action: sections[s][i],
+                              onSelect: _select,
+                            ),
                           ],
                         ],
                       ],
@@ -198,7 +247,9 @@ class _PullDownLayout extends StatelessWidget {
 }
 
 class _PullDownItem extends StatefulWidget {
-  const _PullDownItem({required this.action});
+  const _PullDownItem({required this.action, required this.onSelect});
+
+  final ValueChanged<WorkspaceAction> onSelect;
 
   final WorkspaceAction action;
 
@@ -221,18 +272,21 @@ class _PullDownItemState extends State<_PullDownItem> {
     return Semantics(
       button: true,
       enabled: action.enabled,
+      selected: action.checked,
       label: action.label,
       excludeSemantics: true,
       child: GestureDetector(
         key: ValueKey('ios_menu_${action.id}'),
         behavior: HitTestBehavior.opaque,
-        onTapDown: action.enabled ? (_) => setState(() => _pressed = true) : null,
+        onTapDown: action.enabled
+            ? (_) => setState(() => _pressed = true)
+            : null,
         onTapCancel: () => setState(() => _pressed = false),
         onTapUp: (_) => setState(() => _pressed = false),
         onTap: action.enabled
             ? () {
                 HapticFeedback.selectionClick().catchError((Object _) {});
-                Navigator.of(context).pop(action);
+                widget.onSelect(action);
               }
             : null,
         child: ColoredBox(
@@ -240,7 +294,9 @@ class _PullDownItemState extends State<_PullDownItem> {
               ? c.label.withValues(alpha: c.isDark ? 0.12 : 0.08)
               : Colors.transparent,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: IosMetrics.menuRowHeight),
+            constraints: const BoxConstraints(
+              minHeight: IosMetrics.menuRowHeight,
+            ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               child: Row(
@@ -254,7 +310,11 @@ class _PullDownItemState extends State<_PullDownItem> {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  if (action.icon == kIosMenuNoIcon)
+                  if (action.isSubmenu)
+                    const IosChevron()
+                  else if (action.checked)
+                    Icon(IosIcons.check, size: 20, color: c.tint)
+                  else if (action.icon == kIosMenuNoIcon)
                     const SizedBox(width: 20)
                   else
                     Icon(action.icon, size: 20, color: color),

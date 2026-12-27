@@ -16,6 +16,11 @@ import 'package:aterm_client/storage/secure_store.dart';
 import 'package:aterm_client/sync/local_vault_import.dart';
 import 'package:aterm_client/ui/app_notice.dart';
 import 'package:aterm_client/ui/app_shell.dart';
+import 'package:aterm_client/ui/cloud_workspace/host_card.dart';
+import 'package:aterm_client/ui/ios_native/ios_native.dart';
+import 'package:aterm_client/ui/ios_native/ios_hosts_tab.dart';
+import 'package:aterm_client/ui/ios_native/ios_snippets_tab.dart';
+import 'package:aterm_client/ui/keychain_page.dart';
 import 'package:aterm_client/ui/app_theme.dart';
 import 'package:aterm_client/ui/app_motion.dart';
 import 'package:aterm_client/ui/dialog_frames.dart';
@@ -60,6 +65,228 @@ const _b = HostRecord(
 );
 
 void main() {
+  const iphone = TargetPlatformVariant(<TargetPlatform>{TargetPlatform.iOS});
+  void viewport(WidgetTester tester, Size size) {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+  }
+
+  Finder keyed(String id) => find.byKey(ValueKey(id));
+  Future<void> tap(WidgetTester tester, String id) async {
+    await tester.tap(keyed(id));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'iPhone cloud home uses native tabs and preserves the Vault navigation',
+    variant: iphone,
+    (tester) async {
+      final fixture = await _fixture();
+      final app = fixture.app;
+      try {
+        viewport(tester, const Size(390, 844));
+        app.snippets.add(
+          const SnippetRecord(id: 'a', title: 'Deploy', body: 'pwd'),
+        );
+        await tester.pumpWidget(_shell(app));
+        await tester.pumpAndSettle();
+        expect(find.byType(IosGlassTabBar), findsOneWidget);
+        expect(find.byType(WorkspaceTabBar, skipOffstage: false), findsNothing);
+        expect(find.byType(CloudHostCard), findsNothing);
+        expect(find.byType(IosLiveSessionPill), findsNothing);
+        expect(find.byType(IosHostsTab), findsOneWidget);
+
+        await tap(tester, 'ios_tab_files');
+        expect(app.page, WorkspacePage.sftp);
+        expect(keyed('ios_files_tab'), findsOneWidget);
+        await tap(tester, 'ios_tab_snippets');
+        expect(app.page, WorkspacePage.snippets);
+        expect(find.byType(IosSnippetsTab), findsOneWidget);
+        expect(find.text('Deploy'), findsOneWidget);
+        expect(keyed('ios_tab_forwarding'), findsNothing);
+        await tap(tester, 'ios_tab_keychain');
+        expect(find.byType(KeychainPage), findsOneWidget);
+        expect(find.text('Credential'), findsOneWidget);
+        final keys = tester.widget<KeychainPage>(find.byType(KeychainPage));
+        expect(keys.canDelete!(keys.entries.single), isFalse);
+        await tap(tester, 'ios_tab_settings');
+        expect(keyed('ios_settings_category_list'), findsOneWidget);
+        await openSettingsCategory(tester, 'forwarding');
+        expect(keyed('ssh-forwarding-page'), findsOneWidget);
+        await tap(tester, 'ios_tab_hosts');
+        await tap(tester, 'ios_hosts_more_button');
+        await tap(tester, 'ios_menu_workspace_menu_go_to');
+        await tap(tester, 'ios_menu_cloud-page-snippets');
+        expect(app.page, WorkspacePage.snippets);
+        expect(find.byType(IosSnippetsTab), findsOneWidget);
+        viewport(tester, const Size(844, 390));
+        await tester.pumpAndSettle();
+        expect(find.byType(IosGlassTabBar), findsOneWidget);
+        viewport(tester, const Size(1024, 768));
+        await tester.pumpAndSettle();
+        expect(find.byType(WorkspaceTabBar), findsOneWidget);
+        expect(find.byType(IosGlassTabBar), findsNothing);
+      } finally {
+        await _cleanup(tester, fixture);
+      }
+    },
+  );
+
+  testWidgets(
+    'iPhone cloud sessions survive back, switcher, edge swipe and SFTP resume',
+    variant: iphone,
+    (tester) async {
+      final fixture = await _fixture();
+      final app = fixture.app;
+      try {
+        viewport(tester, const Size(390, 844));
+        await tester.pumpWidget(_shell(app));
+        await tester.pumpAndSettle();
+        await tester.runAsync(() => app.openTerminalTab(_a));
+        await tester.pumpAndSettle();
+        expect(find.byType(IosSessionBar), findsOneWidget);
+        expect(find.byType(IosGlassTabBar), findsNothing);
+        await tap(tester, 'ios_session_bar_more');
+        expect(keyed('ios_menu_terminal-search'), findsOneWidget);
+        expect(keyed('ios_menu_cloud_scp'), findsOneWidget);
+        expect(keyed('ios_menu_ios_session_disconnect'), findsOneWidget);
+        await tester.tapAt(const Offset(6, 200));
+        await tester.pumpAndSettle();
+        final first = app.activeTerminalTabId!;
+        final terminal = tester.state<TerminalViewState>(
+          find.byType(TerminalView),
+        );
+        await tap(tester, 'ios_session_bar_back');
+        expect(find.byType(IosLiveSessionPill), findsOneWidget);
+        expect(find.byType(IosSessionBar), findsNothing);
+        await tap(tester, 'ios_live_session_pill');
+        expect(
+          tester.state<TerminalViewState>(find.byType(TerminalView)),
+          same(terminal),
+        );
+        tester.view.physicalSize = const Size(820, 820);
+        await tester.pumpAndSettle();
+        expect(find.byType(WorkspaceTabBar), findsOneWidget);
+        tester.view.physicalSize = const Size(390, 844);
+        await tester.pumpAndSettle();
+        expect(find.byType(IosSessionBar), findsOneWidget);
+        expect(
+          tester.state<TerminalViewState>(find.byType(TerminalView)),
+          same(terminal),
+        );
+        await tester.runAsync(() => app.openTerminalTab(_b));
+        await tester.pumpAndSettle();
+        final second = app.activeTerminalTabId!;
+        await tester.drag(
+          keyed('ios_push_stack_back_edge'),
+          const Offset(280, 0),
+        );
+        await tester.pumpAndSettle();
+        await tap(tester, 'ios_live_session_pill_switcher');
+        expect(keyed('ios_switcher_item_$second'), findsOneWidget);
+        await tap(tester, 'ios_switcher_item_$first');
+        expect(app.activeTerminalTabId, first);
+        await tap(tester, 'ios_session_bar_sftp');
+        expect(find.byType(RemoteFileWorkspace), findsOneWidget);
+        final fileId = tester
+            .widget<IosSessionBar>(find.byType(IosSessionBar))
+            .selectedId;
+        await tap(tester, 'ios_session_bar_back');
+        expect(
+          tester
+              .widget<IosLiveSessionPill>(find.byType(IosLiveSessionPill))
+              .currentId,
+          fileId,
+        );
+        await tap(tester, 'ios_live_session_pill');
+        expect(find.byType(RemoteFileWorkspace), findsOneWidget);
+        expect(fixture.calls, [_a.id, _b.id]);
+        await tap(tester, 'ios_session_bar_more');
+        await tap(tester, 'ios_menu_ios_session_close');
+        expect(find.byType(RemoteFileWorkspace), findsNothing);
+        expect(find.byType(IosSessionBar), findsOneWidget);
+        await tap(tester, 'ios_session_bar_back');
+        await tester.runAsync(() => app.closeTerminalTab(first));
+        await tester.runAsync(() => app.closeTerminalTab(second));
+        await tester.pumpAndSettle();
+        expect(find.byType(IosLiveSessionPill), findsNothing);
+        expect(find.byType(IosGlassTabBar), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await _cleanup(tester, fixture);
+      }
+    },
+  );
+
+  testWidgets(
+    'iPhone viewer can inspect keys and run snippets without write actions',
+    variant: iphone,
+    (tester) async {
+      final fixture = await _fixture();
+      final app = fixture.app;
+      try {
+        viewport(tester, const Size(320, 568));
+        app.activeVault = const VaultDescriptor(
+          id: _vault,
+          role: 'viewer',
+          canWrite: false,
+          activeKeyEpoch: '1',
+          membershipVersion: '1',
+        );
+        app.snippets.add(
+          const SnippetRecord(id: 'a', title: 'Deploy', body: 'pwd'),
+        );
+        await tester.pumpWidget(_shell(app));
+        await tester.pumpAndSettle();
+        await tap(tester, 'ios_tab_keychain');
+        final keys = tester.widget<KeychainPage>(find.byType(KeychainPage));
+        expect(keys.canWrite, isFalse);
+        expect(keys.onView, isNotNull);
+        await tap(tester, 'ios_tab_snippets');
+        final library = tester
+            .widget<IosSnippetsTab>(find.byType(IosSnippetsTab))
+            .library!;
+        expect(library.addSnippet, isNull);
+        expect(library.editSnippet, isNull);
+        expect(library.deleteSnippet, isNull);
+        expect(library.runSnippet, isNotNull);
+        expect(library.copySnippet, isNotNull);
+        app.showWorkspacePage(WorkspacePage.logs);
+        await tester.pumpAndSettle();
+        expect(keyed('settings_page_logs'), findsOneWidget);
+        app.showWorkspacePage(WorkspacePage.sync);
+        await tester.pumpAndSettle();
+        expect(keyed('settings_page_sync'), findsOneWidget);
+      } finally {
+        await _cleanup(tester, fixture);
+      }
+    },
+  );
+
+  testWidgets(
+    'iPhone without a Vault keeps account settings and recovery reachable',
+    variant: iphone,
+    (tester) async {
+      final fixture = await _fixture();
+      try {
+        viewport(tester, const Size(375, 812));
+        fixture.app.activeVault = null;
+        fixture.app.vaults.clear();
+        await tester.pumpWidget(_shell(fixture.app));
+        await tester.pumpAndSettle();
+        expect(find.text('Create encrypted Vault'), findsOneWidget);
+        expect(keyed('ios_tab_files'), findsNothing);
+        await tap(tester, 'ios_tab_settings');
+        expect(keyed('ios_settings_category_list'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await _cleanup(tester, fixture);
+      }
+    },
+  );
+
   testWidgets(
     'topbar sidebar follows focused cloud split without replacing terminals',
     (tester) async {
@@ -456,10 +683,12 @@ void main() {
       fixture.app.activeVault = null;
       final localImport = _RecordingLocalImport(fixture.app);
       try {
-        await tester.binding.setSurfaceSize(const Size(390, 844));
+        viewport(tester, const Size(390, 844));
         await tester.pumpWidget(_shell(fixture.app, localImport: localImport));
         await tester.pumpAndSettle();
-        await tester.tap(find.byKey(const ValueKey('home_nav_settings')));
+        await tester.tap(keyed(platform == TargetPlatform.iOS
+            ? 'ios_tab_settings'
+            : 'home_nav_settings'));
         await tester.pumpAndSettle();
         await openSettingsCategory(tester, 'sync');
 

@@ -114,7 +114,7 @@ class CloudHostCard extends StatelessWidget {
   /// when there is neither another Vault nor a way to create a team Vault.
   final VoidCallback? onPutInVault;
 
-  List<WorkspaceAction> _actions(BuildContext context) => [
+  List<WorkspaceAction> actions(BuildContext context) => [
     WorkspaceAction(
       'host-connect-${host.id}',
       context.l10n.connect2,
@@ -299,14 +299,14 @@ class CloudHostCard extends StatelessWidget {
           showWorkspaceContextMenu(
             context,
             event.globalPosition,
-            _actions(context),
+            actions(context),
           ),
         ),
         onLongPressStart: (event) => unawaited(
           showWorkspaceContextMenu(
             context,
             event.globalPosition,
-            _actions(context),
+            actions(context),
           ),
         ),
         child: Card(
@@ -424,7 +424,7 @@ class CloudHostCard extends StatelessWidget {
                         ),
                       ),
                     WorkspaceOverflowMenu(
-                      actions: _actions(context),
+                      actions: actions(context),
                       child: SizedBox.square(
                         dimension: metrics.buttonExtent,
                         child: const Icon(Icons.more_horiz, size: 18),

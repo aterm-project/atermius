@@ -15,6 +15,9 @@ import '../app_motion.dart';
 import '../app_theme.dart';
 import '../cloud_settings.dart';
 import '../file_workspace_tabs.dart';
+import '../ios_native/ios_native.dart';
+import '../settings_scaffold.dart';
+import '../workspace_controls.dart';
 import '../session_logs_page.dart';
 import '../session_workspace.dart';
 import '../terminal_tools_sidebar.dart';
@@ -76,11 +79,15 @@ class CloudWorkspacePage extends StatelessWidget {
     this.onArchiveExportStarting,
     this.onArchiveExport,
     this.forwardingBuilder,
+    this.iosNavigator,
+    this.homeActions = const [],
   });
 
   /// The shell supplies the Forwarding page builder when available.
   final Widget Function()? forwardingBuilder;
   final WorkspacePage page;
+  final Widget? iosNavigator;
+  final List<WorkspaceAction> homeActions;
   final GlobalKey<CloudTerminalPageState>? terminalPageKey;
   final String? previewId;
   final TerminalToolsWorkspace terminalTools;
@@ -113,6 +120,20 @@ class CloudWorkspacePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final emptyVault =
         app.activeVault == null && !pageWorksWithoutVault(_shownPage);
+    if (isIosPhone(context)) {
+      if (emptyVault) return _EmptyVaultWorkspace(app: app);
+      return switch (_shownPage) {
+        WorkspacePage.logs ||
+        WorkspacePage.forwarding ||
+        WorkspacePage.savedWorkspaces ||
+        WorkspacePage.audit ||
+        WorkspacePage.devices ||
+        WorkspacePage.sync ||
+        WorkspacePage.settings => _settings(iosSections: _iosSections(context)),
+        WorkspacePage.groups => _hostsPage(),
+        _ => _page(),
+      };
+    }
     // One stable wrapper for every page: switching category replays a short
     // fade + lift on the incoming page only. The page widgets keep their
     // existing identity rules (no re-keying, no outgoing copy), so terminal
@@ -133,6 +154,8 @@ class CloudWorkspacePage extends StatelessWidget {
   CloudHostsPage _hostsPage({bool files = false}) => CloudHostsPage(
     key: files ? ValueKey('cloud_files_${app.currentVaultId}') : null,
     files: files,
+    iosNavigator: iosNavigator,
+    homeActions: homeActions,
     onQuickConnect: onQuickConnect,
     onOpenWindowCombination: onOpenWindowCombination,
     openingCombination: openingCombination,
@@ -142,6 +165,101 @@ class CloudWorkspacePage extends StatelessWidget {
     onSaveGroupLayout: onSaveGroupLayout,
     onResetGroupLayout: onResetGroupLayout,
   );
+
+  CloudSettingsPage _settings({List<SettingsSection> iosSections = const []}) =>
+      CloudSettingsPage(
+        app: app,
+        sectionToOpen: _shownPage == WorkspacePage.settings
+            ? null
+            : _shownPage.name,
+        iosSections: iosSections,
+        syncSection: app.activeVault != null || localImport != null
+            ? CloudSyncSettingsSection(app: app, localImport: localImport)
+            : null,
+        openSessions: () => openSessionCount(app),
+        webAppUpdateMonitor: webAppUpdateMonitor,
+        onArchiveExportStarting: onArchiveExportStarting,
+        onArchiveExport: onArchiveExport,
+      );
+
+  // These pages used to be reachable only from the desktop sidebar.
+  // Keep their controller-driven entry points (device and audit refresh)
+  // and present them in the same Settings stack as the local workspace.
+  List<SettingsSection> _iosSections(BuildContext context) {
+    final l10n = context.l10n;
+    SettingsSection section(
+      WorkspacePage page,
+      String title,
+      IconData icon,
+      WidgetBuilder builder, {
+      bool refresh = false,
+    }) => SettingsSection(
+      id: page.name,
+      title: title,
+      icon: icon,
+      iosFullPage: true,
+      iosOnTap: refresh
+          ? () {
+              app.showWorkspacePage(page);
+              SettingsScaffold.requestSection(page.name);
+            }
+          : null,
+      builder: builder,
+    );
+    return [
+      if (app.activeVault != null) ...[
+        if (forwardingBuilder case final forwarding?)
+          section(
+            WorkspacePage.forwarding,
+            l10n.r7NavPortForwarding,
+            IosIcons.forwarding,
+            (_) => forwarding(),
+          ),
+        section(
+          WorkspacePage.logs,
+          l10n.r7NavLogs,
+          Icons.receipt_long_rounded,
+          (_) => SessionLogsPage(book: app.sessionLogs),
+        ),
+        section(
+          WorkspacePage.savedWorkspaces,
+          l10n.workspaceLayouts,
+          Icons.view_quilt_rounded,
+          (_) => CloudSavedWorkspacesPage(app: app),
+        ),
+        section(
+          WorkspacePage.audit,
+          l10n.auditLog2,
+          Icons.history_rounded,
+          (_) => CloudAuditPage(app: app),
+          refresh: true,
+        ),
+      ],
+      section(
+        WorkspacePage.devices,
+        l10n.devices,
+        Icons.devices_rounded,
+        (_) => CloudDevicesPage(app: app),
+        refresh: true,
+      ),
+      if (app.canShowWorkspacePage(WorkspacePage.admin))
+        SettingsSection(
+          id: 'admin',
+          title: l10n.adminSiteOpen,
+          icon: Icons.admin_panel_settings_rounded,
+          iosOnTap: () => app.showWorkspacePage(WorkspacePage.admin),
+          builder: (_) => const SizedBox.shrink(),
+        ),
+      SettingsSection(
+        id: 'lock',
+        title: l10n.lockWorkspace,
+        icon: IosIcons.lock,
+        iosOnTap: app.lock,
+        iosDestructive: true,
+        builder: (_) => const SizedBox.shrink(),
+      ),
+    ];
+  }
 
   Widget _page() {
     return switch (_shownPage) {
@@ -176,17 +294,7 @@ class CloudWorkspacePage extends StatelessWidget {
       WorkspacePage.sftp => _hostsPage(files: true),
       WorkspacePage.audit => CloudAuditPage(app: app),
       WorkspacePage.devices => CloudDevicesPage(app: app),
-      WorkspacePage.settings || WorkspacePage.sync => CloudSettingsPage(
-        app: app,
-        sectionToOpen: _shownPage == WorkspacePage.sync ? 'sync' : null,
-        syncSection: app.activeVault != null || localImport != null
-            ? CloudSyncSettingsSection(app: app, localImport: localImport)
-            : null,
-        openSessions: () => openSessionCount(app),
-        webAppUpdateMonitor: webAppUpdateMonitor,
-        onArchiveExportStarting: onArchiveExportStarting,
-        onArchiveExport: onArchiveExport,
-      ),
+      WorkspacePage.settings || WorkspacePage.sync => _settings(),
       // Never reached: the shell shows the admin console instead of the
       // workspace, not as one of its pages.
       WorkspacePage.admin => const SizedBox.shrink(),
@@ -200,61 +308,94 @@ class _EmptyVaultWorkspace extends StatelessWidget {
   final AppController app;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: appDialogWidth(context, 660)),
-        child: Card(
-          child: Padding(
-            padding: AppDensity.of(context).pagePadding,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) {
+    if (isIosPhone(context)) {
+      final l10n = context.l10n;
+      return IosLargeTitlePage(
+        title: l10n.vaults,
+        slivers: [
+          SliverToBoxAdapter(
+            child: IosListSection(
+              header: l10n.noAccessibleVaults,
               children: [
-                Icon(
-                  Icons.lock_open_rounded,
-                  size: AppDensity.of(context).isCompact ? 30 : 34,
-                  color: context.palette.lime,
-                ),
-                SizedBox(height: AppDensity.of(context).space5),
-                Text(
-                  context.l10n.noAccessibleVaults,
-                  style: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
                 for (final pending in app.pendingVaultAccess)
                   PendingVaultRow(pending),
-                const SizedBox(height: 20),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: app.vaultLifecycleBusy
-                          ? null
-                          : () => createVault(context, app),
-                      icon: const Icon(Icons.create_new_folder_outlined),
-                      label: Text(context.l10n.createEncryptedVault),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => acceptVaultInvitation(context, app),
-                      icon: const Icon(Icons.mark_email_read_outlined),
-                      label: Text(context.l10n.acceptInvitation),
-                    ),
-                    TextButton.icon(
-                      onPressed: () =>
-                          app.showWorkspacePage(WorkspacePage.devices),
-                      icon: const Icon(Icons.devices_outlined),
-                      label: Text(context.l10n.trustedDevices),
-                    ),
-                  ],
+                IosListActionRow(
+                  label: l10n.createEncryptedVault,
+                  onTap: app.vaultLifecycleBusy
+                      ? null
+                      : () => createVault(context, app),
+                ),
+                IosListActionRow(
+                  label: l10n.acceptInvitation,
+                  onTap: () => acceptVaultInvitation(context, app),
+                ),
+                IosListActionRow(
+                  label: l10n.trustedDevices,
+                  onTap: () => app.showWorkspacePage(WorkspacePage.devices),
                 ),
               ],
             ),
           ),
+        ],
+      );
+    }
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: appDialogWidth(context, 660)),
+          child: Card(
+            child: Padding(
+              padding: AppDensity.of(context).pagePadding,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.lock_open_rounded,
+                    size: AppDensity.of(context).isCompact ? 30 : 34,
+                    color: context.palette.lime,
+                  ),
+                  SizedBox(height: AppDensity.of(context).space5),
+                  Text(
+                    context.l10n.noAccessibleVaults,
+                    style: Theme.of(context).textTheme.titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  for (final pending in app.pendingVaultAccess)
+                    PendingVaultRow(pending),
+                  const SizedBox(height: 20),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: app.vaultLifecycleBusy
+                            ? null
+                            : () => createVault(context, app),
+                        icon: const Icon(Icons.create_new_folder_outlined),
+                        label: Text(context.l10n.createEncryptedVault),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () => acceptVaultInvitation(context, app),
+                        icon: const Icon(Icons.mark_email_read_outlined),
+                        label: Text(context.l10n.acceptInvitation),
+                      ),
+                      TextButton.icon(
+                        onPressed: () =>
+                            app.showWorkspacePage(WorkspacePage.devices),
+                        icon: const Icon(Icons.devices_outlined),
+                        label: Text(context.l10n.trustedDevices),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
