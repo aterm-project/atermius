@@ -186,7 +186,7 @@ class _Server {
       return _json({
         'account_id': _bea,
         'reset_code': 'abcdefghijklmnopqrstuvwxyz123456',
-        'expires_at': 1893456000,
+        'expires_at': DateTime.now().millisecondsSinceEpoch ~/ 1000 + 900,
       });
     }
     if (request.method == 'PUT' && path == '/admin/accounts/$_bea/status') {
@@ -543,6 +543,7 @@ void main() {
     expect(body(request).keys, ['login_verifier']);
     expect(request.body, isNot(contains('correct horse battery')));
     expect(key('admin_reset_code'), findsOneWidget);
+    expect(find.text(l10n.expires), findsOneWidget);
     expect(key('admin_reset_issue'), findsNothing);
     h.app.workspaceLocked = true;
     h.app.notifyListeners();

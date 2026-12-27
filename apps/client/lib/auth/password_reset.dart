@@ -31,6 +31,14 @@ Future<void> resetPasswordOnDevice({
   Uint8List? accountKey;
   Uint8List? verifier;
   try {
+    // A valid signing key alone says nothing about whether this installation
+    // still has the private key needed to open its sealed Vault envelopes.
+    final derived = crypto.sodium.crypto.scalarmult.base(
+      n: device.encryption.secretKey,
+    );
+    if (encodeBase64Url(derived) != device.encryptionPublicKey) {
+      throw const ResetDeviceRequired();
+    }
     final owner = await store.deviceAccountId(client.baseUrl);
     final prelogin = await client.prelogin(username);
     final id = prelogin['account_id'] as String;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../api/api_client.dart';
@@ -8,6 +10,7 @@ import '../domain/instance_access.dart';
 import '../l10n/l10n.dart';
 import 'admin_facts.dart';
 import 'admin_reauth.dart';
+import 'admin_table.dart';
 import 'app_theme.dart';
 import 'mcp_ui_protected.dart';
 
@@ -41,6 +44,8 @@ class _IssueResetCodeState extends State<_IssueResetCode> {
   final _clipboard = SensitiveClipboard();
   late final _reauth = AdminReauth(widget.app);
   String? _code;
+  DateTime? _expires;
+  Timer? _expiry;
   String? _error;
   bool _busy = false;
   bool _copied = false;
@@ -48,6 +53,7 @@ class _IssueResetCodeState extends State<_IssueResetCode> {
   @override
   void dispose() {
     _code = null;
+    _expiry?.cancel();
     _reauth.forget();
     _clipboard.dispose();
     super.dispose();
@@ -81,12 +87,26 @@ class _IssueResetCodeState extends State<_IssueResetCode> {
         );
         if (!current()) return;
         final code = result['reset_code'];
+        final expires = result['expires_at'];
         if (result['account_id'] != id ||
+            expires is! int ||
             code is! String ||
             !isPasswordResetCode(code)) {
           throw const FormatException('Invalid reset code receipt');
         }
-        setState(() => _code = code);
+        setState(() {
+          _code = code;
+          _expires = DateTime.fromMillisecondsSinceEpoch(expires * 1000);
+        });
+        _expiry = Timer(_expires!.difference(DateTime.now()), () {
+          if (!mounted) return;
+          unawaited(_clipboard.clear());
+          setState(() {
+            _code = null;
+            _copied = false;
+            _error = context.l10n.expired;
+          });
+        });
       });
     } catch (error) {
       if (mounted) {
@@ -127,6 +147,11 @@ class _IssueResetCodeState extends State<_IssueResetCode> {
         const SizedBox(height: 12),
         if (_code case final code?) ...[
           Text(l10n.resetCodeInstructions),
+          const SizedBox(height: 8),
+          AdminLine(
+            label: l10n.expires,
+            value: adminDate(context, _expires!, time: true),
+          ),
           const SizedBox(height: 16),
           SelectableText(
             code,

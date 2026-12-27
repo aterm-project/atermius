@@ -73,6 +73,24 @@ void main() {
   });
 
   test(
+    'a mismatched local decryption key blocks the reset before sending',
+    () async {
+      final original = DeviceIdentity.create(sodium);
+      final other = DeviceIdentity.create(sodium);
+      addTearDown(original.dispose);
+      addTearDown(other.dispose);
+      final damaged = DeviceIdentity.fromStorage(sodium, {
+        ...original.toStorageJson(),
+        'encryption_secret': other.toStorageJson()['encryption_secret'],
+      });
+      addTearDown(damaged.dispose);
+      await store.saveDevice(client.baseUrl, damaged);
+      await expectLater(reset(), throwsA(isA<ResetDeviceRequired>()));
+      expect(calls, isEmpty);
+    },
+  );
+
+  test(
     'signs all reset fields and wraps a fresh key under the new password',
     () async {
       final device = DeviceIdentity.create(sodium);
