@@ -542,8 +542,9 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
       return IosUnlockView(
         localProfile: true,
         title: l10n.createNewProfile,
+        subtitle: l10n.theMasterPasswordMustBeAt2,
         passwordController: _createPassword,
-        passwordPlaceholder: l10n.masterPasswordAtLeast12Characters,
+        passwordPlaceholder: l10n.masterPassword,
         passwordFieldKey: const ValueKey('local_profile_create_password'),
         autofillHints: const [AutofillHints.newPassword],
         unlockLabel: l10n.createAndUnlock,
@@ -720,7 +721,7 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
       context,
       builder: (sheetContext) => IosSheetScaffold(
         title: l10n.createNewProfile,
-        actionLabel: l10n.createAndUnlock,
+        actionLabel: l10n.create,
         actionKey: const ValueKey('local_profile_create_button'),
         actionBusy: _busy,
         onAction: () async {
@@ -729,15 +730,20 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
         },
         children: [
           IosListSection(
+            footer: l10n.theMasterPasswordMustBeAt2,
             children: [
               IosTextFieldRow(
                 fieldKey: const ValueKey('local_profile_create_password'),
                 controller: _createPassword,
-                placeholder: l10n.masterPasswordAtLeast12Characters,
+                placeholder: l10n.masterPassword,
                 secret: true,
                 autofocus: true,
                 autofillHints: const [AutofillHints.newPassword],
               ),
+            ],
+          ),
+          IosListSection(
+            children: [
               IosListActionRow(
                 key: const ValueKey('local_profile_create_keychain'),
                 icon: IosIcons.keychain,

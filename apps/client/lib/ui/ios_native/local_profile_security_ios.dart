@@ -220,9 +220,7 @@ class _IosLocalPasswordSheetState extends State<_IosLocalPasswordSheet> {
     return PopScope(
       canPop: !_saving,
       child: IosSheetScaffold(
-        title: widget.deviceManaged
-            ? l10n.setLocalProfilePassword
-            : l10n.changeLocalProfilePassword,
+        title: l10n.masterPassword,
         actionKey: const ValueKey('local_profile_save_password'),
         actionLabel: l10n.save,
         onAction: _save,
@@ -266,12 +264,13 @@ class _IosLocalPasswordSheetState extends State<_IosLocalPasswordSheet> {
             ),
           if (!_remove)
             IosListSection(
+              footer: l10n.theMasterPasswordMustBeAt2,
               children: [
                 IosTextFieldRow(
                   fieldKey: const ValueKey('local_profile_new_password'),
                   controller: _replacement,
                   secret: true,
-                  placeholder: l10n.newMasterPassword12Characters,
+                  placeholder: l10n.newMasterPassword,
                   autofillHints: const [AutofillHints.newPassword],
                   enabled: !_saving,
                   autofocus: widget.deviceManaged,
