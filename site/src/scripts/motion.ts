@@ -154,7 +154,6 @@ function mountScrollMotion(page: HTMLElement, initial: boolean) {
 function mountReveals(page: HTMLElement, initial: boolean, wide: boolean, context: gsap.Context) {
   const stage = page.querySelector<HTMLElement>('[data-stage]')!;
   const ambient = stage.querySelector<HTMLElement>('[data-ambient]');
-  const light = stage.querySelector<HTMLElement>('[data-stage-light]');
   const heroShot = stage.querySelector<HTMLElement>('.view-screen, .screenshot');
 
   if (!location.hash && window.scrollY < 120) {
@@ -168,8 +167,7 @@ function mountReveals(page: HTMLElement, initial: boolean, wide: boolean, contex
     scrollTrigger: { trigger: stage, start: 'top top', end: 'bottom top', scrub: true },
   });
   if (ambient) drift.to(ambient, { yPercent: wide ? 17 : 7, scale: wide ? 1.07 : 1.03 }, 0);
-  if (light && heroShot) {
-    drift.to(light, { xPercent: wide ? 9 : 4, scale: wide ? 1.2 : 1.08, opacity: 0.64 }, 0);
+  if (heroShot) {
     drift.to(heroShot, { y: wide ? 12 : 5 }, 0);
   }
 

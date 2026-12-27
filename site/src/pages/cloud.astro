@@ -1,4 +1,5 @@
 ---
+import RouteScene from '../components/RouteScene.astro';
 import CloudShell from '../components/CloudShell.astro';
 import Icon from '../components/Icon.astro';
 import {localizedPath,type Lang} from '../i18n';
@@ -14,10 +15,10 @@ const title=pricing?tr('Cloud pricing and Headless node calculator | Atermius','
 const description=pricing?tr('Compare Free, Basic, Pro and Business in USD. Estimate 30-day costs for Linux Headless nodes, Web relay, hosted SSH and team collaboration.','对比 Free、Basic、Pro 和 Business 的美元定价，估算 Linux 节点、网页中继、云端 SSH 和团队协作的 30 天费用。'):tr('Sync SSH keys for free. Reach a private network through your own Linux device, reconnect to a hosted shell and invite teammates to work together.','免费同步 SSH 密钥，借助自己的 Linux 设备访问内网，跨设备接回托管终端，邀请同事一起排障。');
 const labels=[tr('Personal sync','个人同步'),tr('Remote access','远端互联'),tr('Hosted sessions','云端会话'),tr('Team workspace','团队协作')];
 const examples=[
- {name:tr('Private network','内网互联'),title:'office-01',icon:'server',terminal:'nas.local',plan:'Basic',detail:tr('Choose a Linux device on the office network as the source for an SSH connection.','选择办公室网络中的 Linux 设备，借它连接内网里的 SSH 主机。'),slug:'features/device-access'},
- {name:tr('Resume SSH','接回终端'),title:'Cloud SSH',icon:'cloud',terminal:'build-02',plan:'Pro',detail:tr('Leave your laptop and resume a running hosted session from a second device.','离开笔记本，在另一台设备上接回仍在运行的云端会话。'),slug:'features/cloud-ssh'},
- {name:tr('Team session','团队协作'),title:tr('Approval','发起人批准'),icon:'users',terminal:'ops-03',plan:'Business',detail:tr('Review a colleague’s join request and troubleshoot together in the same terminal.','核对同事的加入申请，批准后在同一终端共同排障。'),slug:'features/collaboration'}
-];
+ {name:tr('Private network','内网互联'),title:'office-01',mode:'server',terminal:'nas.local',plan:'Basic',detail:tr('Choose a Linux device on the office network as the source for an SSH connection.','选择办公室网络中的 Linux 设备，借它连接内网里的 SSH 主机。'),slug:'features/device-access'},
+ {name:tr('Resume SSH','接回终端'),title:'Cloud SSH',mode:'cloud',terminal:'build-02',plan:'Pro',detail:tr('Leave your laptop and resume a running hosted session from a second device.','离开笔记本，在另一台设备上接回仍在运行的云端会话。'),slug:'features/cloud-ssh'},
+ {name:tr('Team session','团队协作'),title:tr('Approval','发起人批准'),mode:'users',terminal:'ops-03',plan:'Business',detail:tr('Review a colleague’s join request and troubleshoot together in the same terminal.','核对同事的加入申请，批准后在同一终端共同排障。'),slug:'features/collaboration'}
+] as const;
 const bullets=[
  [tr('SSH credential sync','SSH 凭据同步'),tr('Native direct connections','原生客户端直连'),tr('Standalone local MCP','本机独立 MCP')],
  [tr('Device interconnection','跨设备远程互联'),tr('Web relay and file attachments','Web 中继和附件上传'),tr('Linux CLI cloud login','Linux CLI 云账户授权')],
@@ -43,7 +44,7 @@ const featured=['features/vault-sync','features/headless','features/cloud-ssh','
     <div class="frame skyline">
       <div class="sky-copy">
         <p class="section-label"><Icon name="cloud" size={18}/> Atermius Cloud</p>
-        <h1>{tr('Your servers,','人在外面，')}<br/><span class="spectrum-text">{tr('within reach.','终端还在。')}</span></h1>
+        <h1>{tr('Your servers,','人在外面，')}<br/><span class="accent-text">{tr('within reach.','终端还在。')}</span></h1>
         <p>{tr('Reach a private network through your Linux device. Pick up a running SSH session on the road or bring a teammate into the terminal.','用自己的 Linux 节点连回内网。出门后，在另一台设备接回云端 SSH 会话，也可以邀请同事一起排障。')}</p>
         <div class="actions"><a class="button button-primary" href={go('pricing')}>{tr('Compare plans','对比套餐')} <Icon name="arrow" size={18}/></a>
           <a class="button button-secondary" href="/">{tr('Open workspace','打开工作区')}</a>
@@ -51,18 +52,19 @@ const featured=['features/vault-sync','features/headless','features/cloud-ssh','
         <a class="sky-free" href={go('plans/free')}><Icon name="key" size={15}/> {tr('Free includes one personal Vault for SSH key sync.','Free 提供一个个人保险库，免费同步 SSH 密钥。')}</a>
       </div>
       <div class="route-console">
-        <div class="demo-cap"><span><Icon name="git-branch" size={16}/> {tr('Connection examples','连接路径示例')}</span><span>SSH / TCP</span></div>
-        <div class="route-tabs" data-view-picker hidden>{examples.map((e,i)=><button data-switch={i} aria-pressed={i===0?'true':'false'}>{e.name}</button>)}</div>
+        <div class="route-tabs" role="group" aria-label={tr('Connection examples','连接路径示例')} data-view-picker hidden>
+          {examples.map((e,i)=><button data-switch={i} aria-pressed={i===0?'true':'false'}>{e.name}</button>)}
+        </div>
         {examples.map((e,i)=><div class="route-body" hidden={i!==0} data-view={i}>
+          <RouteScene mode={e.mode}/>
           <div class="route-line">
-            <div><span><Icon name={i===1?'phone':'monitor'} size={24}/></span>{i===1?tr('Phone','手机'):tr('Laptop','笔记本')}</div>
-            <div><span><Icon name={e.icon} size={24}/></span>{e.title}</div>
-            <div><span><Icon name="terminal" size={24}/></span>{e.terminal}</div>
+            <span>{i===1?tr('Phone','手机'):tr('Laptop','笔记本')}</span>
+            <span>{e.title}</span>
+            <span>{e.terminal}</span>
           </div>
           <div class="console-tail">
             <p><b>ops<span>@</span>{e.terminal}</b> ~ $ {i===0?'pwd':i===1?'tail -f build.log':'hostname'}</p>
-            <p>{i===0?'/home/ops':i===1?'[build] compiling…':e.terminal}</p>
-            <p><b>›</b> <i></i></p>
+            <p>{i===0?'/home/ops':i===1?'[build] compiling…':e.terminal} <i></i></p>
           </div>
           <a href={go(e.slug)}><strong>{e.plan}</strong><span>{e.detail}</span><Icon name="arrow" size={18}/></a>
         </div>)}
