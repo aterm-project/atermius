@@ -181,6 +181,16 @@ CMAKE_TOOLCHAIN_FILE=/path/to/arm64-linux.cmake RDP_TARGET_ARCH=arm64 ./build-rd
 
 ## 查询帮助
 
+远程桌面任务先查 `atermius-mcp-linux help skydive`，或调用 MCP 工具 `help {"topic":"skydive"}`。可用别名包括 `desktop`、`vision`、`rdp`、`vnc`、`桌面`、`视觉`。帮助只核对本机的规划器配对配置，不会发出网络探测或启动桌面任务。
+
+| `planner_config` | 含义 |
+| --- | --- |
+| `configured` | 本机配对配置可读且格式有效。模型和规划器的实际可用性需要单独验证。 |
+| `not_configured` | 尚未配置规划器，桌面任务会返回 `engine=caller`，由调用方判断下一步。 |
+| `invalid` | 检查配对文件的地址、密钥格式和私有权限。不要在对话中粘贴文件内容。 |
+
+用 `help desktop_task` 查看目标和超时参数，`help desktop_act` 查看各动作的参数限制。帮助中的示例是独立的操作，替换示例编号后按实际需要选择。
+
 每个 MCP 工具和每个子命令都能查到说明，内容直接取自服务自己声明的工具和参数：
 
 - **Agent**：调用 MCP 工具 `help`。不带参数时按分组（`sessions`、`interactive`、`commands`、`files`、`team`、`vault`、`protocols`）列出当前服务提供的全部工具和一句话说明；`topic` 填工具名返回完整说明和每个参数的类型、是否必填、取值范围；填分组名返回该组全部工具的完整说明，`protocols` 还会说明多协议主机的规则。每个工具标明它只读取（`reads`）、会修改（`changes`）还是可能删除（`changes or deletes`）。

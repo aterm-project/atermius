@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -92,6 +94,56 @@ func TestHelpCoversEveryTool(t *testing.T) {
 	if _, failed = ask("no-such-thing"); !failed {
 		t.Fatal("an unknown topic was answered")
 	}
+	if overview["related_topic"] != "skydive" {
+		t.Fatal("desktop guide not discoverable")
+	}
+	for _, topic := range []string{"skydive", "Desktop", " Open Skydive ", "vision", "桌面"} {
+		answer, failed := ask(topic)
+		if failed || answer["topic"] != "skydive" || answer["planner_config"] != "not_configured" {
+			t.Fatalf("desktop help %s: %v", topic, answer)
+		}
+	}
+	for _, name := range []string{"host_connect", "desktop_frame", "desktop_act", "desktop_stop", "desktop_task"} {
+		detail, failed := ask(name)
+		if failed || detail["related_topic"] != "skydive" {
+			t.Errorf("missing guide for %s", name)
+		}
+	}
+	// Pairing may change during a long-running MCP session. Only its coarse
+	// configuration state is public, never part of the paired credentials.
+	dir := filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "atermius-skydive")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	config := plannerConfig{URL: "wss://private-planner.invalid/path", Key: strings.Repeat("a", 64), ControlsHost: "private-host"}
+	data, _ := json.Marshal(config)
+	path := filepath.Join(dir, "client.json")
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	paired, failed := ask("skydive")
+	encoded, _ := json.Marshal(paired)
+	if failed || paired["planner_config"] != "configured" || len(paired["examples"].([]any)) != 4 {
+		t.Fatal("pairing was not refreshed")
+	}
+	for _, private := range []string{config.URL, config.Key, config.ControlsHost, dir} {
+		if bytes.Contains(encoded, []byte(private)) {
+			t.Fatal("private data returned by help")
+		}
+	}
+	if err := os.Chmod(path, 0644); err != nil {
+		t.Fatal(err)
+	}
+	if answer, failed := ask("skydive"); failed || answer["planner_config"] != "invalid" {
+		t.Fatal("unsafe file was not detected")
+	}
+	sshOnly := []*mcp.Tool{{Name: "ssh_exec"}, {Name: "help"}}
+	if _, err := helpAnswer(sshOnly, "", "skydive"); err == nil {
+		t.Fatal("desktop help offered in SSH-only mode")
+	}
+	if overview, err := helpAnswer(sshOnly, "", ""); err != nil || overview["related_topic"] != nil {
+		t.Fatal("desktop help leaked into SSH overview")
+	}
 }
 
 func TestHelpCommand(t *testing.T) {
@@ -111,5 +163,18 @@ func TestHelpCommand(t *testing.T) {
 	}
 	if err := helpCommand([]string{"nope"}, &out); err == nil {
 		t.Fatal("an unknown topic was answered")
+	}
+	out.Reset()
+	if err := helpCommand([]string{"skydive"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{"Open Skydive", "planner_config = not_configured", "image_url", "desktop_task", "observe_only", "desktop_stop", "handoff", "engine=caller", "needs_action", "stale_frame"} {
+		if !strings.Contains(out.String(), part) {
+			t.Errorf("missing %s in desktop help", part)
+		}
+	}
+	out.Reset()
+	if err := helpCommand([]string{"desktop_act"}, &out); err != nil || !strings.Contains(out.String(), "maxItems 16") || !strings.Contains(out.String(), "maxLength 1024") || !strings.Contains(out.String(), "help skydive") {
+		t.Error("missing nested step limits or guide")
 	}
 }

@@ -132,7 +132,7 @@ func schemaParameters(schema any) []map[string]any {
 			}
 			parameter["type"] = strings.Join(names, " or ")
 		}
-		for _, field := range []string{"description", "enum", "default", "minimum", "maximum", "maxLength", "maxItems"} {
+		for _, field := range []string{"description", "enum", "default", "minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems"} {
 			if value, ok := property[field]; ok {
 				parameter[field] = value
 			}
@@ -164,6 +164,10 @@ func toolHelp(tool *mcp.Tool) map[string]any {
 // tool, or the tools of one group.
 func helpAnswer(tools []*mcp.Tool, guide, topic string) (map[string]any, error) {
 	topic = strings.ToLower(strings.TrimSpace(topic))
+	hasDesktop := hasDesktopTasks(tools)
+	if hasDesktop && desktopTopic(topic) {
+		return desktopHelp(), nil
+	}
 	if topic == "" || topic == "tools" {
 		groups := []map[string]any{}
 		for _, group := range helpGroups {
@@ -177,12 +181,23 @@ func helpAnswer(tools []*mcp.Tool, guide, topic string) (map[string]any, error) 
 				groups = append(groups, map[string]any{"group": group.key, "about": group.about, "tools": rows})
 			}
 		}
-		return map[string]any{"server": name, "version": version, "guide": guide, "groups": groups,
-			"more": "Call help with topic set to a tool name for its parameters, or to a group name for all tools of that group."}, nil
+		more := "Call help with topic set to a tool name for its parameters, or to a group name for all tools of that group."
+		if hasDesktop {
+			more += " Use topic skydive for RDP/VNC examples, pairing status, vision requirements and handoff."
+		}
+		answer := map[string]any{"server": name, "version": version, "guide": guide, "groups": groups, "more": more}
+		if hasDesktop {
+			answer["related_topic"] = "skydive"
+		}
+		return answer, nil
 	}
 	for _, tool := range tools {
 		if tool.Name == topic {
-			return toolHelp(tool), nil
+			answer := toolHelp(tool)
+			if hasDesktop && (strings.HasPrefix(topic, "desktop_") || topic == "host_connect") {
+				answer["related_topic"] = "skydive"
+			}
+			return answer, nil
 		}
 	}
 	for _, group := range helpGroups {
@@ -196,7 +211,11 @@ func helpAnswer(tools []*mcp.Tool, guide, topic string) (map[string]any, error) 
 			}
 		}
 		if len(rows) > 0 {
-			return map[string]any{"group": group.key, "about": group.about, "tools": rows}, nil
+			about := group.about
+			if hasDesktop && topic == "interactive" {
+				about += " For desktop task examples, vision and handoff, use help skydive."
+			}
+			return map[string]any{"group": group.key, "about": about, "tools": rows}, nil
 		}
 	}
 	// Not an exact name: offer the tools whose name contains the topic.
@@ -213,14 +232,18 @@ func helpAnswer(tools []*mcp.Tool, guide, topic string) (map[string]any, error) 
 }
 
 // registerHelp adds the help tool. Register it after every other tool.
-func registerHelp(srv *mcp.Server, guide string) {
+func registerHelp(srv *mcp.Server, guide string, desktop bool) {
 	var once sync.Once
 	var tools []*mcp.Tool
 	var listErr error
+	extra := ""
+	if desktop {
+		extra = " Use topic skydive for desktop tasks, pairing, vision and troubleshooting."
+	}
 	call := tool("help", "Describe this server's tools. Without topic: every tool by group with a one-line summary. "+
 		"With topic set to a tool name: its full description and parameters. With topic set to a group name "+
-		"(sessions, interactive, commands, files, team, vault, protocols): all tools of that group in full; protocols also explains hosts that offer several protocols.",
-		map[string]any{"topic": map[string]any{"type": "string", "maxLength": 64, "description": "A tool name or a group name. Omit for the overview."}})
+		"(sessions, interactive, commands, files, team, vault, protocols): all tools of that group in full; protocols also explains hosts that offer several protocols."+extra,
+		map[string]any{"topic": map[string]any{"type": "string", "maxLength": 64, "description": "A tool name or a group name. Omit for the overview." + extra}})
 	mcp.AddTool(srv, call, func(_ context.Context, _ *mcp.CallToolRequest, in struct {
 		Topic string `json:"topic,omitempty"`
 	}) (*mcp.CallToolResult, map[string]any, error) {
@@ -244,7 +267,9 @@ func printHelp(out io.Writer, answer map[string]any) {
 			if parameter["required"] == true {
 				line += ", required"
 			}
-			if parameter["secret"] == true {
+			if parameter["secret"] == true && parameter["name"] == "goal" {
+				line += ", private"
+			} else if parameter["secret"] == true {
 				line += ", secret"
 			}
 			for _, field := range []string{"enum", "default", "minimum", "maximum"} {
@@ -254,6 +279,11 @@ func printHelp(out io.Writer, answer map[string]any) {
 				}
 			}
 			line += ")"
+			for _, field := range []string{"minLength", "maxLength", "minItems", "maxItems"} {
+				if value, ok := parameter[field]; ok {
+					line += fmt.Sprintf(" %s %v", field, value)
+				}
+			}
 			if description, ok := parameter["description"].(string); ok {
 				line += "  " + description
 			}
@@ -271,6 +301,8 @@ func printHelp(out io.Writer, answer map[string]any) {
 		}
 	}
 	switch {
+	case answer["topic"] == "skydive":
+		printDesktopHelp(out, answer)
 	case answer["groups"] != nil:
 		for _, group := range answer["groups"].([]map[string]any) {
 			fmt.Fprintf(out, "%s: %s\n", group["group"], group["about"])
@@ -280,6 +312,9 @@ func printHelp(out io.Writer, answer map[string]any) {
 			fmt.Fprintln(out)
 		}
 		fmt.Fprintf(out, "Run %s help <tool or group> for parameters.\n", name)
+		if answer["related_topic"] == "skydive" {
+			fmt.Fprintf(out, "Run %s help skydive for desktop tasks and vision.\n", name)
+		}
 	case answer["tools"] != nil:
 		fmt.Fprintf(out, "%s: %s\n\n", answer["group"], answer["about"])
 		for _, tool := range answer["tools"].([]map[string]any) {
@@ -288,6 +323,9 @@ func printHelp(out io.Writer, answer map[string]any) {
 		}
 	default:
 		one(answer)
+		if topic, ok := answer["related_topic"].(string); ok {
+			fmt.Fprintf(out, "  See also: %s help %s\n", name, topic)
+		}
 	}
 }
 

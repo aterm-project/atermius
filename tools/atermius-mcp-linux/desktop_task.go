@@ -49,7 +49,7 @@ type plannerMsg struct {
 
 var errPlanner = errors.New("desktop planner unavailable or invalid response; inspect the current desktop before continuing")
 
-const taskHelp = "Prefer desktop_task for multi-step RDP/VNC work. Open Skydive observes changed frames and verifies the goal. Use observe_only for read-only tasks. A trusted local operator pairs the planner, never pass credentials or URLs for a planner. On needs_action use desktop_act with the returned frame. On handoff stop for the user. No logins, payments or destructive actions."
+const taskHelp = "Prefer desktop_task for multi-step RDP/VNC work. Call help with topic skydive for examples and model requirements. Open Skydive observes changed frames and verifies the goal. Use observe_only to forbid input. A trusted operator pairs the planner. Never pass credentials or planner URLs. On needs_action inspect the frame and act only if authorized. On handoff stop for the user. No logins, payments or destructive actions."
 
 func registerDesktopTasks(srv *mcp.Server, p *sessionPool, id map[string]any) {
 	stop := tool("desktop_stop", "Stop the current desktop_task without closing the RDP/VNC session. Does not undo input.", map[string]any{"session_id": id}, "session_id")
@@ -62,8 +62,8 @@ func registerDesktopTasks(srv *mcp.Server, p *sessionPool, id map[string]any) {
 		return nil, map[string]any{"stopping": s.stopDesktopTask()}, nil
 	})
 	t := tool("desktop_task", taskHelp, map[string]any{
-		"session_id": id, "goal": map[string]any{"type": "string", "minLength": 1, "maxLength": 600, "writeOnly": true},
-		"observe_only": map[string]any{"type": "boolean"}, "max_steps": intParam(1, 16, 8),
+		"session_id": id, "goal": map[string]any{"type": "string", "minLength": 1, "maxLength": 600, "writeOnly": true, "description": "Use inspect for a snapshot or a visible goal such as click Settings then wait for General. Never include secrets."},
+		"observe_only": map[string]any{"type": "boolean", "default": false, "description": "Forbid all input. Inspection goals are always read-only."}, "max_steps": intParam(1, 16, 8),
 		"timeout_seconds": intParam(3, 90, 45), "max_width": intParam(480, 1600, 1280),
 	}, "session_id", "goal")
 	t.Annotations = &mcp.ToolAnnotations{}

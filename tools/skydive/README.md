@@ -1,5 +1,7 @@
 # Open Skydive for Atermius
 
+For built-in guidance, call `help {"topic":"skydive"}` on the Linux account MCP, or run `atermius-mcp-linux help skydive`. App MCP clients can call `docs_read {"topic":"skydive"}` or read `atermius://docs/skydive`. Help never starts a desktop task.
+
 The desktop menu is available on connected, saved RDP and VNC hosts, including in the web app. It excludes mirrors and guest shares. The local MCP listeners on Linux, Windows, macOS, iOS (foreground), Android and the standalone Linux account service expose `desktop_task` and `desktop_stop`. An agent can continue to use `desktop_frame` and `desktop_act` directly. The browser does not host an MCP server.
 
 ## Pair a trusted planner

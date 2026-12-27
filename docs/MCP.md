@@ -60,6 +60,15 @@ Android 使用带“停止 MCP”按钮的前台通知；切换到其他应用�
 
 ## 远程桌面操作
 
+### 在 MCP 里查帮助
+
+- **应用内 MCP** 可调用 `docs_read {"topic":"skydive"}`，也可用 `resources/read` 读取 `atermius://docs/skydive`。查询具体参数用 `docs_read {"tool":"desktop_task"}`。
+- **Linux 独立 MCP** 可调用 `help {"topic":"skydive"}`。命令行执行 `atermius-mcp-linux help skydive`，也可以用 `desktop`、`vision`、`rdp`、`vnc`、`桌面` 或 `视觉` 查找。仅提供 SSH 的服务不会列出桌面任务。
+- **排查自动执行** 时，先看 Linux 帮助返回的 `planner_config`。`configured` 仅说明本机配置通过校验，规划器是否可达、模型是否可用还要通过实际任务确认。任务返回 `engine=caller` 时由调用方继续判断画面，`engine=open-skydive` 表示已使用配对的规划器。不要把配对文件发到对话里。
+- **模型要求** 取决于目标。识别文字和匹配明确标签可以用本地 OCR。复杂目标需要支持 `image_url` 的视觉模型，可以用连续变化的多帧图片，无需原生视频输入。敏感步骤交还用户操作。
+
+### 操作顺序
+
 工作区 MCP、进程内原生网关和 Linux 独立 MCP 的账户模式都支持以下流程。参考 [Skydive](https://openai.com/index/meet-skydive/) 的交互方式和社区 [OpenSkydive](https://github.com/Mars-CRM-Agent/OpenSkydive) 的批量操作接口。普通操作由调用方的模型看图和决定下一步。多步目标也可以交给配对的 [Open Skydive](../tools/skydive/README.md) 引擎。通过 `desktop_task` 传入 `session_id` 和 `goal`，默认最多 8 个动作和 45 秒。`desktop_stop` 可随时停止，已发送的输入无法撤销。未配对时返回 `engine=caller`、`state=needs_action` 和当前画面。不录制本机桌面，不采集语音，也不调用 ChatGPT 的私有接口。
 
 1. 用 `host_connect` 打开已保存的 RDP 或 VNC 主机，确认会话已连接。应用端使用 `sessions[0].id`，Linux 独立服务使用 `session_id`。也可从 `sessions_list` 选择已有会话。
@@ -285,7 +294,7 @@ AI 的操作在终端里和用户自己操作时一样，不再插入 `[MCP]` �
 服务按 MCP 标准方式自带文档，AI 不需要事先知道本页内容：
 
 - **初始化说明**：`initialize` / `server/discover` 返回的 `instructions` 概括规则，并指向下面的文档。AI 应记下自己为任务打开的临时标签的 `session_id`。标签里的工作已结束且无需继续使用时，调用 `session_close` 回收该会话。已有标签、共享标签和用户要求保留的标签应继续保留。
-- **资源（resources）**：`resources/list` 列出 `atermius://docs/index`（入口）、`guide`（概念、显示方式、限制）、`tools`（工具参考，由正在运行的工具定义自动生成，参数、范围、默认值和所需权限与实际一致）、`workflows`（常见流程）、`access`（逐机权限）、`errors`（错误码及应对）；`resources/templates/list` 提供 `atermius://docs/tools/{name}`，读单个工具。`resources/read` 返回 Markdown。
+- **资源（resources）**：`resources/list` 列出 `atermius://docs/index`（入口）、`guide`（概念、显示方式、限制）、`tools`（工具参考，由正在运行的工具定义自动生成，参数、范围、默认值和所需权限与实际一致）、`workflows`（常见流程）、`skydive`（桌面任务与视觉模型）、`access`（逐机权限）、`errors`（错误码及应对）；`resources/templates/list` 提供 `atermius://docs/tools/{name}`，读单个工具。`resources/read` 返回 Markdown。
 - **提示词（prompts）**：`prompts/list` / `prompts/get` 提供 `run_command`（在用户终端里可见地执行命令）、`connect_host`（连接主机并处理主机密钥、证书和登录提示）、`diagnose_host`（只读体检）、`edit_remote_file`（带 SHA-256 校验的安全改文件）、`investigate_service`（排查服务）。
 - **工具**：只支持工具调用的客户端用 `docs_read {topic}` 或 `docs_read {tool}` 读同样的内容。
 - 每个工具带 `title` 和 `annotations`（`readOnlyHint`、`destructiveHint`、`idempotentHint`），客户端可据此决定是否需要用户确认。

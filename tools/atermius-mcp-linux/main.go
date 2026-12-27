@@ -42,9 +42,10 @@ atermius-mcp-linux serve [options] [user@]host       Serve MCP on stdin/stdout
 atermius-mcp-linux bridge [--url URL] [--token-file path]
                                                    Serve the GUI MCP over stdin/stdout
 atermius-mcp-linux logout [options] [user@]host      Close the shared SSH connection
-atermius-mcp-linux help [subcommand|tools|tool|group]
+atermius-mcp-linux help [subcommand|tools|tool|group|skydive]
                                                    Explain a subcommand, or the MCP tools and their parameters
 
+atermius-mcp-linux help skydive                    Check local pairing and learn desktop tasks, vision and handoff
 Agents get the same tool reference from the MCP tool "help".`
 
 type entry struct {

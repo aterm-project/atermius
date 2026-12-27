@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:aterm_client/mcp/mcp_docs.dart';
@@ -300,6 +301,80 @@ void main() {
     );
     expect(error(badTopic)['code'], -32602);
   });
+
+  test(
+    'desktop help is discoverable and examples match the tool schemas',
+    () async {
+      final p = _protocol();
+      final guide = McpDocs.topicText('skydive');
+      expect(McpDocs.topicText('index'), contains('atermius://docs/skydive'));
+      final answer = result(
+        await p.handle(
+          rpc(
+            'tools/call',
+            params: {
+              'name': 'docs_read',
+              'arguments': {'topic': 'skydive'},
+            },
+          ),
+        ),
+      );
+      final doc = answer['structuredContent'] as Map;
+      expect(doc['text'], guide);
+      expect(McpDocs.read(doc['uri'] as String), guide);
+      for (final alias in McpDocs.desktopAliases) {
+        final response = result(
+          await p.handle(
+            rpc(
+              'tools/call',
+              params: {
+                'name': 'docs_read',
+                'arguments': {'topic': alias},
+              },
+            ),
+          ),
+        );
+        expect(response['structuredContent'], doc, reason: alias);
+      }
+      for (final token in [
+        'observe_only',
+        'image_url',
+        'engine=caller',
+        'engine=open-skydive',
+        'needs_action',
+        'handoff',
+        'stale_frame',
+        'planner_unavailable',
+      ]) {
+        expect(guide, contains(token));
+      }
+      for (final name in [
+        'desktop_task',
+        'desktop_stop',
+        'desktop_act',
+        'desktop_frame',
+      ]) {
+        final text = McpDocs.read('atermius://docs/tools/$name')!;
+        expect(text, contains('atermius://docs/skydive'));
+      }
+      final calls = RegExp(
+        r'`(desktop_task|desktop_stop)` with `(\{[^\n`]+\})`',
+      ).allMatches(guide);
+      expect(calls, hasLength(3));
+      for (final call in calls) {
+        final tool = mcpTools.firstWhere((t) => t.name == call[1]);
+        tool.validate(jsonDecode(call[2]!) as Map<String, dynamic>);
+      }
+      expect(
+        McpDocs.read('atermius://docs/tools/desktop_task'),
+        contains('default 45'),
+      );
+      expect(
+        McpDocs.read('atermius://docs/tools/desktop_act'),
+        contains('double_click'),
+      );
+    },
+  );
 
   test('tools carry titles and consistent hints', () {
     for (final tool in mcpTools) {
