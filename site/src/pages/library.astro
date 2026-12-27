@@ -1,6 +1,7 @@
 ---
 import Icon from '../components/Icon.astro';
 import Shell from '../components/Shell.astro';
+import CloudFacts from '../components/CloudFacts.astro';
 import CloudShell from '../components/CloudShell.astro';
 import Shot from '../components/Shot.astro';
 import {BLOB,copy,localizedPath,RELEASES,type Lang} from '../i18n';
@@ -55,7 +56,8 @@ const crossLinks:Record<string,string>={'guides/linux-mcp':'features/headless','
             {(!article||hosted)&&<a class="text-link" href={go(next)}>{label(next)} <Icon name="arrow" size={16}/></a>}
           </div>
         </div>
-        {article&&<div class="guide-visual" data-hero-visual>
+        {article&&hosted&&<CloudFacts {article} {lang} {base} />}
+        {article&&!hosted&&<div class="guide-visual" data-hero-visual>
           <Shot shot={assets.screenshots[shot]} alt={text(markers[shot],lang)} expand={copy[lang].expand} eager sizes="(min-width:920px) 480px, 90vw" />
           <small>{text(markers[shot],lang)}</small>
         </div>}
