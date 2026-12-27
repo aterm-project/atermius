@@ -139,7 +139,7 @@ export function mountPageMotion(page: HTMLElement, animated: boolean) {
   const canAnimatePalette = animated && page.hasAttribute('data-palette-page') && Boolean(page.querySelector(paletteSelector));
   const palette = canAnimatePalette ? preparePalette(page) : undefined;
   const progressBar = animated ? page.querySelector<HTMLElement>('[data-reading-progress]') : null;
-  const index = [...page.querySelectorAll<HTMLAnchorElement>('.tour-index a')]
+  const index = [...page.querySelectorAll<HTMLAnchorElement>('.tour-index a, .reader aside nav a[href^="#"]')]
     .flatMap((link) => {
       const section = page.querySelector<HTMLElement>(link.hash);
       return section ? [{ link, section, top: 0 }] : [];

@@ -1,6 +1,5 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import '../styles/story.css';
 import { magneticSnap } from './scroll-snap';
 
 const paletteStops = new WeakMap<HTMLElement, () => Map<HTMLElement, number>>();

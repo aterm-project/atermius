@@ -317,7 +317,7 @@ function mountScrollScene(page: HTMLElement, demo: HTMLElement, stage: HTMLEleme
     end: pin ? trackEnd : stageStart,
     pin,
     scrub: true,
-    snap: pin ? magneticSnap(timeline, ['expanded', 'request', 'docked', 'home', 'connecting', 'connect', 'run', 'output', 'result']) : false,
+    snap: pin ? magneticSnap(timeline, ['expanded', 'request', 'docked', 'home', 'connecting', 'connect', 'run', 'output', 'result']) : undefined,
     anticipatePin: pin ? 1 : 0,
     invalidateOnRefresh: immersive,
     onUpdate: syncScene,

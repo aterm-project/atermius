@@ -9,6 +9,21 @@
 .sky-copy .actions { margin-block:30px 20px; }
 .sky-free { font-size:13px; color:var(--muted); }
 .sky-free:hover { color:var(--tone); }
+.sky[data-route-driven] .skyline { position:sticky; top:68px; }
+.route-hint { display:none; }
+.sky[data-route-driven] .route-hint {
+  position:absolute;
+  bottom:18px;
+  inset-inline:0;
+  display:flex;
+  gap:9px;
+  align-items:center;
+  justify-content:center;
+  color:var(--quiet);
+  font-size:12px;
+}
+.route-hint span { font:500 12px var(--mono); color:var(--tone); }
+.sky[data-route-driven]::after { content:''; display:block; height:clamp(500px,92vh,880px); }
 .route-console { min-width:0; }
 .route-scene { display:block; width:100%; height:auto; }
 .route-tabs { margin-bottom:22px; }
@@ -17,10 +32,12 @@
 .route-signal { stroke-dasharray:.1 26.1; }
 @media (prefers-reduced-motion:no-preference) {
   .route-signal { animation:route-transfer 1.8s linear infinite; }
-  .route-body { animation:display-route .28s var(--ease); }
+  .route-scene, .route-line { animation:display-route .38s var(--ease) both; }
+  .route-body .console-tail { animation:display-route .36s .05s var(--ease) both; }
+  .route-body>a { animation:display-route .32s .09s var(--ease) both; }
 }
 @keyframes route-transfer { to { stroke-dashoffset:-52.4; } }
-@keyframes display-route { from { opacity:.4; transform:translateY(3px); } }
+@keyframes display-route { from { opacity:.32; transform:translateY(12px); } }
 .console-tail {
   margin:24px auto 16px;
   background:var(--ink);
@@ -91,7 +108,7 @@
 .cloud-bottom nav a:hover { color:var(--tone); }
 @media(max-width:1040px) {
   .skyline { grid-template-columns:minmax(0,1fr); gap:44px; text-align:center; padding-block:67px; }
-  .sky-copy>p:nth-of-type(2) { margin:auto; }
+  .sky-copy>p:nth-of-type(2) { margin:auto; text-wrap:balance; }
   .sky-copy .actions { justify-content:center; }
   .route-console { text-align:left; width:min(100%,575px); margin:auto; }
   .price-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }

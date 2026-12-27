@@ -51,7 +51,7 @@ const table=compare[slug];
 const heading=selection.length?tr('Included limits','价格与额度'):flow?(group==='solutions'?tr('Example workflow','场景示例'):tr('How it works','工作流程')):tr('At a glance','快速对照');
 const cta=group==='partners'?'partners':selection.length>1?'plans':article.plan&&group!=='plans'?'plans/'+article.plan:'pricing';
 ---
-<section class="facts">
+<section class="facts" data-hero-visual>
   <h2><Icon name={flow?.[0]??'layers'} size={18}/>{heading}</h2>
   {selection.length>0?<table>
     <thead><tr><th scope="col">{tr('Plan','档位')}</th>{selection.map(p=><th scope="col">{p.name}</th>)}</tr></thead>

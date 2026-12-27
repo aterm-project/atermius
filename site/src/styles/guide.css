@@ -79,7 +79,7 @@
 .tour-deep { margin-bottom:24px; }
 .guide-intro { background:radial-gradient(80% 110% at 75% 0%,var(--wash),transparent); padding-block:35px clamp(44px,5vw,76px); }
 .breadcrumbs { display:flex; gap:14px; align-items:center; font-size:13px; color:var(--quiet); margin-bottom:clamp(35px,5vw,68px); }
-.breadcrumbs a:hover,.reader aside nav a:hover { color:var(--tone); }
+.breadcrumbs a:hover,.reader aside nav a:hover,.reader aside nav a[aria-current] { color:var(--tone); }
 .guide-top { display:grid; align-items:center; gap:5%; grid-template-columns:1.1fr 1fr; }
 .guide-top>div:only-child { grid-column:1/-1; max-width:900px; }
 .guide-top h1 { margin-block:17px 20px; font-size:clamp(34px,4.1vw,60px); text-wrap:balance; line-height:1.14; }

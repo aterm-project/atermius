@@ -7,21 +7,63 @@ import '../styles/cloud.css';
 import { plans } from '../content/core';
 import { quote } from './estimate.mjs';
 
-const menu = document.querySelector<HTMLDetailsElement>('.mobile-nav')!;
-document.addEventListener('click', (event) => {
-  if (!menu.contains(event.target as Node)) menu.open = false;
+import { startSite } from './navigation';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+
+startSite((page, signal, media) => {
+  mountEstimate(page, signal);
+  const controls = mountPicker(page, signal);
+  const sky = page.querySelector<HTMLElement>('.sky');
+  if (!controls || !sky) return;
+
+  // A sticky stage uses the native scroll position. Touch, short screens and
+  // reduced-motion users keep the same three buttons without the extra distance.
+  media.add(
+    '(min-width: 1041px) and (min-height: 740px) and (hover: hover) and (prefers-reduced-motion: no-preference) and (forced-colors: none)',
+    () => {
+      const stage = sky.querySelector<HTMLElement>('.skyline')!;
+      const header = page.querySelector<HTMLElement>('.header')!;
+      const last = controls.count - 1;
+      const counter = page.querySelector<HTMLElement>('[data-route-counter]')!;
+      let active = -1;
+      const show = (index: number) => {
+        if (index === active) return;
+        controls.select(index);
+        counter.textContent = index + 1 + ' / ' + controls.count;
+        active = index;
+      };
+      const update = (self: ScrollTrigger) => {
+        const index = Math.round(self.progress * last);
+        show(index);
+      };
+      sky.dataset.routeDriven = '';
+      const trigger = ScrollTrigger.create({
+        trigger: sky,
+        start: () => 'top ' + header.offsetHeight + 'px',
+        end: () => '+=' + (sky.offsetHeight - stage.offsetHeight),
+        onRefresh: update,
+        onUpdate: update,
+      });
+      controls.onClick = (index) => {
+        // Align the track instantly, so the sticky stage never sweeps through
+        // intermediate choices when a visitor clicks from the first to the last.
+        const top = trigger.start + ((trigger.end - trigger.start) * index) / last;
+        window.scrollTo({ top, behavior: 'instant' });
+        show(index);
+      };
+      return () => {
+        controls.onClick = controls.select;
+        delete sky.dataset.routeDriven;
+      };
+    },
+  );
 });
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && menu.open) {
-    menu.open = false;
-    menu.querySelector('summary')?.focus();
-  }
-});
-mountPicker(document.body);
-const widget = document.querySelector<HTMLElement>('[data-estimate]');
-if (widget) {
+
+function mountEstimate(page: HTMLElement, signal: AbortSignal) {
+  const widget = page.querySelector<HTMLElement>('[data-estimate]');
+  if (!widget) return;
   widget.hidden = false;
-  document.querySelector<HTMLElement>('[data-calculator-link]')!.hidden = false;
+  page.querySelector<HTMLElement>('[data-calculator-link]')!.hidden = false;
   const zh = document.documentElement.lang.startsWith('zh');
   const need = widget.querySelector('select')!;
   const nodes = widget.querySelector('input')!;
@@ -38,6 +80,6 @@ if (widget) {
     result.innerText =
       [value.plan.name, ...parts].join(' + ') + '\nUSD ' + value.total + (zh ? ' / 30 天' : ' / 30 days');
   };
-  widget.addEventListener('input', update);
+  widget.addEventListener('input', update, { signal });
   update();
 }
