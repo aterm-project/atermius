@@ -438,6 +438,46 @@ void main() {
     );
 
     test(
+      'a delayed update cannot replace another login in the same scope',
+      () async {
+        final updates = StreamController<SessionUpdateEvent>.broadcast();
+        final reading = Completer<void>();
+        final result = Completer<SessionSnapshotRead>();
+        final now = DateTime.now();
+        var current = _credentials('first', 'old-refresh', now);
+        final observer = SessionCredentialsObserver(
+          updates: updates.stream,
+          readLatest: () {
+            reading.complete();
+            return result.future;
+          },
+          currentScope: () => _scope,
+          currentCredentials: () => current,
+          apply: (value) => current = value,
+          onExpiredSnapshot: () => fail('No rotation for the old login'),
+          onSessionRemoved: (_) => fail('Unexpected removal'),
+          onRefreshUnrecoverable: (_) => fail('Unexpected failure'),
+        );
+        updates.add(
+          const SessionUpdateEvent(
+            scope: _scope,
+            kind: SessionUpdateKind.updated,
+          ),
+        );
+        await reading.future;
+        current = _credentials('replacement', 'new-refresh', now);
+        result.complete(
+          SessionSnapshotRead.ready(
+            _credentials('stale', 'stale-refresh', now),
+          ),
+        );
+        await updates.close();
+        await observer.dispose();
+        expect(current.accessToken, 'replacement');
+      },
+    );
+
+    test(
       'updated snapshot is ignored if scope changes during secure read',
       () async {
         final updates = StreamController<SessionUpdateEvent>.broadcast();

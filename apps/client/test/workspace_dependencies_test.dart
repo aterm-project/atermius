@@ -50,6 +50,8 @@ void main() {
         'cloud/host_editor_merge.dart',
         'cloud/host_writeback.dart',
         'cloud/vault_reference_catalog.dart',
+        'desktop/desktop_tab_sessions.dart',
+        'desktop/desktop_tunnels.dart',
         'desktop/rdp_certificate_persistence.dart',
         'records',
         'sftp',

@@ -52,6 +52,8 @@ tests=(
   test/remote_access/egress/remote_egress_socket_test.dart
   test/remote_access/egress/server_source_ack_test.dart
   test/remote_access/egress/source_router_test.dart
+  test/remote_access/egress/source_dispatch_test.dart
+  test/shell_history_vault_sync_controller_test.dart
   test/remote_access_pin_dialogs_test.dart
   test/remote_access_settings_test.dart
 

@@ -644,13 +644,13 @@ void main() {
       final api = harness.api;
       final database = harness.database;
       vaultA = app.currentVaultId;
-      final vaultBExpected = HostRecord(
+      const vaultBExpected = HostRecord(
         id: '12121212-1212-4212-8212-121212121212',
         name: 'Vault B only host',
         address: 'vault-b.example.test',
         username: 'workspace-user',
       );
-      recordsByVault[vaultA!] = [
+      recordsByVault[vaultA] = [
         hostRow(
           '11111111-1111-4111-8111-111111111111',
           'Vault A only host',
@@ -674,18 +674,18 @@ void main() {
         await app.reloadRecords();
         expect(app.hosts.map((host) => host.name), ['Vault B only host']);
 
-        await app.selectVault(vaultA!);
+        await app.selectVault(vaultA);
         expect(app.currentVaultId, vaultA);
         expect(app.hosts.map((host) => host.name), ['Vault A only host']);
         await app.selectVault(vaultB);
         expect(app.currentVaultId, vaultB);
         expect(app.hosts.map((host) => host.name), ['Vault B only host']);
-        await app.selectVault(vaultA!);
+        await app.selectVault(vaultA);
         expect(app.hosts.map((host) => host.name), ['Vault A only host']);
 
         await app.selectVault(vaultB);
         holdNextARead = true;
-        final staleASelection = app.selectVault(vaultA!);
+        final staleASelection = app.selectVault(vaultA);
         await aReadEntered.future.timeout(const Duration(seconds: 5));
         await app.selectVault(vaultB);
         expect(app.currentVaultId, vaultB);
@@ -701,8 +701,8 @@ void main() {
         );
         holdNextARead = false;
 
-        api.failPushVaultIds.add(vaultA!);
-        await app.selectVault(vaultA!);
+        api.failPushVaultIds.add(vaultA);
+        await app.selectVault(vaultA);
         await app.saveHost(
           const HostRecord(
             id: _multiVaultPendingHostId,
@@ -714,7 +714,7 @@ void main() {
         await _waitForSyncIdle(app);
         await database.saveConflict(
           conflictId: _multiVaultPendingConflictId,
-          vaultId: vaultA!,
+          vaultId: vaultA,
           recordId: _multiVaultPendingHostId,
           kind: 'concurrent_update',
           branchEnvelope: const {'record_id': _multiVaultPendingHostId},
@@ -727,7 +727,7 @@ void main() {
         expect(app.unresolvedConflictCount, 1);
         expect(
           await database.openConflicts(
-            vaultA!,
+            vaultA,
             instanceId: _syncInstanceId,
             serverSpaceId: _syncServerSpaceId,
           ),
@@ -772,15 +772,15 @@ void main() {
         );
         expect(
           await database.openConflicts(
-            vaultA!,
+            vaultA,
             instanceId: _syncInstanceId,
             serverSpaceId: _syncServerSpaceId,
           ),
           hasLength(1),
         );
 
-        api.failPushVaultIds.remove(vaultA!);
-        await app.selectVault(vaultA!);
+        api.failPushVaultIds.remove(vaultA);
+        await app.selectVault(vaultA);
         await app.synchronize();
         await _waitForSyncIdle(app);
         expect(
@@ -795,7 +795,7 @@ void main() {
         );
         expect(
           await database.openConflicts(
-            vaultA!,
+            vaultA,
             instanceId: _syncInstanceId,
             serverSpaceId: _syncServerSpaceId,
           ),
@@ -1136,6 +1136,101 @@ void main() {
       }
     },
   );
+
+  test('a draining selection cannot interrupt a committed rotation on another Vault', () async {
+    final harness = await _createRegisteredSyncHarness(sodium);
+    final app = harness.app;
+    final api = harness.api;
+    final vaultA = app.currentVaultId;
+    final devices = List.generate(3, (_) => DeviceIdentity.create(sodium));
+    final changesEntered = Completer<void>();
+    final releaseChanges = Completer<void>();
+    final reloadEntered = Completer<void>();
+    final releaseReload = Completer<void>();
+    Future<void>? sync;
+    Future<void>? selection;
+    Future<void>? rotation;
+    try {
+      await app.createVault('B for rotation');
+      final vaultB = app.currentVaultId;
+      final oldKey = Uint8List.fromList(app.vaultKeyForTesting(vaultB)!);
+      await _installRotationMembershipFixture(
+        app,
+        api,
+        sodium,
+        editorDeviceOne: devices[0],
+        editorDeviceTwo: devices[1],
+        pendingDevice: devices[2],
+      );
+      await app.selectVault(vaultA);
+      await _waitForSyncIdle(app);
+      api
+        ..nextChangesVaultId = vaultA
+        ..nextChangesEntered = changesEntered
+        ..nextChangesRelease = releaseChanges;
+      sync = app.synchronize(background: true);
+      await changesEntered.future.timeout(const Duration(seconds: 5));
+      await app.selectVault(vaultB);
+      selection = app.selectVault(vaultA);
+
+      // A's old queue is still draining when B commits and begins checking
+      // the new signed membership. Release A before that check can finish.
+      api
+        ..nextVaultsEntered = reloadEntered
+        ..nextVaultsRelease = releaseReload;
+      rotation = app.changeVaultMemberRole(
+        userId: _editorAccountId,
+        role: 'viewer',
+      );
+      await _waitForCondition(
+        () => api.activeEpoch == 2,
+        reason: 'B must commit while its verified reload waits for A',
+      );
+      expect(api.rotationWrites, 1);
+      expect(app.vaultMembershipBusy, isTrue);
+      final rejected = expectLater(selection, throwsStateError);
+      releaseChanges.complete();
+      await Future.wait([sync, rejected]).timeout(const Duration(seconds: 5));
+      await reloadEntered.future.timeout(const Duration(seconds: 5));
+      expect(app.currentVaultId, vaultB);
+      expect(app.repositoryForTesting?.vaultId, vaultB);
+
+      releaseReload.complete();
+      await rotation.timeout(const Duration(seconds: 5));
+      await _waitForSyncIdle(app);
+      expect(app.vaultMembershipBusy, isFalse);
+      expect(app.activeVault?.activeKeyEpoch, '2');
+      expect(app.activeVault?.membershipVersion, '2');
+      expect(app.repositoryForTesting?.vaultId, vaultB);
+      expect(app.repositoryForTesting?.keyEpoch, '2');
+      expect(app.repositoryForTesting?.membershipVersion, '2');
+      expect(app.vaultKeyForTesting(vaultB), isNotNull);
+      expect(
+        app.repositoryForTesting?.vaultKey,
+        app.vaultKeyForTesting(vaultB),
+      );
+      expect(app.vaultKeyForTesting(vaultB), isNot(equals(oldKey)));
+      expect(
+        app.vaultMembers.singleWhere(
+          (member) => member['user_id'] == _editorAccountId,
+        )['role'],
+        'viewer',
+      );
+    } finally {
+      if (!releaseChanges.isCompleted) releaseChanges.complete();
+      if (!releaseReload.isCompleted) releaseReload.complete();
+      for (final pending in [sync, selection, rotation]) {
+        try {
+          await pending;
+        } catch (_) {}
+      }
+      app.dispose();
+      for (final device in devices) {
+        device.dispose();
+      }
+      await harness.database.close();
+    }
+  });
 
   test(
     'membership reload wipes replaced Vault key buffers after repository drain',
@@ -1795,6 +1890,99 @@ void main() {
       }
     },
   );
+
+  test('an empty invitation token does not restart automatic sync', () async {
+    final harness = await _createRegisteredSyncHarness(sodium);
+    final app = harness.app;
+    try {
+      final reads = harness.api.changeReads;
+      await expectLater(app.acceptVaultInvitation('  '), throwsFormatException);
+      await _waitForSyncIdle(app);
+      expect(harness.api.changeReads, reads);
+    } finally {
+      app.dispose();
+      await harness.database.close();
+    }
+  });
+
+  for (final target in ['A', 'C', null]) {
+    test(
+      target == null
+          ? 'an accepted invitation selects and pulls the newly listed Vault B'
+          : 'selecting $target supersedes the accepted invitation load for B',
+      () async {
+        final harness = await _createRegisteredSyncHarness(sodium);
+        final app = harness.app;
+        final api = harness.api;
+        final entered = Completer<void>();
+        final release = Completer<void>();
+        Future<void>? acceptance;
+        try {
+          final vaultA = app.currentVaultId;
+          api.otherVaults = api._currentVaultsSnapshot();
+          await app.createVault('C');
+          final vaultC = app.currentVaultId;
+          await app.selectVault(vaultA);
+          await _waitForSyncIdle(app);
+          // B exists on the server only. A and C remain accessible when the
+          // invitation response triggers a fresh signed directory read.
+          api.otherVaults = api._currentVaultsSnapshot();
+          final material = await app.crypto.createInitialVault(
+            accountId: api.accountId,
+            name: 'B',
+            identity: app.identity!,
+          );
+          await api.createVault(material.payload);
+          material.vaultKey.fillRange(0, material.vaultKey.length, 0);
+          final vaultB = material.vaultId;
+          expect(app.vaultKeyForTesting(vaultB), isNull);
+          api
+            ..nextVaultsEntered = entered
+            ..nextVaultsRelease = release;
+          acceptance = app.acceptVaultInvitation('synthetic-invitation-token');
+          await entered.future.timeout(const Duration(seconds: 5));
+          if (target == null) {
+            release.complete();
+            await acceptance;
+            await _waitForSyncIdle(app);
+            expect(app.currentVaultId, vaultB);
+            expect(app.repositoryForTesting?.vaultId, vaultB);
+            expect(api.requestedChangeVaultIds, contains(vaultB));
+            return;
+          }
+          final selected = target == 'A' ? vaultA : vaultC;
+          await app.selectVault(selected);
+          final repository = app.repositoryForTesting;
+          final key = app.vaultKeyForTesting(selected);
+          release.complete();
+          await expectLater(
+            acceptance,
+            throwsA(
+              isA<OperationScopeEndedException>().having(
+                (error) => error.serverCommitted,
+                'serverCommitted',
+                isTrue,
+              ),
+            ),
+          );
+          await _waitForSyncIdle(app);
+          expect(app.currentVaultId, selected);
+          expect(app.repositoryForTesting, same(repository));
+          expect(repository?.vaultId, selected);
+          expect(app.vaultKeyForTesting(selected), same(key));
+          expect(app.vaultKeyForTesting(vaultB), isNull);
+          expect(api.requestedChangeVaultIds, isNot(contains(vaultB)));
+        } finally {
+          if (!release.isCompleted) release.complete();
+          try {
+            await acceptance;
+          } catch (_) {}
+          app.dispose();
+          await harness.database.close();
+        }
+      },
+    );
+  }
 
   test(
     'accepting a Vault invitation waits for an in-flight membership refresh',
@@ -5171,7 +5359,7 @@ class _RegistrationApi extends ApiClient {
     if (failSignerDirectoryReads) {
       throw const ApiTransportException(method: 'GET', path: '/api/v1/devices');
     }
-    return [_deviceDto, if (_enrolledDeviceDto case final enrolled?) enrolled];
+    return [_deviceDto, ?_enrolledDeviceDto];
   }
 
   @override
@@ -5187,7 +5375,7 @@ class _RegistrationApi extends ApiClient {
     expect(knownVaultIds, contains(id));
     return [
       _deviceDto,
-      if (_enrolledDeviceDto case final enrolled?) enrolled,
+      ?_enrolledDeviceDto,
       ...additionalDevices,
     ];
   }
@@ -5228,7 +5416,10 @@ class _RegistrationApi extends ApiClient {
     return _currentVaultsSnapshot();
   }
 
+  List<VaultDescriptor> otherVaults = const [];
+
   List<VaultDescriptor> _currentVaultsSnapshot() => [
+    if (!hideAllVaults) ...otherVaults,
     if (!hideAllVaults)
       VaultDescriptor(
         id: vaultId,

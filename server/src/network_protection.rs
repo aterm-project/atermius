@@ -1,7 +1,7 @@
 use std::net::{IpAddr, SocketAddr};
 
 use axum::{
-    extract::{ConnectInfo, State},
+    extract::{ConnectInfo, Request, State},
     http::{Method, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
@@ -9,7 +9,7 @@ use axum::{
 use chrono::Utc;
 use ipnet::IpNet;
 
-use crate::{ApiError, AppState, Request, device_activity, error::ErrorCode};
+use crate::{ApiError, AppState, device_activity, error::ErrorCode};
 
 const SECURITY_PATH: &str = "/api/v1/admin/security-policy";
 

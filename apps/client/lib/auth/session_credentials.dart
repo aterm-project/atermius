@@ -354,6 +354,10 @@ class SessionCredentialsObserver {
         break;
     }
 
+    // A second login can reuse the exact server/account/device scope. Do
+    // not install a snapshot that was read for the previous login.
+    final before = currentCredentials();
+    if (before == null || !event.scope.matches(before)) return;
     SessionSnapshotRead snapshot;
     try {
       snapshot = await readLatest();
@@ -367,6 +371,7 @@ class SessionCredentialsObserver {
     // longer authoritative after that await.
     if (_disposed ||
         currentScope() != event.scope ||
+        !_sameSessionCredentials(currentCredentials(), before) ||
         snapshot.status != SessionSnapshotStatus.ready) {
       return;
     }

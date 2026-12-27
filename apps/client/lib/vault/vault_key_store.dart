@@ -25,6 +25,26 @@ class VaultKeyStore {
   final byVersion = <String, Map<String, Uint8List>>{};
   final _pending = <String, Set<Uint8List>>{};
   final _loads = <Future<void>>{};
+  final _sessionWaits = <Completer<bool>>{};
+
+  /// A rejected refresh clears the session and must drain every load before
+  /// wiping keys. Wake just the reads waiting on that refresh so they can
+  /// unwind their own finally blocks and release their leases.
+  Future<bool> waitForSession(Future<bool> Function() refresh) async {
+    final stopped = Completer<bool>();
+    _sessionWaits.add(stopped);
+    try {
+      return await Future.any([stopped.future, refresh()]);
+    } finally {
+      _sessionWaits.remove(stopped);
+    }
+  }
+
+  void cancelSessionWaits() {
+    for (final waiter in _sessionWaits) {
+      if (!waiter.isCompleted) waiter.complete(false);
+    }
+  }
 
   Iterable<Uint8List> get _held sync* {
     yield* active.values;

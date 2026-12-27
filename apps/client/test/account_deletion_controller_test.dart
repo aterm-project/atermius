@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:aterm_client/api/api_client.dart';
@@ -10,6 +11,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:sodium/sodium_sumo.dart';
+
 import 'support/l10n_fixture.dart';
 
 const _accountId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -56,6 +58,85 @@ void main() {
       }
     },
   );
+
+  test(
+    'a cancellation cannot remove credentials written by another window',
+    () async {
+      final harness = _Harness(sodium, authenticated: false);
+      final finish = harness.api.finishRequest = Completer<void>();
+      harness.secureStore.value = 'obsolete';
+      try {
+        final pending = harness.app.cancelAccountDeletion(
+          username: 'user@example.test',
+          password: 'correct horse battery staple',
+        );
+        await harness.api.requestStarted.future;
+        harness.secureStore.value = 'new-session';
+        finish.complete();
+        await pending;
+        expect(harness.secureStore.deletedRefreshTokens, isEmpty);
+        expect(harness.secureStore.value, 'new-session');
+      } finally {
+        if (!finish.isCompleted) finish.complete();
+        await harness.dispose();
+      }
+    },
+  );
+
+  for (final schedule in [true, false]) {
+    test(
+      'a late account lifecycle response cannot sign out a newer login (schedule=$schedule)',
+      () async {
+        final harness = _Harness(sodium, authenticated: schedule);
+        final finish = harness.api.finishRequest = Completer<void>();
+        try {
+          final future = schedule
+              ? harness.app.scheduleAccountDeletion(
+                  username: 'user@example.test',
+                  password: 'correct horse battery staple',
+                )
+              : harness.app.cancelAccountDeletion(
+                  username: 'user@example.test',
+                  password: 'correct horse battery staple',
+                );
+          final result = expectLater(
+            future,
+            throwsA(
+              isA<OperationScopeEndedException>().having(
+                (e) => e.serverCommitted,
+                'server accepted',
+                isTrue,
+              ),
+            ),
+          );
+          await harness.api.requestStarted.future;
+          harness.api.accessToken = 'replacement';
+          harness.app
+            ..stage = ClientStage.workspace
+            ..session = const AuthSession(
+              accountId: 'new-user',
+              deviceId: 'device-id',
+              accessToken: 'replacement',
+              expiresIn: 900,
+              refreshToken: 'new-token',
+              vaults: [],
+            )
+            ..noticeMessage = 'replacement login';
+          finish.complete();
+          await result;
+          expect(harness.api.accessToken, 'replacement');
+          expect(harness.app.session?.accountId, 'new-user');
+          expect(harness.app.accountLifecycleBusy, isFalse);
+          expect(harness.app.stage, ClientStage.workspace);
+          expect(harness.app.noticeMessage, 'replacement login');
+          expect(harness.secureStore.deletedRefreshTokens, isEmpty);
+        } finally {
+          if (!finish.isCompleted) finish.complete();
+          await harness.dispose();
+        }
+      },
+    );
+  }
 
   test(
     'account deletion clears immutable conflict, device, and SFTP snapshots',
@@ -226,6 +307,11 @@ class _Harness {
 class _MemorySecureStore extends ClientSecureStore {
   final List<String> deletedRefreshTokens = [];
   bool failRefreshTokenDeletion = false;
+  String? value;
+
+  @override
+  Future<String?> readRefreshToken(String baseUrl, String username) async =>
+      value;
 
   @override
   Future<void> deleteRefreshToken(String baseUrl, String username) async {
@@ -245,6 +331,8 @@ class _AccountDeletionApi extends ApiClient {
         }),
       );
 
+  final requestStarted = Completer<void>();
+  Completer<void>? finishRequest;
   String? preloginUsername;
   String? cancelUsername;
   String? cancelTokenAtRequest;
@@ -265,6 +353,8 @@ class _AccountDeletionApi extends ApiClient {
   @override
   Future<Map<String, dynamic>> deleteAccount(Map<String, Object?> body) async {
     deleteBody = Map<String, Object?>.from(body);
+    requestStarted.complete();
+    await finishRequest?.future;
     if (rejectSharedOwnerDeletion) {
       throw const ApiException(
         statusCode: 409,
@@ -287,6 +377,8 @@ class _AccountDeletionApi extends ApiClient {
   }) async {
     cancelUsername = username;
     cancelTokenAtRequest = accessToken;
+    requestStarted.complete();
+    await finishRequest?.future;
     return const {
       'status': 'active',
       'requested_at': null,

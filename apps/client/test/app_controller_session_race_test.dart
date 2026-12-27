@@ -10,6 +10,7 @@ import 'package:aterm_client/storage/secure_store.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium_sumo.dart';
+
 import 'support/l10n_fixture.dart';
 
 void main() {
@@ -56,6 +57,7 @@ void main() {
 
     expect(store.value?.refreshToken, 'new-refresh');
     expect(store.deleteCalls, 1);
+    expect(store.clearedHints, 0);
     expect(
       notifier.sent.where((event) => event.kind == SessionUpdateKind.removed),
       isEmpty,
@@ -65,6 +67,268 @@ void main() {
     notifier.dispose();
     api.close();
     await database.close();
+  });
+
+  test(
+    'a repeated logout cannot submit the same remote request twice',
+    () async {
+      final sodium = await SodiumSumoInit.init();
+      final database = ClientDatabase.forTesting(NativeDatabase.memory());
+      final notifier = _RecordingSessionNotifier();
+      final api = _DelayedLogoutApi();
+      final controller =
+          AppController(
+              sodium: sodium,
+              database: database,
+              secureStore: _MutableSessionStore(
+                _credentials('access', 'refresh', DateTime.now()),
+              ),
+              sessionUpdateNotifierForTesting: notifier,
+              sessionRefreshLockForTesting: _QueuedRefreshLock(),
+            )
+            ..api = api
+            ..session = _auth('access', 'refresh')
+            ..authenticatedUsernameForTesting = 'alice'
+            ..stage = ClientStage.workspace;
+      try {
+        final first = controller.logout();
+        await api.started.future;
+        final again = controller.logout();
+        api.release.complete();
+        await Future.wait([first, again]);
+        expect(api.calls, 1);
+        expect(controller.session, isNull);
+      } finally {
+        if (!api.release.isCompleted) api.release.complete();
+        controller.dispose();
+        notifier.dispose();
+        api.close();
+        await database.close();
+      }
+    },
+  );
+
+  test('an old logout cannot revoke a new login on the same device', () async {
+    final sodium = await SodiumSumoInit.init();
+    final database = ClientDatabase.forTesting(NativeDatabase.memory());
+    final api = _DelayedLogoutApi();
+    final store = _MutableSessionStore(
+      _credentials('old', 'old-refresh', DateTime.now()),
+    );
+    final controller =
+        AppController(
+            sodium: sodium,
+            database: database,
+            secureStore: store,
+            sessionUpdateNotifierForTesting: _RecordingSessionNotifier(),
+            sessionRefreshLockForTesting: _QueuedRefreshLock(),
+          )
+          ..api = api
+          ..session = _auth('old', 'old-refresh')
+          ..authenticatedUsernameForTesting = 'alice'
+          ..stage = ClientStage.workspace;
+    try {
+      final first = controller.logout();
+      await api.started.future;
+      controller.session = _auth('new', 'new-refresh');
+      api.accessToken = 'new';
+      store.value = _credentials('new', 'new-refresh', DateTime.now());
+      api.release.complete();
+      await first;
+      expect(controller.session?.refreshToken, 'new-refresh');
+      expect(api.accessToken, 'new');
+      expect(store.deleteCalls, 0);
+      expect(store.clearedHints, 0);
+      expect(controller.stage, ClientStage.workspace);
+      await controller.logout();
+      expect(api.calls, 2);
+      expect(store.deleteCalls, 1);
+      expect(store.clearedHints, 1);
+      expect(controller.session, isNull);
+    } finally {
+      if (!api.release.isCompleted) api.release.complete();
+      await controller.closeWorkspace();
+    }
+  });
+
+  test(
+    'lock cannot interrupt sign-out while terminal closure is pending',
+    () async {
+      final store = _MutableSessionStore(
+        _credentials('access', 'refresh', DateTime.now()),
+      );
+      final controller =
+          _ClosingTabsController(
+              sodium: await SodiumSumoInit.init(),
+              database: ClientDatabase.forTesting(NativeDatabase.memory()),
+              secureStore: store,
+              sessionRefreshLockForTesting: _QueuedRefreshLock(),
+              sessionUpdateNotifierForTesting: _RecordingSessionNotifier(),
+            )
+            ..api = _NoopLogoutApi()
+            ..session = _auth('access', 'refresh')
+            ..authenticatedUsernameForTesting = 'alice'
+            ..stage = ClientStage.workspace;
+      try {
+        final logout = controller.logout();
+        await controller.closing.future;
+        final lock = controller.lock();
+        await pumpEventQueue();
+        controller.release.complete();
+        await Future.wait([logout, lock]);
+        expect(controller.session, isNull);
+        expect(controller.workspaceLocked, isFalse);
+        expect(store.value, isNull);
+        expect(store.deleteCalls, 1);
+      } finally {
+        if (!controller.release.isCompleted) controller.release.complete();
+        await controller.closeWorkspace();
+      }
+    },
+  );
+
+  test('closing the workspace completes local sign-out before a late server failure', () async {
+    final api = _DelayedLogoutApi();
+    final store = _MutableSessionStore(
+      _credentials('access', 'refresh', DateTime.now()),
+    );
+    final controller =
+        AppController(
+            sodium: await SodiumSumoInit.init(),
+            database: ClientDatabase.forTesting(NativeDatabase.memory()),
+            secureStore: store,
+            sessionRefreshLockForTesting: _QueuedRefreshLock(),
+            sessionUpdateNotifierForTesting: _RecordingSessionNotifier(),
+          )
+          ..api = api
+          ..session = _auth('access', 'refresh')
+          ..authenticatedUsernameForTesting = 'alice'
+          ..stage = ClientStage.workspace;
+    final logout = expectLater(controller.logout(), throwsStateError);
+    await api.started.future;
+    try {
+      await controller.closeWorkspace().timeout(const Duration(seconds: 4));
+      expect(store.value, isNull);
+      expect(store.clearedHints, 1);
+    } finally {
+      api.release.completeError(StateError('remote unavailable'));
+      await logout;
+    }
+    expect(store.deleteCalls, 1);
+  });
+
+  test(
+    'a rejected hydration refresh cannot wait for its own Vault load',
+    () async {
+      final sodium = await SodiumSumoInit.init();
+      final identity = DeviceIdentity.create(sodium);
+      final store = _MutableSessionStore(null);
+      final controller =
+          AppController(
+              sodium: sodium,
+              database: ClientDatabase.forTesting(NativeDatabase.memory()),
+              secureStore: store,
+              sessionUpdateNotifierForTesting: _RecordingSessionNotifier(),
+              sessionRefreshLockForTesting: _QueuedRefreshLock(),
+            )
+            ..api = _RejectedVaultsApi()
+            ..identity = identity
+            ..session = _sessionForDevice(identity.deviceId, 'stale', 'missing')
+            ..authenticatedUsernameForTesting = 'alice'
+            ..stage = ClientStage.workspace;
+      try {
+        final loading = controller.loadVaultsForTesting();
+        await expectLater(
+          loading.timeout(const Duration(seconds: 4)),
+          throwsA(isA<ApiException>()),
+        );
+        await pumpEventQueue();
+        expect(controller.session, isNull);
+        expect(controller.identity, isNull);
+        expect(controller.stage, ClientStage.login);
+      } finally {
+        controller.dispose();
+        await controller.database.close();
+      }
+    },
+  );
+
+  test('a late unlock failure leaves a replacement login on the same device intact', () async {
+    final sodium = await SodiumSumoInit.init();
+    final database = ClientDatabase.forTesting(NativeDatabase.memory());
+    final device = DeviceIdentity.create(sodium);
+    final profile = AccountProfile(
+      accountId: 'account-1',
+      deviceId: device.deviceId,
+      accountKeyEnvelopeVersion: 1,
+      accountKeyEnvelope: const {},
+    );
+    final api =
+        _UnlockRaceApi(
+            profile: profile,
+            kdf: KdfParameters(salt: Uint8List(16)),
+          )
+          ..accessToken = 'old'
+          ..profileGate = Completer<AccountProfile>();
+    final store = _UnlockRaceStore(
+      SessionCredentials(
+        accountId: 'account-1',
+        deviceId: device.deviceId,
+        accessToken: 'old',
+        refreshToken: 'old-refresh',
+        accessExpiresAt: DateTime.now().toUtc().add(
+          const Duration(minutes: 15),
+        ),
+      ),
+      device,
+    );
+    final controller =
+        AppController(
+            sodium: sodium,
+            database: database,
+            secureStore: store,
+            sessionUpdateNotifierForTesting: _RecordingSessionNotifier(),
+            sessionRefreshLockForTesting: _QueuedRefreshLock(),
+          )
+          ..api = api
+          ..session = _sessionForDevice(device.deviceId, 'old', 'old-refresh')
+          ..authenticatedUsernameForTesting = 'alice'
+          ..stage = ClientStage.workspace
+          ..workspaceLocked = true;
+    try {
+      api.refreshResponse.complete(
+        _sessionForDevice(device.deviceId, 'rotated', 'rotated-refresh'),
+      );
+      final result = expectLater(
+        controller.unlockLockedWorkspace(password: 'unused'),
+        throwsStateError,
+      );
+      await api.profileStarted.future;
+      final replacement = DeviceIdentity.fromStorage(
+        sodium,
+        device.toStorageJson(),
+      );
+      controller
+        ..session = _sessionForDevice(
+          device.deviceId,
+          'replacement',
+          'new-refresh',
+        )
+        ..account = profile
+        ..identity = replacement
+        ..workspaceLocked = false
+        ..errorMessage = 'new login';
+      api.profileGate!.completeError(StateError('stale profile'));
+      await result;
+      expect(controller.workspaceLocked, isFalse);
+      expect(controller.identity, same(replacement));
+      expect(controller.session?.accessToken, 'replacement');
+      expect(controller.errorMessage, 'new login');
+      expect(api.devicesBearerTokens, isEmpty);
+    } finally {
+      await controller.closeWorkspace();
+      device.dispose();
+    }
   });
 
   test('a tab retries sync hints after adopting another tab refresh', () async {
@@ -293,6 +557,15 @@ void main() {
       expect(api.refreshTokens, ['old-refresh']);
       expect(controller.session?.accessToken, 'rotated-access');
       expect(controller.workspaceLocked, isFalse);
+      expect(
+        await controller.verifyAccountPasswordLocally('unlock-password'),
+        isTrue,
+      );
+      expect(
+        api.preloginCalls,
+        1,
+        reason: 'the successful unlock cached its own KDF parameters',
+      );
     } finally {
       controller.dispose();
       notifier.dispose();
@@ -588,6 +861,15 @@ class _MutableSessionStore extends ClientSecureStore {
   SessionCredentials? value;
   SessionSnapshotStatus status = SessionSnapshotStatus.ready;
   int deleteCalls = 0;
+  int clearedHints = 0;
+  @override
+  Future<void> clearSessionResumeHint(
+    String baseUrl, {
+    String? accountId,
+    String? deviceId,
+  }) async {
+    clearedHints++;
+  }
 
   @override
   Future<SessionSnapshotRead> readSessionSnapshot(
@@ -826,7 +1108,13 @@ class _UnlockRaceApi extends ApiClient {
   }
 
   @override
-  Future<AccountProfile> accountProfile() async => profile;
+  Future<AccountProfile> accountProfile() async {
+    if (!profileStarted.isCompleted) profileStarted.complete();
+    return profileGate?.future ?? Future.value(profile);
+  }
+
+  final profileStarted = Completer<void>();
+  Completer<AccountProfile>? profileGate;
 
   @override
   Future<List<VaultDescriptor>> vaults() async => const [];
@@ -860,6 +1148,19 @@ class _UnlockRaceStore extends _MutableSessionStore {
       DeviceIdentity.fromStorage(crypto.sodium, identity.toStorageJson());
 }
 
+class _DelayedLogoutApi extends _NoopLogoutApi {
+  final started = Completer<void>();
+  final release = Completer<void>();
+  int calls = 0;
+
+  @override
+  Future<void> logout() async {
+    calls++;
+    if (!started.isCompleted) started.complete();
+    await release.future;
+  }
+}
+
 class _NoopLogoutApi extends ApiClient {
   _NoopLogoutApi() : super(baseUrl: 'https://sync.example.test');
 
@@ -883,4 +1184,32 @@ class _RecordingSessionNotifier implements SessionUpdateNotifier {
 
   @override
   void dispose() => _events.close();
+}
+
+class _ClosingTabsController extends AppController {
+  _ClosingTabsController({
+    required super.sodium,
+    required super.database,
+    required super.secureStore,
+    required super.sessionRefreshLockForTesting,
+    required super.sessionUpdateNotifierForTesting,
+  });
+  final closing = Completer<void>();
+  final release = Completer<void>();
+  @override
+  Future<void> disconnectAllTerminalTabs() async {
+    if (!closing.isCompleted) closing.complete();
+    await release.future;
+    await super.disconnectAllTerminalTabs();
+  }
+}
+
+class _RejectedVaultsApi extends _NoopLogoutApi {
+  @override
+  Future<List<VaultDescriptor>> vaults() async => throw const ApiException(
+    statusCode: 401,
+    code: 'AUTH_REQUIRED',
+    message: 'expired',
+    details: {},
+  );
 }

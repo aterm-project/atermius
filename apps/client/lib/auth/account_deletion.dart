@@ -7,7 +7,8 @@ import '../l10n/l10n.dart';
 /// A single deletion or cancellation. Server acceptance and validity of the
 /// receipt are separate facts. An accepted request always requires sign-out.
 class AccountDeletionRequest {
-  AccountDeletionRequest(this.crypto);
+  AccountDeletionRequest(this.crypto, {this.checkCurrent});
+  final void Function()? checkCurrent;
   final VaultCrypto crypto;
 
   bool _accepted = false;
@@ -22,6 +23,7 @@ class AccountDeletionRequest {
     required String accountId,
     required Future<Map<String, dynamic>> Function(ApiClient)? prelogin,
   }) async {
+    KdfParameters? params;
     Uint8List? verifier;
     try {
       final responseData = prelogin == null
@@ -30,10 +32,12 @@ class AccountDeletionRequest {
       if (responseData['account_id'] != accountId) {
         throw FormatException(currentL10n.thisAccountNameDoesntMatchThe);
       }
-      final params = KdfParameters.fromJson(
+      checkCurrent?.call();
+      params = KdfParameters.fromJson(
         Map<String, dynamic>.from(responseData['kdf'] as Map),
       );
       verifier = await crypto.deriveLoginVerifier(password, params);
+      checkCurrent?.call();
       final response = await client.deleteAccount({
         'login_verifier': encodeBase64Url(verifier),
       });
@@ -49,6 +53,7 @@ class AccountDeletionRequest {
       return lifecycle;
     } finally {
       verifier?.fillRange(0, verifier.length, 0);
+      params?.salt.fillRange(0, params.salt.length, 0);
     }
   }
 
@@ -57,13 +62,16 @@ class AccountDeletionRequest {
     required String normalizedUsername,
     required String password,
   }) async {
+    KdfParameters? params;
     Uint8List? verifier;
     try {
       final prelogin = await client.prelogin(normalizedUsername);
-      final params = KdfParameters.fromJson(
+      checkCurrent?.call();
+      params = KdfParameters.fromJson(
         Map<String, dynamic>.from(prelogin['kdf'] as Map),
       );
       verifier = await crypto.deriveLoginVerifier(password, params);
+      checkCurrent?.call();
       final response = await client.cancelAccountDeletion(
         username: normalizedUsername,
         body: {'login_verifier': encodeBase64Url(verifier)},
@@ -78,6 +86,7 @@ class AccountDeletionRequest {
       return lifecycle;
     } finally {
       verifier?.fillRange(0, verifier.length, 0);
+      params?.salt.fillRange(0, params.salt.length, 0);
     }
   }
 

@@ -28,6 +28,7 @@ on:
       - apps/client/test/remote_access/**
       - apps/client/test/remote_*.dart
       - apps/client/test/terminal_*.dart
+      - apps/client/test/shell_history_vault_sync_controller_test.dart
       - apps/client/test/sync_*.dart
       - apps/client/test/auto_sync_test.dart
       - apps/client/test/session_*.dart
@@ -74,6 +75,7 @@ on:
       - apps/client/test/remote_access/**
       - apps/client/test/remote_*.dart
       - apps/client/test/terminal_*.dart
+      - apps/client/test/shell_history_vault_sync_controller_test.dart
       - apps/client/test/sync_*.dart
       - apps/client/test/auto_sync_test.dart
       - apps/client/test/session_*.dart

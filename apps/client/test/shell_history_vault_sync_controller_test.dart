@@ -99,6 +99,33 @@ void main() {
     },
   );
 
+  for (final signOut in [true, false]) {
+    test(
+      'an accepted history opt-out finishes before retiring its keys (signOut=$signOut)',
+      () async {
+        final fixture = await _fixture(sodium);
+        try {
+          await fixture.localHistory.record(
+            hostId: _hostId,
+            command: _event('pending-command'),
+          );
+          await fixture.app.setShellHistorySyncEnabled(true);
+          expect(await fixture.database.countPending(_vaultId), 1);
+          final disabling = fixture.app.setShellHistorySyncEnabled(false);
+          await Future.wait([
+            disabling,
+            signOut ? fixture.app.logout() : fixture.app.lock(),
+          ]);
+          expect(fixture.app.workspaceLocked, !signOut);
+          expect(await fixture.database.countPending(_vaultId), 0);
+          expect(fixture.app.shellHistorySyncEnabled, isFalse);
+        } finally {
+          await fixture.dispose();
+        }
+      },
+    );
+  }
+
   test(
     'turning sync off removes queued history but retains sent and committed rows',
     () async {
@@ -352,6 +379,9 @@ class _TestApi extends ApiClient {
     : super(baseUrl: 'https://history-sync.example.test/tenant');
 
   final DeviceIdentity identity;
+
+  @override
+  Future<void> logout() async {}
 
   Map<String, dynamic> get _device => {
     'device_id': identity.deviceId,
