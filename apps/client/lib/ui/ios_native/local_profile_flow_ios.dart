@@ -370,11 +370,11 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
     );
   }
 
-  bool _hasSharedTerminalKeybar(_LocalTerminalSession? session) {
+  bool _hasSharedTerminalKeybar(LocalTerminalSession? session) {
     final view = session?.viewKey.currentState;
     return _selectedTabId != 'hosts' &&
         session != null &&
-        !session._closed &&
+        !session.isClosed &&
         session.connection != null &&
         !session.isTelnet &&
         session.console == null &&
@@ -386,7 +386,7 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
   Widget _iosPushStack(
     BuildContext context, {
     required List<WorkspaceAction> homeActions,
-    required _LocalTerminalSession? activeSession,
+    required LocalTerminalSession? activeSession,
     required double workspaceHeight,
     required Widget home,
     required Widget terminalChild,
@@ -468,7 +468,7 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
   Widget _iosDetailLayer(
     BuildContext context, {
     required List<WorkspaceAction> homeActions,
-    required _LocalTerminalSession? activeSession,
+    required LocalTerminalSession? activeSession,
     required double workspaceHeight,
     required TerminalTheme terminalPalette,
     required bool isFileTab,

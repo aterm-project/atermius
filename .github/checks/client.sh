@@ -6,6 +6,25 @@ cd "$(dirname "$0")/../../apps/client"
 
 unset RA_WRITE_VECTORS
 tests=(
+  test/workspace_dependencies_test.dart
+  test/auth_full_account_recovery_test.dart
+  test/auth_session_refresh_service_test.dart
+  test/cloud_workspace_components_test.dart
+  test/local_profile_components_test.dart
+  test/host_editor_merge_test.dart
+  test/server_group_credential_controller_test.dart
+  test/mobile_push_lifecycle_test.dart
+  test/instance_admin_jobs_test.dart
+  test/instance_admin_restore_stage_test.dart
+  test/instance_admin_backup_schedule_test.dart
+  test/instance_admin_sync_policy_test.dart
+  test/account_mfa_controller_test.dart
+  test/account_password_change_controller_test.dart
+  test/account_recovery_full_flow_test.dart
+  test/session_refresh_coordinator_test.dart
+  test/locked_workspace_controller_test.dart
+  test/sync_coordinators_test.dart
+  test/remote_access/attach/session_lifecycle_test.dart
   test/remote_access/attach/app_controller_attach_test.dart
   test/remote_access/attach/attach_link_test.dart
   test/remote_access/attach/desktop_attach_test.dart

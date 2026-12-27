@@ -1,3 +1,14 @@
+import 'local_profile/credential_editor_dialog.dart';
+import 'local_profile/group_editor_dialog.dart';
+import 'local_profile/group_list.dart';
+import 'local_profile/known_hosts_dialog.dart';
+import 'local_profile/password_dialogs.dart';
+import 'local_profile/record_page.dart';
+import 'local_profile/snippet_editor_dialog.dart';
+import 'local_profile/snippet_list.dart';
+import 'local_profile/ssh_terminal_view.dart';
+import 'local_profile/terminal_session.dart';
+import 'local_profile/terminal_settings.dart';
 import 'workspace_chrome_surface.dart';
 import '../domain/host_sort.dart';
 import 'app_notice.dart';
@@ -7,7 +18,6 @@ import 'terminal_font_zoom.dart';
 import 'app_menu.dart';
 import '../platform/file_window_tracking.dart';
 import '../platform/window_geometry.dart';
-import '../platform/window_tab_merge.dart';
 import '../platform/window_tab_transfer.dart';
 import '../platform/fullscreen.dart';
 import '../desktop/window/desktop_window.dart';
@@ -17,8 +27,6 @@ import 'app_density.dart';
 import 'app_motion.dart';
 import 'window_combinations.dart';
 import '../terminal/keyword_highlighter.dart';
-import '../terminal/local_shell_history.dart';
-import '../terminal/terminal_tools.dart';
 import 'terminal_tools_sidebar.dart';
 import '../mcp/mcp_prompts.dart';
 import '../mcp/mcp_service.dart';
@@ -36,8 +44,6 @@ import '../console/local_console.dart';
 import '../console/local_shell_l10n.dart';
 import 'local_shell_menu.dart';
 import 'home_add_sharing_row.dart';
-import '../telnet/telnet_errors.dart';
-import '../telnet/telnet_session.dart';
 import '../telnet/telnet_transport.dart';
 import '../telnet/telnet_ui.dart';
 import '../desktop/desktop_session.dart';
@@ -62,11 +68,10 @@ import 'tab_throw.dart';
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:uuid/uuid.dart';
@@ -94,12 +99,6 @@ import '../ssh/ssh_keepalive_policy.dart';
 import '../ssh/ssh_service.dart';
 import '../ssh/host_operating_system_probe.dart';
 import '../ssh/host_operating_system_persistence.dart';
-import '../terminal/terminal_search.dart';
-import '../terminal/mirrored_terminal.dart';
-import '../terminal/terminal_output_coalescer.dart';
-import '../terminal/terminal_session_reset.dart';
-import '../terminal/terminal_scrollback.dart';
-import '../terminal/terminal_scrollback_tiers.dart';
 import '../terminal/session_log.dart';
 import '../terminal/session_recovery.dart';
 import '../terminal/connect_progress.dart';
@@ -144,7 +143,6 @@ import 'terminal_scrollback_setting.dart';
 import 'tab_duplicate_setting.dart';
 import '../desktop/rdp_acceleration.dart';
 import 'rdp_acceleration_setting.dart';
-import 'terminal_shortcut_editor.dart';
 import 'terminal_keybar.dart';
 import '../cloud/icloud_sync.dart';
 import '../storage/workspace_mode.dart';
@@ -159,7 +157,6 @@ import 'app_animations.dart';
 import 'app_theme_mode.dart';
 import 'wallpaper.dart';
 import 'wallpaper_settings.dart';
-import 'ios_native/ios_host_key_review.dart';
 import 'ios_native/ios_hosts_tab.dart';
 import 'ios_native/ios_native.dart';
 import 'ios_native/ios_snippets_tab.dart';
@@ -193,9 +190,6 @@ enum _LocalWorkspace {
   forwarding,
 }
 
-/// Only display metadata is retained by the unlocked local Snippet list. The
-/// script body and structured parameter values are fetched again when edited.
-
 /// Test seam mirroring [AppController.localConsoleOpenerForTesting] for the
 /// local Profile workspace (fake PTY / serial console).
 @visibleForTesting
@@ -205,24 +199,6 @@ LocalConsole Function({
   int baudRate,
 })?
 localProfileConsoleOpenerForTesting;
-
-class _LocalSnippetSummary {
-  const _LocalSnippetSummary({
-    required this.id,
-    required this.title,
-    required this.shell,
-    required this.executionMode,
-    required this.tags,
-    required this.revisionId,
-  });
-
-  final String id;
-  final String title;
-  final String shell;
-  final SnippetExecutionMode executionMode;
-  final List<String> tags;
-  final String revisionId;
-}
 
 /// Standalone entry flow for local-only profiles and encrypted records.
 ///
@@ -349,7 +325,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
                     : session.progress.phase == ConnectPhase.failed
                     ? 'failed'
                     : 'disconnected'),
-            isAlive: () => !session._closed && _sessions.contains(session),
+            isAlive: () => !session.isClosed && _sessions.contains(session),
             terminal: session.desktop == null ? session.terminal : null,
             connection: session.connection,
             desktop: session.desktop,
@@ -386,11 +362,12 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         )
         .toList(),
     connect: (host) async {
-      if (_busy)
+      if (_busy) {
         throw const McpToolException(
           'workspace_busy',
           'The workspace is busy.',
         );
+      }
       await _connectLocalHost(host, userStarted: false);
     },
     openConsole: _openConsole,
@@ -419,7 +396,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   String? _credentialListError;
   List<LocalGroupRecord> _groups = const [];
   String? _groupListError;
-  List<_LocalSnippetSummary> _snippets = const [];
+  List<LocalSnippetSummary> _snippets = const [];
   String? _snippetListError;
   LocalPreferenceRecord? _defaultSectionPreference;
   _LocalWorkspace _defaultSectionChoice = _LocalWorkspace.hosts;
@@ -442,7 +419,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     final profile = _activeProfile;
     return profile == null ? null : _sessionLogBooks[profile];
   }
-  final List<_LocalTerminalSession> _sessions = [];
+  final List<LocalTerminalSession> _sessions = [];
   final _portForwardChanges = SshPortForwardChangeRelay();
 
   /// Home "SSH Forwarding" page state that survives leaving the page (pending
@@ -493,7 +470,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   final _detached = <String>{};
   VoidCallback? _unregisterWindowOwner, _unregisterOwnerCloser;
   bool _disposing = false;
-  List<_LocalTerminalSession> get _visibleSessions =>
+  List<LocalTerminalSession> get _visibleSessions =>
       _sessions.where((s) => !_detached.contains(s.id)).toList();
 
   bool _hostGrid = true;
@@ -528,8 +505,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         !expected.matchesScope(
           FilesWindowWorkspace.local,
           profile.record.profileId,
-        ))
+        )) {
       return null;
+    }
     final file =
         _files.find(_selectedTabId) ??
         _files.entries
@@ -576,7 +554,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       () async {
         await TrackedFilesWindows.instance.releaseOwner(_windowOwner);
         _operationGeneration++;
-        for (final session in List<_LocalTerminalSession>.of(
+        for (final session in List<LocalTerminalSession>.of(
           _visibleSessions,
         )) {
           await _closeTerminalSession(session.id);
@@ -644,9 +622,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   /// 前台切回或休眠唤醒时对所有本地在线 SSH 会话并行探活，快速发现半开僵尸链路。
   Future<void> _probeLocalSshSessions() async {
     final probes = <Future<void>>[];
-    for (final session in List<_LocalTerminalSession>.of(_sessions)) {
+    for (final session in List<LocalTerminalSession>.of(_sessions)) {
       final connection = session.connection;
-      if (connection == null || !session.connected.value || session._closed) {
+      if (connection == null || !session.connected.value || session.isClosed) {
         continue;
       }
       probes.add(
@@ -1135,7 +1113,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         _credentialListError = credentialListError;
         _groups = groups;
         _groupListError = groupListError;
-        _snippets = _snippetSummaries(snippets);
+        _snippets = localSnippetSummaries(snippets);
         _snippetListError = snippetListError;
         _defaultSectionPreference = defaultSectionPreference;
         _defaultSectionChoice = defaultSection;
@@ -1289,7 +1267,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       final changed = await showAppDialog<bool>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => _LocalProfilePasswordDialog(
+        builder: (_) => LocalProfilePasswordDialog(
           deviceManaged: deviceManaged,
           onSave: (current, replacement) async {
             if (!_isCurrentOperation(generation) || _storageRecoveryRequired) {
@@ -1444,7 +1422,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       : showAppDialog<String>(
           context: context,
           builder: (_) =>
-              _LocalArchivePasswordDialog(confirm: confirm, creating: creating),
+              LocalArchivePasswordDialog(confirm: confirm, creating: creating),
         );
 
   Future<void> _exportLocalArchive() async {
@@ -1847,13 +1825,13 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
 
   /// Live SSH sessions of [host] in this window. Forwards run on exactly one
   /// connection, so Home can only start them when that choice is unambiguous.
-  _LocalTerminalSession? _uniqueLiveSessionFor(HostRecord host) {
+  LocalTerminalSession? _uniqueLiveSessionFor(HostRecord host) {
     final live = _sessions
         .where(
           (session) =>
               session.host.id == host.id &&
               session.connection != null &&
-              !session._closed,
+              !session.isClosed,
         )
         .toList(growable: false);
     return live.length == 1 ? live.single : null;
@@ -1864,7 +1842,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   /// encrypted local Host record; no other store holds forwarding data.
   Future<void> _openPortForwarding(
     HostRecord host, {
-    _LocalTerminalSession? session,
+    LocalTerminalSession? session,
   }) async {
     final repository = _repository;
     final profileId = _activeProfile?.record.profileId;
@@ -1899,7 +1877,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
           _saveHostPortForwardProfiles(repository, hostId, profiles, inScope),
       manager: () {
         final live = session;
-        if (live == null || live._closed || !inScope()) return null;
+        if (live == null || live.isClosed || !inScope()) return null;
         return live.connection?.portForwards;
       },
       canEdit: inScope,
@@ -2005,7 +1983,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
           final perHost = <String, int>{};
           return [
             for (final session in _sessions)
-              if (!session._closed &&
+              if (!session.isClosed &&
                   session.connection != null &&
                   session.host.protocol == HostProtocol.ssh)
                 SshForwardingSessionInfo(
@@ -2049,14 +2027,14 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         connect: (host) async {
           final ssh = host.tryForProtocol(HostProtocol.ssh);
           if (kIsWeb || _storageRecoveryRequired || ssh == null) return null;
-          _LocalTerminalSession? opened;
+          LocalTerminalSession? opened;
           await _connectLocalHost(
             ssh,
             onSessionOpened: (session) => opened = session,
           );
           final session = opened;
           return session != null &&
-                  !session._closed &&
+                  !session.isClosed &&
                   session.connection != null &&
                   session.connected.value &&
                   _sessions.contains(session)
@@ -2138,7 +2116,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
 
   /// [select] false only adds the tab to the tab bar (a background
   /// Duplicate tab); the selected tab or page stays in front.
-  void _addDeviceSession(_LocalTerminalSession session, {bool select = true}) {
+  void _addDeviceSession(LocalTerminalSession session, {bool select = true}) {
     _installLocalRecovery(session);
     session.connected.addListener(_onSessionChanged);
     // The tab bar and status bar name a tab that is still connecting.
@@ -2162,14 +2140,14 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   /// Completes once the attempt [session] is making has an outcome: true when
   /// the session is connected, false when the attempt failed or was stopped,
   /// or the tab was closed.
-  Future<bool> _localSessionConnected(_LocalTerminalSession session) async {
-    if (session._closed) return false;
+  Future<bool> _localSessionConnected(LocalTerminalSession session) async {
+    if (session.isClosed) return false;
     final outcome = Completer<bool>();
     void check() {
       if (outcome.isCompleted) return;
       if (!mounted ||
           _disposing ||
-          session._closed ||
+          session.isClosed ||
           !_sessions.contains(session)) {
         outcome.complete(false);
       } else if (session.connected.value ||
@@ -2192,7 +2170,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     }
   }
 
-  void _installLocalRecovery(_LocalTerminalSession session) {
+  void _installLocalRecovery(LocalTerminalSession session) {
     // A moved tab's session is another window's: nothing here reconnects it.
     if (session.recovery != null || session.console != null ||
         session.isConsoleTab || session.isMoved) {
@@ -2204,7 +2182,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     // uses, is not reconnected.
     bool current() => mounted && !_disposing &&
         identical(_activeProfile, profile) && identical(_repository, repository) &&
-        _sessions.contains(session) && !session._closed &&
+        _sessions.contains(session) && !session.isClosed &&
         (!saved || _savedView(session.host) != null);
     session.recovery = SessionRecovery(
       automatic: session.host.protocol.isTerminal,
@@ -2235,9 +2213,11 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         await _connectLocalHost(host, reuseSession: session,
           shouldContinue: attemptCurrent,
         );
-        if (current()) session.recovery?.update(connected: session.connected.value,
+        if (current()) {
+          session.recovery?.update(connected: session.connected.value,
           connecting: session.telnetState == 'connecting',
           );
+        }
       },
     );
   }
@@ -2248,7 +2228,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     String? serialPort,
     int baudRate = 115200,
     LocalShellLaunch? shell,
-    _LocalTerminalSession? reuseSession,
+    LocalTerminalSession? reuseSession,
     bool select = true,
   }) async {
     final opener = localProfileConsoleOpenerForTesting;
@@ -2296,7 +2276,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         final attempt = reuseSession.progress.begin(
           ConnectStage.startingSession,
         );
-        if (reuseSession._closed || !_sessions.contains(reuseSession)) {
+        if (reuseSession.isClosed || !_sessions.contains(reuseSession)) {
           unawaited(console.close().catchError((Object _) {}));
           return null;
         }
@@ -2305,7 +2285,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         setState(() {});
         return reuseSession.id;
       }
-      final session = _LocalTerminalSession.console(
+      final session = LocalTerminalSession.console(
         console,
         title: serialPort == null
             ? localShellTabTitle(context.l10n, launch!)
@@ -2358,7 +2338,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   /// A console that could not start still gets (or keeps) its tab, showing
   /// the reason with retry and close.
   void _reportConsoleFailure(
-    _LocalTerminalSession? reuseSession,
+    LocalTerminalSession? reuseSession,
     LocalShellLaunch? launch,
     String? serialPort,
     int baudRate,
@@ -2368,7 +2348,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     if (!mounted || _disposing) return;
     final session =
         reuseSession ??
-        _LocalTerminalSession.failedConsole(
+        LocalTerminalSession.failedConsole(
           title: serialPort == null
               ? localShellTabTitle(context.l10n, launch!)
               : '$serialPort · $baudRate',
@@ -2376,7 +2356,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
           baudRate: serialPort == null ? null : baudRate,
           shell: launch,
         );
-    if (session._closed) return;
+    if (session.isClosed) return;
     session.progress.fail(
       session.progress.begin(ConnectStage.startingSession),
       message,
@@ -2388,43 +2368,32 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     }
   }
 
-  bool _localSessionScopeCurrent(_LocalTerminalSession session) =>
+  bool _localSessionScopeCurrent(LocalTerminalSession session) =>
       mounted &&
       !_disposing &&
       !_storageRecoveryRequired &&
       _activeProfile != null &&
       _sessions.contains(session) &&
-      !session._closed &&
+      !session.isClosed &&
       (session.isConsoleTab || session.recovery?.available == true);
 
-  bool _canRetryLocalSession(_LocalTerminalSession session) =>
+  bool _canRetryLocalSession(LocalTerminalSession session) =>
       session.progress.isVisible &&
       !session.progress.isLoading &&
       _localSessionScopeCurrent(session);
 
   /// "Stop loading": cancels the attempt's sockets/engine; a late result is
   /// closed by the attempt fences and never attached.
-  Future<void> _stopLocalConnect(_LocalTerminalSession session) async {
-    if (!_sessions.contains(session) || session._closed) return;
-    if (!session.progress.cancel()) return;
-    session.recovery?.blockAutomatic();
-    session.connectionGeneration++;
-    final ssh = session.sshCancellation;
-    session.sshCancellation = null;
-    session._telnetCancellation?.cancel();
-    session._telnetCancellation = null;
-    if (session.isTelnet) session.telnetState = 'disconnected';
-    session.telnetError = null;
-    session.connected.value = false;
-    session.recovery?.update(connected: false);
+  Future<void> _stopLocalConnect(LocalTerminalSession session) async {
+    if (!_sessions.contains(session) || session.isClosed) return;
+    final stopping = session.stopConnecting();
     if (mounted) setState(() {});
-    await ssh?.cancel();
-    await session.desktop?.close();
+    await stopping;
   }
 
   /// "Retry": a new attempt in the same tab with the Host and credential that
   /// are current in this profile now.
-  Future<void> _retryLocalSession(_LocalTerminalSession session) async {
+  Future<void> _retryLocalSession(LocalTerminalSession session) async {
     if (!_canRetryLocalSession(session) || session.isMoved) return;
     if (_activeProfile != null && !session.isConsoleTab) {
       HostSortController.instance.requested(
@@ -2464,7 +2433,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   /// Hosts that are no longer saved. With [retry], a tab still on its
   /// initial-connection surface connects again with the edited Host.
   VoidCallback? _localSessionEditAction(
-    _LocalTerminalSession session, {
+    LocalTerminalSession session, {
     bool retry = false,
   }) {
     if (session.isConsoleTab ||
@@ -2491,7 +2460,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
 
   /// Failed/stopped SSH tab: choose a jump host for this tab only and retry.
   Future<void> _pickLocalTemporaryJumpHost(
-    _LocalTerminalSession session,
+    LocalTerminalSession session,
   ) async {
     final choice = await showTemporaryJumpHostPicker(
       context,
@@ -2535,7 +2504,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   }
 
   Widget _withLocalConnectProgress(
-    _LocalTerminalSession session,
+    LocalTerminalSession session,
     Widget child,
   ) => ConnectProgressView(
     key: ValueKey('connect_progress_${session.id}'),
@@ -2563,7 +2532,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     onClose: () => _closeTerminalTab(session.id),
     questionBuilder: (context, request, answer) =>
         request is LocalKnownHostApprovalRequest
-        ? _localHostKeyReview(context, request, answer)
+        ? buildLocalHostKeyReview(context, request, answer)
         : const SizedBox.shrink(),
     child: child,
   );
@@ -2571,7 +2540,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   /// Independent copy of a Console session: serial stays serial (same port and
   /// baud), a shell keeps its kind and current/launch working directory.
   Future<String?> _duplicateConsole(
-    _LocalTerminalSession source, {
+    LocalTerminalSession source, {
     bool select = true,
   }) async {
     final serialPort = source.consoleSerialPort;
@@ -2601,14 +2570,16 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   void _cancelHostSearch() {
     final dismiss = _dismissHostSearch;
     _dismissHostSearch = null;
-    if (dismiss != null)
+    if (dismiss != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => dismiss());
+    }
   }
 
   Future<void> _openHostSearch() async {
     final profile = _activeProfile;
-    if (profile == null || _hostSearchOpen || _busy || _quickConnectBusy)
+    if (profile == null || _hostSearchOpen || _busy || _quickConnectBusy) {
       return;
+    }
     _hostSearchOpen = true;
     try {
       final result = await showHostSearchPalette(
@@ -2619,8 +2590,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         isCurrent: () => mounted && identical(profile, _activeProfile),
         onDismissChanged: (dismiss) => _dismissHostSearch = dismiss,
       );
-      if (!mounted || !identical(profile, _activeProfile) || result == null)
+      if (!mounted || !identical(profile, _activeProfile) || result == null) {
         return;
+      }
       if (result.command case final command?) {
         await _quickConnect(command);
       } else {
@@ -2664,8 +2636,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     if (matches.isNotEmpty) {
       final host = await chooseQuickConnectHost(context, matches);
       // Quick connect is busy only until the tab opens, not while it connects.
-      if (host != null && mounted && identical(matchingProfile, _activeProfile))
+      if (host != null && mounted && identical(matchingProfile, _activeProfile)) {
         unawaited(_connectLocalHost(host));
+      }
       return;
     }
     final repository = _repository, profile = _activeProfile;
@@ -2708,9 +2681,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   Future<void> _connectLocalHost(
     HostRecord host, {
     bool Function()? shouldContinue,
-    void Function(_LocalTerminalSession session)? onSessionOpened,
-    void Function(_LocalTerminalSession session)? onTabCreated,
-    _LocalTerminalSession? reuseSession,
+    void Function(LocalTerminalSession session)? onSessionOpened,
+    void Function(LocalTerminalSession session)? onTabCreated,
+    LocalTerminalSession? reuseSession,
     bool userStarted = true,
     bool select = true,
   }) async {
@@ -2730,7 +2703,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     }
     if (host.protocol == HostProtocol.telnet) {
       if (_activeProfile == null || (_busy && reuseSession == null) ||
-          shouldContinue?.call() == false) return;
+          shouldContinue?.call() == false) {
+        return;
+      }
       final issue = host.validate();
       if (issue != null) {
         _showMessage(issue);
@@ -2738,19 +2713,10 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       }
       // Plaintext, interactive login: no credential is resolved or sent.
       if (reuseSession != null) {
-        reuseSession.host = host;
-        reuseSession.telnetState = 'connecting';
-        reuseSession.telnetError = null;
-        reuseSession._resetOutputCoalescer(flushPending: false);
-        final cancellation = TelnetConnectCancellation();
-        reuseSession._telnetCancellation = cancellation;
-        if (reuseSession.progress.isVisible) {
-          reuseSession.progress.begin(ConnectStage.connecting);
-        }
-        await reuseSession._connectTelnet(localTelnetConnector, cancellation);
+        await reuseSession.retryTelnet(host, localTelnetConnector);
         return;
       }
-      final tab = _LocalTerminalSession.telnet(
+      final tab = LocalTerminalSession.telnet(
         host,
         connector: localTelnetConnector,
         log: _sessionLogs?.begin(host: host, viaJump: false),
@@ -2778,7 +2744,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       final repository = _repository;
       final profile = _activeProfile;
       if (repository == null) return;
-      late final _LocalTerminalSession tab;
+      late final LocalTerminalSession tab;
       bool current() =>
           mounted &&
           !_disposing &&
@@ -2804,7 +2770,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
           bool active() =>
               current() &&
               !cancellation.isCancelled &&
-              !tab._closed &&
+              !tab.isClosed &&
               !_storageRecoveryRequired;
           if (!active()) throw const SshConnectCancelledException();
           final ssh =
@@ -2891,11 +2857,11 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         tab.host = host;
         tab.attachDesktop(desktop);
       } else {
-        tab = _LocalTerminalSession.desktop(host, desktop);
+        tab = LocalTerminalSession.desktop(host, desktop);
       }
       final attempt = tab.progress.begin(ConnectStage.connecting);
       desktop.addListener(() {
-        if (tab._closed ||
+        if (tab.isClosed ||
             !identical(tab.desktop, desktop) ||
             !tab.progress.isCurrent(attempt)) {
           return;
@@ -2958,7 +2924,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     // review and authentication, so the user sees the real stage and can stop
     // or close it. A recovery reconnect of a once-connected tab keeps its own
     // overlay and is not tracked here.
-    final session = reuseSession ?? _LocalTerminalSession.pending(host);
+    final session = reuseSession ?? LocalTerminalSession.pending(host);
     final attempt = reuseSession == null || session.progress.isVisible
         ? session.progress.begin()
         : null;
@@ -2977,7 +2943,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         identical(_activeProfile, profile) &&
         identical(_repository, repository) &&
         _sessions.contains(session) &&
-        !session._closed &&
+        !session.isClosed &&
         !cancellation.isCancelled &&
         (attempt == null || session.progress.isCurrent(attempt)) &&
         shouldContinue?.call() != false;
@@ -3128,7 +3094,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   }
 
   Future<void> _observeHostOperatingSystem(
-    _LocalTerminalSession session,
+    LocalTerminalSession session,
     LocalHostRepository repository,
     UnlockedLocalProfile? profile,
   ) async {
@@ -3175,7 +3141,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     LocalKnownHostApprovalRequest request, {
     required bool Function() isCurrent,
     required LocalHostRepository repository,
-    _LocalTerminalSession? session,
+    LocalTerminalSession? session,
     Future<void>? stored,
   }) async {
     final earlier = _hostKeyReviews;
@@ -3246,69 +3212,13 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       await showAppDialog<bool>(
         context: context,
         barrierDismissible: false,
-        builder: (dialogContext) => _localHostKeyReview(
+        builder: (dialogContext) => buildLocalHostKeyReview(
           context,
           request,
           (approved) => Navigator.pop(dialogContext, approved),
         ),
       ) ??
       false;
-
-  /// The SSH host key review, shown in the pane of the tab that asks
-  /// ([ConnectProgressView.questionBuilder]) or, for a tab in another window,
-  /// as a dialog ([_confirmLocalHostKey]).
-  Widget _localHostKeyReview(
-    BuildContext context,
-    LocalKnownHostApprovalRequest request,
-    ValueChanged<bool> answer,
-  ) {
-    final l10n = context.l10n;
-    final title = request.previouslyRevoked
-        ? l10n.thisHostKeyWasRevokedBefore
-        : l10n.firstConnectionUnknownSshHostKey;
-    final message = [
-      l10n.targetHostPortAlgorithmAlgorithmFingerprint(
-        request.host,
-        request.port,
-        request.algorithm,
-        request.fingerprint,
-        request.previouslyRevoked
-            ? l10n.thisKeyWasRevokedBeforeOnly
-            : l10n.verifyThisFingerprintOverATrusted,
-      ),
-      if (request.legacyAlgorithms.isNotEmpty)
-        l10n.sshLegacyAlgorithmsNegotiated(request.legacyAlgorithms.join(', ')),
-    ].join('\n\n');
-    if (isIosPhone(context)) {
-      return IosHostKeyReview(
-        title: title,
-        message: message,
-        rejectLabel: l10n.reject,
-        approveLabel: l10n.verifyAndTrustThisKey,
-        destructive: request.previouslyRevoked,
-        rejectKey: const ValueKey('local_ssh_host_key_reject'),
-        approveKey: const ValueKey('local_ssh_host_key_approve'),
-        onAnswer: answer,
-      );
-    }
-    return AlertDialog(
-      title: Text(title),
-      scrollable: true,
-      content: SelectableText(message),
-      actions: [
-        TextButton(
-          key: const ValueKey('local_ssh_host_key_reject'),
-          onPressed: () => answer(false),
-          child: Text(l10n.reject),
-        ),
-        FilledButton(
-          key: const ValueKey('local_ssh_host_key_approve'),
-          onPressed: () => answer(true),
-          child: Text(l10n.verifyAndTrustThisKey),
-        ),
-      ],
-    );
-  }
 
   Future<void> _manageLocalKnownHosts() async {
     if (isIosPhone(context)) return _manageLocalKnownHostsIos();
@@ -3317,215 +3227,29 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     final generation = _beginOperation();
     if (generation < 0) return;
     try {
-      var records = await repository.listKnownHosts();
-      var candidates = await repository.listImportedKnownHostCandidates();
-      if (!_isCurrentOperation(generation)) return;
-      if (!mounted) return;
-      var dialogError = '';
+      Future<LocalKnownHosts> load() async => (
+        records: await repository.listKnownHosts(),
+        candidates: await repository.listImportedKnownHostCandidates(),
+      );
+
+      final initial = await load();
+      if (!_isCurrentOperation(generation) || !mounted) return;
       await showAppDialog<void>(
         context: context,
-        builder: (dialogContext) => StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: Text(context.l10n.localvaultHostKeyTrust),
-            content: SizedBox(
-              width: appDialogWidth(context, 560),
-              height: 360,
-              child: Column(
-                children: [
-                  if (dialogError.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(
-                        dialogError,
-                        style: TextStyle(color: context.palette.red),
-                      ),
-                    ),
-                  Expanded(
-                    child: records.isEmpty && candidates.isEmpty
-                        ? Center(
-                            child: Text(context.l10n.thisLocalvaultHasNoSshHost,
-                            ),
-                          )
-                        : ListView.separated(
-                            itemCount: candidates.length + records.length,
-                            separatorBuilder: (_, _) =>
-                                const Divider(height: 1),
-                            itemBuilder: (context, index) {
-                              if (index < candidates.length) {
-                                final candidate = candidates[index];
-                                final record = candidate.record;
-                                return ListTile(
-                                  key: ValueKey(
-                                    'local-known-host-import-${record.id}',
-                                  ),
-                                  leading: const Icon(
-                                    Icons.rate_review_outlined,
-                                  ),
-                                  title: Text(
-                                    context.l10n.hostPortPendingReview(record.host, record.port,
-                                    ),
-                                  ),
-                                  subtitle: SelectableText(
-                                    context.l10n.algorithmFingerprintOriginallyApprovedInArchive(record.algorithm, record.fingerprint, record.approvedAt.toLocal(),
-                                        ),
-                                  ),
-                                  trailing: TextButton(
-                                    key: ValueKey(
-                                      'local-known-host-review-${record.id}',
-                                    ),
-                                    onPressed: () async {
-                                      final confirmed = await showAppDialog<bool>(
-                                        context: context,
-                                        builder: (confirmContext) => AlertDialog(
-                                          title: Text(context.l10n.reviewSshHostKeysFromThe,
-                                          ),
-                                          content: SelectableText(
-                                            context.l10n.onlyContinueAfterVerifyingTheFingerprint(record.host, record.port, record.algorithm, record.fingerprint,
-                                                ),
-                                          ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () => Navigator.pop(
-                                                confirmContext,
-                                                false,
-                                              ),
-                                              child: Text(context.l10n.cancel),
-                                            ),
-                                            FilledButton(
-                                              key: ValueKey(
-                                                'local-known-host-confirm-${record.id}',
-                                              ),
-                                              onPressed: () => Navigator.pop(
-                                                confirmContext,
-                                                true,
-                                              ),
-                                              child: Text(context.l10n.confirmTrustingThisKey,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                      if (confirmed != true) return;
-                                      try {
-                                        await repository
-                                            .approveImportedKnownHost(
-                                              candidateId: record.id,
-                                              explicitlyConfirmed: true,
-                                            );
-                                        final updatedRecords = await repository
-                                            .listKnownHosts();
-                                        final updatedCandidates = await repository
-                                            .listImportedKnownHostCandidates();
-                                        if (dialogContext.mounted) {
-                                          setDialogState(() {
-                                            records = updatedRecords;
-                                            candidates = updatedCandidates;
-                                            dialogError = '';
-                                          });
-                                        }
-                                      } on Object {
-                                        if (dialogContext.mounted) {
-                                          setDialogState(() {
-                                            dialogError = context.l10n.trustReviewFailedTheExistingSsh;
-                                          });
-                                        }
-                                      }
-                                    },
-                                    child: Text(context.l10n.reviewAndTrust),
-                                  ),
-                                );
-                              }
-                              final record = records[index - candidates.length];
-                              final trusted =
-                                  record.state == KnownHostState.trusted;
-                              return ListTile(
-                                title: Text(record.endpoint),
-                                subtitle: SelectableText(
-                                  '${record.algorithm}\n${record.fingerprint}\n${trusted ? context.l10n.trusted : context.l10n.revoked}',
-                                ),
-                                trailing: trusted
-                                    ? IconButton(
-                                        tooltip: context.l10n.revokeTrustForThisKey,
-                                        icon: const Icon(
-                                          Icons.remove_circle_outline,
-                                        ),
-                                        onPressed: () async {
-                                          final confirmed =
-                                              await showAppDialog<bool>(
-                                                context: context,
-                                                builder: (confirmContext) =>
-                                                    AlertDialog(
-                                                      title: Text(
-                                                        context.l10n.revokeSshHostKeyTrust,
-                                                      ),
-                                                      content: Text(
-                                                        context.l10n.afterRevokingThisKeyForHost(record.host, record.port,
-                                                        ),
-                                                      ),
-                                                      actions: [
-                                                        TextButton(
-                                                          onPressed: () =>
-                                                              Navigator.pop(
-                                                                confirmContext,
-                                                                false,
-                                                              ),
-                                                          child: Text(
-                                                            context.l10n.cancel,
-                                                          ),
-                                                        ),
-                                                        FilledButton(
-                                                          onPressed: () =>
-                                                              Navigator.pop(
-                                                                confirmContext,
-                                                                true,
-                                                              ),
-                                                          child: Text(
-                                                            context.l10n.revokeTrust,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                              );
-                                          if (confirmed != true) return;
-                                          try {
-                                            await repository.revokeKnownHost(
-                                              recordId: record.id,
-                                            );
-                                            widget.icloudSync
-                                                ?.notifyLocalMutation();
-                                            final updated = await repository
-                                                .listKnownHosts();
-                                            if (dialogContext.mounted) {
-                                              setDialogState(() {
-                                                records = updated;
-                                                dialogError = '';
-                                              });
-                                            }
-                                          } on Object {
-                                            if (dialogContext.mounted) {
-                                              setDialogState(() {
-                                                dialogError =
-                                                    context.l10n.revokingFailedTheTrustStateIs;
-                                              });
-                                            }
-                                          }
-                                        },
-                                      )
-                                    : const Icon(Icons.block_outlined),
-                              );
-                            },
-                          ),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: Text(context.l10n.done),
-              ),
-            ],
-          ),
+        builder: (_) => LocalKnownHostsDialog(
+          initial: initial,
+          onApprove: (id) async {
+            await repository.approveImportedKnownHost(
+              candidateId: id,
+              explicitlyConfirmed: true,
+            );
+            return load();
+          },
+          onRevoke: (id) async {
+            await repository.revokeKnownHost(recordId: id);
+            widget.icloudSync?.notifyLocalMutation();
+            return repository.listKnownHosts();
+          },
         ),
       );
     } on Object {
@@ -3616,7 +3340,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     await TrackedFilesWindows.instance.releaseOwner(_windowOwner);
     await _files.closeAll();
     await ApplicationWindows.instance.closeOwner(_windowOwner);
-    final closing = List<_LocalTerminalSession>.of(_sessions);
+    final closing = List<LocalTerminalSession>.of(_sessions);
     _sessions.clear();
     _detached.clear();
     _selectedTabId = 'hosts';
@@ -3789,8 +3513,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         ..._visibleSessions.map((session) => session.id),
         ..._files.entries.map((entry) => entry.id),
       };
-      if (target == null || !liveIds.contains(id) || !liveIds.contains(target))
+      if (target == null || !liveIds.contains(id) || !liveIds.contains(target)) {
         return;
+      }
       _layout.activate(target);
       _layout.split(
         id,
@@ -3821,7 +3546,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       other = _visibleSessions.where((s) => s.id == copyId).firstOrNull;
     } else if (other == null) {
       final before = _sessions.map((s) => s.id).toSet();
-      _LocalTerminalSession? created;
+      LocalTerminalSession? created;
       // The new tab exists before its connection settles: split now so the
       // pane shows the real progress (stop/retry/close stay in that pane).
       final opening = _connectLocalHost(
@@ -3876,7 +3601,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     if (_busy || kIsWeb || _disposing || ssh == null) return;
     host = ssh;
     final repository = _repository;
-    final session = await resolveHostFileSession<_LocalTerminalSession>(
+    final session = await resolveHostFileSession<LocalTerminalSession>(
       hostId: host.id,
       sessions: () => _sessions,
       sessionId: (s) => s.id,
@@ -3917,7 +3642,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   }
 
   Future<void> _openSessionFiles(
-    _LocalTerminalSession session, {
+    LocalTerminalSession session, {
     SshTransferProtocol protocol = SshTransferProtocol.sftp,
     String initialPath = '/',
     bool reuseExisting = true,
@@ -3975,7 +3700,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         setState(() => _pageError = context.l10n.theHostRequestedByTheFile);
         return;
       }
-      final session = await resolveHostFileSession<_LocalTerminalSession>(
+      final session = await resolveHostFileSession<LocalTerminalSession>(
         hostId: host.id,
         sessions: () => _sessions,
         sessionId: (s) => s.id,
@@ -4033,7 +3758,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   Future<String?> _showMovedTab(MovedTab moved) async {
     final profile = _activeProfile;
     bool current() => mounted && !_disposing && _activeProfile == profile;
-    final _LocalTerminalSession session;
+    final LocalTerminalSession session;
     final Future<void> ended;
     final VoidCallback shown;
     if (moved.isDesktop) {
@@ -4044,7 +3769,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         unawaited(desktop.close());
         return null;
       }
-      session = _LocalTerminalSession.desktop(
+      session = LocalTerminalSession.desktop(
         _desktopViewOf(
               _hosts.where((host) => host.id == desktop.hostId).firstOrNull,
               desktop.hostProtocol,
@@ -4066,7 +3791,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         unawaited(client.close());
         return null;
       }
-      session = _LocalTerminalSession.console(
+      session = LocalTerminalSession.console(
         MovedTerminalConsole(client),
         title: client.title,
       )
@@ -4086,8 +3811,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         // The session ended in its own window, or that window took the tab
         // back: it leaves this tab bar. (Closed here, it is already gone.)
         final merged = session.tabMerge?.merged == true;
-        if (_sessions.contains(session))
+        if (_sessions.contains(session)) {
           await _closeTerminalSession(session.id);
+        }
         if (merged &&
             current() &&
             _visibleSessions.isEmpty &&
@@ -4103,10 +3829,12 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     final profile = _activeProfile;
     if (!current() || profile == null || _busy || !launch.matchesScope(
       FilesWindowWorkspace.local, profile.record.profileId,
-    )) return null;
+    )) {
+      return null;
+    }
     final host = launch.sshHostIn(_hosts);
     if (host == null) return null;
-    final session = await resolveHostFileSession<_LocalTerminalSession>(
+    final session = await resolveHostFileSession<LocalTerminalSession>(
       hostId: host.id,
       sessions: () => _sessions,
       sessionId: (session) => session.id,
@@ -4126,7 +3854,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   /// The saved Host a moved tab belongs to, when this profile has it, as the
   /// view of the kind of protocol the tab shows: a remote desktop for a
   /// desktop tab, SSH (else Telnet) for a terminal tab.
-  HostRecord? _movedTabHost(_LocalTerminalSession session) {
+  HostRecord? _movedTabHost(LocalTerminalSession session) {
     final id = session.movedHostId;
     final saved = id == null
         ? null
@@ -4241,7 +3969,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   Future<bool> _moveTabToWindow(
     String id,
     FileWorkspaceTab? file,
-    _LocalTerminalSession? session,
+    LocalTerminalSession? session,
     Offset? dropPosition,
   ) async {
     final screenPoint = dropPosition == null
@@ -4323,7 +4051,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   }
 
   Future<bool> _detachDesktopTab(
-    _LocalTerminalSession session, {
+    LocalTerminalSession session, {
     SavedWindowPlacement? initialPlacement,
     WindowTabReceiver? receiver,
   }) async {
@@ -4366,7 +4094,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     return opened;
   }
 
-  Future<void> _openDesktopMonitorWindows(_LocalTerminalSession session) async {
+  Future<void> _openDesktopMonitorWindows(LocalTerminalSession session) async {
     final expected = session.desktop?.rdpConfig?.monitors.length ?? 0;
     final opened = await DesktopTabWindows.openMonitors(
       windows: ApplicationWindows.instance,
@@ -4420,7 +4148,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     for (final entry in _files.entries) {
       if (entry.id != id) _closeTerminalTab(entry.id);
     }
-    for (final session in List<_LocalTerminalSession>.of(_visibleSessions)) {
+    for (final session in List<LocalTerminalSession>.of(_visibleSessions)) {
       if (session.id != id && session.id != _files.find(id)?.sourceSessionId) {
         _closeTerminalTab(session.id);
       }
@@ -4531,21 +4259,6 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     }
   }
 
-  List<_LocalSnippetSummary> _snippetSummaries(
-    List<LocalSnippetRecord> records,
-  ) => records
-      .map(
-        (record) => _LocalSnippetSummary(
-          id: record.id,
-          title: record.title,
-          shell: record.snippet.shell,
-          executionMode: record.snippet.executionMode,
-          tags: List.unmodifiable(record.snippet.tags),
-          revisionId: record.revisionId,
-        ),
-      )
-      .toList(growable: false);
-
   Future<bool> _reloadSnippets(int generation) async {
     final repository = _repository;
     if (repository == null) return false;
@@ -4553,7 +4266,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       final snippets = await repository.listSnippets();
       if (!_isCurrentOperation(generation)) return false;
       setState(() {
-        _snippets = _snippetSummaries(snippets);
+        _snippets = localSnippetSummaries(snippets);
         _snippetListError = null;
       });
       widget.icloudSync?.notifyLocalMutation();
@@ -4584,7 +4297,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         _credentialListError = null;
         _groups = groups;
         _groupListError = null;
-        _snippets = _snippetSummaries(snippets);
+        _snippets = localSnippetSummaries(snippets);
         _snippetListError = null;
       });
       _portForwardChanges.fire();
@@ -4935,7 +4648,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         )
       : showAppDialog(
           context: context,
-          builder: (context) => _LocalSnippetEditorDialog(
+          builder: (context) => LocalSnippetEditorDialog(
             existing: existing,
             credentials: _credentials,
           ),
@@ -4968,7 +4681,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     }
   }
 
-  Future<void> _editSnippet(_LocalSnippetSummary summary) async {
+  Future<void> _editSnippet(LocalSnippetSummary summary) async {
     final generation = _beginOperation();
     if (generation < 0) return;
     try {
@@ -5005,7 +4718,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     }
   }
 
-  Future<void> _deleteSnippet(_LocalSnippetSummary summary) async {
+  Future<void> _deleteSnippet(LocalSnippetSummary summary) async {
     final confirmed = await showAppDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -5147,8 +4860,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
     if (name == null ||
         !mounted ||
         !identical(profile, _activeProfile) ||
-        !identical(repository, _repository))
+        !identical(repository, _repository)) {
       return;
+    }
     try {
       final recipe = await captureWindowCombinationWithPlacements(
         id: const Uuid().v4(),
@@ -5167,12 +4881,13 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         fileOwner: (id) => _files.find(id)?.sourceSessionId,
         describe: (id) {
           final file = _files.find(id);
-          if (file != null)
+          if (file != null) {
             return CombinationPane(
               kind: file.controller.protocol.name,
               hostId: file.host.id,
               remotePath: file.controller.path,
             );
+          }
           final session = _sessions.where((s) => s.id == id).firstOrNull;
           if (session == null) return null;
           if (session.isMoved) {
@@ -5200,8 +4915,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
 
       if (!mounted ||
           !identical(profile, _activeProfile) ||
-          !identical(repository, _repository))
+          !identical(repository, _repository)) {
         return;
+      }
       await _changeWindowCombinations((values) => [...values, recipe]);
       if (mounted && identical(profile, _activeProfile))
         {
@@ -5265,17 +4981,19 @@ _showMessage(error is FileWindowCaptureUnavailable?FileWindowCaptureUnavailable.
               ),
       ),
       onDetached: () {
-        if (current() && viewport == null)
+        if (current() && viewport == null) {
           setState(() {
             _detached.add(id);
             _layout.remove(id);
-            if (_selectedTabId == id)
+            if (_selectedTabId == id) {
               _selectedTabId =
                   _layout.selectedId ??
                   _visibleSessions.lastOrNull?.id ??
                   'hosts';
+            }
             if (_selectedTabId != 'hosts') _layout.activate(_selectedTabId);
           });
+        }
       },
       onUserClosed: () async {
         if (current() && viewport == null) await _closeTerminalSession(id);
@@ -5298,8 +5016,9 @@ _showMessage(error is FileWindowCaptureUnavailable?FileWindowCaptureUnavailable.
   Future<void> _openWindowCombination(WindowCombination recipe) async {
     final profile = _activeProfile;
     final repository = _repository;
-    if (profile == null || repository == null || _busy || _openingCombination)
+    if (profile == null || repository == null || _busy || _openingCombination) {
       return;
+    }
     bool current() =>
         mounted &&
         !_disposing &&
@@ -5405,8 +5124,9 @@ _showMessage(error is FileWindowCaptureUnavailable?FileWindowCaptureUnavailable.
             return false;
           }
           if (window.placement != null &&
-              (!ready || !await child.initialPlacementApplied))
+              (!ready || !await child.initialPlacementApplied)) {
             independentPlacementFailures++;
+          }
           return true;
         },
         canResolve: (pane) =>
@@ -5438,8 +5158,9 @@ _showMessage(error is FileWindowCaptureUnavailable?FileWindowCaptureUnavailable.
               owner.host.address != host.address ||
               owner.host.port != host.port ||
               owner.host.username != host.username ||
-              owner.host.jumpHostId != host.jumpHostId)
+              owner.host.jumpHostId != host.jumpHostId) {
             return null;
+          }
           final beforeFiles = _files.entries.map((e) => e.id).toSet();
           selectedBeforeFile = _selectedTabId;
           await _openSessionFiles(
@@ -5487,7 +5208,7 @@ _showMessage(error is FileWindowCaptureUnavailable?FileWindowCaptureUnavailable.
           // The protocol the pane was saved with, not the Host's default.
           final host = pane.hostViewIn(_hosts);
           if (host == null) return null;
-          _LocalTerminalSession? created;
+          LocalTerminalSession? created;
           final connecting = _connectLocalHost(
             host,
             shouldContinue: current,
@@ -5600,7 +5321,7 @@ _showMessage(
         if (session != null) unawaited(_retryLocalSession(session));
       }
       if (session == null) {
-        _LocalTerminalSession? created;
+        LocalTerminalSession? created;
         unawaited(
           _connectLocalHost(
             host,
@@ -5833,7 +5554,7 @@ _showMessage(
         )
       : showAppDialog(
           context: context,
-          builder: (context) => _LocalGroupEditorDialog(
+          builder: (context) => LocalGroupEditorDialog(
             existing: existing,
             groups: groups,
             credentials: credentials,
@@ -6009,7 +5730,7 @@ _showMessage(
       : showAppDialog(
           context: context,
           builder: (context) =>
-              _LocalCredentialEditorDialog(existing: existing),
+              LocalCredentialEditorDialog(existing: existing),
         );
 
   void _showError(String message) => _showMessage(message, error: true);
@@ -6036,11 +5757,12 @@ _showMessage(
   Widget build(BuildContext context) {
     final iosPhone = isIosPhone(context);
     if (iosPhone) _scheduleIosPageErrorToast(context);
-    if (_activeProfile != null)
+    if (_activeProfile != null) {
       validateTrackedFileScope(
         FilesWindowWorkspace.local,
         _activeProfile!.record.profileId,
       );
+    }
     final active = _activeProfile;
     _scheduleFilesLaunch();
     _scheduleMovedTab();
@@ -6104,7 +5826,7 @@ _showMessage(
                     'local_ssh_search',
                     context.l10n.searchTerminal,
                     Icons.search,
-                    () => activeSession.viewKey.currentState?._openSearch(),
+                    () => activeSession.viewKey.currentState?.openSearch(),
                   ),
                   const WorkspaceAction.divider(),
                   WorkspaceAction(
@@ -6340,11 +6062,8 @@ _showMessage(
                                 ),
                                 _LocalWorkspace.credentials =>
                                   _buildCredentials(active),
-                                _LocalWorkspace.groups => _buildGroups(active,
-                                  ),
-                                _LocalWorkspace.snippets => _buildSnippets(
-                                  active,
-                                ),
+                                _LocalWorkspace.groups => _buildGroups(),
+                                _LocalWorkspace.snippets => _buildSnippets(),
                                 _LocalWorkspace.preferences =>
                                   _buildPreferences(),
                                 _LocalWorkspace.logs => _buildSessionLogs(),
@@ -6543,27 +6262,33 @@ _showMessage(
                             const SizedBox.expand(),
                           );
                         }
-                        return _withLocalConnectProgress(session, SessionRecoveryOverlay(recovery: session.recovery, onClose: () => _closeTerminalTab(session.id), child: _LocalSshTerminalDialog(
-                          key: session.viewKey,
-                          session: session,
-                          host: session.host,
-                          connection: session.connection!,
-                          repository: _repository!,
-                          fontSize: _terminalFontSizeChoice,
-                          theme: _savedTerminalThemeChoice,
-                          shortcuts: _terminalShortcutBindings,
-                          tools: _toolsWorkspace,
-                          active: _selectedTabId == session.id,
-                          visible: _selectedTabId != 'hosts' &&
-                              (!FullscreenController.instance.enabled ||
-                                  _selectedTabId == session.id),
-                          onDisconnect: () => _disconnectTerminalSession(session.id),
-                          onToolsChanged: () {
-                            if (mounted) setState(() {});
-                          },
-                        ),
-              ),
-            );
+                        return _withLocalConnectProgress(
+                          session,
+                          SessionRecoveryOverlay(
+                            recovery: session.recovery,
+                            onClose: () => _closeTerminalTab(session.id),
+                            child: LocalSshTerminalView(
+                              key: session.viewKey,
+                              session: session,
+                              repository: _repository!,
+                              preferences: (
+                                fontSize: _terminalFontSizeChoice,
+                                theme: _savedTerminalThemeChoice,
+                                shortcuts: _terminalShortcutBindings,
+                              ),
+                              tools: _toolsWorkspace,
+                              active: _selectedTabId == session.id,
+                              visible: _selectedTabId != 'hosts' &&
+                                  (!FullscreenController.instance.enabled ||
+                                      _selectedTabId == session.id),
+                              onDisconnect: () =>
+                                  _disconnectTerminalSession(session.id),
+                              onToolsChanged: () {
+                                if (mounted) setState(() {});
+                              },
+                            ),
+                          ),
+                        );
                       },
                     ),
       ),
@@ -6817,14 +6542,14 @@ _showMessage(
         ),
       ),
     );
-    final searchTarget = toolsSession ?? _sessions.where((s) => s.connection != null && !s._closed).lastOrNull;
+    final searchTarget = toolsSession ?? _sessions.where((s) => s.connection != null && !s.isClosed).lastOrNull;
     return WorkspaceSearchShortcut(
       bindings: _terminalShortcutBindings,
       onToggle: searchTarget == null || active == null ? null : () {
         if (_selectedTabId == 'hosts' || searchTarget.viewKey.currentState == null) {
           _selectTerminalTab(searchTarget.id);
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) searchTarget.viewKey.currentState?._openSearch();
+            if (mounted) searchTarget.viewKey.currentState?.openSearch();
           });
         } else {
           searchTarget.viewKey.currentState!.toggleSearchField();
@@ -6841,13 +6566,13 @@ _showMessage(
   /// The single keybar of the terminal workspace. Split panes share it; it
   /// always drives the selected SSH pane, so keys never reach another tab.
   Widget _sharedTerminalKeybar(
-    _LocalTerminalSession? session,
+    LocalTerminalSession? session,
     double workspaceHeight,
   ) {
     final view = session?.viewKey.currentState;
     if (_selectedTabId == 'hosts' ||
         session == null ||
-        session._closed ||
+        session.isClosed ||
         session.connection == null ||
         session.isTelnet ||
         session.console != null ||
@@ -7065,7 +6790,7 @@ _showMessage(
         session.desktop?.state ??
         session.telnetState ??
         (session.connected.value ? 'connected' : 'disconnected');
-    return !session._closed && (state == 'connected' || state == 'connecting');
+    return !session.isClosed && (state == 'connected' || state == 'connecting');
   }).length;
 
   Widget _buildStorageRecoveryPage() => Center(
@@ -7117,7 +6842,7 @@ _showMessage(
         )
       else ...[
         if (_profiles.isEmpty)
-          _EmptyState(
+          LocalEmptyState(
             icon: Icons.lock_person_outlined,
             title: context.l10n.noLocalProfilesYet,
           )
@@ -7387,7 +7112,7 @@ _showMessage(
           ),
         Expanded(
           child: files && candidates.isEmpty
-              ? _EmptyState(
+              ? LocalEmptyState(
                   key: const ValueKey('local_files_no_ssh_hosts'),
                   icon: Icons.folder_open_outlined,
                   title: context.l10n.filesNoSshHosts,
@@ -7401,7 +7126,7 @@ _showMessage(
                   ),
                 )
               : _hosts.isEmpty
-              ? _EmptyState(
+              ? LocalEmptyState(
                   icon: Icons.dns_outlined,
                   title: context.l10n.noHostsYet,
                   description: context.l10n.addHostDetailsToStoreThem,
@@ -7712,7 +7437,7 @@ _showMessage(
       for (final group in _groups)
         if (group.defaultCredentialId == id) context.l10n.groupName(group.name),
     ];
-    return _scrollWhenShort(
+    return localPageScrollWhenShort(
       KeychainPage(
       entries: [
         for (final credential in _credentials)
@@ -7759,176 +7484,18 @@ _showMessage(
     );
   }
 
-  List<(LocalGroupRecord, int)> _flattenGroups() {
-    final children = <String?, List<LocalGroupRecord>>{};
-    for (final group in _groups) {
-      children.putIfAbsent(group.parentId, () => []).add(group);
-    }
-    for (final siblings in children.values) {
-      siblings.sort(
-        (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-      );
-    }
-    final result = <(LocalGroupRecord, int)>[];
-    final visited = <String>{};
-    void visit(String? parentId, int depth) {
-      for (final group in children[parentId] ?? const <LocalGroupRecord>[]) {
-        if (!visited.add(group.id)) continue;
-        result.add((group, depth));
-        visit(group.id, depth + 1);
-      }
-    }
-
-    visit(null, 0);
-    // Authenticated repository validation should make this unreachable. Keep
-    // malformed legacy data visible rather than silently hiding records.
-    for (final group in _groups) {
-      if (visited.add(group.id)) result.add((group, 0));
-    }
-    return result;
-  }
-
-  String _groupParentLabel(LocalGroupRecord group) {
-    final parentId = group.parentId;
-    if (parentId == null) return context.l10n.topLevelGroup;
-    final parent = _groups.where((item) => item.id == parentId).firstOrNull;
-    return parent == null ? context.l10n.parentMissing : context.l10n.parentName(parent.name);
-  }
-
-  Widget _buildSnippets(UnlockedLocalProfile profile) => _scrollWhenShort(
-    Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-        child: SizedBox(
-          width: double.infinity,
-          // The button drops below the title when both do not fit on a line.
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              Text(
-                context.l10n.snippets,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              FilledButton.icon(
-                key: const ValueKey('local_snippet_add'),
-                onPressed: _busy ? null : _addSnippet,
-                icon: const Icon(Icons.add),
-                label: Text(context.l10n.addSnippet),
-              ),
-            ],
-          ),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            context.l10n.localModeOnlyManagesEncryptedSnippets,
-            key: const ValueKey('local_snippet_execution_notice'),
-          ),
-        ),
-      ),
-      if (_busy) const LinearProgressIndicator(),
-      if (_snippetListError != null)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-          child: Semantics(
-            liveRegion: true,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _snippetListError!,
-                    key: const ValueKey('local_snippet_list_error'),
-                    style: TextStyle(color: context.palette.orange),
-                  ),
-                ),
-                TextButton.icon(
-                  key: const ValueKey('local_snippet_list_retry'),
-                  onPressed: _busy ? null : _retrySnippetList,
-                  icon: const Icon(Icons.refresh),
-                  label: Text(context.l10n.retryRefresh),
-                ),
-              ],
-            ),
-          ),
-        ),
-      Expanded(
-        child: _snippetListError != null
-            ? const SizedBox.shrink()
-            : _snippets.isEmpty
-            ? _EmptyState(
-                icon: Icons.code_rounded,
-                title: context.l10n.noSnippetsYet,
-                description: context.l10n.addAScriptOrAStructured,
-              )
-            : ListView.separated(
-                key: const ValueKey('local_snippet_list'),
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                itemCount: _snippets.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final snippet = _snippets[index];
-                  final modeLabel =
-                      snippet.executionMode == SnippetExecutionMode.script
-                      ? context.l10n.scriptShell(snippet.shell)
-                      : context.l10n.structuredBashCommand;
-                  final tags = snippet.tags.isEmpty
-                      ? ''
-                      : ' · ${snippet.tags.join(', ')}';
-                  return Card(
-                    child: ListTile(
-                      key: ValueKey('local_snippet_${snippet.id}'),
-                      leading: const CircleAvatar(
-                        child: Icon(Icons.code_rounded),
-                      ),
-                      title: Text(snippet.title),
-                      subtitle: Text('$modeLabel$tags'),
-                      onTap: _busy ? null : () => _editSnippet(snippet),
-                      trailing: PopupMenuButton<String>(
-                        popUpAnimationStyle: AppMotion.menuStyle(context),
-                        enabled: !_busy,
-                        tooltip: context.l10n.snippetActionsTitle(snippet.title,
-                        ),
-                        icon: Icon(appMoreIcon(context)),
-                        onSelected: (value) {
-                          if (value == 'edit') {
-                            unawaited(_editSnippet(snippet));
-                          }
-                          if (value == 'delete') {
-                            unawaited(_deleteSnippet(snippet));
-                          }
-                        },
-                        itemBuilder: (_) => [
-                          appMenuItem(context,value: 'edit', child: Text(context.l10n.editSnippet),
-                          ),
-                          appMenuItem(
-                            context,
-                            value: 'delete',
-                            child: Text(context.l10n.deleteSnippet),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: OutlinedButton.icon(
-          key: const ValueKey('local_profile_lock_button'),
-          onPressed: _busy ? null : _lockProfile,
-          icon: const Icon(Icons.lock_outline),
-          label: Text(context.l10n.lockAndReturnToProfiles),
-        ),
-      ),
-    ],
+  Widget _buildSnippets() => LocalRecordPage(
+    kind: LocalRecordKind.snippet,
+    busy: _busy,
+    error: _snippetListError,
+    onAdd: _addSnippet,
+    onRetry: _retrySnippetList,
+    onLock: _lockProfile,
+    child: LocalSnippetList(
+      snippets: _snippets,
+      busy: _busy,
+      onEdit: _editSnippet,
+      onDelete: _deleteSnippet,
     ),
   );
 
@@ -7987,29 +7554,7 @@ _showMessage(
                             setState(() => _defaultSectionChoice = value);
                           },
                   ),
-                  if (_preferenceLoadError != null) ...[
-                    const SizedBox(height: 12),
-                    Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        _preferenceLoadError!,
-                        key: const ValueKey('local_preference_load_error',
-                              ),
-                        style: TextStyle(color: context.palette.orange),
-                      ),
-                    ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        key: const ValueKey('local_preference_retry'),
-                        onPressed: _busy
-                            ? null
-                            : _retryDefaultSectionPreference,
-                        icon: const Icon(Icons.refresh),
-                        label: Text(context.l10n.retryReading),
-                      ),
-                    ),
-                  ],
+                  ?_preferenceError,
                   const SizedBox(height: 16),
                   Align(
                     alignment: Alignment.centerLeft,
@@ -8120,111 +7665,28 @@ _showMessage(
         icon: Icons.terminal_rounded,
         builder: (sectionContext) => isIosPhone(sectionContext)
             ? _iosTerminalSectionBody(sectionContext)
-            : SettingsCards(
-          children: [
-            if (_preferenceLoadError != null) _preferenceLoadErrorCard(),
-            SettingsCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(context.l10n.terminalFontSize, style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                  const SizedBox(height: 8),
-                  DropdownButtonFormField<int>(
-                    borderRadius: dropdownRadius(context),
-                    key: const ValueKey('local_terminal_font_size_dropdown',
-                          ),
-                          initialValue: _terminalFontSizeChoice,
-                          decoration: InputDecoration(
-                            labelText: context.l10n.terminalFontSize2,
-                          ),
-                    items:
-                        (VaultPreferenceRecord.supportedTerminalFontSizes
-                                .toList()
-                              ..sort())
-                            .map(
-                              (size) => DropdownMenuItem<int>(
-                                value: size,
-                                child: Text('$size px'),
-                              ),
-                            )
-                            .toList(growable: false),
-                    onChanged: _busy || _preferenceLoadError != null
-                        ? null
-                        : (value) {
-                            if (value == null) return;
-                            setState(() => _terminalFontSizeChoice = value,
-                                  );
-                          },
-                  ),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilledButton.icon(
-                      key: const ValueKey('local_terminal_font_size_save',
-                            ),
-                      onPressed:
-                          _busy ||
-                              _preferenceLoadError != null ||
-                              !_terminalFontSizeDirty
-                          ? null
-                          : _saveTerminalFontSizePreference,
-                      icon: const Icon(Icons.save_outlined),
-                      label: Text(context.l10n.saveTerminalFontSize),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                ],
+            : LocalTerminalSettings(
+                error: _preferenceError,
+                fontSize: (
+                  value: _terminalFontSizeChoice,
+                  onChanged: _canEditPreferences
+                      ? (value) => setState(() => _terminalFontSizeChoice = value)
+                      : null,
+                  onSave: _canEditPreferences && _terminalFontSizeDirty
+                      ? _saveTerminalFontSizePreference
+                      : null,
+                ),
+                theme: (
+                  value: _terminalThemeChoice,
+                  onChanged: _canEditPreferences
+                      ? (value) => setState(() => _terminalThemeChoice = value)
+                      : null,
+                  onSave: _canEditPreferences && _terminalThemeDirty
+                      ? _saveTerminalThemePreference
+                      : null,
+                ),
+                savedTheme: _savedTerminalThemeChoice,
               ),
-            ),
-            SettingsCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(context.l10n.terminalTheme, style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                  const SizedBox(height: 8),
-                  TerminalSyncedThemeSelector(
-                    key: const ValueKey('local_terminal_theme_dropdown'),
-                    selected: _terminalThemeChoice,
-                    persisted: _savedTerminalThemeChoice,
-                    onSelected: _busy || _preferenceLoadError != null
-                        ? null
-                        : (value) =>
-                              setState(() => _terminalThemeChoice = value,
-                                ),
-                  ),
-                  const SizedBox(height: 10),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilledButton.icon(
-                      key: const ValueKey('local_terminal_theme_save'),
-                      onPressed:
-                          _busy ||
-                              _preferenceLoadError != null ||
-                              !_terminalThemeDirty
-                          ? null
-                          : _saveTerminalThemePreference,
-                      icon: const Icon(Icons.save_outlined),
-                      label: Text(context.l10n.saveTerminalTheme),
-                    ),
-                  ),
-                  const SizedBox(height: 18),
-                ],
-              ),
-            ),
-            SettingsCard(
-              child: TerminalPaletteGallery(synced: _savedTerminalThemeChoice,
-                    ),
-            ),
-            const SettingsCard(child: TerminalScrollbackSetting()),
-            SettingsCard(
-              semanticContainer: false,
-              child: TerminalKeywordHighlightSettings(
-                synced: _savedTerminalThemeChoice,
-              ),
-            ),
-          ],
-        ),
       ),
       SettingsSection(
         id: 'connections',
@@ -8246,83 +7708,21 @@ _showMessage(
         ),
       // An iPad keeps them for its hardware keyboard.
       if (!isIosPhone(context))
-      SettingsSection(
-        id: settingsShortcutsSectionId,
-        title: context.l10n.settingsThemeShortcutsTitle,
-        icon: Icons.keyboard_outlined,
-        builder: (_) => SettingsCards(
-          children: [
-            if (_preferenceLoadError != null) _preferenceLoadErrorCard(),
-            SettingsCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(context.l10n.terminalShortcuts, style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(context.l10n.useTheModAltAndShift),
-                  const SizedBox(height: 8),
-                  TerminalShortcutEditor(
-                    controllers: _terminalShortcutControllers,
-                    fieldKey: (action) =>
-                        ValueKey('local_terminal_shortcut_${action.name}'),
-                    enabled: !_busy && _preferenceLoadError == null,
-                    onChanged: () => setState(() {}),
-                  ),
-                  const SizedBox(height: 8),
-                  if (_terminalShortcutDraft == null)
-                    Text(
-                      context.l10n.invalidShortcutUseSupportedLetterDigit,
-                      key: const ValueKey(
-                        'local_terminal_shortcuts_validation_error',
-                      ),
-                      style: TextStyle(color: context.palette.red),
-                    ),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton.icon(
-                        key: const ValueKey('local_terminal_shortcuts_save'),
-                        onPressed:
-                            _busy ||
-                                _preferenceLoadError != null ||
-                                _terminalShortcutDraft == null ||
-                                !_terminalShortcutsDirty
-                            ? null
-                            : _saveTerminalShortcutsPreference,
-                        icon: const Icon(Icons.save_outlined),
-                        label: Text(context.l10n.saveShortcuts),
-                      ),
-                      TextButton.icon(
-                        key: const ValueKey(
-                          'local_terminal_shortcuts_restore_defaults',
-                        ),
-                        onPressed: _busy || _preferenceLoadError != null
-                            ? null
-                            : () {
-                                setState(() {
-                                  _terminalShortcutBindings =
-                                      TerminalShortcutBindings.defaults;
-                                  for (final action
-                                      in TerminalShortcutAction.values) {
-                                    _terminalShortcutControllers[action]!.text =
-                                        TerminalShortcutBindings.defaults
-                                            .chordFor(action);
-                                  }
-                                });
-                              },
-                        icon: const Icon(Icons.restart_alt),
-                        label: Text(context.l10n.restoreDefaultShortcuts),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
+        SettingsSection(
+          id: settingsShortcutsSectionId,
+          title: context.l10n.settingsThemeShortcutsTitle,
+          icon: Icons.keyboard_outlined,
+          builder: (_) => LocalShortcutSettings(
+            error: _preferenceError,
+            controllers: _terminalShortcutControllers,
+            valid: _terminalShortcutDraft != null,
+            onChanged: _canEditPreferences ? () => setState(() {}) : null,
+            onSave: _canEditPreferences && _terminalShortcutsDirty
+                ? _saveTerminalShortcutsPreference
+                : null,
+            onRestore: _canEditPreferences ? _restoreDefaultShortcuts : null,
+          ),
         ),
-      ),
       SettingsSection(
         id: 'data',
         title: context.l10n.dataAndMigration,
@@ -8358,172 +7758,42 @@ _showMessage(
     ],
   );
 
-  /// Preference read error with retry, shown on each preference category.
-  Widget _preferenceLoadErrorCard() => SettingsCard(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (_preferenceLoadError != null) ...[
-          const SizedBox(height: 12),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              _preferenceLoadError!,
-              key: const ValueKey('local_preference_load_error'),
-              style: TextStyle(color: context.palette.orange),
-            ),
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              key: const ValueKey('local_preference_retry'),
-              onPressed: _busy ? null : _retryDefaultSectionPreference,
-              icon: const Icon(Icons.refresh),
-              label: Text(context.l10n.retryReading),
-            ),
-          ),
-        ],
-      ],
-    ),
-  );
+  bool get _canEditPreferences => !_busy && _preferenceLoadError == null;
 
-  Widget _buildGroups(UnlockedLocalProfile profile) => _scrollWhenShort(
-    Column(
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 8),
-        child: SizedBox(
-          width: double.infinity,
-          // The button drops below the title when both do not fit on a line.
-          child: Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              Text(
-                context.l10n.groups,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              FilledButton.icon(
-                key: const ValueKey('local_group_add'),
-                onPressed: _busy ? null : _addGroup,
-                icon: const Icon(Icons.add),
-                label: Text(context.l10n.addGroup),
-              ),
-            ],
-          ),
-        ),
-      ),
-      if (_busy) const LinearProgressIndicator(),
-      if (_groupListError != null)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-          child: Semantics(
-            liveRegion: true,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    _groupListError!,
-                    key: const ValueKey('local_group_list_error'),
-                    style: TextStyle(color: context.palette.orange),
-                  ),
-                ),
-                TextButton.icon(
-                  key: const ValueKey('local_group_list_retry'),
-                  onPressed: _busy ? null : _retryGroupList,
-                  icon: const Icon(Icons.refresh),
-                  label: Text(context.l10n.retryRefresh),
-                ),
-              ],
-            ),
-          ),
-        ),
-      Expanded(
-        child: _groupListError != null
-            ? const SizedBox.shrink()
-            : _groups.isEmpty
-            ? _EmptyState(
-                icon: Icons.folder_outlined,
-                title: context.l10n.noGroupsYet,
-              )
-            : ListView.separated(
-                key: const ValueKey('local_group_list'),
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                itemCount: _flattenGroups().length,
-                separatorBuilder: (_, _) => const SizedBox(height: 8),
-                itemBuilder: (context, index) {
-                  final (group, depth) = _flattenGroups()[index];
-                  final narrow = MediaQuery.sizeOf(context).width < 360;
-                  final childrenCount = _groups
-                      .where((item) => item.parentId == group.id)
-                      .length;
-                  final hostsCount = _hosts
-                      .where((item) => item.groupId == group.id)
-                      .length;
-                  return Card(
-                    child: ListTile(
-                      key: ValueKey('local_group_${group.id}'),
-                      contentPadding: EdgeInsetsDirectional.only(
-                        start: narrow ? 8 + depth * 12 : 16 + depth * 22,
-                        end: narrow ? 4 : 12,
-                      ),
-                      horizontalTitleGap: narrow ? 8 : null,
-                      leading: CircleAvatar(
-                        radius: AppDensity.of(context).isCompact ? 16 : 18,
-                        backgroundColor: group.color == 0
-                            ? context.palette.surfaceRaised
-                            : context.palette.groupSwatch(group.color),
-                        child: Icon(
-                          Icons.folder_outlined,
-                          size: AppDensity.of(context).iconMd,
-                        ),
-                      ),
-                      title: Text(group.name),
-                      subtitle: Text(
-                        context.l10n.groupparentlabelHostscountHostsChildrencountSubgroups(_groupParentLabel(group), hostsCount, childrenCount,
-                            ),
-                      ),
-                      onTap: _busy || kIsWeb
-                          ? null
-                          : () => _connectGroup(group),
-                      trailing: _groupMenu(group),
-                    ),
-                  );
-                },
-              ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: OutlinedButton.icon(
-          key: const ValueKey('local_profile_lock_button'),
-          onPressed: _busy ? null : _lockProfile,
-          icon: const Icon(Icons.lock_outline),
-          label: Text(context.l10n.lockAndReturnToProfiles),
-        ),
-      ),
-    ],
+  LocalPreferenceError? get _preferenceError {
+    final message = _preferenceLoadError;
+    if (message == null) return null;
+    return LocalPreferenceError(
+      message: message,
+      onRetry: _busy ? null : _retryDefaultSectionPreference,
+    );
+  }
+
+  void _restoreDefaultShortcuts() {
+    setState(() {
+      _terminalShortcutBindings = TerminalShortcutBindings.defaults;
+      for (final action in TerminalShortcutAction.values) {
+        _terminalShortcutControllers[action]!.text =
+            TerminalShortcutBindings.defaults.chordFor(action);
+      }
+    });
+  }
+
+  Widget _buildGroups() => LocalRecordPage(
+    kind: LocalRecordKind.group,
+    busy: _busy,
+    error: _groupListError,
+    onAdd: _addGroup,
+    onRetry: _retryGroupList,
+    onLock: _lockProfile,
+    child: LocalGroupList(
+      groups: _groups,
+      hosts: _hosts,
+      onConnect: _busy ? null : _connectGroup,
+      menuBuilder: _groupMenu,
     ),
   );
 }
-
-/// [page] fills the height it is given, or scrolls when a phone keyboard or a
-/// very short window leaves less than its header and buttons need.
-Widget _scrollWhenShort(Widget page) => LayoutBuilder(
-  builder: (context, constraints) {
-    final needed = MediaQuery.textScalerOf(context).scale(420);
-    return SingleChildScrollView(
-      physics: constraints.maxHeight < needed
-          ? null
-          : const NeverScrollableScrollPhysics(),
-      child: SizedBox(
-        height: math.max(constraints.maxHeight, needed),
-        child: page,
-      ),
-    );
-  },
-);
 
 class _WebLocalVaultSshNotice extends StatelessWidget {
   const _WebLocalVaultSshNotice({required this.onReturnToWorkspace});
@@ -8602,2034 +7872,5 @@ class _ProfileListError extends StatelessWidget {
   );
 }
 
-class _EmptyState extends StatelessWidget {
-  const _EmptyState({
-    super.key,
-    required this.icon,
-    required this.title,
-    this.description,
-    this.action,
-  });
-
-  final IconData icon;
-  final String title;
-  final String? description;
-  final Widget? action;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: SingleChildScrollView(
-      child: Padding(
-        padding: AppDensity.of(context).pagePadding,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: AppDensity.of(context).isCompact ? 32 : 36,
-              color: context.palette.muted,
-            ),
-            const SizedBox(height: 12),
-            Text(title, style: Theme.of(context).textTheme.titleMedium),
-            if (description case final description?) ...[
-              const SizedBox(height: 6),
-              Text(
-                description,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: context.palette.muted),
-              ),
-            ],
-            if (action case final action?) ...[
-              const SizedBox(height: 16),
-              action,
-            ],
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _LocalArchivePasswordDialog extends StatefulWidget {
-  const _LocalArchivePasswordDialog({
-    required this.confirm,
-    required this.creating,
-  });
-
-  final bool confirm;
-  final bool creating;
-
-  @override
-  State<_LocalArchivePasswordDialog> createState() =>
-      _LocalArchivePasswordDialogState();
-}
-
-class _LocalArchivePasswordDialogState
-    extends State<_LocalArchivePasswordDialog> {
-  final _password = TextEditingController();
-  final _confirmation = TextEditingController();
-  String? _error;
-
-  @override
-  void dispose() {
-    _password.clear();
-    _confirmation.clear();
-    _password.dispose();
-    _confirmation.dispose();
-    super.dispose();
-  }
-
-  void _continue() {
-    final value = _password.text;
-    if (value.length > LocalProfileArchiveCodec.maxPasswordUtf8Bytes) {
-      setState(() => _error = context.l10n.theLocalArchivePassphraseCanBe);
-      return;
-    }
-    final passwordBytes = utf8.encode(value);
-    final passwordLength = passwordBytes.length;
-    passwordBytes.fillRange(0, passwordBytes.length, 0);
-    if (passwordLength > LocalProfileArchiveCodec.maxPasswordUtf8Bytes) {
-      setState(() => _error = context.l10n.theLocalArchivePassphraseCanBe);
-      return;
-    }
-    if (passwordLength < LocalProfileArchiveCodec.minPasswordUtf8Bytes) {
-      setState(() => _error = context.l10n.theLocalArchivePassphraseMustBe);
-      return;
-    }
-    if (widget.confirm && value != _confirmation.text) {
-      setState(() => _error = context.l10n.theLocalArchivePassphrasesDontMatch);
-      return;
-    }
-    Navigator.pop(context, value);
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.creating ? context.l10n.setLocalArchivePassphrase : context.l10n.enterLocalArchivePassphrase,
-    ),
-    scrollable: true,
-    content: SizedBox(
-      width: appDialogWidth(context, 420),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          PasswordField(
-            fieldKey: const ValueKey('local_archive_password'),
-            controller: _password,
-            autofocus: true,
-            decoration: InputDecoration(labelText: context.l10n.localArchivePassphrase,
-            ),
-          ),
-          if (widget.confirm) ...[
-            const SizedBox(height: 10),
-            PasswordField(
-              fieldKey: const ValueKey('local_archive_password_confirm'),
-              controller: _confirmation,
-              decoration: InputDecoration(labelText: context.l10n.confirmLocalArchivePassphrase,
-              ),
-            ),
-          ],
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                _error!,
-                style: TextStyle(color: context.palette.red),
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              context.l10n.thisPassphraseIsSeparateFromThe,
-              style: const TextStyle(fontSize: 12, height: 1.4),
-            ),
-          ),
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(context.l10n.cancel),
-      ),
-      FilledButton(
-        key: const ValueKey('local_archive_password_continue'),
-        onPressed: _continue,
-        child: Text(context.l10n.continueLabel2),
-      ),
-    ],
-  );
-}
-
-class _LocalProfilePasswordDialog extends StatefulWidget {
-  const _LocalProfilePasswordDialog({
-    required this.deviceManaged,
-    required this.onSave,
-  });
-
-  final bool deviceManaged;
-  final Future<bool> Function(String? current, String replacement) onSave;
-
-  @override
-  State<_LocalProfilePasswordDialog> createState() =>
-      _LocalProfilePasswordDialogState();
-}
-
-class _LocalProfilePasswordDialogState
-    extends State<_LocalProfilePasswordDialog> {
-  final _current = TextEditingController();
-  final _replacement = TextEditingController();
-  final _confirmation = TextEditingController();
-  bool _saving = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _current.dispose();
-    _replacement.dispose();
-    _confirmation.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    if (_saving) return;
-    final l10n = context.l10n;
-    final current = widget.deviceManaged ? null : _current.text;
-    final replacement = _replacement.text;
-    const minimum = LocalProfileService.minimumPasswordLength;
-    final error = switch ((current, replacement)) {
-      (final String current, _) when current.length < minimum =>
-        l10n.theCurrentMasterPasswordMustBe,
-      (_, final replacement) when replacement.length < minimum =>
-        l10n.theNewMasterPasswordMustContain,
-      _ when replacement != _confirmation.text =>
-        l10n.theNewMasterPasswordsDoNot,
-      _ when current == replacement => l10n.chooseANewMasterPasswordDifferent,
-      _ => null,
-    };
-    if (error != null) {
-      setState(() => _error = error);
-      return;
-    }
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    _current.clear();
-    _replacement.clear();
-    _confirmation.clear();
-    final saved = await widget.onSave(current, replacement);
-    if (!mounted) return;
-    if (saved) {
-      Navigator.of(context).pop(true);
-    } else {
-      setState(() {
-        _saving = false;
-        _error = context.l10n.couldntChangeTheMasterPassword;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    return PopScope(
-      canPop: !_saving,
-      child: AlertDialog(
-        scrollable: true,
-        title: Text(
-          widget.deviceManaged
-              ? l10n.setLocalProfilePassword
-              : l10n.changeLocalProfilePassword,
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (!widget.deviceManaged) ...[
-              PasswordField(
-                fieldKey: const ValueKey('local_profile_current_password'),
-                controller: _current,
-                autofocus: true,
-                enabled: !_saving,
-                decoration: InputDecoration(
-                  labelText: l10n.currentMasterPassword,
-                ),
-              ),
-              const SizedBox(height: 12),
-            ],
-            PasswordField(
-              fieldKey: const ValueKey('local_profile_new_password'),
-              controller: _replacement,
-              autofocus: widget.deviceManaged,
-              enabled: !_saving,
-              decoration: InputDecoration(
-                labelText: l10n.newMasterPassword12Characters,
-              ),
-            ),
-            const SizedBox(height: 12),
-            PasswordField(
-              fieldKey: const ValueKey('local_profile_confirm_password'),
-              controller: _confirmation,
-              enabled: !_saving,
-              decoration: InputDecoration(
-                labelText: l10n.confirmNewMasterPassword,
-              ),
-              onSubmitted: (_) => _save(),
-            ),
-            if (_error case final error?) ...[
-              const SizedBox(height: 12),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  error,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            ],
-            if (_saving) const LinearProgressIndicator(),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: _saving ? null : () => Navigator.of(context).pop(false),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            key: const ValueKey('local_profile_save_password'),
-            onPressed: _saving ? null : _save,
-            child: Text(l10n.save),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LocalGroupEditorDialog extends StatefulWidget {
-  const _LocalGroupEditorDialog({
-    required this.groups,
-    required this.credentials,
-    this.existing,
-  });
-
-  final List<LocalGroupRecord> groups;
-  final List<LocalCredentialSummary> credentials;
-  final GroupRecord? existing;
-
-  @override
-  State<_LocalGroupEditorDialog> createState() =>
-      _LocalGroupEditorDialogState();
-}
-
-class _LocalGroupEditorDialogState extends State<_LocalGroupEditorDialog> {
-  final _uuid = const Uuid();
-  late final TextEditingController _name = TextEditingController(
-    text: widget.existing?.name ?? '',
-  );
-  late String _parentId = widget.existing?.parentId ?? '';
-  late String _defaultCredentialId = widget.existing?.defaultCredentialId ?? '';
-  late int _color = widget.existing?.color ?? 0;
-  String? _error;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  bool _wouldCreateCycle(String candidateParentId) {
-    final existingId = widget.existing?.id;
-    if (existingId == null) return false;
-    if (candidateParentId == existingId) return true;
-    final byId = {for (final group in widget.groups) group.id: group};
-    var cursor = byId[candidateParentId]?.parentId;
-    final visited = <String>{candidateParentId};
-    while (cursor != null && visited.add(cursor)) {
-      if (cursor == existingId) return true;
-      cursor = byId[cursor]?.parentId;
-    }
-    return false;
-  }
-
-  void _save() {
-    final name = _name.text.trim();
-    if (name.isEmpty) {
-      setState(() => _error = context.l10n.enterAGroupName);
-      return;
-    }
-    if (_parentId.isNotEmpty && _wouldCreateCycle(_parentId)) {
-      setState(() => _error = context.l10n.aGroupCantBeMovedInto);
-      return;
-    }
-    Navigator.pop(
-      context,
-      GroupRecord(
-        id: widget.existing?.id ?? _uuid.v4(),
-        name: name,
-        color: _color,
-        parentId: _parentId.isEmpty ? null : _parentId,
-        defaultCredentialId: _defaultCredentialId.isEmpty
-            ? null
-            : _defaultCredentialId,
-        manifest: widget.existing?.manifest,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final displayColor = groupDisplayColor(_color);
-    final colors = {...groupColorOptions, displayColor};
-    final parents =
-        widget.groups.where((group) => !_wouldCreateCycle(group.id)).toList()
-          ..sort(
-            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-          );
-    return AlertDialog(
-      title: Text(widget.existing == null ? context.l10n.addLocalGroup : context.l10n.editLocalGroup,
-      ),
-      scrollable: true,
-      content: SizedBox(
-        width: appDialogWidth(context, 480),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              key: const ValueKey('local_group_name'),
-              controller: _name,
-              autofocus: true,
-              maxLength: 128,
-              decoration: InputDecoration(labelText: context.l10n.groupName2),
-            ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
-              borderRadius: dropdownRadius(context),
-              key: const ValueKey('local_group_parent'),
-              isExpanded: true,
-              initialValue: _parentId,
-              decoration: InputDecoration(labelText: context.l10n.parentGroup,
-              ),
-              items: [
-                DropdownMenuItem(value: '', child: Text(context.l10n.topLevelGroup),
-                ),
-                ...parents.map(
-                  (group) => DropdownMenuItem(
-                    value: group.id,
-                    child: Text(group.name, overflow: TextOverflow.ellipsis),
-                  ),
-                ),
-                if (_parentId.isNotEmpty &&
-                    !parents.any((group) => group.id == _parentId))
-                  DropdownMenuItem(
-                    value: _parentId,
-                    child: Text(context.l10n.previousParentUnavailable),
-                  ),
-              ],
-              onChanged: (value) => setState(() => _parentId = value ?? ''),
-            ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
-              borderRadius: dropdownRadius(context),
-              key: const ValueKey('local_group_default_credential'),
-              initialValue: _defaultCredentialId,
-              isExpanded: true,
-              decoration: InputDecoration(
-                labelText: context.l10n.defaultCredential,
-              ),
-              items: [
-                DropdownMenuItem(value: '', child: Text(context.l10n.noDefaultCredential),
-                ),
-                ...widget.credentials.map(
-                  (credential) => DropdownMenuItem(
-                    value: credential.id,
-                    child: Text(
-                      '${credential.name} · ${credential.username} · ${credential.kind == AuthKind.password ? context.l10n.password2 : context.l10n.sshPrivateKey}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ),
-                if (_defaultCredentialId.isNotEmpty &&
-                    !widget.credentials.any(
-                      (credential) => credential.id == _defaultCredentialId,
-                    ))
-                  DropdownMenuItem(
-                    value: _defaultCredentialId,
-                    child: Text(context.l10n.previousDefaultCredentialUnavailable,
-                    ),
-                  ),
-              ],
-              onChanged: (value) => setState(() {
-                _defaultCredentialId = value ?? '';
-              }),
-            ),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<int>(
-              borderRadius: dropdownRadius(context),
-              key: const ValueKey('local_group_color'),
-              initialValue: displayColor,
-              decoration: InputDecoration(labelText: context.l10n.color),
-              items: [
-                for (final color in colors)
-                  DropdownMenuItem(
-                    value: color,
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 10,
-                          backgroundColor: color == 0
-                              ? context.palette.surfaceRaised
-                              : Color(0xFF000000 | color),
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          color == 0
-                              ? context.l10n.defaultLabel
-                              : groupColorName(context.l10n, color),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-              onChanged: (value) => setState(() => _color = value ?? 0),
-            ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    _error!,
-                    key: const ValueKey('local_group_editor_error'),
-                    style: TextStyle(color: context.palette.red),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          key: const ValueKey('local_group_cancel'),
-          onPressed: () => Navigator.pop(context),
-          child: Text(context.l10n.cancel),
-        ),
-        FilledButton(
-          key: const ValueKey('local_group_save'),
-          onPressed: _save,
-          child: Text(context.l10n.saveGroup),
-        ),
-      ],
-    );
-  }
-}
-
-class _LocalSnippetEditorDialog extends StatefulWidget {
-  const _LocalSnippetEditorDialog({required this.credentials, this.existing});
-
-  final SnippetRecord? existing;
-  final List<LocalCredentialSummary> credentials;
-
-  @override
-  State<_LocalSnippetEditorDialog> createState() =>
-      _LocalSnippetEditorDialogState();
-}
-
-class _LocalSnippetEditorDialogState extends State<_LocalSnippetEditorDialog> {
-  final _uuid = const Uuid();
-  late final TextEditingController _title = TextEditingController(
-    text: widget.existing?.title ?? '',
-  );
-  late final TextEditingController _body = TextEditingController(
-    text: widget.existing?.body ?? '',
-  );
-  late final TextEditingController _tags = TextEditingController(
-    text: widget.existing?.tags.join(', ') ?? '',
-  );
-  late final TextEditingController _program = TextEditingController(
-    text: widget.existing?.program ?? '',
-  );
-  late final TextEditingController _parameters = TextEditingController(
-    text: jsonEncode(
-      widget.existing?.parameters.map((item) => item.toJson()).toList() ??
-          const [],
-    ),
-  );
-  late final TextEditingController _arguments = TextEditingController(
-    text: jsonEncode(
-      widget.existing?.arguments.map((item) => item.toJson()).toList() ??
-          const [],
-    ),
-  );
-  late SnippetExecutionMode _mode =
-      widget.existing?.executionMode ?? SnippetExecutionMode.script;
-  late String _shell = widget.existing?.shell ?? 'bash';
-  String? _error;
-
-  @override
-  void dispose() {
-    // Snippets can contain sensitive command literals while the profile is
-    // unlocked. Clear editable text when the dialog closes.
-    _body.clear();
-    _parameters.clear();
-    _arguments.clear();
-    _title.dispose();
-    _body.dispose();
-    _tags.dispose();
-    _program.dispose();
-    _parameters.dispose();
-    _arguments.dispose();
-    super.dispose();
-  }
-
-  List<Object?> _jsonArray(TextEditingController controller, String label) {
-    final decoded = jsonDecode(controller.text);
-    if (decoded is! List) {
-      throw FormatException('$label must be a JSON array.');
-    }
-    return decoded.cast<Object?>();
-  }
-
-  void _save() {
-    try {
-      final title = _title.text.trim();
-      if (title.isEmpty) throw FormatException(context.l10n.enterASnippetTitle);
-      final parameters = _mode == SnippetExecutionMode.script
-          ? const <SnippetParameter>[]
-          : _jsonArray(
-              _parameters,
-              context.l10n.parameterDefinitions,
-            ).map(SnippetParameter.fromJson).toList(growable: false);
-      final arguments = _mode == SnippetExecutionMode.script
-          ? const <SnippetArgument>[]
-          : _jsonArray(
-              _arguments,
-              context.l10n.argumentList,
-            ).map(SnippetArgument.fromJson).toList(growable: false);
-      for (final parameter in parameters) {
-        if (parameter.type != SnippetParameterType.credentialSecret) continue;
-        final credential = widget.credentials
-            .where((item) => item.id == parameter.credentialId)
-            .firstOrNull;
-        if (credential == null || credential.kind != AuthKind.password) {
-          throw FormatException(context.l10n.credentialParameterNameMustReferenceA(parameter.name),
-          );
-        }
-      }
-      final candidate = SnippetRecord(
-        id: widget.existing?.id ?? _uuid.v4(),
-        title: title,
-        body: _mode == SnippetExecutionMode.script ? _body.text : '',
-        shell: _shell,
-        executionMode: _mode,
-        program: _mode == SnippetExecutionMode.script ? '' : _program.text,
-        parameters: parameters,
-        arguments: arguments,
-        tags: _tags.text
-            .split(',')
-            .map((tag) => tag.trim())
-            .where((tag) => tag.isNotEmpty)
-            .toList(growable: false),
-        manifest: widget.existing?.manifest,
-      );
-      validateSnippetDefinition(candidate);
-      if (_mode == SnippetExecutionMode.script &&
-          candidate.body.trim().isEmpty) {
-        throw FormatException(context.l10n.enterTheScriptBody);
-      }
-      Navigator.pop(context, candidate);
-    } on Object catch (error) {
-      setState(
-        () => _error = error is FormatException
-            ? error.message
-            : error.toString(),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.existing == null ? context.l10n.addLocalSnippet : context.l10n.editLocalSnippet,
-    ),
-    scrollable: true,
-    content: SizedBox(
-      width: appDialogWidth(context, 600),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            key: const ValueKey('local_snippet_title'),
-            controller: _title,
-            autofocus: true,
-            maxLength: 128,
-            decoration: InputDecoration(labelText: context.l10n.snippetTitle2,
-            ),
-          ),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<SnippetExecutionMode>(
-            borderRadius: dropdownRadius(context),
-            key: const ValueKey('local_snippet_mode'),
-            isExpanded: true,
-            initialValue: _mode,
-            decoration: InputDecoration(labelText: context.l10n.executionType,
-            ),
-            items: [
-              DropdownMenuItem(
-                value: SnippetExecutionMode.script,
-                child: Text(context.l10n.script),
-              ),
-              DropdownMenuItem(
-                value: SnippetExecutionMode.bashCommand,
-                child: Text(context.l10n.structuredBashCommand),
-              ),
-            ],
-            onChanged: (value) {
-              if (value == null) return;
-              setState(() {
-                _mode = value;
-                if (value == SnippetExecutionMode.bashCommand) {
-                  _shell = 'bash';
-                }
-                _error = null;
-              });
-            },
-          ),
-          const SizedBox(height: 10),
-          if (_mode == SnippetExecutionMode.script) ...[
-            DropdownButtonFormField<String>(
-              borderRadius: dropdownRadius(context),
-              key: const ValueKey('local_snippet_shell'),
-              isExpanded: true,
-              initialValue: _shell,
-              decoration: InputDecoration(labelText: context.l10n.shellLabel),
-              items: [
-                const DropdownMenuItem(value: 'bash', child: Text('Bash')),
-                const DropdownMenuItem(
-                  value: 'powershell',
-                  child: Text('PowerShell'),
-                ),
-                if (_shell != 'bash' && _shell != 'powershell')
-                  DropdownMenuItem(
-                    value: _shell,
-                    child: Text(context.l10n.existingShellLabelShell(_shell)),
-                  ),
-              ],
-              onChanged: (value) {
-                if (value != null) setState(() => _shell = value);
-              },
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const ValueKey('local_snippet_body'),
-              controller: _body,
-              minLines: 5,
-              maxLines: 12,
-              autocorrect: false,
-              enableSuggestions: false,
-              style: const TextStyle(fontFamily: 'monospace'),
-              decoration: InputDecoration(
-                labelText: context.l10n.scriptBody,
-                alignLabelWithHint: true,
-              ),
-            ),
-          ] else ...[
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text(context.l10n.structuredCommandsSupportBashOnlyHere),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const ValueKey('local_snippet_program'),
-              controller: _program,
-              decoration: InputDecoration(labelText: context.l10n.program),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const ValueKey('local_snippet_parameters'),
-              controller: _parameters,
-              minLines: 3,
-              maxLines: 6,
-              style: const TextStyle(fontFamily: 'monospace'),
-              decoration: InputDecoration(
-                labelText: context.l10n.parameterDefinitionsJsonArray,
-                alignLabelWithHint: true,
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              key: const ValueKey('local_snippet_arguments'),
-              controller: _arguments,
-              minLines: 3,
-              maxLines: 7,
-              style: const TextStyle(fontFamily: 'monospace'),
-              decoration: InputDecoration(
-                labelText: context.l10n.argumentsJsonArray,
-                alignLabelWithHint: true,
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          TextField(
-            key: const ValueKey('local_snippet_tags'),
-            controller: _tags,
-            decoration: InputDecoration(labelText: context.l10n.tagsCommaSeparated,
-            ),
-          ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  _error!,
-                  key: const ValueKey('local_snippet_editor_error'),
-                  style: TextStyle(color: context.palette.red),
-                ),
-              ),
-            ),
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        key: const ValueKey('local_snippet_cancel'),
-        onPressed: () => Navigator.pop(context),
-        child: Text(context.l10n.cancel),
-      ),
-      FilledButton(
-        key: const ValueKey('local_snippet_save'),
-        onPressed: _save,
-        child: Text(context.l10n.saveEncryptedSnippet),
-      ),
-    ],
-  );
-}
-
-class _LocalCredentialEditorDialog extends StatefulWidget {
-  const _LocalCredentialEditorDialog({this.existing});
-
-  final CredentialRecord? existing;
-
-  @override
-  State<_LocalCredentialEditorDialog> createState() =>
-      _LocalCredentialEditorDialogState();
-}
-
-class _LocalCredentialEditorDialogState
-    extends State<_LocalCredentialEditorDialog> {
-  final _uuid = const Uuid();
-  late final TextEditingController _name = TextEditingController(
-    text: widget.existing?.name ?? '',
-  );
-  late final TextEditingController _username = TextEditingController(
-    text: widget.existing?.username ?? '',
-  );
-  late AuthKind _kind = widget.existing?.kind ?? AuthKind.password;
-
-  // The saved secret is shown (obscured) so it can be read again with the eye
-  // button. It comes from the record the unlocked Profile already decrypted
-  // for this editor and lives only in these controllers.
-  late final TextEditingController _secret = TextEditingController(
-    text: _savedSecret(_kind) ?? '',
-  );
-  late final TextEditingController _passphrase = TextEditingController(
-    text: widget.existing?.kind == AuthKind.privateKey
-        ? widget.existing?.passphrase ?? ''
-        : '',
-  );
-  late final TextEditingController _certificate = TextEditingController(
-    text: widget.existing?.certificate ?? '',
-  );
-  String? _error;
-
-  /// The saved password or private key, when the credential is of [kind].
-  String? _savedSecret(AuthKind kind) {
-    final existing = widget.existing;
-    if (existing == null || existing.kind != kind) return null;
-    return kind == AuthKind.password ? existing.secret : existing.privateKey;
-  }
-
-  void _selectKind(AuthKind kind) {
-    if (kind == _kind) return;
-    setState(() {
-      // An untouched field follows the type: it never offers the saved
-      // password as a private key or the other way round. Typed text stays.
-      if (_secret.text == (_savedSecret(_kind) ?? '')) {
-        _secret.text = _savedSecret(kind) ?? '';
-      }
-      _kind = kind;
-    });
-  }
-
-  @override
-  void dispose() {
-    _secret.clear();
-    _passphrase.clear();
-    _certificate.dispose();
-    _name.dispose();
-    _username.dispose();
-    _secret.dispose();
-    _passphrase.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final name = _name.text.trim();
-    final username = _username.text.trim();
-    final secret = _secret.text.isEmpty ? null : _secret.text;
-    final passphrase = _passphrase.text.isEmpty ? null : _passphrase.text;
-    if (name.isEmpty || username.isEmpty) {
-      setState(() => _error = context.l10n.enterACredentialNameAndUser);
-      return;
-    }
-    if ((_kind == AuthKind.password || _kind == AuthKind.privateKey) &&
-        secret == null &&
-        (widget.existing == null || widget.existing!.kind != _kind)) {
-      setState(
-        () => _error = _kind == AuthKind.password ? context.l10n.enterAPassword : context.l10n.enterTheSshPrivateKey,
-      );
-      return;
-    }
-    KeychainKeyCheck? keyCheck;
-    if (_kind == AuthKind.privateKey) {
-      final sameKind = widget.existing?.kind == AuthKind.privateKey;
-      final effectiveKey = secret ?? (sameKind ? widget.existing?.privateKey : null);
-      final effectivePassphrase =
-          passphrase ?? (sameKind ? widget.existing?.passphrase : null);
-      if (effectiveKey != null) {
-        keyCheck = checkKeychainKey(
-          privateKey: effectiveKey,
-          passphrase: effectivePassphrase,
-          certificateText: _certificate.text,
-        );
-        if (keyCheck.error != null) {
-          setState(() => _error = keyCheck!.error);
-          return;
-        }
-      }
-    }
-    Navigator.pop(
-      context,
-      CredentialRecord(
-        id: widget.existing?.id ?? _uuid.v4(),
-        name: name,
-        username: username,
-        kind: _kind,
-        secret: _kind == AuthKind.password ? secret : null,
-        privateKey: _kind == AuthKind.privateKey ? secret : null,
-        passphrase: _kind == AuthKind.privateKey ? passphrase : null,
-        fingerprint: keyCheck?.fingerprint ??
-            (_kind == AuthKind.password ? null : widget.existing?.fingerprint),
-        certificate: _kind == AuthKind.privateKey ? keyCheck?.certificate : null,
-        manifest: widget.existing?.manifest,
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.existing == null ? context.l10n.addLocalCredential : context.l10n.editLocalCredential,
-    ),
-    scrollable: true,
-    content: SizedBox(
-      width: appDialogWidth(context, 520),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            key: const ValueKey('local_credential_name'),
-            controller: _name,
-            autofocus: true,
-            decoration: InputDecoration(labelText: context.l10n.credentialName,
-            ),
-          ),
-          const SizedBox(height: 10),
-          TextField(
-            key: const ValueKey('local_credential_username'),
-            controller: _username,
-            decoration: InputDecoration(labelText: context.l10n.userName),
-          ),
-          const SizedBox(height: 10),
-          DropdownButtonFormField<AuthKind>(
-            borderRadius: dropdownRadius(context),
-            key: const ValueKey('local_credential_kind'),
-            isExpanded: true,
-            initialValue: _kind,
-            decoration: InputDecoration(labelText: context.l10n.authenticationType,
-            ),
-            items: [
-              DropdownMenuItem(value: AuthKind.password, child: Text(context.l10n.password2),
-              ),
-              DropdownMenuItem(
-                value: AuthKind.privateKey,
-                child: Text(context.l10n.sshPrivateKey),
-              ),
-            ],
-            onChanged: (value) {
-              if (value != null) _selectKind(value);
-            },
-          ),
-          const SizedBox(height: 10),
-          PasswordField(
-            // A new type starts obscured again.
-            key: ValueKey('local_credential_secret_field_${_kind.name}'),
-            fieldKey: ValueKey(
-              _kind == AuthKind.password
-                  ? 'local_credential_secret'
-                  : 'local_credential_private_key',
-            ),
-            controller: _secret,
-            revealedMaxLines: _kind == AuthKind.privateKey ? 5 : 1,
-            showTooltip: _kind == AuthKind.privateKey
-                ? context.l10n.showKey
-                : null,
-            hideTooltip: _kind == AuthKind.privateKey
-                ? context.l10n.hideKey
-                : null,
-            decoration: InputDecoration(
-              labelText: _kind == AuthKind.password ? context.l10n.password2 : context.l10n.sshPrivateKey,
-              helperText: widget.existing == null
-                  ? null
-                  : context.l10n.leaveBlankToKeepTheCurrent,
-            ),
-          ),
-          if (_kind == AuthKind.privateKey) ...[
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: KeychainKeyFileButton(
-                onLoaded: (text) => setState(() {
-                  _secret.text = text;
-                  _error = null;
-                }),
-                onError: (message) => setState(() => _error = message),
-              ),
-            ),
-            PasswordField(
-              fieldKey: const ValueKey('local_credential_passphrase'),
-              controller: _passphrase,
-              decoration: InputDecoration(labelText: context.l10n.privateKeyPassphraseOptional,
-              ),
-            ),
-            const SizedBox(height: 10),
-            KeychainCertificateField(controller: _certificate),
-          ],
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  _error!,
-                  key: const ValueKey('local_credential_editor_error'),
-                  style: TextStyle(color: context.palette.red),
-                ),
-              ),
-            ),
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        key: const ValueKey('local_credential_cancel'),
-        onPressed: () => Navigator.pop(context),
-        child: Text(context.l10n.cancel),
-      ),
-      FilledButton.icon(
-        key: const ValueKey('local_credential_save'),
-        onPressed: _save,
-        icon: const Icon(Icons.save_outlined),
-        label: Text(context.l10n.saveEncryptedCredential),
-      ),
-    ],
-  );
-}
-
 String _formatDate(DateTime date) =>
     '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
-
-class _LocalTerminalSession {
-  /// SSH tab shown as soon as the user connects: no transport yet. The
-  /// connection is attached by [attachSsh] once credential lookup, host-key
-  /// review and authentication finished for the current attempt.
-  _LocalTerminalSession.pending(this.host) : connection = null, log = null {
-    connected.value = false;
-  }
-
-  /// Initial-connection surface (loading / failed / stopped) of this tab.
-  final ConnectProgress progress = ConnectProgress();
-
-  /// SSH Host this tab connects through instead of the target's saved Jump
-  /// Host; chosen on the failed-connection surface, never saved to the Host.
-  String? temporaryJumpHostId;
-
-  /// Cancels the sockets of the SSH attempt in flight (stop loading/close).
-  SshConnectCancellation? sshCancellation;
-
-  Future<void> attachSsh(SshConnection value, SessionLogRecorder? recorder,
-  ) async {
-    final generation = connectionGeneration;
-    final old = connection;
-    _resetOutputCoalescer(flushPending: false);
-    await _stdout?.cancel();
-    await _stderr?.cancel();
-    await old?.close();
-    if (_closed || connectionGeneration != generation) { await value.close(); return; }
-    connection = value;
-    log = recorder;
-    _reconnectFailure = null;
-    lastDisconnectReason = null;
-    _bindSsh(value);
-    connected.value = true;
-  }
-
-  String? _reconnectFailure;
-  String? lastDisconnectReason;
-  TerminalOutputCoalescer? _outputCoalescer;
-
-  void _resetOutputCoalescer({bool flushPending = false}) {
-    final active = _outputCoalescer;
-    _outputCoalescer = null;
-    active?.close(flushPending: flushPending);
-  }
-
-  /// Why reconnecting this once-connected tab failed, written to its terminal
-  /// (the "Connection lost" overlay stays above it). Automatic retries repeat
-  /// every few seconds, so the same reason is written once per interruption.
-  void noteReconnectFailure(String message) {
-    if (_closed || _reconnectFailure == message) return;
-    _reconnectFailure = message;
-    terminal.write('\r\n\x1b[31m$message\x1b[0m\r\n');
-  }
-
-  void _bindSsh(SshConnection connection) {
-    // A reconnect reuses this terminal; the new shell starts from defaults.
-    resetTerminalForNewSession(terminal);
-    terminal.onOutput = connection.input;
-    terminal.onResize = (width, height, _, _) =>
-        connection.resize(width, height);
-    // A reconnect keeps this view's dimensions, so layout has no resize
-    // event to send to the newly-created remote PTY.
-    connection.resize(terminal.viewWidth, terminal.viewHeight);
-    _resetOutputCoalescer(flushPending: false);
-    final coalescer = TerminalOutputCoalescer(
-      onFlush: (batch) {
-        if (_closed || !identical(this.connection, connection)) return;
-        terminal.write(batch);
-        log?.output(batch);
-      },
-    );
-    _outputCoalescer = coalescer;
-    _stdout = connection.output.listen(
-      (text) {
-        if (_closed || !identical(this.connection, connection)) return;
-        coalescer.add(text);
-      },
-      onError: (Object error) {
-        if (_closed || !identical(this.connection, connection)) return;
-        _resetOutputCoalescer(flushPending: true);
-        lastDisconnectReason =
-            sshConnectionHealthOf(connection)?.keepaliveTimedOut == true
-            ? 'keepalive_timeout'
-            : 'transport_error';
-        connected.value = false;
-        resetTerminalForNewSession(terminal);
-        terminal.write(currentL10n.sshOutputStreamError);
-        log?.markClosed(SessionLogEndReason.error, error: error);
-      },
-      onDone: () {
-        if (_closed || !identical(this.connection, connection)) return;
-        _resetOutputCoalescer(flushPending: true);
-        lastDisconnectReason =
-            sshConnectionHealthOf(connection)?.keepaliveTimedOut == true
-            ? 'keepalive_timeout'
-            : 'remote_closed';
-        connected.value = false;
-        // Whatever was running can no longer restore the modes it set.
-        resetTerminalForNewSession(terminal);
-        terminal.write(currentL10n.sshConnectionClosed);
-        log?.markClosed(SessionLogEndReason.remote);
-      },
-    );
-    _stderr = utf8.decoder
-        .bind(connection.session.stderr)
-        .listen(
-          (text) {
-            if (_closed || !identical(this.connection, connection)) return;
-            coalescer.add(text);
-          },
-          onError: (_) => terminal.write(currentL10n.sshErrorStreamUnavailable));
-  }
-
-  /// Session-log lifecycle handle (SSH tabs only; null when logging is
-  /// unavailable). Output reaches it only if transcript capture was enabled
-  /// before this session started.
-  SessionLogRecorder? log;
-  _LocalTerminalSession.console(
-    LocalConsole value, {
-    String? title,
-    String? serialPort,
-    int? baudRate,
-    LocalShellLaunch? shell,
-  }) : host = HostRecord(
-         id: const Uuid().v4(),
-         name: title ?? currentL10n.localConsole,
-         address: 'localhost',
-       ),
-       connection = null,
-       log = null {
-    consoleSerialPort = serialPort;
-    consoleBaudRate = baudRate;
-    consoleShell = serialPort == null ? shell : null;
-    attachConsole(value);
-  }
-
-  /// Console/shell tab whose process could not start. It keeps the launch
-  /// metadata so the progress surface can retry in the same tab.
-  _LocalTerminalSession.failedConsole({
-    required String title,
-    String? serialPort,
-    int? baudRate,
-    LocalShellLaunch? shell,
-  }) : host = HostRecord(
-         id: const Uuid().v4(),
-         name: title,
-         address: 'localhost',
-       ),
-       connection = null,
-       log = null {
-    consoleSerialPort = serialPort;
-    consoleBaudRate = baudRate;
-    consoleShell = serialPort == null ? shell : null;
-    connected.value = false;
-  }
-
-  bool get isConsoleTab =>
-      console != null || consoleSerialPort != null || consoleShell != null;
-
-  void attachConsole(LocalConsole value) {
-    _resetOutputCoalescer(flushPending: false);
-    console = value;
-    terminal.onOutput = value.input;
-    terminal.onResize = (w, h, _, _) => value.resize(w, h);
-    final coalescer = TerminalOutputCoalescer(
-      onFlush: (batch) {
-        if (_closed || !identical(console, value)) return;
-        terminal.write(batch);
-      },
-    );
-    _outputCoalescer = coalescer;
-    var outputDone = false;
-    _stdout = value.output.listen(
-      (text) {
-        if (_closed || !identical(console, value)) return;
-        coalescer.add(text);
-      },
-      onError: (_) {
-        outputDone = true;
-        if (!_closed && identical(console, value)) {
-          _resetOutputCoalescer(flushPending: true);
-          connected.value = false;
-        }
-      },
-      onDone: () {
-        outputDone = true;
-        if (!_closed && identical(console, value)) {
-          _resetOutputCoalescer(flushPending: true);
-        }
-      },
-    );
-    unawaited(
-      value.exitCode.then((code) {
-        if (!_closed && identical(console, value)) {
-          if (outputDone) {
-            _resetOutputCoalescer(flushPending: true);
-          } else {
-            // PTY 场景下 exitCode 可能先于 stdout 尾包与 onDone 到达：先冲刷已缓冲数据并取消定时器，
-            // 保留合批器直至 onDone/onError/close，防止晚到的尾包被静默吞掉。
-            coalescer.flush();
-          }
-          connected.value = false;
-          // A serial device keeps running whatever it was running.
-          if (consoleSerialPort == null) resetTerminalForNewSession(terminal);
-          terminal.write(currentL10n.consoleExitedCode(code));
-        }
-      }, onError: (Object _) {}),
-    );
-    connected.value = true;
-  }
-  /// Plaintext Telnet tab. The tab appears immediately in `connecting`
-  /// state; [telnetReady] completes when the connection attempt settles.
-  /// A late completion after [close] is closed and never attached.
-  _LocalTerminalSession.telnet(
-    this.host, {
-    required TelnetChannelConnector connector,
-    this.log,
-    VoidCallback? onStateChanged,
-  }) : connection = null {
-    _onTelnetStateChanged = onStateChanged;
-    telnetState = 'connecting';
-    connected.value = false;
-    terminal.write(telnetPlaintextTerminalNotice(host.endpoint));
-    final cancellation = TelnetConnectCancellation();
-    _telnetCancellation = cancellation;
-    progress.begin(ConnectStage.connecting);
-    telnetReady = _connectTelnet(connector, cancellation);
-  }
-
-  Future<void> _connectTelnet(
-    TelnetChannelConnector connector,
-    TelnetConnectCancellation cancellation,
-  ) async {
-    // Tracked only for a new tab or a retry from the progress surface.
-    final attempt = progress.isLoading ? progress.attempt : null;
-    try {
-      final session = await TelnetSession.connect(
-        host: host.address,
-        port: host.port,
-        connector: connector,
-        cancellation: cancellation,
-        columns: terminal.viewWidth,
-        rows: terminal.viewHeight,
-      );
-      if (_closed || cancellation.isCancelled || !identical(_telnetCancellation, cancellation)) {
-        await session.close();
-        return;
-      }
-      telnet = session;
-      _telnetCancellation = null;
-      resetTerminalForNewSession(terminal);
-      terminal.onOutput = (text) {
-        if (session.input(text) == TelnetInputResult.tooLarge) {
-          // Rejected whole; nothing partial was sent.
-          terminal.write(
-            '\r\n\x1b[33m${currentL10n.telnetInputTooLarge}\x1b[0m\r\n',
-          );
-        }
-      };
-      terminal.onResize = (width, height, _, _) =>
-          session.resize(width, height);
-      _resetOutputCoalescer(flushPending: false);
-      final coalescer = TerminalOutputCoalescer(
-        onFlush: (batch) {
-          if (_closed || !identical(telnet, session)) return;
-          terminal.write(batch);
-          log?.output(batch);
-        },
-      );
-      _outputCoalescer = coalescer;
-      _stdout = session.output.listen(
-        (text) {
-          if (_closed || !identical(telnet, session)) return;
-          coalescer.add(text);
-        },
-        onError: (Object error) {
-          if (_closed || !identical(telnet, session)) return;
-          _resetOutputCoalescer(flushPending: true);
-          telnetError = error is TelnetException
-              ? error.toString()
-              : telnetFailureMessage(TelnetFailure.connectionLost);
-          log?.markClosed(SessionLogEndReason.error, error: error);
-        },
-        onDone: () {
-          if (_closed || !identical(telnet, session)) return;
-          _resetOutputCoalescer(flushPending: true);
-          telnetState = 'disconnected';
-          connected.value = false;
-          resetTerminalForNewSession(terminal);
-          terminal.write(currentL10n.telnetConnectionClosedTerminal);
-          log?.markClosed(SessionLogEndReason.remote);
-          _onTelnetStateChanged?.call();
-        },
-      );
-      session.resize(terminal.viewWidth, terminal.viewHeight);
-      log?.markConnected();
-      telnetState = 'connected';
-      _reconnectFailure = null;
-      if (attempt != null) progress.succeed(attempt);
-      connected.value = true;
-    } catch (error) {
-      if (_closed || cancellation.isCancelled || !identical(_telnetCancellation, cancellation)) return;
-      _telnetCancellation = null;
-      telnetState = 'failed';
-      telnetError = error is TelnetException
-          ? error.toString()
-          : telnetFailureMessage(TelnetFailure.unreachable);
-      log?.markFailed(error);
-      if (attempt != null) {
-        terminal.write('\r\n\x1b[31m$telnetError\x1b[0m\r\n');
-        progress.fail(attempt, telnetError!);
-      } else {
-        // An automatic reconnect repeats: one line per interruption, as SSH.
-        noteReconnectFailure(telnetError!);
-      }
-      _onTelnetStateChanged?.call();
-    }
-  }
-
-  _LocalTerminalSession.desktop(this.host, DesktopSession value)
-    : connection = null,
-      log = null {
-    connected.value = false;
-    attachDesktop(value);
-  }
-
-  /// Binds [value] as this tab's desktop. A retry replaces a never-connected
-  /// session; the replaced one is closed and can no longer change this tab.
-  void attachDesktop(DesktopSession value) {
-    desktop = value;
-    value.addListener(() {
-      if (!_closed && identical(desktop, value)) {
-        connected.value = value.state == 'connected';
-      }
-    });
-  }
-  final String id = const Uuid().v4();
-  HostRecord host;
-  SshConnection? connection;
-  SessionRecovery? recovery;
-  int connectionGeneration = 0;
-  LocalConsole? console;
-  String? consoleSerialPort;
-  int? consoleBaudRate;
-  LocalShellLaunch? consoleShell;
-  DesktopSession? desktop;
-
-  /// A terminal tab that was moved here from another Atermius window: the
-  /// session is that window's, and [console] passes on what is typed.
-  LiveTerminalWindowClient? moved;
-
-  /// The saved Host a moved tab belongs to in the window it came from.
-  String? movedHostId;
-
-  /// Shown here for another window, which keeps the session (a terminal
-  /// through [moved], a desktop through its mirror).
-  bool get isMoved => moved != null || desktop is MirroredDesktopSession;
-
-  WindowTabMergeClient? get tabMerge {
-    final remoteDesktop = desktop;
-    return moved?.tabMerge ??
-        (remoteDesktop is MirroredDesktopSession
-            ? remoteDesktop.tabMerge
-            : null);
-  }
-
-  /// Set only for Telnet tabs (never SSH/Console); SSH-only tools check
-  /// [connection], which stays null here.
-  TelnetSession? telnet;
-  TelnetConnectCancellation? _telnetCancellation;
-  VoidCallback? _onTelnetStateChanged;
-  String? telnetState;
-  String? telnetError;
-  Future<void> telnetReady = Future<void>.value();
-  bool get isTelnet =>
-      host.protocol == HostProtocol.telnet && desktop == null && console == null;
-  final terminal = MirroredTerminal(
-    maxLines: terminalScrollbackLines,
-    scrollback: newTerminalScrollback(),
-  );
-  final connected = ValueNotifier<bool>(true);
-  final viewKey = GlobalKey<_LocalSshTerminalDialogState>();
-  bool _sshViewShown = false;
-  StreamSubscription<String>? _stdout, _stderr;
-  bool _closed = false;
-  Future<void>? _closing;
-  Future<void> disconnect() async {
-    if (_closed) return;
-    recovery?.blockAutomatic();
-    // A disconnect during the initial attempt is the same as stop loading.
-    progress.cancel();
-    final ssh = sshCancellation;
-    sshCancellation = null;
-    unawaited(ssh?.cancel());
-    connectionGeneration++;
-    _resetOutputCoalescer(flushPending: false);
-    _telnetCancellation?.cancel();
-    _telnetCancellation = null;
-    final output = _stdout, errors = _stderr, oldTelnet = telnet;
-    _stdout = null; _stderr = null; telnet = null;
-    if (isTelnet) telnetState = 'disconnected';
-    telnetError = null;
-    log?.markClosed(SessionLogEndReason.user);
-    connected.value = false;
-    recovery?.update(connected: false);
-    await output?.cancel();
-    await errors?.cancel();
-    await oldTelnet?.close();
-    await connection?.close();
-  }
-  Future<void> close() => _closing ??= _close();
-  Future<void> _close() async {
-    if (_closed) return;
-    _closed = true;
-    _resetOutputCoalescer(flushPending: false);
-    progress.retire();
-    final cancellation = sshCancellation;
-    sshCancellation = null;
-    unawaited(cancellation?.cancel());
-    recovery?.dispose();
-    recovery = null;
-    log?.markClosed(SessionLogEndReason.user);
-    connected.value = false;
-    terminal.onOutput = null;
-    terminal.onResize = null;
-    await Future.wait([
-      if (_stdout != null) _stdout!.cancel(),
-      if (_stderr != null) _stderr!.cancel(),
-    ]);
-    await terminal.closeMirror();
-    _telnetCancellation?.cancel();
-    _telnetCancellation = null;
-    _onTelnetStateChanged = null;
-    await telnet?.close();
-    await connection?.close();
-    await console?.close();
-    await desktop?.close();
-    desktop?.dispose();
-    connected.dispose();
-  }
-}
-
-class _LocalSshTerminalDialog extends StatefulWidget {
-  const _LocalSshTerminalDialog({
-    required this.session,
-    required this.repository,
-    required this.host,
-    required this.connection,
-    required this.fontSize,
-    required this.theme,
-    required this.shortcuts,
-    required this.tools,
-    required this.active,
-    required this.visible,
-    required this.onDisconnect,
-    required this.onToolsChanged,
-    super.key,
-  });
-
-  final _LocalTerminalSession session;
-  final LocalHostRepository repository;
-  final bool active;
-  final bool visible;
-  final VoidCallback onDisconnect;
-  final VoidCallback onToolsChanged;
-  final HostRecord host;
-  final SshConnection connection;
-  final int fontSize;
-  final VaultTerminalThemeChoice theme;
-  final TerminalShortcutBindings shortcuts;
-  final TerminalToolsWorkspace tools;
-
-  @override
-  State<_LocalSshTerminalDialog> createState() =>
-      _LocalSshTerminalDialogState();
-}
-
-class _LocalSshTerminalDialogState extends State<_LocalSshTerminalDialog> {
-  Widget? get toolsSidebar => _searchOpen ? _toolsSidebar() : null;
-
-  /// Input focus of this pane, driven by the workspace's shared keybar.
-  FocusNode get terminalFocus => _terminalFocus;
-
-  void _updateTools(VoidCallback change) {
-    setState(change);
-    widget.onToolsChanged();
-  }
-
-  void toggleTools() {
-    if (_searchOpen) {
-      _closeSearch();
-      _terminalFocus.requestFocus();
-    } else {
-      _openTools(TerminalToolsSection.search);
-    }
-  }
-
-  Terminal get _terminal => widget.session.terminal;
-  final TerminalController _terminalController = TerminalController();
-  final FocusNode _terminalFocus = FocusNode(debugLabel: 'Local SSH input');
-  final ScrollController _terminalScrollController = ScrollController();
-  TextEditingController get _searchQuery => widget.tools.query;
-  FocusNode get _searchFocusNode => widget.tools.focus;
-  final List<TerminalHighlight> _searchHighlights = [];
-  TerminalHighlight? _selectedSearchHighlight;
-  List<TerminalSearchMatch> _searchMatches = const [];
-  Timer? _searchTimer;
-  int _selectedSearchMatch = -1;
-  bool get _searchOpen => widget.tools.open;
-  TerminalToolsSection get _toolsSection => widget.tools.section;
-  TerminalSearchHistory get _searchHistory => widget.tools.history;
-  late final LocalShellHistory _history;
-  late final bool _restoreFocusWithoutKeyboard;
-  bool _searching = false;
-  bool _searchTruncated = false;
-  bool _searchQueryTooLong = false;
-
-  /// True while a refresh is owed to something the user did (a new query,
-  /// stepping with no results yet, returning to this tab). Only that refresh
-  /// scrolls to the selected hit: refreshes caused by new terminal output keep
-  /// the hits current but leave the scroll position alone, otherwise a
-  /// terminal that keeps printing would pull the view back to the selected
-  /// hit every time the user scrolls away from it.
-  bool _revealSearchAfterRefresh = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _terminal.addListener(_onTerminalChanged);
-    _restoreFocusWithoutKeyboard = !kIsWeb &&
-        defaultTargetPlatform == TargetPlatform.android &&
-        widget.session._sshViewShown;
-    if (widget.active) widget.session._sshViewShown = true;
-    _history = LocalShellHistory(
-      repository: widget.repository,
-      hostId: widget.host.id,
-      terminalId: widget.session.id,
-    );
-    _terminal.onPrivateOSC = _history.accept;
-    unawaited(_history.load());
-    // The workspace builds its shared keybar from this mounted state.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      widget.onToolsChanged();
-      if (widget.active && _searchOpen && _searchQuery.text.isNotEmpty) {
-        _searchAndReveal();
-      }
-      if (widget.active && !_searchOpen && _restoreFocusWithoutKeyboard) {
-        _focusActiveTerminal();
-      }
-    });
-  }
-
-  @override
-  void didUpdateWidget(covariant _LocalSshTerminalDialog oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!widget.active) {
-      _terminalFocus.unfocus();
-      if (oldWidget.active) {
-        _searchTimer?.cancel();
-        _searchTimer = null;
-        _clearSearchHighlights();
-        _searchMatches = const [];
-        _selectedSearchMatch = -1;
-        _revealSearchAfterRefresh = false;
-      }
-    }
-    if (widget.active && !oldWidget.active) {
-      widget.session._sshViewShown = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !widget.active) return;
-        if (_searchOpen) _searchAndReveal();
-
-        _focusActiveTerminal();
-      });
-    }
-  }
-
-  void _focusActiveTerminal() {
-    final view = terminalTouchKeyboardOnDemand
-        ? _terminalFocus.context?.findAncestorStateOfType<TerminalViewState>()
-        : null;
-    if (view != null) {
-      view.requestFocusWithoutKeyboard();
-    } else {
-      _terminalFocus.requestFocus();
-    }
-  }
-
-  @override
-  void dispose() {
-    _history.dispose();
-    _terminal.onPrivateOSC = null;
-    _searchTimer?.cancel();
-    _terminal.removeListener(_onTerminalChanged);
-    _clearSearchHighlights();
-    _terminalController.dispose();
-    _terminalFocus.dispose();
-    _terminalScrollController.dispose();
-    super.dispose();
-  }
-
-  void _onTerminalChanged() {
-    if (!widget.active || !_searchOpen || _searchQuery.text.isEmpty) return;
-    _searchTimer ??= Timer(const Duration(milliseconds: 120), _refreshMatches);
-  }
-
-  void _onSearchChanged(String query) {
-    _searchTimer?.cancel();
-    _clearSearchHighlights();
-    _updateTools(() {
-      _searchMatches = const [];
-      _selectedSearchMatch = -1;
-      _searching = query.isNotEmpty;
-      _searchTruncated = false;
-      _searchQueryTooLong = false;
-    });
-    _revealSearchAfterRefresh = query.isNotEmpty;
-    if (query.isEmpty) return;
-    _searchTimer = Timer(const Duration(milliseconds: 160), _refreshMatches);
-  }
-
-  /// Searches now on the user's behalf and scrolls to the selected hit.
-  void _searchAndReveal() {
-    _revealSearchAfterRefresh = true;
-    _refreshMatches();
-  }
-
-  void _refreshMatches() {
-    _searchTimer = null;
-    final reveal = _revealSearchAfterRefresh;
-    _revealSearchAfterRefresh = false;
-    final result = searchTerminalBuffer(_terminal, _searchQuery.text);
-    if (!mounted) return;
-    _updateTools(() {
-      _searchMatches = result.matches;
-      _selectedSearchMatch = refreshedSearchIndex(result.matches, _selectedSearchHighlight?.p1,
-      );
-      _searching = false;
-      _searchTruncated = result.truncated;
-      _searchQueryTooLong = result.queryTooLong;
-    });
-    _paintSearchMatches();
-    if (reveal && _searchMatches.isNotEmpty) _revealSelectedMatch();
-  }
-
-  void _openSearch() {
-    if (!mounted) return;
-    _updateTools(() {
-      widget.tools.show(TerminalToolsSection.search);
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && widget.active && _searchOpen && widget.tools.showQuery)
-        _searchFocusNode.requestFocus();
-    });
-  }
-
-  void toggleSearchField() =>
-      _updateTools(() => widget.tools.toggleQuery(_terminalFocus));
-
-  void _closeSearch() {
-    _searchTimer?.cancel();
-    _searchTimer = null;
-    widget.tools.close();
-    _clearSearchHighlights();
-    _revealSearchAfterRefresh = false;
-    _updateTools(() {
-      _searchMatches = const [];
-      _selectedSearchMatch = -1;
-      _searching = false;
-      _searchTruncated = false;
-      _searchQueryTooLong = false;
-    });
-  }
-
-  void _moveSearch(bool forward) {
-    if (!_searchOpen) {
-      _openSearch();
-      return;
-    }
-    if (_searchQuery.text.isEmpty) return;
-    if (_searchMatches.isEmpty) {
-      if (!_searching) _searchAndReveal();
-      return;
-    }
-    _updateTools(() {
-      _selectedSearchMatch = forward
-          ? (_selectedSearchMatch + 1) % _searchMatches.length
-          : (_selectedSearchMatch - 1 + _searchMatches.length) %
-                _searchMatches.length;
-    });
-    _paintSelectedSearchMatch();
-    _revealSelectedMatch();
-  }
-
-  void _dispatchTerminalShortcut(TerminalShortcutAction action) {
-    switch (action) {
-      case TerminalShortcutAction.search:
-        toggleSearchField();
-      case TerminalShortcutAction.searchNext:
-        _moveSearch(true);
-      case TerminalShortcutAction.searchPrevious:
-        _moveSearch(false);
-      case TerminalShortcutAction.disconnect:
-        widget.onDisconnect();
-    }
-  }
-
-  KeyEventResult _handleTerminalKeyEvent(FocusNode _, KeyEvent event) {
-    final windowResult = handleNewWindowKeyEvent(context, event);
-    if (windowResult == KeyEventResult.handled) return windowResult;
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    return dispatchTerminalShortcut(
-      bindings: widget.shortcuts,
-      logicalKey: event.logicalKey,
-      controlPressed: HardwareKeyboard.instance.isControlPressed,
-      metaPressed: HardwareKeyboard.instance.isMetaPressed,
-      altPressed: HardwareKeyboard.instance.isAltPressed,
-      shiftPressed: HardwareKeyboard.instance.isShiftPressed,
-      platform: defaultTargetPlatform,
-      onAction: _dispatchTerminalShortcut,
-    );
-  }
-
-  String get _searchStatus => terminalSearchCountLabel(
-    matchCount: _searchMatches.length,
-    selectedIndex: _selectedSearchMatch,
-    truncated: _searchTruncated,
-    searching: _searching,
-    queryTooLong: _searchQueryTooLong,
-  );
-
-  void _clearSearchHighlights() {
-    _selectedSearchHighlight?.dispose();
-    _selectedSearchHighlight = null;
-    for (final highlight in _searchHighlights) {
-      highlight.dispose();
-    }
-    _searchHighlights.clear();
-  }
-
-  void _paintSearchMatches() {
-    _clearSearchHighlights();
-    final buffer = _terminal.buffer;
-    final theme = readTerminalColorTheme(context, widget.theme);
-    for (final match in _searchMatches) {
-      if (match.start.y >= buffer.lines.length ||
-          match.end.y >= buffer.lines.length) {
-        continue;
-      }
-      _searchHighlights.add(
-        _terminalController.highlight(
-          p1: buffer.createAnchorFromOffset(match.start),
-          p2: buffer.createAnchorFromOffset(match.end),
-          color: theme.searchHitBackground,
-        ),
-      );
-    }
-    _paintSelectedSearchMatch();
-  }
-
-  void _paintSelectedSearchMatch() {
-    _selectedSearchHighlight?.dispose();
-    _selectedSearchHighlight = null;
-    if (_searchMatches.isEmpty ||
-        _selectedSearchMatch < 0 ||
-        _selectedSearchMatch >= _searchMatches.length) {
-      return;
-    }
-    final match = _searchMatches[_selectedSearchMatch];
-    final buffer = _terminal.buffer;
-    if (match.start.y >= buffer.lines.length ||
-        match.end.y >= buffer.lines.length) {
-      return;
-    }
-    _selectedSearchHighlight = _terminalController.highlight(
-      p1: buffer.createAnchorFromOffset(match.start),
-      p2: buffer.createAnchorFromOffset(match.end),
-      color: readTerminalColorTheme(
-        context,
-        widget.theme,
-      ).searchHitBackgroundCurrent,
-    );
-  }
-
-  void _revealSelectedMatch() {
-    if (_selectedSearchMatch < 0 ||
-        _selectedSearchMatch >= _searchMatches.length) {
-      return;
-    }
-    final row = _searchMatches[_selectedSearchMatch].start.y;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_terminalScrollController.hasClients) return;
-      final position = _terminalScrollController.position;
-      final totalHeight = position.maxScrollExtent + position.viewportDimension;
-      final rowCount = _terminal.buffer.lines.length;
-      if (rowCount == 0) return;
-      final rowHeight = totalHeight / rowCount;
-      final target = (row * rowHeight - position.viewportDimension / 2).clamp(
-        0.0,
-        position.maxScrollExtent,
-      );
-      _terminalScrollController.jumpTo(target);
-    });
-  }
-
-  void _openTools(TerminalToolsSection section) {
-    _terminalFocus.unfocus();
-    _openSearch();
-    _updateTools(() => widget.tools.show(section));
-  }
-
-  Future<void> _configureHistory() async {
-    await showAppDialog<void>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: Text(context.l10n.bashInputHistory),
-          content: SizedBox(
-            width: appDialogWidth(context, 460),
-            child: Text(
-              context.l10n.afterEnablingCopyTheSetupCommand),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(context.l10n.close2),
-            ),
-            if (_history.enabled)
-              TextButton(
-                onPressed: () {
-                  _history.disable();
-                  update(() {});
-                },
-                child: Text(context.l10n.stopCapture),
-              ),
-            FilledButton(
-              onPressed: () async {
-                try {
-                  final setup = _history.enable();
-                  await Clipboard.setData(ClipboardData(text: setup));
-                  if (context.mounted) Navigator.pop(context);
-                } catch (_) {
-                  _history.disable();
-                }
-              },
-              child: Text(context.l10n.enableAndCopySetupCommand),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _toolsSidebar() => TerminalToolsSidebar(
-    section: _toolsSection,
-    showQuery: widget.tools.showQuery,
-    onSection: (section) => _updateTools(() => widget.tools.show(section)),
-    onClose: _closeSearch,
-    query: _searchQuery,
-    queryFocus: _searchFocusNode,
-    onQuery: _onSearchChanged,
-    searchStatus: _searchStatus,
-    previous: _searchMatches.isEmpty ? null : () => _moveSearch(false),
-    next: _searchMatches.isEmpty ? null : () => _moveSearch(true),
-    searchHistory: _searchHistory,
-    onSearchKey: _handleTerminalKeyEvent,
-    loadCommands: () async => terminalQuickCommands(
-      (await widget.repository.listSnippets()).map((r) => r.snippet),
-    ),
-    editCommand: (item) async {
-      final old = item == null
-          ? null
-          : await widget.repository.getSnippet(item.id);
-      if (!mounted) return;
-      if (item != null &&
-          (old == null ||
-              old.snippet.body != item.command ||
-              terminalQuickCommands([old.snippet]).isEmpty))
-        {
-throw StateError(context.l10n.snippetChanged);
-}
-      final draft = await editTerminalQuickCommand(context, existing: item);
-      if (draft == null || !mounted || widget.session._closed) return;
-      if (old == null) {
-        await widget.repository.createSnippet(draft);
-      } else {
-        await widget.repository.updateSnippet(
-          updateTerminalQuickCommand(old.snippet, draft),
-          expectedRevisionId: old.revisionId,
-        );
-      }
-    },
-    deleteCommand: (item) async {
-      final old = await widget.repository.getSnippet(item.id);
-      if (old != null)
-        await widget.repository.deleteSnippet(
-          old.id,
-          expectedRevisionId: old.revisionId,
-        );
-    },
-    history: () => _history.items,
-    historyChanges: _history,
-    historyNotice: () => _history.storageFailed
-        ? context.l10n.couldntSaveHistoryCommandsInMemory
-        : _history.enabled
-        ? null
-        : context.l10n.completedCommandsAreRecordedAfterEnabling,
-    onConfigureHistory: _configureHistory,
-    onClearHistory: _history.clear,
-    onInsert: (command) {
-      if (!widget.active ||
-          widget.session._closed ||
-          !widget.session.connected.value ||
-          !isSafeTerminalCommand(command))
-        return false;
-      _terminal.onOutput?.call(command);
-      _terminalFocus.requestFocus();
-      return true;
-    },
-  );
-
-  @override
-  Widget build(BuildContext context) => ExcludeFocus(
-    excluding: !widget.active,
-    child: Scaffold(
-      body: Column(
-        children: [
-          Expanded(
-            child: TerminalContextMenu(
-              id: widget.session.id,
-              canPaste: () => widget.session.connected.value,
-              child: WallpaperTerminalBackdrop(
-              child: TerminalFontZoom(
-                terminal: _terminal,
-                builder: (context, fontScale) => TerminalView(
-                  _terminal,
-                  foregroundDecorator: TerminalKeywordHighlighter.instance,
-                  onLinkTap: showTerminalLink,
-                  onBeforePaste: (ctx, text) => confirmTerminalPaste(
-                    ctx,
-                    text,
-                    bracketedPasteActive: _terminal.bracketedPasteMode,
-                  ),
-                  key: const ValueKey('local_ssh_terminal_view'),
-                  readOnly: !widget.session.connected.value,
-                  // The Home IndexedStack still lays out its hidden terminal.
-                  // Its transient space must not change the remote PTY grid.
-                  autoResize: widget.visible,
-                  controller: _terminalController,
-                  scrollController: _terminalScrollController,
-                  focusNode: _terminalFocus,
-                  autofocus:
-                      widget.active &&
-                      !_searchOpen &&
-                      !_restoreFocusWithoutKeyboard,
-                  showKeyboardOnTap: !terminalTouchKeyboardOnDemand,
-                  keyboardAppearance: Theme.of(context).brightness,
-                  onKeyEvent: _handleTerminalKeyEvent,
-                  padding: TerminalToolsInset.padding(context, 12),
-                  backgroundOpacity: wallpaperTerminalBackgroundOpacity(
-                    context,
-                  ),
-                  textStyle: TerminalStyle(
-                    fontSize: widget.fontSize.toDouble() * fontScale,
-                    fontFamily: 'monospace',
-                  ),
-                  theme: terminalColorThemeOf(
-                    context,
-                    widget.theme,
-                    usesWallpaper: true,
-                  ),
-                ),
-              ),
-            ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-}

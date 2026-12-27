@@ -366,6 +366,24 @@ void main() {
     expect(connection.inputs.join(), contains('date\r'));
   });
 
+  test('only the original requester keeps access until the target closes', () async {
+    await setUpDevices();
+    final (aTab, cTab, _) = await connectedOnA();
+    final sessions = a.app.remoteSessionSpawnHandler!.sessions;
+    final observed = sessions.spawnedSession(aTab.id, _devC);
+    expect(observed, isNotNull);
+    expect(sessions.spawnedSession(aTab.id, _devA), isNull);
+    expect(sessions.openedCount(_devA), 0);
+    await c.app.closeTerminalTab(cTab.id);
+    expect(sessions.openedCount(_devC), 1);
+    expect(sessions.spawnedSession(aTab.id, _devC), same(observed));
+    await a.app.closeTerminalTab(aTab.id);
+    expect(sessions.openedCount(_devC), 0);
+    expect(sessions.spawnedSession(aTab.id, _devC), isNull);
+    observed!.retry();
+    expect(a.attempts, hasLength(1));
+  });
+
   test('Disconnect on C detaches; reconnecting attaches to the same tab on '
       'A again', () async {
     await setUpDevices();

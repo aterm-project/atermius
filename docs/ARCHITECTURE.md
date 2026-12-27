@@ -12,6 +12,22 @@
 | Offline startup / 离线启动 | [Directory cache](../apps/client/lib/storage/offline_host_directory_cache.dart) · [Projection](../apps/client/lib/storage/offline_host_directory.dart) | The display-only projection contains no credentials. The cache checks account and device ownership under the session lock. 离线目录只读，写入和清理时在会话锁内校验归属。 |
 | Connections / 连接 | [SourceRouter](../apps/client/lib/remote_access/egress/source_router.dart) · [Device behavior](REMOTE-ACCESS.md) | The selected source, the transport and the device running a session are distinct. A refused connection must never silently switch to direct dialing. 区分连接来源、传输通道和会话运行位置，明确指定的来源失败时不改为直连。 |
 
+## Controller responsibilities / 控制器职责
+
+[AppController](../apps/client/lib/app_controller.dart) owns the active workspace and wires the services below. It keeps the public entry points used by widgets, MCP and platform integrations. New service code takes the specific dependencies it needs. Its callbacks report results to the caller that owns the workspace.
+
+| Area / 模块 | Owner / 入口 | What to preserve / 回归重点 |
+| --- | --- | --- |
+| Authentication / 认证 | [Sign-in](../apps/client/lib/auth/sign_in_attempt.dart) · [Refresh](../apps/client/lib/auth/session_refresh_service.dart) · [Instance trust](../apps/client/lib/auth/instance_trust.dart) | A refresh belongs to one server, account and device. 旧会话的结果不能替换新登录。 |
+| Recovery / 恢复 | [Recovery](../apps/client/lib/auth/full_account_recovery.dart) · [Password changes](../apps/client/lib/auth/account_password_change.dart) | Retries reuse the original request when the server outcome is uncertain. 重试沿用原请求和操作编号。 |
+| Sync / 同步 | [Pass scheduling](../apps/client/lib/sync/sync_pass_scheduler.dart) · [Manual sync](../apps/client/lib/sync/sync_now.dart) · [Locked receive](../apps/client/lib/sync/locked_receive_coordinator.dart) | A retired pass can complete its own waiter but cannot release a newer one. 解锁要等锁定期间的接收结束。 |
+| Background hints / 后台提示 | [Push](../apps/client/lib/mobile_push/mobile_push_controller.dart) · [Hint dispatch](../apps/client/lib/sync/sync_hint_dispatcher.dart) | Only a current subscription may request a refresh. 锁定保留用户选项，退出时注销服务端端点。 |
+| Administration / 实例管理 | [Admin session](../apps/client/lib/admin/admin_session.dart) · [Accounts](../apps/client/lib/admin/accounts.dart) · [Jobs](../apps/client/lib/admin/jobs.dart) | Each feature clears its own state and calls the shared reset on account or permission changes. 旧请求不能跨账号发布令牌、修改错误信息或清除新操作的忙碌标记。 |
+| Editing / 编辑 | [Three-way merge](../apps/client/lib/cloud/host_editor_merge.dart) · [References](../apps/client/lib/domain/host_references.dart) · [Credential selection](../apps/client/lib/domain/host_credential.dart) | Validate against the current revision. 明确选择的凭据丢失时不能擅自改用上级分组凭据。 |
+| Remote sessions / 远程会话 | [Runtime](../apps/client/lib/remote_access/attach/attachment_runtime.dart) · [Viewer](../apps/client/lib/remote_access/attach/session_viewer.dart) · [Requester](../apps/client/lib/remote_access/attach/host_requester.dart) · [Terminal tab](../apps/client/lib/terminal/terminal_tab_session.dart) | The target owns the live transport. 离开观看、结束会话和关闭目标主机标签是不同操作。 |
+
+[Cloud workspace](../apps/client/lib/ui/cloud_workspace/) and [local profile](../apps/client/lib/ui/local_profile/) hold page and dialog implementations. Keep navigation and window ownership in the shell. The [dependency test](../apps/client/test/workspace_dependencies_test.dart) checks the direction of imports and exports. 组件接收动作回调，避免反向引用外壳。远程会话中需要访问控制器私有状态的适配器留在 [app_adapters.dart](../apps/client/lib/remote_access/attach/app_adapters.dart)。
+
 ## Server and tools / 服务端与工具
 
 - [Instance capabilities](../server/src/instance_capabilities.rs) report the available transports. [Router registration](../server/src/lib.rs) and the PostgreSQL allowlist still enforce runtime scope. [Cloud routes](../server/src/cloud_routes.rs) are SQLite-only. 服务端按实际配置公布能力，路由和授权分别检查。

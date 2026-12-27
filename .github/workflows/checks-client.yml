@@ -7,6 +7,16 @@ on:
       - apps/client/lib/**
       - apps/client/pubspec.*
       - apps/client/l10n.yaml
+      - apps/client/test/workspace_dependencies_test.dart
+      - apps/client/test/auth_*_test.dart
+      - apps/client/test/cloud_workspace_components_test.dart
+      - apps/client/test/local_profile_components_test.dart
+      - apps/client/test/host_editor_merge_test.dart
+      - apps/client/test/server_group_credential_controller_test.dart
+      - apps/client/test/mobile_push_lifecycle_test.dart
+      - apps/client/test/instance_admin_*.dart
+      - apps/client/test/account_*_test.dart
+      - apps/client/test/locked_workspace_controller_test.dart
       - apps/client/test/remote_access/**
       - apps/client/test/remote_*.dart
       - apps/client/test/terminal_*.dart
@@ -35,6 +45,16 @@ on:
       - apps/client/lib/**
       - apps/client/pubspec.*
       - apps/client/l10n.yaml
+      - apps/client/test/workspace_dependencies_test.dart
+      - apps/client/test/auth_*_test.dart
+      - apps/client/test/cloud_workspace_components_test.dart
+      - apps/client/test/local_profile_components_test.dart
+      - apps/client/test/host_editor_merge_test.dart
+      - apps/client/test/server_group_credential_controller_test.dart
+      - apps/client/test/mobile_push_lifecycle_test.dart
+      - apps/client/test/instance_admin_*.dart
+      - apps/client/test/account_*_test.dart
+      - apps/client/test/locked_workspace_controller_test.dart
       - apps/client/test/remote_access/**
       - apps/client/test/remote_*.dart
       - apps/client/test/terminal_*.dart

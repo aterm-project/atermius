@@ -40,6 +40,70 @@ void main() {
     sodium = await SodiumSumoInit.init();
   });
 
+  for (final fails in [false, true]) {
+    test(
+      'previous admin invitation stays private after a switch (failure=$fails)',
+      () async {
+        final h = await _Harness.create(sodium, isAdmin: true);
+        addTearDown(() async {
+          h.app.dispose();
+          h.api.close();
+          await h.database.close();
+        });
+        final old = Completer<AdminAccountInvitationIssueReceipt>();
+        h.api.pendingIssue = old.future;
+        final first = h.app.issueAdminAccountInvitation(
+          username: 'before',
+          expiresInDays: 1,
+        );
+        expect(h.app.adminAccountInvitationSubmitting, isTrue);
+        h.app.adminRestoreNotice = 'old job';
+        h.app.adminVaultsError = 'old vault';
+        h.app.instanceAdminBackupScheduleError = 'old policy';
+        h.app.instanceAdminOverviewError = 'old overview';
+        h.app.account = const AccountProfile(
+          accountId: _activeId,
+          deviceId: _otherDeviceId,
+          accountKeyEnvelopeVersion: 1,
+          accountKeyEnvelope: {},
+          policy: {'instance_admin': true},
+        );
+        expect(h.app.adminRestoreNotice, isNull);
+        expect(h.app.adminVaultsError, isNull);
+        expect(h.app.instanceAdminBackupScheduleError, isNull);
+        expect(h.app.instanceAdminOverviewError, isNull);
+        final fresh = Completer<AdminAccountInvitationIssueReceipt>();
+        h.api.pendingIssue = fresh.future;
+        final second = h.app.issueAdminAccountInvitation(
+          username: 'after',
+          expiresInDays: 1,
+        );
+        if (fails) {
+          old.completeError(StateError('previous account'));
+        } else {
+          old.complete(
+            AdminAccountInvitationIssueReceipt(
+              invitationId: _invitationId,
+              username: 'before',
+              createdAt: DateTime.utc(2026),
+              expiresAt: DateTime.utc(2026, 1, 2),
+              token: _invitationToken,
+            ),
+          );
+        }
+        expect(await first, isFalse);
+        expect(h.app.adminAccountInvitationToken, isNull);
+        expect(h.app.adminAccountInvitationActionError, isNull);
+        expect(h.app.adminAccountInvitationSubmitting, isTrue);
+        expect(h.api.invitationListOffsets, isEmpty);
+        fresh.completeError(StateError('current account'));
+        expect(await second, isFalse);
+        expect(h.app.adminAccountInvitationSubmitting, isFalse);
+        expect(h.app.adminAccountInvitationActionError, isNotNull);
+      },
+    );
+  }
+
   test(
     'admin account API lists and mutates accounts with bearer auth',
     () async {
@@ -1268,6 +1332,7 @@ class _WidgetAdminAccountsApi extends ApiClient {
   final List<(String, int)> invitationIssues = [];
   final List<String> invitationRevocations = [];
   final List<AdminAccountInvitationIssueReceipt> invitationIssueReceipts = [];
+  Future<AdminAccountInvitationIssueReceipt>? pendingIssue;
   Future<AdminAccountInvitationsPage>? pendingInvitationPage;
   final List<ApiException> statusErrors = [];
   final List<ApiException> sessionErrors = [];
@@ -1323,6 +1388,10 @@ class _WidgetAdminAccountsApi extends ApiClient {
     final normalizedUsername = username.trim().toLowerCase();
     final lifetime = expiresInSeconds ?? const Duration(days: 7).inSeconds;
     invitationIssues.add((normalizedUsername, lifetime));
+    if (pendingIssue case final pending?) {
+      pendingIssue = null;
+      return pending;
+    }
     if (invitationIssueReceipts.isNotEmpty) {
       return invitationIssueReceipts.removeAt(0);
     }
