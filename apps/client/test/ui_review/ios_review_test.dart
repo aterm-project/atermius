@@ -140,8 +140,10 @@ void main() {
       warnIfMissed: false,
     );
     await s.shot('snippets_swipe');
-    await s.tapKey('ios_tab_forwarding');
+    await s.tapKey('ios_tab_settings');
+    await s.tapKey('settings_category_forwarding');
     await s.shot('forwarding');
+    await s.tap(find.byType(IosBackButton));
     await s.tapKey('ios_tab_keychain');
     await s.shot('keychain');
     await s.tapKey('ios_tab_settings');
@@ -154,8 +156,10 @@ void main() {
     await s.shot('files');
     await s.tapKey('ios_tab_snippets');
     await s.shot('snippets');
-    await s.tapKey('ios_tab_forwarding');
+    await s.tapKey('ios_tab_settings');
+    await s.tapKey('settings_category_forwarding');
     await s.shot('forwarding');
+    await s.tap(find.byType(IosBackButton));
     await s.tapKey('ios_tab_keychain');
     await s.shot('keychain');
   });

@@ -91,6 +91,8 @@ import '../storage/application_reload.dart';
 import '../storage/database_quarantine.dart';
 import '../storage/local_host_repository.dart';
 import '../storage/local_profile_catalog.dart';
+import '../storage/ios_vault_files_stub.dart'
+    if (dart.library.io) '../storage/ios_vault_files.dart';
 import '../storage/local_profile_host_merge.dart';
 import '../storage/local_profile_service.dart';
 import '../storage/local_vault_database.dart';
@@ -166,6 +168,9 @@ import 'ios_native/ios_snippets_tab.dart';
 import 'ios_native/ios_unlock_view.dart';
 
 part 'ios_native/local_profile_flow_ios.dart';
+part 'ios_native/local_profile_security_ios.dart';
+part 'ios_native/local_snippet_fields_ios.dart';
+part 'ios_native/local_snippet_review_ios.dart';
 
 typedef LocalVaultDatabaseFactory = Future<LocalVaultDatabase> Function(
   UnlockedLocalProfile profile, {
@@ -1267,38 +1272,64 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
           _storageRecoveryRequired) {
         return;
       }
-      final changed = await showAppDialog<bool>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => LocalProfilePasswordDialog(
-          deviceManaged: deviceManaged,
-          onSave: (current, replacement) async {
-            if (!_isCurrentOperation(generation) || _storageRecoveryRequired) {
-              return false;
-            }
-            try {
-              await widget.service.changePassword(
-                profile: profile,
-                currentPassword: current,
-                newPassword: replacement,
-              );
-              if (_isCurrentOperation(generation) && !profile.isLocked) {
-                await widget.service.remember(profile);
-              }
-              return true;
-            } on DatabaseRecoveryRequiredException {
-              if (_isCurrentOperation(generation)) _requireDatabaseReload();
-              return false;
-            } on Object {
-              return false;
-            }
-          },
-        ),
-      );
+      var removed = false;
+      Future<bool> save(String? current, String? replacement) async {
+        if (!_isCurrentOperation(generation) || _storageRecoveryRequired ||
+            !identical(profile, _activeProfile)) {
+          return false;
+        }
+        try {
+          if (replacement == null) {
+            if (current == null || deviceManaged) return false;
+            await widget.service.removeIosPassword(
+              profile: profile,
+              currentPassword: current,
+            );
+            removed = true;
+          } else {
+            await widget.service.changePassword(
+              profile: profile,
+              currentPassword: current,
+              newPassword: replacement,
+            );
+          }
+          if (_isCurrentOperation(generation) && !profile.isLocked) {
+            await widget.service.remember(profile);
+          }
+          return true;
+        } on DatabaseRecoveryRequiredException {
+          if (_isCurrentOperation(generation)) _requireDatabaseReload();
+          return false;
+        } on Object {
+          return false;
+        }
+      }
+
+      final changed = _iosProfileForms(context)
+          ? await showIosFormSheet<bool>(
+              context,
+              enableDrag: false,
+              builder: (_) => _IosLocalPasswordSheet(
+                deviceManaged: deviceManaged,
+                onSave: save,
+              ),
+            )
+          : await showAppDialog<bool>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => LocalProfilePasswordDialog(
+                deviceManaged: deviceManaged,
+                onSave: save,
+              ),
+            );
       if (changed == true && mounted && _isCurrentOperation(generation)) {
         setState(() {
-          _deviceManagedProfiles = {..._deviceManagedProfiles}
-            ..remove(profile.record.profileId);
+          _deviceManagedProfiles = {..._deviceManagedProfiles};
+          if (removed) {
+            _deviceManagedProfiles.add(profile.record.profileId);
+          } else {
+            _deviceManagedProfiles.remove(profile.record.profileId);
+          }
         });
         _showMessage(context.l10n.masterPasswordChanged);
       }
@@ -4678,7 +4709,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
   }
 
   Future<SnippetRecord?> _showSnippetEditor({SnippetRecord? existing}) =>
-      isIosPhone(context)
+      _iosProfileForms(context)
       ? showIosFormSheet<SnippetRecord>(
           context,
           builder: (_) => _IosLocalSnippetEditorSheet(
@@ -6101,7 +6132,8 @@ _showMessage(
                   ),
                   child: Column(
                     children: [
-                      if (_pageError != null && !iosPhone)
+                      if (_pageError != null && !iosPhone &&
+                          (active != null || !_iosProfileForms(context)))
                         Padding(
                           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
                           child: Semantics(
@@ -6138,7 +6170,13 @@ _showMessage(
                                 _LocalWorkspace.credentials =>
                                   _buildCredentials(active),
                                 _LocalWorkspace.groups => _buildGroups(),
-                                _LocalWorkspace.snippets => _buildSnippets(),
+                                _LocalWorkspace.snippets =>
+                                  _iosProfileForms(context)
+                                      ? IosWorkspaceScope(
+                                          data: _buildIosWorkspaceData(context, active),
+                                          child: const IosSnippetsTab(),
+                                        )
+                                      : _buildSnippets(),
                                 _LocalWorkspace.preferences =>
                                   _buildPreferences(),
                                 _LocalWorkspace.logs => _buildSessionLogs(),
@@ -6949,7 +6987,7 @@ _showMessage(
   );
 
   Widget _buildProfiles() {
-    if (isIosPhone(context)) return _buildProfilesIos(context);
+    if (_iosProfileForms(context)) return _buildProfilesIos(context);
     return ListView(
     padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
     children: [
@@ -7735,17 +7773,17 @@ _showMessage(
                 ],
               ),
             ),
-            Card(
-              child: ListTile(
-                key: const ValueKey('local_profile_credentials_toggle'),
-                title: Text(context.l10n.legacySharedCredentials),
-                subtitle: Text(context.l10n.passwordsAndKeysForNewHosts),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () =>
-                    setState(() => _workspace = _LocalWorkspace.credentials,
-                      ),
+            if (!_iosProfileForms(sectionContext))
+              Card(
+                child: ListTile(
+                  key: const ValueKey('local_profile_credentials_toggle'),
+                  title: Text(context.l10n.legacySharedCredentials),
+                  subtitle: Text(context.l10n.passwordsAndKeysForNewHosts),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () =>
+                      setState(() => _workspace = _LocalWorkspace.credentials),
+                ),
               ),
-            ),
           ],
         ),
       ),

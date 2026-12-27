@@ -242,6 +242,11 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
       quickConnect: (request) => unawaited(_quickConnect(request)),
       refresh: _iosRefreshWorkspace,
       retryHosts: _busy ? null : _retryHostList,
+      runSnippet: (id) {
+        if (mounted && !_disposing && identical(repository, _repository)) {
+          unawaited(_reviewIosSnippet(id));
+        }
+      },
       addSnippet: _busy ? null : _addSnippet,
       copySnippet: (id) {
         if (!mounted || _disposing || !identical(repository, _repository)) {
@@ -267,7 +272,6 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
       HomeDestination.hosts,
       if (!kIsWeb) HomeDestination.files,
       HomeDestination.snippets,
-      if (_forwardingPageBuilder != null) HomeDestination.forwarding,
       HomeDestination.keychain,
       HomeDestination.settings,
     ];
@@ -289,7 +293,9 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
           child: IosHomeShell(
             key: _iosShellKey,
             destinations: destinations,
-            selected: _homeDestinationFor(_workspace),
+            selected: _workspace == _LocalWorkspace.forwarding
+                ? HomeDestination.settings
+                : _homeDestinationFor(_workspace),
             onSelect: _selectHomeDestination,
             accessory: !hasAnyLiveTab || liveTabs.isEmpty
                 ? null
@@ -664,6 +670,12 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
         busy: _busy,
         errorText: _pageError,
         secondaryActions: [
+          IosUnlockAction(
+            key: const ValueKey('local_profile_create_keychain'),
+            label: context._skipPassword,
+            icon: IosIcons.keychain,
+            onPressed: _busy ? null : _createIosKeychainProfile,
+          ),
           if (!widget.persistentMode)
             IosUnlockAction(
               key: const ValueKey('local_profile_exit'),
@@ -688,7 +700,7 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
       vaultBadgeKey: selected == null
           ? null
           : ValueKey('local_profile_${selected.profileId}'),
-      onTapVaultBadge: selected == null
+      onTapVaultBadge: _busy || selected == null
           ? null
           : () {
               if (_profiles.length <= 1) {
@@ -765,6 +777,14 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
           icon: IosIcons.add,
           onPressed: _busy ? null : () => _showIosCreateProfileSheet(context),
         ),
+        if (selected != null)
+          IosUnlockAction(
+            key: const ValueKey('local_profile_delete'),
+            label: '${l10n.delete} · ${l10n.localProfileSubstring2(selected.profileId.substring(0, 8))}',
+            icon: IosIcons.delete,
+            destructive: true,
+            onPressed: _busy ? null : () => _deleteIosProfile(selected),
+          ),
         if (!widget.persistentMode)
           IosUnlockAction(
             key: const ValueKey('local_profile_exit'),
@@ -846,18 +866,27 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
                 autofocus: true,
                 autofillHints: const [AutofillHints.newPassword],
               ),
+              IosListActionRow(
+                key: const ValueKey('local_profile_create_keychain'),
+                icon: IosIcons.keychain,
+                label: context._skipPassword,
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  unawaited(_createIosKeychainProfile());
+                },
+              ),
             ],
           ),
         ],
       ),
     );
+    if (mounted && !_disposing) _createPassword.clear();
   }
 
   // ---- iOS 设置页二级面板与额外分组 -----------------------------------------
 
   Widget _iosWorkspaceSectionBody(BuildContext context) {
     final l10n = context.l10n;
-    final c = IosColors.of(context);
     return SettingsCards(
       children: [
         const SettingsCard(child: AppLanguageSettings()),
@@ -899,24 +928,6 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
           ],
         ),
         if (_preferenceLoadError != null) _iosPreferenceErrorSection(context),
-        IosListSection(
-          margin: EdgeInsets.zero,
-          separatorIndent: IosListSection.indentForIcon(),
-          children: [
-            IosListRow(
-              key: const ValueKey('local_profile_credentials_toggle'),
-              leading: IosIconTile(
-                icon: IosIcons.keychain,
-                color: c.yellow,
-                glyphColor: Colors.black,
-              ),
-              title: Text(l10n.legacySharedCredentials),
-              accessory: IosRowAccessory.chevron,
-              onTap: () =>
-                  _iosSetState(() => _workspace = _LocalWorkspace.credentials),
-            ),
-          ],
-        ),
       ],
     );
   }
@@ -1033,6 +1044,15 @@ extension _LocalProfileFlowIos on _LocalProfileFlowState {
     final c = IosColors.of(context);
 
     return [
+      if (_forwardingPageBuilder case final forwarding?)
+        SettingsSection(
+          id: 'forwarding',
+          title: l10n.r7NavPortForwarding,
+          icon: IosIcons.forwarding,
+          iosTint: c.teal,
+          iosFullPage: true,
+          builder: (_) => forwarding(),
+        ),
       SettingsSection(
         id: 'logs',
         title: l10n.r7NavLogs,
@@ -1458,18 +1478,7 @@ class _IosLocalSnippetEditorSheetState
   late final TextEditingController _program = TextEditingController(
     text: widget.existing?.program ?? '',
   );
-  late final TextEditingController _parameters = TextEditingController(
-    text: jsonEncode(
-      widget.existing?.parameters.map((item) => item.toJson()).toList() ??
-          const [],
-    ),
-  );
-  late final TextEditingController _arguments = TextEditingController(
-    text: jsonEncode(
-      widget.existing?.arguments.map((item) => item.toJson()).toList() ??
-          const [],
-    ),
-  );
+  late final _fields = _IosSnippetFields(widget.existing);
   late SnippetExecutionMode _mode =
       widget.existing?.executionMode ?? SnippetExecutionMode.script;
   late String _shell = widget.existing?.shell ?? 'bash';
@@ -1479,6 +1488,7 @@ class _IosLocalSnippetEditorSheetState
       _title.text != (widget.existing?.title ?? '') ||
       _body.text != (widget.existing?.body ?? '') ||
       _tags.text != (widget.existing?.tags.join(', ') ?? '') ||
+      _fields.dirty ||
       _program.text != (widget.existing?.program ?? '') ||
       _mode !=
           (widget.existing?.executionMode ?? SnippetExecutionMode.script) ||
@@ -1487,23 +1497,12 @@ class _IosLocalSnippetEditorSheetState
   @override
   void dispose() {
     _body.clear();
-    _parameters.clear();
-    _arguments.clear();
+    _fields.dispose();
     _title.dispose();
     _body.dispose();
     _tags.dispose();
     _program.dispose();
-    _parameters.dispose();
-    _arguments.dispose();
     super.dispose();
-  }
-
-  List<Object?> _jsonArray(TextEditingController controller, String label) {
-    final decoded = jsonDecode(controller.text);
-    if (decoded is! List) {
-      throw FormatException('$label must be a JSON array.');
-    }
-    return decoded.cast<Object?>();
   }
 
   void _save() {
@@ -1512,16 +1511,10 @@ class _IosLocalSnippetEditorSheetState
       if (title.isEmpty) throw FormatException(context.l10n.enterASnippetTitle);
       final parameters = _mode == SnippetExecutionMode.script
           ? const <SnippetParameter>[]
-          : _jsonArray(
-              _parameters,
-              context.l10n.parameterDefinitions,
-            ).map(SnippetParameter.fromJson).toList(growable: false);
+          : [for (final p in _fields.parameters) p.definition];
       final arguments = _mode == SnippetExecutionMode.script
           ? const <SnippetArgument>[]
-          : _jsonArray(
-              _arguments,
-              context.l10n.argumentList,
-            ).map(SnippetArgument.fromJson).toList(growable: false);
+          : [for (final a in _fields.arguments) a.definition];
       for (final parameter in parameters) {
         if (parameter.type != SnippetParameterType.credentialSecret) continue;
         final credential = widget.credentials
@@ -1645,7 +1638,7 @@ class _IosLocalSnippetEditorSheetState
               ),
             ],
           )
-        else
+        else ...[
           IosListSection(
             children: [
               IosTextFieldRow(
@@ -1654,24 +1647,10 @@ class _IosLocalSnippetEditorSheetState
                 controller: _program,
                 mono: true,
               ),
-              IosTextFieldRow(
-                label: l10n.parameterDefinitionsJsonArray,
-                fieldKey: const ValueKey('local_snippet_parameters'),
-                controller: _parameters,
-                mono: true,
-                minLines: 3,
-                maxLines: 6,
-              ),
-              IosTextFieldRow(
-                label: l10n.argumentsJsonArray,
-                fieldKey: const ValueKey('local_snippet_arguments'),
-                controller: _arguments,
-                mono: true,
-                minLines: 3,
-                maxLines: 6,
-              ),
             ],
           ),
+          _IosStructuredRows(fields: _fields, credentials: widget.credentials),
+        ],
         if (_error != null)
           Padding(
             padding: const EdgeInsets.symmetric(

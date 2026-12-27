@@ -140,7 +140,9 @@ class _IosSnippetsTabState extends State<IosSnippetsTab> {
         SliverToBoxAdapter(
           child: IosListSection(
             key: const ValueKey('local_snippet_list'),
-            footer: l10n.localModeOnlyManagesEncryptedSnippets,
+            footer: scope.runSnippet == null
+                ? l10n.localModeOnlyManagesEncryptedSnippets
+                : null,
             separatorIndent: IosListSection.indentForIcon(),
             children: [
               for (final item in filtered)

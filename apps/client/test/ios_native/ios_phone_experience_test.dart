@@ -271,7 +271,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('ios_tab_hosts')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('ios_tab_snippets')), findsOneWidget);
-      expect(find.byKey(const ValueKey('ios_tab_forwarding')), findsOneWidget);
+      expect(find.byKey(const ValueKey('ios_tab_forwarding')), findsNothing);
       expect(find.byKey(const ValueKey('ios_tab_keychain')), findsOneWidget);
       expect(find.byKey(const ValueKey('ios_tab_settings')), findsOneWidget);
       expect(find.byType(WorkspaceTabBar), findsNothing);
@@ -324,6 +324,18 @@ void main() {
         findsOneWidget,
       );
       expect(find.byType(DropdownButtonFormField), findsNothing);
+
+      await openSettingsCategory(tester, 'workspace');
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('local_profile_credentials_toggle')),
+        findsNothing,
+      );
+      await openSettingsCategory(tester, 'forwarding');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ssh-forwarding-page')), findsOneWidget);
+      await tester.tap(find.byType(IosBackButton));
+      await tester.pumpAndSettle();
 
       // 点按「外观」推入二级详情页，依然 0 个 DropdownButtonFormField
       await tester.tap(find.byKey(const ValueKey('settings_category_appearance')));
@@ -410,6 +422,21 @@ void main() {
         find.byKey(const ValueKey('ios_live_session_pill')),
         findsOneWidget,
       );
+
+      // Review must not write to the PTY until the user confirms.
+      await tester.tap(find.byKey(const ValueKey('ios_tab_snippets')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('查看容器负载'));
+      await pumpUntilVisible(tester, find.byKey(const ValueKey('ios_snippet_send')));
+      await tester.pumpAndSettle();
+      expect(find.text('docker stats --no-stream'), findsOneWidget);
+      expect(sshHarness.sessions.last.writes, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('ios_snippet_send')));
+      await pumpUntilVisible(tester, find.byKey(const ValueKey('ios_session_bar')));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(sshHarness.sessions.last.writes, ['docker stats --no-stream\n']);
+      await tester.tap(find.byKey(const ValueKey('ios_session_bar_back')));
+      await tester.pumpAndSettle();
 
       // 8. 点按 Live Session Pill 一键回到刚才的实时终端，再用左缘右滑手势收起！
       await tester.tap(find.byKey(const ValueKey('ios_live_session_pill')));
@@ -613,8 +640,10 @@ class _FakeSession implements SSHSession {
     unawaited(_stderr.close());
   }
 
+  final writes = <String>[];
+
   @override
-  void write(Uint8List data) {}
+  void write(Uint8List data) => writes.add(utf8.decode(data));
 
   @override
   void resizeTerminal(

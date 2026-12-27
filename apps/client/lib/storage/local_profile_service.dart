@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart' show sha256;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform, kIsWeb;
 
 import '../crypto/jcs.dart';
 import 'local_profile_resume_store.dart';
@@ -14,6 +15,8 @@ import 'package:uuid/uuid.dart';
 import '../crypto/vault_crypto.dart';
 import 'local_profile_catalog.dart';
 import 'local_profile_bootstrap_lock.dart';
+
+part 'ios_profile_protection.dart';
 
 /// Creates and unlocks local-only profile key hierarchies.
 ///
@@ -27,6 +30,7 @@ class LocalProfileService {
     Uuid uuid = const Uuid(),
     LocalProfileResumeStore? resumeStore,
     LocalProfileResumeStore? deviceKeyStore,
+    LocalProfileResumeStore Function(String)? iosDeviceKeyStoreFor,
   }) => LocalProfileService._(
     catalog,
     crypto,
@@ -34,6 +38,7 @@ class LocalProfileService {
     resumeStore ?? NativeLocalProfileResumeStore(),
     deviceKeyStore ??
         NativeLocalProfileResumeStore(keyPrefix: 'atermius.device-key'),
+    iosDeviceKeyStoreFor,
   );
 
   LocalProfileService._(
@@ -42,6 +47,7 @@ class LocalProfileService {
     this._uuid,
     this._resumeStore,
     this._deviceKeyStore,
+    this._iosDeviceKeyStoreFor,
   );
 
   static const minimumPasswordLength = 12;
@@ -51,6 +57,17 @@ class LocalProfileService {
   final Uuid _uuid;
   final LocalProfileResumeStore _resumeStore;
   final LocalProfileResumeStore _deviceKeyStore;
+  final LocalProfileResumeStore Function(String)? _iosDeviceKeyStoreFor;
+
+  LocalProfileResumeStore? _profileKey(String id) {
+    if (_iosDeviceKeyStoreFor != null) return _iosDeviceKeyStoreFor(id);
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        _deviceKeyStore is NativeLocalProfileResumeStore) {
+      return _deviceKeyStore.forProfile(id);
+    }
+    return null;
+  }
 
   String _fingerprint(LocalProfileRecord record) => sha256
       .convert(
@@ -99,8 +116,19 @@ class LocalProfileService {
       await unlockDeviceProfile(profileId);
 
   Future<bool> isDeviceManaged(String profileId) async {
+    final scoped = _profileKey(profileId);
+    if (scoped != null && await _matchesDeviceKey(scoped, profileId)) {
+      return true;
+    }
+    return _matchesDeviceKey(_deviceKeyStore, profileId);
+  }
+
+  Future<bool> _matchesDeviceKey(
+    LocalProfileResumeStore store,
+    String profileId,
+  ) async {
     try {
-      final value = await _deviceKeyStore.read();
+      final value = await store.read();
       if (value == null || value.length > 32768) return false;
       final data = jsonDecode(value);
       final record = await _catalog.get(profileId);
@@ -115,12 +143,23 @@ class LocalProfileService {
 
   /// Explicit user action can reopen device-managed profiles after manual lock.
   /// The durable device key never enables startup resume by itself.
-  Future<UnlockedLocalProfile?> unlockDeviceProfile(String profileId) =>
-      _tryResumeFrom(
-        _deviceKeyStore,
+  Future<UnlockedLocalProfile?> unlockDeviceProfile(String profileId) async {
+    final scoped = _profileKey(profileId);
+    if (scoped != null) {
+      final unlocked = await _tryResumeFrom(
+        scoped,
         profileId: profileId,
         clearOnFailure: false,
       );
+      if (unlocked != null) return unlocked;
+    }
+    // Keep the original single-key bootstrap and existing installs readable.
+    return _tryResumeFrom(
+      _deviceKeyStore,
+      profileId: profileId,
+      clearOnFailure: false,
+    );
+  }
 
   Future<UnlockedLocalProfile?> _tryResumeFrom(
     LocalProfileResumeStore store, {
@@ -259,6 +298,17 @@ class LocalProfileService {
     required UnlockedLocalProfile profile,
     required String? currentPassword,
     required String newPassword,
+  }) => _replacePassword(
+    profile: profile,
+    currentPassword: currentPassword,
+    newPassword: newPassword,
+  );
+
+  Future<void> _replacePassword({
+    required UnlockedLocalProfile profile,
+    required String? currentPassword,
+    required String newPassword,
+    LocalProfileResumeStore? retainIn,
   }) async {
     if (newPassword.length < minimumPasswordLength ||
         newPassword == currentPassword) {
@@ -297,6 +347,13 @@ class LocalProfileService {
         profileId: previous.profileId,
         localDataDomainId: previous.localDataDomainId,
       );
+      if (retainIn != null) {
+        final staged = previous.withPasswordEnvelope(
+          kdfMetadata: kdf.toJson(),
+          umkEnvelope: envelope,
+        );
+        await _stageIosKey(retainIn, staged, umk);
+      }
       profile._requireUnlocked();
       profile._record = await _catalog.replacePasswordEnvelope(
         previous: previous,
@@ -316,6 +373,14 @@ class LocalProfileService {
         previous.profileId,
         fingerprint: fingerprint,
       );
+      final scoped = _profileKey(previous.profileId);
+      if (scoped != null && retainIn == null) {
+        await _clearRetainedKey(
+          scoped,
+          previous.profileId,
+          fingerprint: fingerprint,
+        );
+      }
     } finally {
       umk.fillRange(0, umk.length, 0);
       verifiedKey?.fillRange(0, verifiedKey.length, 0);
@@ -325,12 +390,14 @@ class LocalProfileService {
   Future<UnlockedLocalProfile> _create({
     required String password,
     bool requireResumePersistence = false,
+    bool iosKeychain = false,
     Future<void> Function(UnlockedLocalProfile profile)? initializeVault,
   }) async {
     if (password.length < minimumPasswordLength) {
       throw const FormatException('Local master password is too short.');
     }
 
+    String? stagedFingerprint;
     final profileId = _uuid.v4();
     final localDataDomainId = _uuid.v4();
     final localVaultId = _uuid.v4();
@@ -368,7 +435,7 @@ class LocalProfileService {
       );
 
       LocalProfileRecord? stagedRecord;
-      if (requireResumePersistence) {
+      if (requireResumePersistence || iosKeychain) {
         final staged = LocalProfileRecord.create(
           profileId: profileId,
           localDataDomainId: localDataDomainId,
@@ -380,13 +447,20 @@ class LocalProfileService {
           deviceIdentityEnvelope: deviceIdentityEnvelope,
         );
         stagedRecord = staged;
-        final retained = jsonEncode({
-          'version': 1,
-          'profile_id': profileId,
-          'fingerprint': _fingerprint(staged),
-          'umk': base64Encode(umk),
-        });
-        try {
+        if (iosKeychain) {
+          final store = _requireIosKey(profileId);
+          if (await store.read() != null) {
+            throw StateError('Profile key already exists.');
+          }
+          stagedFingerprint = _fingerprint(staged);
+          await _stageIosKey(store, staged, umk);
+        } else {
+          final retained = jsonEncode({
+            'version': 1,
+            'profile_id': profileId,
+            'fingerprint': _fingerprint(staged),
+            'umk': base64Encode(umk),
+          });
           final deviceRetained = jsonEncode({
             ...jsonDecode(retained) as Map<String, dynamic>,
             'pending_profile': staged.toJson(),
@@ -403,8 +477,6 @@ class LocalProfileService {
               'Protected key persistence could not be verified.',
             );
           }
-        } on Object {
-          rethrow;
         }
       }
 
@@ -443,12 +515,22 @@ class LocalProfileService {
       identity = null;
       return unlocked;
     } on Object {
-      if (requireResumePersistence) {
+      if (requireResumePersistence || iosKeychain) {
         try {
           // A database exception may follow a durable commit: retain its keys.
           if (await _catalog.get(profileId) == null) {
-            await _clearRetainedKey(_resumeStore, profileId);
-            await _clearRetainedKey(_deviceKeyStore, profileId);
+            if (iosKeychain) {
+              if (stagedFingerprint != null) {
+                await _clearRetainedKey(
+                  _requireIosKey(profileId),
+                  profileId,
+                  fingerprint: stagedFingerprint,
+                );
+              }
+            } else {
+              await _clearRetainedKey(_resumeStore, profileId);
+              await _clearRetainedKey(_deviceKeyStore, profileId);
+            }
           }
         } on Object {
           /* Keep protected recovery material on uncertain commit. */

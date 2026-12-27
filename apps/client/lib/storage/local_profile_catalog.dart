@@ -170,6 +170,21 @@ class LocalProfileRecord {
     );
   }
 
+  LocalProfileRecord withPasswordEnvelope({
+    required Map<String, Object?> kdfMetadata,
+    required Map<String, Object?> umkEnvelope,
+  }) => LocalProfileRecord.create(
+    profileId: profileId,
+    localDataDomainId: localDataDomainId,
+    localVaultId: localVaultId,
+    localDeviceId: localDeviceId,
+    createdAt: createdAt,
+    kdfMetadata: kdfMetadata,
+    umkEnvelope: umkEnvelope,
+    vaultKeyEnvelope: vaultKeyEnvelope,
+    deviceIdentityEnvelope: deviceIdentityEnvelope,
+  );
+
   Map<String, Object?> toJson() => {
     'profile_id': profileId,
     'local_data_domain_id': localDataDomainId,
@@ -316,16 +331,9 @@ class LocalProfileCatalog extends GeneratedDatabase {
     required Map<String, Object?> kdfMetadata,
     required Map<String, Object?> umkEnvelope,
   }) async {
-    final updated = LocalProfileRecord.create(
-      profileId: previous.profileId,
-      localDataDomainId: previous.localDataDomainId,
-      localVaultId: previous.localVaultId,
-      localDeviceId: previous.localDeviceId,
-      createdAt: previous.createdAt,
+    final updated = previous.withPasswordEnvelope(
       kdfMetadata: kdfMetadata,
       umkEnvelope: umkEnvelope,
-      vaultKeyEnvelope: previous.vaultKeyEnvelope,
-      deviceIdentityEnvelope: previous.deviceIdentityEnvelope,
     );
     await ensureReady();
     final count = await customUpdate(
@@ -664,4 +672,24 @@ List<int> _decodeCanonicalBytes(
   } on Object {
     throw FormatException('$label is invalid.');
   }
+}
+
+extension IosProfileDeletion on LocalProfileCatalog {
+  /// Match the exact row that was shown to the user. Keep the catalog entry
+  /// available for retry if removing the local files fails.
+  Future<void> deleteLockedProfile(
+    LocalProfileRecord expected, {
+    required Future<void> Function() removeData,
+  }) => transaction(() async {
+    final current = await get(expected.profileId);
+    if (current == null ||
+        canonicalJson(current.toJson()) != canonicalJson(expected.toJson())) {
+      throw StateError('Local profile changed before deletion.');
+    }
+    await customStatement(
+      'DELETE FROM local_profile_catalog WHERE profile_id = ?',
+      [expected.profileId],
+    );
+    await removeData();
+  });
 }

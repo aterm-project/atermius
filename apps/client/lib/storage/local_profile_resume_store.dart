@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'local_resume_revocation_native.dart'
     if (dart.library.js_interop) 'local_resume_revocation_web.dart'
     as revocation;
@@ -16,17 +18,43 @@ abstract interface class LocalProfileResumeStore {
 class NativeLocalProfileResumeStore implements LocalProfileResumeStore {
   NativeLocalProfileResumeStore({
     FlutterSecureStorage? storage,
-    String keyPrefix = 'atermius',
+    this._keyPrefix = 'atermius',
     Future<bool> Function(String)? isRevoked,
     Future<void> Function(String, bool)? setRevoked,
   }) : _storage = storage ?? const FlutterSecureStorage(),
-       _key = '$keyPrefix.local-profile-resume.v1',
        _isRevoked = isRevoked ?? revocation.isRevoked,
        _setRevoked = setRevoked ?? revocation.setRevoked;
+
+  NativeLocalProfileResumeStore forProfile(String profileId) =>
+      NativeLocalProfileResumeStore(
+        storage: _storage,
+        keyPrefix: '$_keyPrefix.$profileId',
+        isRevoked: _isRevoked,
+        setRevoked: _setRevoked,
+      );
+
   final FlutterSecureStorage _storage;
-  final String _key;
+  final String _keyPrefix;
+  String get _key => '$_keyPrefix.local-profile-resume.v1';
   final Future<bool> Function(String) _isRevoked;
   final Future<void> Function(String, bool) _setRevoked;
+
+  /// Permanent profile deletion must also remove a key whose previous
+  /// deletion was only recorded by the durable revocation marker.
+  Future<void> purgeIosKey(String id, {required bool scoped}) async {
+    if (!scoped) {
+      final raw = await _storage.read(key: _key);
+      if (raw == null) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map || decoded['profile_id'] != id) return;
+    }
+    await _storage.delete(key: _key);
+    if (await _storage.read(key: _key) != null) {
+      throw StateError('Keychain item was not deleted.');
+    }
+    await _setRevoked(_key, false);
+  }
+
   @override
   Future<String?> read() async =>
       kIsWeb || await _isRevoked(_key) ? null : _storage.read(key: _key);
