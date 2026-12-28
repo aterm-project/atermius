@@ -2257,6 +2257,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       automatic: session.host.protocol.isTerminal,
       keepSshAlive: session.host.protocol == HostProtocol.ssh,
       isCurrent: current,
+      cancelExpiredAttempt: session.cancelPendingConnection,
       onUserRetry: () {
         if (session.host.protocol.isTerminal) {
           HostSortController.instance.requested(
@@ -2282,7 +2283,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         await _connectLocalHost(host, reuseSession: session,
           shouldContinue: attemptCurrent,
         );
-        if (current()) {
+        if (attemptCurrent()) {
           session.recovery?.update(connected: session.connected.value,
           connecting: session.telnetState == 'connecting',
           );
@@ -3121,9 +3122,9 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       );
       onSessionOpened?.call(session);
     } on SshHostKeyVerificationException catch (error) {
-      reuseSession?.recovery?.blockAutomatic();
       log?.markFailed(error);
       if (attemptCurrent()) {
+        reuseSession?.recovery?.blockAutomatic();
         report(
           error.failure == SshHostKeyFailure.changed
               ? currentL10n.theSshHostKeyChangedOr

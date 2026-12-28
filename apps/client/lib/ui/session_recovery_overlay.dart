@@ -174,6 +174,8 @@ class _SessionRecoveryOverlayState extends State<SessionRecoveryOverlay> {
   Widget _card(BuildContext context, SessionRecovery model) {
     final l10n = context.l10n;
     final remaining = model.remaining, next = model.nextAttemptIn;
+    final canRestore = model.canRetryManually;
+    final reconnecting = model.busy && !canRestore;
     final close = widget.onClose;
     final reasonLabel =
         model.lastDisconnectMessage ??
@@ -215,7 +217,7 @@ class _SessionRecoveryOverlayState extends State<SessionRecoveryOverlay> {
             ),
           ),
         ],
-        if (model.expired && !model.busy) ...[
+        if (model.expired && !reconnecting) ...[
           const SizedBox(height: 4),
           Semantics(
             liveRegion: true,
@@ -255,10 +257,8 @@ class _SessionRecoveryOverlayState extends State<SessionRecoveryOverlay> {
           children: [
             FilledButton.icon(
               key: const ValueKey('session_restore_connection'),
-              onPressed: model.busy || !model.available
-                  ? null
-                  : () => model.retry(),
-              icon: model.busy
+              onPressed: canRestore ? () => model.retry() : null,
+              icon: reconnecting
                   ? const SizedBox(
                       width: 18,
                       height: 18,
@@ -266,7 +266,7 @@ class _SessionRecoveryOverlayState extends State<SessionRecoveryOverlay> {
                     )
                   : const Icon(Icons.refresh),
               label: Text(
-                model.busy
+                reconnecting
                     ? l10n.terminalStateReconnecting
                     : l10n.restoreConnection,
               ),

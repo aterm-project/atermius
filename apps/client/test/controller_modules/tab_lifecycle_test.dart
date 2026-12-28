@@ -81,7 +81,7 @@ class _Workspace {
     return tab;
   }
 
-  late final recovery = TerminalTabRecovery(
+  late final TerminalTabRecovery recovery = TerminalTabRecovery(
     tabs: tabs,
     scope: () => locked
         ? null
@@ -102,6 +102,7 @@ class _Workspace {
     console: (_) async => fail('unexpected console'),
     attachCloud: (_) async => fail('unexpected attach'),
     openCloud: (_) async => events.add('cloud'),
+    disconnect: (id) => resources.disconnect(id),
     close: closer.close,
     friendlyError: (_) => 'refusal',
     changed: () => events.add('changed'),
@@ -327,6 +328,26 @@ void main() {
       expect(current.closes, 1);
     },
   );
+
+  test('a thrown reconnect cannot leave the next restore stuck connecting', () async {
+    final tab = w.add('a')..state = 'disconnected';
+    final recovery = tab.recovery!;
+    recovery.update(connected: true);
+    recovery.update(connected: false);
+    w.open = (_, target) async {
+      target.state = 'connecting';
+      throw StateError('offline');
+    };
+    await recovery.retry(manual: false);
+    expect(tab.state, 'failed');
+    expect(tab.connectProgress.isVisible, isFalse);
+    w.open = (_, target) async {
+      target.state = 'connected';
+    };
+    await recovery.retry();
+    expect(tab.state, 'connected');
+    expect(recovery.interrupted, isFalse);
+  });
 
   test('a late refusal is ignored even during reconnect preparation', () async {
     final tab = w.add('a')..state = 'disconnected';

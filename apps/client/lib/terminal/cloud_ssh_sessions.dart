@@ -274,7 +274,11 @@ class CloudSshSessions {
     tab.outputSubscription = null;
     tab.cloudRoster.value = null;
     tab.state = 'connecting';
-    final progress = tab.connectProgress.begin(ConnectStage.connecting);
+    // Initial progress covers the terminal and ignores clicks on the recovery
+    // card. Keep a dropped window on that card throughout reattachment.
+    final progress = tab.recovery?.everConnected == true
+        ? null
+        : tab.connectProgress.begin(ConnectStage.connecting);
     changed();
     try {
       await previous?.close();
@@ -323,13 +327,22 @@ class CloudSshSessions {
           tab.recovery?.dispose();
           tab.recovery = null;
         }
-        tab.connectProgress.fail(progress, tab.errorMessage!);
+        if (progress != null || tab.cloudEnded) {
+          tab.connectProgress.fail(
+            progress ?? tab.connectProgress.begin(),
+            tab.errorMessage!,
+          );
+        } else {
+          tab.recovery?.noteDisconnectMessage(tab.errorMessage!);
+        }
         tab.recovery?.update(connected: false);
         changed();
       }
       rethrow;
     } finally {
-      if (tabCurrent() && !scopeCurrent() && tab.connectProgress.cancel()) {
+      if (tabCurrent() &&
+          !scopeCurrent() &&
+          (progress == null || tab.connectProgress.cancel())) {
         tab.state = 'disconnected';
         changed();
       }
@@ -339,7 +352,7 @@ class CloudSshSessions {
   void _bindAttachment(
     TerminalTabSession tab,
     CloudSshAttachment attachment,
-    int progress,
+    int? progress,
     bool Function() tabCurrent,
   ) {
     bool active() => tabCurrent() && identical(tab.cloudSsh, attachment);
@@ -358,7 +371,7 @@ class CloudSshSessions {
     });
     tab.state = 'connected';
     tab.errorMessage = null;
-    tab.connectProgress.succeed(progress);
+    if (progress != null) tab.connectProgress.succeed(progress);
     tab.recovery?.update(connected: true);
     void rosterChanged() {
       if (!active()) return;

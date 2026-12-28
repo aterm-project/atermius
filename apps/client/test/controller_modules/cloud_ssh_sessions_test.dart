@@ -10,6 +10,7 @@ import 'package:aterm_client/ssh/ssh_service.dart';
 import 'package:aterm_client/terminal/cloud_ssh_sessions.dart';
 import 'package:aterm_client/terminal/cloud_ssh_size.dart';
 import 'package:aterm_client/terminal/connect_progress.dart';
+import 'package:aterm_client/terminal/session_recovery.dart';
 import 'package:aterm_client/terminal/terminal_join_api.dart';
 import 'package:aterm_client/terminal/terminal_tab_session.dart';
 import 'package:flutter/foundation.dart';
@@ -344,6 +345,44 @@ void main() {
     await sessions.attach(tab);
     expect(tab.state, 'connected');
     expect(tab.errorMessage, isNull);
+  });
+
+  test('failed automatic reattach keeps manual restore on the lost '
+      'connection card until the hosted window ends', () async {
+    await sessions.join(_window());
+    final tab = model.tabs.single;
+    final recovery = tab.recovery = SessionRecovery(
+      isCurrent: () => !tab.closed,
+      automatic: true,
+      reconnect: () => sessions.attach(tab),
+    )..update(connected: true);
+    try {
+      calls.attachError = _offline;
+      await calls.links.single.close();
+      expect(recovery.interrupted, isTrue);
+      await recovery.retry(manual: false);
+      expect(calls.attached, ['room', 'room']);
+      expect(recovery.interrupted, isTrue);
+      expect(recovery.busy, isFalse);
+      expect(tab.connectProgress.isVisible, isFalse);
+      await recovery.retry();
+      expect(tab.connectProgress.isVisible, isFalse);
+
+      calls.attachError = null;
+      await recovery.retry();
+      expect(calls.attached, ['room', 'room', 'room', 'room']);
+      expect(recovery.interrupted, isFalse);
+      expect(tab.state, 'connected');
+
+      calls.attachError = _gone;
+      await calls.links.last.close();
+      await recovery.retry(manual: false);
+      expect(tab.cloudEnded, isTrue);
+      expect(tab.recovery, isNull);
+      expect(tab.connectProgress.phase, ConnectPhase.failed);
+    } finally {
+      tab.recovery?.dispose();
+    }
   });
 
   test('scope switch during attach closes the late link without stopping the window', () async {

@@ -262,6 +262,58 @@ void main() {
     }
   });
 
+  testWidgets('manual restore can replace a stalled automatic SSH attempt '
+      'after the deadline and retry again after failure', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    final fixture = await _Fixture.create();
+    try {
+      await tester.pumpWidget(_shell(fixture.app));
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('host_connect_host-alpha')));
+      await fixture.pumpUntilAttempts(tester, 1);
+      final tab = fixture.app.activeTerminalTab!;
+      final first = _Connection();
+      fixture.attempts.single.result.complete(first);
+      await tester.pump();
+      await first.end();
+      await tester.pump(const Duration(seconds: 5));
+      await fixture.pumpUntilAttempts(tester, 2);
+      final stalled = fixture.attempts.last;
+      await tester.pump(const Duration(minutes: 1));
+      final restore = find.byKey(_restore);
+      expect(tab.recovery!.expired, isTrue);
+      expect(tester.widget<ButtonStyleButton>(restore).onPressed, isNotNull);
+      expect(stalled.cancellation.isCancelled, isFalse);
+
+      await tester.tap(restore);
+      await fixture.pumpUntilAttempts(tester, 3);
+      expect(stalled.cancellation.isCancelled, isTrue);
+      final late = _Connection();
+      stalled.result.complete(late);
+      await tester.pump();
+      expect(late._output.isClosed, isTrue);
+      expect(tab.connection, isNull);
+      expect(tab.recovery!.busy, isTrue);
+      expect(tester.widget<ButtonStyleButton>(restore).onPressed, isNull);
+
+      fixture.attempts.last.result.completeError(StateError('offline'));
+      await tester.pump();
+      expectTerminalWithCard(tester, tab.terminal);
+      expect(tester.widget<ButtonStyleButton>(restore).onPressed, isNotNull);
+      await tester.tap(restore);
+      await fixture.pumpUntilAttempts(tester, 4);
+      final restored = _Connection();
+      fixture.attempts.last.result.complete(restored);
+      await tester.pump();
+      expect(tab.connection, same(restored));
+      expect(find.text('Connection lost'), findsNothing);
+      await tester.pump(const Duration(minutes: 2));
+      expect(fixture.attempts, hasLength(4));
+    } finally {
+      await fixture.cleanup(tester);
+    }
+  });
+
   testWidgets('the configured interval and "no limit" apply; switching '
       'automatic reconnect off stops it', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1280, 800));

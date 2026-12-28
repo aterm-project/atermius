@@ -19,6 +19,7 @@ class SessionRecovery extends ChangeNotifier {
     required this.reconnect,
     required this.isCurrent,
     this.onUserRetry,
+    this.cancelExpiredAttempt,
     this.automatic = false,
     bool keepSshAlive = false,
     @visibleForTesting SshBackgroundKeepalive? sshKeepalive,
@@ -42,6 +43,10 @@ class SessionRecovery extends ChangeNotifier {
       value.enabled ? value : null;
 
   final VoidCallback? onUserRetry;
+
+  /// Synchronously invalidates the old attempt before a manual retry takes
+  /// over. The transport may finish closing in the background.
+  final VoidCallback? cancelExpiredAttempt;
   final Future<void> Function() reconnect;
   final bool Function() isCurrent;
 
@@ -73,8 +78,17 @@ class SessionRecovery extends ChangeNotifier {
   bool _disposed = false, _everConnected = false, _automaticBlocked = false;
   int _recoveryCount = 0;
   String? _lastDisconnectReason, _lastDisconnectMessage;
-  bool interrupted = false, busy = false;
+  bool interrupted = false;
+  Object? _flight;
+  bool get busy => _flight != null;
   bool get available => !_disposed && isCurrent();
+
+  /// A slow final attempt may still succeed, but must not lock out the user
+  /// once the automatic retry period has ended.
+  bool get canRetryManually =>
+      interrupted &&
+      available &&
+      (!busy || (expired && cancelExpiredAttempt != null));
 
   /// 本会话在首次建连后成功恢复连接的累计次数（用于长连接稳定性观测）。
   int get recoveryCount => _recoveryCount;
@@ -282,7 +296,12 @@ class SessionRecovery extends ChangeNotifier {
   }
 
   Future<void> retry({bool manual = true}) async {
-    if (!available || busy || !interrupted) return;
+    if (manual) {
+      if (!canRetryManually) return;
+      if (busy) cancelExpiredAttempt!();
+    } else if (!available || busy || !interrupted) {
+      return;
+    }
     _timer?.cancel();
     _timer = null;
     _attemptDue = null;
@@ -295,7 +314,7 @@ class SessionRecovery extends ChangeNotifier {
     } else {
       _attempted = true;
     }
-    busy = true;
+    final flight = _flight = Object();
     _syncKeepalive();
     notifyListeners();
     try {
@@ -306,11 +325,14 @@ class SessionRecovery extends ChangeNotifier {
     } on Object {
       // Owners publish a sanitized connection state; never surface secrets.
     } finally {
-      busy = false;
-      if (!_disposed) {
-        if (interrupted) _schedule();
-        _syncKeepalive();
-        notifyListeners();
+      // A superseded automatic attempt cannot unlock a newer manual one.
+      if (_flight == flight) {
+        _flight = null;
+        if (!_disposed) {
+          if (interrupted) _schedule();
+          _syncKeepalive();
+          notifyListeners();
+        }
       }
     }
   }

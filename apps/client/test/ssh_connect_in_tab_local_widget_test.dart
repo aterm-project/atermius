@@ -726,6 +726,39 @@ void main() {
     await closeFlow(tester);
   });
 
+  testWidgets('a local SSH tab accepts repeated manual restores after an '
+      'automatic failure without waiting for the next timer', (tester) async {
+    await openProfile(tester);
+    await tester.tap(find.byKey(ValueKey('local_host_$alphaId')));
+    await approveHostKey(tester, 'alpha.example.test');
+    await pumpFor(tester, () => find.byKey(_terminalView).evaluate().isNotEmpty);
+    final terminal = tester
+        .widget<TerminalView>(find.byKey(_terminalView))
+        .terminal;
+    ssh.hold = true;
+    ssh.sessions.single.close();
+    final restore = find.byKey(_restore);
+    await pumpFor(tester, () => restore.evaluate().isNotEmpty);
+    await tester.pump(const Duration(seconds: 5));
+    for (var attempt = 1; attempt <= 2; attempt++) {
+      await pumpFor(tester, () => ssh.pending.length == attempt);
+      ssh.pending.last.completeError(const SocketException('refused'));
+      await pumpFor(
+        tester,
+        () => tester.widget<ButtonStyleButton>(restore).onPressed != null,
+      );
+      if (attempt == 2) ssh.hold = false;
+      await tester.tap(restore);
+    }
+    await pumpFor(tester, () => restore.evaluate().isEmpty);
+    expect(ssh.authenticated, 2);
+    expect(
+      tester.widget<TerminalView>(find.byKey(_terminalView)).terminal,
+      same(terminal),
+    );
+    await closeFlow(tester);
+  });
+
   testWidgets('a session dropped inside a full-screen program does not leave '
       'the wheel typing mouse reports into the reconnected shell', (
     tester,

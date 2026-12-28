@@ -224,6 +224,7 @@ mixin TabLifecycle on WorkspaceContext
     },
     attachCloud: attachCloudSsh,
     openCloud: openCloudSshTab,
+    disconnect: disconnectTerminalTab,
     close: closeTerminalTab,
     friendlyError: friendlyError,
     changed: notifyListenersIfAlive,

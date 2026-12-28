@@ -49,8 +49,9 @@ class LocalTerminalSession {
     final generation = connectionGeneration;
     final old = connection;
     _resetOutputCoalescer(flushPending: false);
-    await _stdout?.cancel();
-    await _stderr?.cancel();
+    final output = _stdout, errors = _stderr;
+    await output?.cancel();
+    await errors?.cancel();
     await old?.close();
     if (_closed || connectionGeneration != generation) {
       await value.close();
@@ -456,17 +457,22 @@ class LocalTerminalSession {
     await desktop?.close();
   }
 
-  Future<void> disconnect() async {
-    if (_closed) return;
-    recovery?.blockAutomatic();
-    // A disconnect during the initial attempt is the same as stop loading.
+  /// Invalidate pending credential lookup, authentication and transport
+  /// callbacks before another attempt can take ownership of the terminal.
+  void cancelPendingConnection() {
     progress.cancel();
+    connectionGeneration++;
     final ssh = sshCancellation;
     sshCancellation = null;
     unawaited(ssh?.cancel());
-    connectionGeneration++;
-    _resetOutputCoalescer(flushPending: false);
     _cancelTelnet();
+  }
+
+  Future<void> disconnect() async {
+    if (_closed) return;
+    recovery?.blockAutomatic();
+    cancelPendingConnection();
+    _resetOutputCoalescer(flushPending: false);
     final output = _stdout, errors = _stderr, oldTelnet = telnet;
     _stdout = null;
     _stderr = null;

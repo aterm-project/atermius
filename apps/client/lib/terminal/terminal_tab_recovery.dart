@@ -27,6 +27,7 @@ class TerminalTabRecovery {
     required this.console,
     required this.attachCloud,
     required this.openCloud,
+    required this.disconnect,
     required this.close,
     required this.friendlyError,
     required this.changed,
@@ -46,7 +47,7 @@ class TerminalTabRecovery {
   bySource;
   final Future<void> Function(TerminalTabSession) console, attachCloud;
   final Future<void> Function(HostRecord) openCloud;
-  final Future<void> Function(String) close;
+  final Future<void> Function(String) disconnect, close;
   final String Function(Object) friendlyError;
   final void Function() changed;
 
@@ -64,6 +65,10 @@ class TerminalTabRecovery {
     tab.recovery = SessionRecovery(
       automatic: host?.protocol.isTerminal == true,
       keepSshAlive: host?.protocol == HostProtocol.ssh,
+      // Disconnect invalidates the operation and transport generation before
+      // its first await. Slow cleanup must not hold up a manual replacement.
+      cancelExpiredAttempt: () =>
+          unawaited(disconnect(tab.id).catchError((Object _) {})),
       isCurrent: () =>
           tabs.isOpen(tab) &&
           current() &&
@@ -221,8 +226,15 @@ class TerminalTabRecovery {
       } else {
         await terminal(host, tab);
       }
-    } on SshHostKeyVerificationException {
-      if (current()) tab.recovery?.blockAutomatic();
+    } on Object catch (error) {
+      if (current()) {
+        if (error is SshHostKeyVerificationException) {
+          tab.recovery?.blockAutomatic();
+        }
+        // A transport that threw before reporting its failure would leave
+        // every later restore rejected by the 'connecting' guard above.
+        if (tab.state == 'connecting') fail(tab, null, error);
+      }
       rethrow;
     } finally {
       if (current()) {
