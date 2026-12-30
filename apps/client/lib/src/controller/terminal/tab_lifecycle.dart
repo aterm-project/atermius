@@ -223,6 +223,7 @@ mixin TabLifecycle on WorkspaceContext
       );
     },
     attachCloud: attachCloudSsh,
+    attachRemote: (tab) => remoteViewer.reattachTerminal(tab),
     openCloud: openCloudSshTab,
     disconnect: disconnectTerminalTab,
     close: closeTerminalTab,

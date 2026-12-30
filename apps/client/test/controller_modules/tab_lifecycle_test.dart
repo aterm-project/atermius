@@ -101,6 +101,7 @@ class _Workspace {
     bySource: (host, tab, current) => source(current),
     console: (_) async => fail('unexpected console'),
     attachCloud: (_) async => fail('unexpected attach'),
+    attachRemote: (_) async => fail('unexpected remote attachment'),
     openCloud: (_) async => events.add('cloud'),
     disconnect: (id) => resources.disconnect(id),
     close: closer.close,

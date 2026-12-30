@@ -5,6 +5,8 @@ import 'package:aterm_client/api/api_client.dart';
 import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/crypto/vault_crypto.dart';
 import 'package:aterm_client/domain/models.dart';
+import 'package:aterm_client/remote_access/attach/terminal_attach_handler.dart';
+import 'package:aterm_client/remote_access/contracts.dart';
 import 'package:aterm_client/ssh/ssh_service.dart';
 import 'package:aterm_client/storage/client_database.dart';
 import 'package:aterm_client/storage/secure_store.dart';
@@ -22,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium_sumo.dart';
 import 'package:xterm/xterm.dart';
 
+import 'remote_access/attach/support/attach_fakes.dart';
 import 'support/l10n_fixture.dart';
 import 'support/settings_navigation.dart';
 
@@ -107,6 +110,106 @@ void main() {
     expect(find.text('Connection lost'), findsOneWidget);
     expect(find.byKey(_restore).hitTestable(), findsOneWidget);
   }
+
+  testWidgets('a lost remote attachment shows the reason and restores only '
+      'the original session, then reports a final close', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1280, 800));
+    final fixture = await _Fixture.create();
+    final app = fixture.app;
+    final first = TestChannel(), second = TestChannel();
+    final requests = <Map<String, Object?>>[];
+    final targets = <RemoteTargetRef>[];
+    app.remoteOpenChannelForTesting =
+        (target, open, {pinPrompt, cancel}) async {
+          targets.add(target);
+          requests.add(open);
+          if (requests.length == 1) return first;
+          if (requests.length == 2) {
+            throw const RemoteAccessException(
+              RemoteErrorCode.targetUnreachable,
+            );
+          }
+          return second;
+        };
+    try {
+      await tester.pumpWidget(_shell(app));
+      await tester.pump();
+      await app.openRemoteSession(
+        const RemoteTargetRef('device'),
+        RemoteSessionInfo(
+          sessionId: 'original',
+          instanceId: 'window',
+          protocol: RemoteSessionProtocol.ssh,
+          kind: RemoteSessionKind.host,
+          state: RemoteSessionState.connected,
+          attachable: true,
+          via: RemoteSessionVia.local,
+          startedAt: DateTime.utc(2026),
+        ),
+      );
+      await tester.pump();
+      final tab = app.activeTerminalTab!;
+      first.receive('last command completed\r\n'.codeUnits);
+      await tester.pump();
+      first.drop();
+      await tester.pump();
+      await tester.pump();
+      expectTerminalWithCard(tester, tab.terminal);
+      expect(tabBar(tester).tabs.last.needsAttention, isTrue);
+      const reason = ValueKey('session_recovery_reason');
+      expect(text(tester, reason), tab.errorMessage);
+      expect(tab.errorMessage, contains('was closed'));
+      expect(screen(tester), contains('last command completed'));
+      expect(
+        tester.widget<TerminalView>(find.byType(TerminalView)).readOnly,
+        isTrue,
+      );
+      expect(secondsLeft(tester), 60);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump();
+      expect(requests, hasLength(2));
+      expectTerminalWithCard(tester, tab.terminal);
+      expect(text(tester, reason), tab.errorMessage);
+      expect(screen(tester), contains('last command completed'));
+      await tester.tap(find.byKey(_restore));
+      await tester.pump();
+      await tester.pump();
+      expect(app.terminalTabs, [tab]);
+      expect(tab.state, 'connected');
+      expect(tabBar(tester).tabs.last.needsAttention, isFalse);
+      expect(shownTerminal(tester), same(tab.terminal));
+      expect(find.text('Connection lost'), findsNothing);
+      expect(fixture.attempts, isEmpty);
+      expect(requests, hasLength(3));
+      for (final target in targets) {
+        expect(target.deviceId, 'device');
+        expect(target.instanceId, 'window');
+      }
+      for (final request in requests) {
+        expect(request['kind'], RemoteChannelKind.attachTerminal);
+        expect(request['session_id'], 'original');
+        expect(request['mode'], 'view');
+      }
+      second.receive('last command completed\r\n'.codeUnits);
+      await tester.pump();
+      expect('last command completed'.allMatches(screen(tester)), hasLength(1));
+      second.drop(RemoteAttachCloseCode.ended);
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Connection lost'), findsOneWidget);
+      expect(text(tester, reason), contains('ended'));
+      expect(find.byKey(_restore), findsNothing);
+      expect(find.byKey(_automatic), findsNothing);
+      await tester.tap(find.byKey(_overlayClose));
+      await tester.pump();
+      await tester.pump(const Duration(minutes: 2));
+      expect(app.terminalTabs, isEmpty);
+      expect(requests, hasLength(3));
+    } finally {
+      await fixture.cleanup(tester);
+    }
+  });
 
   testWidgets('a dropped SSH tab keeps its terminal under the card, which '
       'counts down; the attempts stop at the limit and manual restore still '

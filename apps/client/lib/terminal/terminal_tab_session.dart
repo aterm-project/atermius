@@ -151,6 +151,10 @@ class TerminalTabSession {
   /// otherwise open the Host there again.
   bool remoteSpawnedHost = false;
 
+  /// A viewer has only a display placeholder for a Host. Reconnecting it
+  /// must attach to the same remote session, never dial that placeholder.
+  bool get isRemoteViewer => remote != null && !remoteSpawnedHost;
+
   /// False for tabs that need this device's own SSH connection (MCP
   /// `host_connect`/`ssh_run`, the Files page, forwarding): a Host whose
   /// Connection Source is another device connects through its egress.

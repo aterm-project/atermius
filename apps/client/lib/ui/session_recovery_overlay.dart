@@ -183,10 +183,13 @@ class _SessionRecoveryOverlayState extends State<SessionRecoveryOverlay> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          l10n.connectionLost,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontWeight: FontWeight.w600),
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            l10n.connectionLost,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
         ),
         if (reasonLabel != null) ...[
           const SizedBox(height: 2),
@@ -255,22 +258,23 @@ class _SessionRecoveryOverlayState extends State<SessionRecoveryOverlay> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            FilledButton.icon(
-              key: const ValueKey('session_restore_connection'),
-              onPressed: canRestore ? () => model.retry() : null,
-              icon: reconnecting
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.refresh),
-              label: Text(
-                reconnecting
-                    ? l10n.terminalStateReconnecting
-                    : l10n.restoreConnection,
+            if (!model.ended)
+              FilledButton.icon(
+                key: const ValueKey('session_restore_connection'),
+                onPressed: canRestore ? () => model.retry() : null,
+                icon: reconnecting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh),
+                label: Text(
+                  reconnecting
+                      ? l10n.terminalStateReconnecting
+                      : l10n.restoreConnection,
+                ),
               ),
-            ),
             if (close != null)
               OutlinedButton.icon(
                 key: const ValueKey('session_recovery_close'),

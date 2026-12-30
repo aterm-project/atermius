@@ -6488,7 +6488,8 @@ _showMessage(
                               ? _movedTabHost(session)
                               : _savedLocalHost(session.host),
                           isConnected: session.connected.value,
-                          needsAttention: session.progress.question != null,
+                          needsAttention: session.progress.question != null ||
+                              session.recovery?.needsAttention == true,
                           audio: session.desktop?.audio,
                           status: session.progress.question != null
                               ? context.l10n.connectProgressStageAwaitingUser

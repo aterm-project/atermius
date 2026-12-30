@@ -76,12 +76,39 @@ class SessionRecovery extends ChangeNotifier {
   Duration? _limit, _attemptDue;
   bool _expired = false, _attempted = false;
   bool _disposed = false, _everConnected = false, _automaticBlocked = false;
+  bool _ended = false;
   int _recoveryCount = 0;
   String? _lastDisconnectReason, _lastDisconnectMessage;
   bool interrupted = false;
   Object? _flight;
   bool get busy => _flight != null;
-  bool get available => !_disposed && isCurrent();
+  bool get available => !_disposed && !_ended && isCurrent();
+
+  /// The session itself is gone or this viewer's grant ended. Keep its
+  /// last output and explanation, without offering an impossible restore.
+  bool get ended => _ended;
+
+  void end(String message) {
+    if (_disposed) return;
+    _ended = true;
+    _automaticBlocked = true;
+    interrupted = true;
+    _lastDisconnectReason = 'remote_closed';
+    _lastDisconnectMessage = message;
+    _endPeriod();
+    _syncKeepalive();
+    notifyListeners();
+  }
+
+  /// A guest's new approval can outlive the first attempt to use it.
+  void renewAccess() {
+    if (_disposed || !_ended) return;
+    _ended = false;
+    _automaticBlocked = false;
+    _lastDisconnectReason = null;
+    _lastDisconnectMessage = null;
+    notifyListeners();
+  }
 
   /// A slow final attempt may still succeed, but must not lock out the user
   /// once the automatic retry period has ended.
@@ -117,6 +144,9 @@ class SessionRecovery extends ChangeNotifier {
   /// Whether the session has been connected at least once. Its terminal then
   /// holds output worth keeping on screen while it is interrupted.
   bool get everConnected => _everConnected;
+
+  /// Signal an interruption on a background tab without switching to it.
+  bool get needsAttention => _everConnected && interrupted;
 
   /// Whether automatic attempts are (still) made for this session: its kind
   /// and the device's policy allow them, it had been connected, nothing
@@ -159,6 +189,7 @@ class SessionRecovery extends ChangeNotifier {
   }) {
     if (_disposed) return;
     if (connected) {
+      _ended = false;
       if (_everConnected && interrupted) {
         _recoveryCount++;
       }
@@ -169,7 +200,7 @@ class SessionRecovery extends ChangeNotifier {
       _lastDisconnectMessage = null;
       _endPeriod();
       _holdExpired = false;
-    } else if (!connecting) {
+    } else if (!connecting && !_ended) {
       interrupted = true;
       if (disconnectReason != null && disconnectReason.isNotEmpty) {
         _lastDisconnectReason = disconnectReason;

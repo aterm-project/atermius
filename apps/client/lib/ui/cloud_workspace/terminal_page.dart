@@ -1116,6 +1116,7 @@ class CloudTerminalPageState extends State<CloudTerminalPage> {
             focusNode: focusNode,
             autofocus: autofocus,
             hardwareKeyboardOnly: false,
+            readOnly: tab.state != 'connected',
             autoResize: autoResize,
             onKeyEvent: (_, event) => _handleTerminalKeyEvent(tab.id, event),
             padding: insets,

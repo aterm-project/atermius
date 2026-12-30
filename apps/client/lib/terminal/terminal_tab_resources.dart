@@ -105,7 +105,9 @@ class TerminalTabResources {
       invalidate(tab);
       return detachHost(tab);
     }
-    if (tab.console != null) return closeTab(id);
+    if (tab.console != null || (tab.isRemoteViewer && tab.desktop == null)) {
+      return closeTab(id);
+    }
     if (tab.desktop != null) return;
     invalidate(tab);
     tab.connectProgress.cancel();

@@ -2,6 +2,8 @@
 // §7.8, §9, §21.4): two controllers in one process, the requester's OPENs
 // routed to the target's handlers in-process. Console processes are fakes.
 
+import 'dart:async';
+
 import 'package:aterm_client/app_controller.dart';
 import 'package:aterm_client/console/local_console.dart';
 import 'package:aterm_client/domain/models.dart';
@@ -162,6 +164,92 @@ void main() {
       contains('root'),
     );
   });
+
+  test(
+    'a lost console link reattaches without spawning or replaying input',
+    () async {
+      final id = (await c.app.openRemoteConsole('dev-a'))!;
+      final tab = c.app.terminalTabFor(id)!;
+      final session = tab.remote!.sessionId;
+      final shell = a.consoles.opened.single;
+      c.app.sendTerminalInputFor(id, 'first\r');
+      await pumpEventQueue();
+      targets.single.drop();
+      await pumpEventQueue();
+      expect(tab.recovery!.canRetryManually, isTrue);
+      c.app.sendTerminalInputFor(id, 'while offline\r');
+      await tab.recovery!.retry();
+      await pumpEventQueue();
+      expect(tab.state, 'connected');
+      expect(tab.remote!.sessionId, session);
+      expect(tab.remote!.mode, RemoteTabMode.control);
+      expect(tab.recovery!.interrupted, isFalse);
+      expect(a.consoles.opened, [shell]);
+      expect(shell.inputs, ['first\r']);
+      expect(a.app.remoteTerminalAttachments.viewerCount(session), 1);
+      await c.app.endRemoteSpawned(id);
+      expect(a.app.terminalTabFor(session), isNull);
+    },
+  );
+
+  test(
+    'a late serial reattach after closing the viewer detaches quietly',
+    () async {
+      final first = TestChannel(
+        info: const {'session_id': 'port', 'controller': 'you'},
+      );
+      final pending = Completer<RemoteChannel>();
+      late Future<void> cancelled;
+      c.app.remoteOpenChannelForTesting =
+          (target, open, {pinPrompt, cancel}) async {
+            if (open['kind'] == RemoteChannelKind.spawnConsole) return first;
+            expect(open['kind'], RemoteChannelKind.attachTerminal);
+            expect(open['encoding'], 'raw');
+            expect(open['session_id'], 'port');
+            expect(open['mode'], 'control');
+            cancelled = cancel!;
+            return pending.future;
+          };
+      final id = (await c.app.openRemoteConsole('dev-a', serialPort: 'COM3'))!;
+      first.drop();
+      await pumpEventQueue();
+      final retry = c.app.terminalTabFor(id)!.recovery!.retry();
+      await pumpEventQueue();
+      await c.app.closeTerminalTab(id);
+      await cancelled;
+      final lateChannel = TestChannel();
+      pending.complete(lateChannel);
+      await retry;
+      expect(lateChannel.closeReason, RemoteAttachCloseCode.detached);
+      expect(c.app.terminalTabs, isEmpty);
+    },
+  );
+
+  test(
+    'a replacement tab stops the old viewer from reclaiming control',
+    () async {
+      final local = await localShellOnA();
+      final info = RemoteSessionInfo(
+        sessionId: local,
+        protocol: RemoteSessionProtocol.console,
+        kind: RemoteSessionKind.console,
+        state: RemoteSessionState.connected,
+        attachable: true,
+        via: RemoteSessionVia.local,
+        startedAt: DateTime.utc(2026),
+      );
+      const target = RemoteTargetRef('dev-a');
+      final id = (await c.app.openRemoteSession(target, info, control: true))!;
+      final old = c.app.terminalTabFor(id)!;
+      final next = await c.app.openRemoteSession(target, info, control: true);
+      await pumpEventQueue();
+      expect(old.recovery!.ended, isTrue);
+      expect(old.recovery!.automaticEnabled, isFalse);
+      await c.app.reconnectTerminalTab(id);
+      expect(targets, hasLength(2));
+      expect(c.app.terminalTabFor(next)!.state, 'connected');
+    },
+  );
 
   test('detach keeps the spawned session; End on device closes it', () async {
     final tabId = (await c.app.openRemoteConsole('dev-a'))!;

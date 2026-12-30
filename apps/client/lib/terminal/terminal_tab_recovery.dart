@@ -26,6 +26,7 @@ class TerminalTabRecovery {
     required this.bySource,
     required this.console,
     required this.attachCloud,
+    required this.attachRemote,
     required this.openCloud,
     required this.disconnect,
     required this.close,
@@ -45,7 +46,9 @@ class TerminalTabRecovery {
     bool Function() isCurrent,
   )
   bySource;
-  final Future<void> Function(TerminalTabSession) console, attachCloud;
+  final Future<void> Function(TerminalTabSession) console,
+      attachCloud,
+      attachRemote;
   final Future<void> Function(HostRecord) openCloud;
   final Future<void> Function(String) disconnect, close;
   final String Function(Object) friendlyError;
@@ -67,14 +70,19 @@ class TerminalTabRecovery {
       keepSshAlive: host?.protocol == HostProtocol.ssh,
       // Disconnect invalidates the operation and transport generation before
       // its first await. Slow cleanup must not hold up a manual replacement.
-      cancelExpiredAttempt: () =>
-          unawaited(disconnect(tab.id).catchError((Object _) {})),
+      cancelExpiredAttempt: () {
+        // Opening a new attachment cancels the previous OPEN. Disconnect
+        // would instead close the viewer's tab and lose its history.
+        if (tab.isRemoteViewer) return;
+        unawaited(disconnect(tab.id).catchError((Object _) {}));
+      },
       isCurrent: () =>
           tabs.isOpen(tab) &&
           current() &&
           (saved == null ||
               hosts.any((h) => h.id == saved.id && h.supports(saved.protocol))),
       onUserRetry: () {
+        if (tab.isRemoteViewer) return;
         if (tab.host case final host? when host.protocol.isTerminal) {
           requested(host);
         }
@@ -117,6 +125,7 @@ class TerminalTabRecovery {
     final tab = tabs.byId[id];
     return tab != null &&
         tabs.isOpen(tab) &&
+        !tab.isRemoteViewer &&
         !tab.cloudEnded &&
         tab.connectProgress.isVisible &&
         !tab.connectProgress.isLoading &&
@@ -210,6 +219,7 @@ class TerminalTabRecovery {
         tab.state == 'connected') {
       return;
     }
+    if (tab.isRemoteViewer) return attachRemote(tab);
     final saved = tab.host;
     if (saved == null) return;
     final host = savedNow(saved);

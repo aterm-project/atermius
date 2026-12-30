@@ -106,8 +106,9 @@ mixin RemoteSessions on WorkspaceContext
           protocol: protocol,
         ),
       );
-      // The remote device owns this session and any reconnect.
-      releaseTerminalRecovery(tab);
+      // Desktop mirrors have their own disconnect UI. Terminal viewers
+      // recover the attachment only, never the transport on the other device.
+      if (!protocol.isTerminal) releaseTerminalRecovery(tab);
       return tab;
     },
     tabById: (id) => tabsById[id],
@@ -298,6 +299,7 @@ mixin RemoteSessions on WorkspaceContext
       final binding = tab.remote;
       if (binding != null &&
           !tab.closed &&
+          tab.recovery?.ended != true &&
           binding.deviceId == deviceId &&
           binding.sessionId == session.sessionId) {
         activateTerminalTab(tab.id);

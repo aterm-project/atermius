@@ -314,6 +314,11 @@ void main() {
     await expectLater(sessions.join(_window()), throwsStateError);
     await sessions.joinGuest(_guest);
     final tab = model.tabs.single;
+    final recovery = tab.recovery = SessionRecovery(
+      isCurrent: () => !tab.closed,
+      reconnect: () => sessions.attach(tab),
+    )..update(connected: true);
+    addTearDown(recovery.dispose);
     expect(tab.cloudGuest, isTrue);
     expect(tab.sizeFollow.value?.canTake, isFalse);
     await sessions.end(tab);
@@ -321,6 +326,9 @@ void main() {
     final link = calls.links.single..removed = true;
     await link.close();
     expect(tab.cloudEnded, isTrue);
+    expect(recovery.ended, isTrue);
+    expect(recovery.lastDisconnectMessage, currentL10n.sessionJoinRemoved);
+    expect(recovery.canRetryManually, isFalse);
     expect(tab.sizeFollow.value, isNull);
     await sessions.attach(tab);
     expect(calls.attached, ['room']);
@@ -328,6 +336,19 @@ void main() {
     expect(model.tabs.single, same(tab));
     expect(calls.attached, ['room', 'room']);
     expect(tab.cloudEnded, isFalse);
+    expect(recovery.interrupted, isFalse);
+    expect(recovery.ended, isFalse);
+    await calls.links.last.close();
+    expect(recovery.canRetryManually, isTrue);
+    calls.attachError = _gone;
+    await recovery.retry();
+    expect(recovery.ended, isTrue);
+    calls.attachError = _offline;
+    await expectLater(sessions.joinGuest(_guest), throwsA(same(_offline)));
+    expect(recovery.canRetryManually, isTrue);
+    calls.attachError = null;
+    await recovery.retry();
+    expect(recovery.interrupted, isFalse);
   });
 
   test('expired guest access is distinct from network failure', () async {
@@ -378,8 +399,11 @@ void main() {
       await calls.links.last.close();
       await recovery.retry(manual: false);
       expect(tab.cloudEnded, isTrue);
-      expect(tab.recovery, isNull);
-      expect(tab.connectProgress.phase, ConnectPhase.failed);
+      expect(recovery.ended, isTrue);
+      expect(recovery.lastDisconnectMessage, tab.errorMessage);
+      expect(recovery.canRetryManually, isFalse);
+      expect(recovery.automaticEnabled, isFalse);
+      expect(tab.connectProgress.isVisible, isFalse);
     } finally {
       tab.recovery?.dispose();
     }

@@ -278,7 +278,25 @@ class RemoteTerminalAttachments extends ChangeNotifier
   }
 
   void _onHostChanged() {
-    if (_disposed || _spawned.isEmpty) return;
+    if (_disposed || (_viewers.isEmpty && _spawned.isEmpty)) return;
+    // A dropped SSH/Telnet transport keeps its tab and mirror open. Plain
+    // attachments would otherwise look live indefinitely. A spawn.session
+    // viewer has its own state and retry messages and must stay attached.
+    for (final entry in _viewers.entries.toList()) {
+      final session = host.terminal(entry.key);
+      if (session == null ||
+          session.attachable ||
+          (session.protocol != RemoteSessionProtocol.ssh &&
+              session.protocol != RemoteSessionProtocol.telnet)) {
+        continue;
+      }
+      for (final viewer in entry.value.toList()) {
+        if (viewer.extension == null) {
+          viewer.close(RemoteErrorCode.sessionNotAttachable);
+        }
+      }
+    }
+    if (_spawned.isEmpty) return;
     final focused = host.focusedSessionId;
     var changed = false;
     for (final id in _spawned.keys.toList()) {

@@ -256,7 +256,10 @@ class CloudSshSessions {
   }) async {
     showTab(tab.id);
     if (tab.cloudSsh == null && tab.state != 'connecting') {
-      if (approved) tab.cloudEnded = false;
+      if (approved) {
+        tab.cloudEnded = false;
+        tab.recovery?.renewAccess();
+      }
       await attach(tab);
     }
   }
@@ -324,14 +327,11 @@ class CloudSshSessions {
             : friendlyError(error);
         if (error is ApiException && error.statusCode == 404) {
           tab.cloudEnded = true;
-          tab.recovery?.dispose();
-          tab.recovery = null;
         }
-        if (progress != null || tab.cloudEnded) {
-          tab.connectProgress.fail(
-            progress ?? tab.connectProgress.begin(),
-            tab.errorMessage!,
-          );
+        if (progress != null) {
+          tab.connectProgress.fail(progress, tab.errorMessage!);
+        } else if (tab.cloudEnded) {
+          tab.recovery?.end(tab.errorMessage!);
         } else {
           tab.recovery?.noteDisconnectMessage(tab.errorMessage!);
         }
@@ -393,16 +393,19 @@ class CloudSshSessions {
         tab.cloudEnded = attachment.remoteEnded || attachment.removed;
         size.disconnected(tab);
         if (tab.cloudEnded) {
-          tab.recovery?.dispose();
-          tab.recovery = null;
-          tab.terminal.write(
-            '\r\n${attachment.removed ? currentL10n.sessionJoinRemoved : currentL10n.sshSessionClosed}\r\n',
+          final message = attachment.removed
+              ? currentL10n.sessionJoinRemoved
+              : currentL10n.sshSessionClosed;
+          tab.errorMessage = message;
+          resetTerminalForNewSession(tab.terminal);
+          tab.terminal.write('\r\n$message\r\n');
+          tab.recovery?.end(message);
+        } else {
+          tab.recovery?.update(
+            connected: false,
+            disconnectReason: 'transport_error',
           );
         }
-        tab.recovery?.update(
-          connected: false,
-          disconnectReason: 'transport_error',
-        );
         changed();
       }),
     );

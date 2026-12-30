@@ -1964,7 +1964,7 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
     // has nothing here to copy: its console is the remote one and its Host
     // a placeholder, so a copy would be a local shell or a local dial.
     // A Host session on another device is copied like any Host tab.
-    if (tab.remote != null && !tab.remoteSpawnedHost) return;
+    if (tab.isRemoteViewer) return;
     if (switchToCopy) setState(() => _selectedFileId = null);
     try {
       if (tab.isMoved) {
@@ -2972,7 +2972,8 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
             // during this very session.
             host: tab.moved != null
                 ? app.movedTabHost(tab)
-                : (tab.console != null && !tab.remoteSpawnedHost) ||
+                : tab.isRemoteViewer ||
+                      (tab.console != null && !tab.remoteSpawnedHost) ||
                       tab.host == null
                 ? null
                 : app.hosts
@@ -2983,6 +2984,7 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
             isConnected: tab.state == 'connected',
             needsAttention:
                 tab.connectProgress.question != null ||
+                tab.recovery?.needsAttention == true ||
                 (tab.cloudRoster.value?.requests.isNotEmpty ?? false),
             canDisconnect:
                 tab.host?.protocol.isTerminal == true &&
@@ -2998,6 +3000,7 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
             canOpenFiles: tab.moved != null
                 ? tab.moved!.canOpenFiles
                 : tab.cloudVaultId == null &&
+                      !tab.isRemoteViewer &&
                       tab.host?.protocol == HostProtocol.ssh &&
                       (kIsWeb ||
                           tab.connection != null ||

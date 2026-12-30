@@ -6,10 +6,12 @@ import '../../domain/models.dart';
 import '../../l10n/l10n.dart';
 import '../../terminal/connect_progress.dart';
 import '../../terminal/terminal_output_coalescer.dart';
+import '../../terminal/terminal_session_reset.dart';
 import '../../terminal/terminal_size_follow.dart';
 import '../../terminal/terminal_tab_session.dart';
 import '../contracts.dart';
 import '../core/remote_access_l10n.dart';
+import '../egress/source_router.dart' show remoteSourceFinalCodes;
 import 'desktop_attach_client.dart';
 import 'remote_pane_state.dart';
 import 'remote_tab_binding.dart';
@@ -194,6 +196,7 @@ class RemoteSessionViewer {
     if (onHostEnded == null) {
       tab.state = 'connected';
       tab.errorMessage = null;
+      tab.recovery?.update(connected: true);
     }
     tab.resetOutputCoalescer(flushPending: false);
     final coalescer = TerminalOutputCoalescer(
@@ -305,14 +308,124 @@ class RemoteSessionViewer {
     TerminalTabSession tab,
     RemoteAttachedConsole console,
   ) {
-    tab.outputCoalescer?.flush();
+    tab.resetOutputCoalescer(flushPending: true);
+    tab.console = null;
+    unawaited(tab.outputSubscription?.cancel());
+    tab.outputSubscription = null;
+    unawaited(console.close().catchError((Object _) {}));
     final binding = tab.remote;
     final device = binding == null ? '' : deviceName(binding.deviceId);
     final reason = console.closeReason ?? RemoteErrorCode.linkClosed;
-    final message = _closeMessage(reason, binding?.deviceId, device);
+    final message = switch ((reason, binding?.protocol)) {
+      (RemoteErrorCode.sessionNotAttachable, RemoteSessionProtocol.ssh) =>
+        currentL10n.sshSessionClosed,
+      (RemoteErrorCode.sessionNotAttachable, RemoteSessionProtocol.telnet) =>
+        currentL10n.telnetConnectionLost,
+      _ => _closeMessage(reason, binding?.deviceId, device),
+    };
+    resetTerminalForNewSession(tab.terminal);
+    tab.terminal.write('\r\n[$message]\r\n');
+    _interrupted(tab, reason, message);
+  }
+
+  void _interrupted(TerminalTabSession tab, String reason, String message) {
     tab.state = 'disconnected';
     tab.errorMessage = message;
-    tab.terminal.write('\r\n[$message]\r\n');
+    final recovery = tab.recovery;
+    if (tab.remote?.sessionId.isNotEmpty != true ||
+        reason == RemoteAttachCloseCode.ended ||
+        reason == RemoteAttachCloseCode.replaced ||
+        reason == RemoteErrorCode.instanceGone ||
+        reason == RemoteErrorCode.sessionNotFound) {
+      // A replacement from this device already has the session. Reopening
+      // this viewer would evict it and start a loop between the two tabs.
+      recovery?.end(message);
+    } else {
+      if (reason == RemoteAttachCloseCode.detached ||
+          remoteSourceFinalCodes.contains(reason)) {
+        recovery?.blockAutomatic();
+      }
+      recovery?.update(connected: false, disconnectReason: 'transport_error');
+      recovery?.noteDisconnectMessage(message);
+    }
+    changed();
+  }
+
+  Map<String, Object?> _terminalOpen(
+    TerminalTabSession tab,
+    RemoteTabBinding binding,
+  ) => {
+    'kind': RemoteChannelKind.attachTerminal,
+    'session_id': binding.sessionId,
+    'mode': binding.mode.name,
+    'columns': tab.viewColumns.clamp(1, 500),
+    'rows': tab.viewRows.clamp(1, 300),
+    'encoding': binding.protocol == RemoteSessionProtocol.serial
+        ? 'raw'
+        : 'utf8',
+    'window': 262144,
+  };
+
+  /// Restore only the link to the original session. Even a shell or serial
+  /// port we started is now an existing session on the target.
+  Future<void> reattachTerminal(TerminalTabSession tab) async {
+    final binding = tab.remote;
+    if (binding == null ||
+        binding.sessionId.isEmpty ||
+        !tab.isRemoteViewer ||
+        tab.state != 'disconnected' ||
+        tab.console != null ||
+        tab.desktop != null) {
+      return;
+    }
+    final generation = ++tab.connectionGeneration;
+    bool current() =>
+        isOpen(tab) &&
+        tab.recovery?.available == true &&
+        tab.connectionGeneration == generation &&
+        identical(tab.remote, binding);
+    if (!current()) return;
+    final RemoteChannel? channel;
+    try {
+      channel = await opens.open(
+        tab,
+        current: current,
+        connect: (cancel) => openChannel(
+          binding.target,
+          _terminalOpen(tab, binding),
+          pinPrompt: (request) => askPin(tab.id, request),
+          cancel: cancel,
+        ),
+      );
+    } on Object catch (error) {
+      if (!current()) return;
+      final code = error is RemoteAccessException
+          ? error.code
+          : RemoteErrorCode.linkClosed;
+      _interrupted(
+        tab,
+        code,
+        remoteAccessErrorText(error, deviceName: deviceName(binding.deviceId)),
+      );
+      return;
+    }
+    if (channel == null) return;
+    if (!current()) {
+      unawaited(
+        channel.close(RemoteAttachCloseCode.detached).catchError((Object _) {}),
+      );
+      return;
+    }
+    // ACCEPT replays the target's history. Keep the old screen until then.
+    resetTerminalForNewSession(tab.terminal);
+    tab.terminal.write('\x1b[H\x1b[2J\x1b[3J');
+    attachConsole(
+      tab,
+      RemoteAttachedConsole(
+        channel,
+        raw: binding.protocol == RemoteSessionProtocol.serial,
+      ),
+    );
     changed();
   }
 
@@ -363,15 +476,13 @@ class RemoteSessionViewer {
         spawned: false,
       ),
     );
-    return _connectRemoteTab(tab, attempt, ref, {
-      'kind': RemoteChannelKind.attachTerminal,
-      'session_id': session.sessionId,
-      'mode': control ? 'control' : 'view',
-      'columns': tab.viewColumns.clamp(1, 500),
-      'rows': tab.viewRows.clamp(1, 300),
-      'encoding': raw ? 'raw' : 'utf8',
-      'window': 262144,
-    }, raw: raw);
+    return _connectRemoteTab(
+      tab,
+      attempt,
+      ref,
+      _terminalOpen(tab, tab.remote!),
+      raw: raw,
+    );
   }
 
   /// Requester side: starts a shell ([serialPort] null) or opens a serial

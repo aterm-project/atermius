@@ -52,6 +52,38 @@ void main() {
   tearDown(() => attachments.dispose());
 
   group('stream', () {
+    for (final protocol in [
+      RemoteSessionProtocol.ssh,
+      RemoteSessionProtocol.telnet,
+    ]) {
+      test(
+        'a dropped ${protocol.name} transport releases viewers while the tab stays open',
+        () async {
+          final session = host.add(FakeSession('s1', protocol: protocol));
+          final channel = await loopOpen(
+            handler,
+            _attach('s1', mode: 'control'),
+          );
+          final other = await loopOpen(
+            handler,
+            _attach('s1'),
+            requester: 'dev-c',
+          );
+          session.attachable = false;
+          host.changed();
+          expect(await channel.done, RemoteErrorCode.sessionNotAttachable);
+          expect(await other.done, RemoteErrorCode.sessionNotAttachable);
+          expect(attachments.viewerCount('s1'), 0);
+          expect(session.closed, isFalse);
+          session.attachable = true;
+          host.changed();
+          final again = await loopOpen(handler, _attach('s1', mode: 'control'));
+          expect(again.info['controller'], 'you');
+          await again.close();
+        },
+      );
+    }
+
     test('history, then CTRL live, then live output: nothing lost or '
         'repeated around the sequence boundary', () async {
       final session = host.add(FakeSession('s1'));
