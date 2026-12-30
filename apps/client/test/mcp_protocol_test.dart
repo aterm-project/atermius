@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -50,15 +49,13 @@ void main() {
         })).status,
         202,
       );
-      final modern = rpc(
-        'server/discover',
-        params: {
-          '_meta': {
-            'io.modelcontextprotocol/protocolVersion': '2026-07-28',
-            'io.modelcontextprotocol/clientCapabilities': {},
-          },
+      final params = {
+        '_meta': {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientCapabilities': {},
         },
-      );
+      };
+      final modern = rpc('server/discover', params: params);
       final response = await h.protocol.handle(
         modern,
         headers: {
@@ -68,15 +65,28 @@ void main() {
       );
       expect(result(response)['resultType'], 'complete');
       expect(result(response)['supportedVersions'], contains('2026-07-28'));
-      final instructions = result(init)['instructions'] as String;
-      expect(instructions, contains('session_close'));
-      expect(instructions, contains('session_id'));
-      expect(result(response)['instructions'], instructions);
-      expect(
-        (result(await h.protocol.handle(rpc('tools/list')))['tools'] as List)
-            .length,
-        mcpTools.length,
+      const serverKey = 'io.modelcontextprotocol/serverInfo';
+      final info = result(init)['serverInfo'] as Map;
+      expect(info['description'], contains('session_close'));
+      expect(info['description'], contains('session_id'));
+      expect((result(response)['_meta'] as Map)[serverKey], info);
+      expect(result(init), isNot(contains('instructions')));
+      expect(result(response), isNot(contains('instructions')));
+
+      final listing = result(
+        await h.protocol.handle(
+          rpc('tools/list', params: params),
+          headers: {
+            'mcp-protocol-version': '2026-07-28',
+            'mcp-method': 'tools/list',
+          },
+        ),
       );
+      expect(listing['tools'], [for (final tool in mcpTools) tool.toJson()]);
+      final legacy = result(await h.protocol.handle(rpc('tools/list')));
+      expect(legacy['tools'], listing['tools']);
+      expect((listing['_meta'] as Map)[serverKey], mcpServerInfo);
+      expect(mcpServerInfo, isNot(contains('description')));
       final bad = await h.protocol.handle(
         modern,
         headers: {
@@ -310,8 +320,9 @@ void main() {
         final request = await http.postUrl(service.endpoint!);
         request.headers.contentType = ContentType.json;
         request.headers.set('Accept', 'application/json, text/event-stream');
-        if (authorization != null)
+        if (authorization != null) {
           request.headers.set('Authorization', authorization);
+        }
         if (origin != null) request.headers.set('Origin', origin);
         if (host != null) request.headers.set('Host', host);
         request.write(jsonEncode(body ?? rpc('tools/list')));

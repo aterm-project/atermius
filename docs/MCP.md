@@ -293,7 +293,7 @@ AI 的操作在终端里和用户自己操作时一样，不再插入 `[MCP]` �
 
 服务按 MCP 标准方式自带文档，AI 不需要事先知道本页内容：
 
-- **初始化说明**：`initialize` / `server/discover` 返回的 `instructions` 概括规则，并指向下面的文档。AI 应记下自己为任务打开的临时标签的 `session_id`。标签里的工作已结束且无需继续使用时，调用 `session_close` 回收该会话。已有标签、共享标签和用户要求保留的标签应继续保留。
+- **初始化说明**随握手返回一次。所有客户端均可从 `initialize` 的 `serverInfo.description` 或 `server/discover` 的 `_meta["io.modelcontextprotocol/serverInfo"].description` 读取指南。服务省略 `instructions`，避免客户端将指南追加到每个工具描述。只支持工具调用时，应用内 MCP 可用 `docs_read` 查阅文档，独立 Linux MCP 可用 `help` 读取 `guide`。AI 应记下自己为任务打开的临时标签的 `session_id`。标签里的工作已结束且无需继续使用时，调用 `session_close` 回收该会话。已有标签、共享标签和用户要求保留的标签应继续保留。
 - **资源（resources）**：`resources/list` 列出 `atermius://docs/index`（入口）、`guide`（概念、显示方式、限制）、`tools`（工具参考，由正在运行的工具定义自动生成，参数、范围、默认值和所需权限与实际一致）、`workflows`（常见流程）、`skydive`（桌面任务与视觉模型）、`access`（逐机权限）、`errors`（错误码及应对）；`resources/templates/list` 提供 `atermius://docs/tools/{name}`，读单个工具。`resources/read` 返回 Markdown。
 - **提示词（prompts）**：`prompts/list` / `prompts/get` 提供 `run_command`（在用户终端里可见地执行命令）、`connect_host`（连接主机并处理主机密钥、证书和登录提示）、`diagnose_host`（只读体检）、`edit_remote_file`（带 SHA-256 校验的安全改文件）、`investigate_service`（排查服务）。
 - **工具**：只支持工具调用的客户端用 `docs_read {topic}` 或 `docs_read {tool}` 读同样的内容。

@@ -87,6 +87,7 @@ tests=(
   test/mcp_file_changes_test.dart
   test/mcp_concurrency_test.dart
   test/mcp_docs_test.dart
+  test/mcp_native_bridge_test.dart
   test/remote_devices_mcp_test.dart
   test/vault_creation_interop_test.dart
 )

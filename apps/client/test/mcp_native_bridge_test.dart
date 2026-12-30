@@ -29,6 +29,10 @@ void main() {
 
       final discovery = await gateway.discover();
       expect(discovery['supportedVersions'], isNotEmpty);
+      expect(discovery, isNot(contains('instructions')));
+      final meta = discovery['_meta'] as Map;
+      final info = meta['io.modelcontextprotocol/serverInfo'] as Map;
+      expect(info['description'], contains('docs_read'));
 
       final tools = await gateway.listTools();
       expect(tools.length, mcpTools.length);

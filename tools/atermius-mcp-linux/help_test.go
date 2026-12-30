@@ -12,15 +12,15 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func TestCodexServerGuide(t *testing.T) {
-	for _, protocol := range []string{"2025-06-18", "2026-07-28"} {
+func TestServerGuide(t *testing.T) {
+	for _, protocol := range mcp.SupportedProtocolVersions() {
 		t.Run(protocol, func(t *testing.T) {
-			testCodexServerGuide(t, protocol)
+			testServerGuide(t, protocol)
 		})
 	}
 }
 
-func testCodexServerGuide(t *testing.T, protocol string) {
+func testServerGuide(t *testing.T, protocol string) {
 	pool := newSessionPool()
 	t.Cleanup(pool.close)
 	server := newServer(nil, nil, pool, t.TempDir())
@@ -32,7 +32,7 @@ func testCodexServerGuide(t *testing.T, protocol string) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { ss.Close() })
-		agent := mcp.NewClient(&mcp.Implementation{Name: name, Version: "0.180.0"}, nil)
+		agent := mcp.NewClient(&mcp.Implementation{Name: name, Version: "1"}, nil)
 		client, err := agent.Connect(t.Context(), ct, &mcp.ClientSessionOptions{ProtocolVersion: protocol})
 		if err != nil {
 			t.Fatal(err)
@@ -40,21 +40,18 @@ func testCodexServerGuide(t *testing.T, protocol string) {
 		t.Cleanup(func() { client.Close() })
 		return client
 	}
-	regular := connect("agent-test")
-	want := regular.InitializeResult()
-	if want.ProtocolVersion != protocol || want.Instructions == "" || want.ServerInfo == nil || want.ServerInfo.Description != "" {
-		t.Fatal("expected the standard MCP instructions")
+	client := connect("agent-test")
+	init := client.InitializeResult()
+	if init.ProtocolVersion != protocol || init.Instructions != "" || init.ServerInfo == nil {
+		t.Fatal("expected server metadata without separate instructions")
+	}
+	guide := init.ServerInfo.Description
+	if !strings.Contains(guide, "ssh_run") || !strings.Contains(guide, "session_close") {
+		t.Fatal("missing server guide")
 	}
 	codex := connect("codex-mcp-client")
-	got := codex.InitializeResult()
-	if got.Instructions != "" || got.ServerInfo == nil || got.ServerInfo.Description != want.Instructions {
-		t.Fatal("Codex should receive the complete guide once in serverInfo.description")
-	}
-	if got.ServerInfo.Name != want.ServerInfo.Name || got.ServerInfo.Version != want.ServerInfo.Version {
-		t.Fatal("the server identity changed")
-	}
-	if next := connect("other-codex-mcp-client").InitializeResult(); !reflect.DeepEqual(next, want) {
-		t.Fatal("the Codex handshake changed another client's metadata")
+	if !reflect.DeepEqual(codex.InitializeResult(), init) {
+		t.Fatal("server metadata depends on the client's name")
 	}
 	list := func(client *mcp.ClientSession) []*mcp.Tool {
 		t.Helper()
@@ -62,16 +59,24 @@ func testCodexServerGuide(t *testing.T, protocol string) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if strings.Contains(toJSON(res.Meta), toJSON(guide)) {
+			t.Fatal("tools/list repeated the guide in response metadata")
+		}
+		for _, tool := range res.Tools {
+			if strings.Contains(tool.Description, guide) {
+				t.Fatalf("%s repeated the guide", tool.Name)
+			}
+		}
 		return res.Tools
 	}
-	if !reflect.DeepEqual(list(codex), list(regular)) {
+	if !reflect.DeepEqual(list(codex), list(client)) {
 		t.Fatal("tool definitions differ between clients")
 	}
-	help, err := codex.CallTool(t.Context(), &mcp.CallToolParams{Name: "help"})
+	help, err := client.CallTool(t.Context(), &mcp.CallToolParams{Name: "help"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if overview, ok := help.StructuredContent.(map[string]any); !ok || overview["guide"] != want.Instructions {
+	if overview, ok := help.StructuredContent.(map[string]any); !ok || overview["guide"] != guide {
 		t.Fatal("help should return the same server guide")
 	}
 }

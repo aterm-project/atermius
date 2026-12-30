@@ -55,8 +55,10 @@ void main() {
       );
       final caps = init['capabilities'] as Map;
       expect(caps.keys, containsAll(['tools', 'resources', 'prompts']));
-      expect(init['instructions'], contains('atermius://docs/index'));
-      expect(init['instructions'], contains('docs_read'));
+      final info = init['serverInfo'] as Map;
+      expect(init, isNot(contains('instructions')));
+      expect(info['description'], contains('atermius://docs/index'));
+      expect(info['description'], contains('docs_read'));
     },
   );
 
