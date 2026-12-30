@@ -22,7 +22,7 @@ var helpGroups = []struct {
 	{key: "help", about: "Look up what this server can do.", names: []string{"help"}},
 	{key: "sessions", about: "Find a host, log in, check and close the SSH session. The other SSH and SFTP tools take the session_id that ssh_login returns.",
 		names: []string{"account_status", "hosts_list", "host_get", "ssh_login", "ssh_logout", "ssh_check"}},
-	{key: "interactive", about: "Open a saved Host with host_connect. Read or write its SSH or Telnet terminal, or capture and control its RDP or VNC desktop. Close the session when finished.", names: []string{"host_connect", "session_close", "sessions_list"}, prefixes: []string{"desktop_", "terminal_"}},
+	{key: "interactive", about: "Use host_connect to open a terminal or remote desktop. Read or write the SSH or Telnet terminal, or capture and control the RDP or VNC desktop. Close the session when finished.", names: []string{"host_connect", "session_close", "sessions_list"}, prefixes: []string{"desktop_", "terminal_"}},
 	{key: "commands", about: "Run commands and read system state over an SSH session.", prefixes: []string{"ssh_"}},
 	{key: "files", about: "Read, write and move files over an SSH session.", prefixes: []string{"sftp_", "scp_"}},
 	{key: "team", about: "Organizations, team Vaults and copying chosen hosts between Vaults. team_vault_create makes an empty Vault owned by " +
@@ -33,9 +33,9 @@ var helpGroups = []struct {
 		names: []string{"org_list", "org_get", "team_vault_create", "team_vault_status", "host_copy_preview", "host_copy"}},
 	{key: "vault", about: "Read and edit what the Atermius account saves for all its devices: hosts, groups, credentials, snippets, trusted host keys and the recycle bin.",
 		prefixes: []string{"vault_", "host_", "group_", "credential_", "snippet_", "known_host_", "recycle_bin_", "record_"}},
-	{key: "protocols", about: "A saved host is one machine. It can offer SSH, RDP, VNC and Telnet at its address at the same time, " +
-		"each protocol with its own port and login; ports do not tell machines apart. One protocol is the default: the host's top-level " +
-		"port, username and login, what a plain connection uses and what host_update changes. hosts_list, vault_records and the host_* " +
+	{key: "protocols", about: "A single host can offer SSH, RDP, VNC and Telnet at the same address. " +
+		"Each protocol has its own port and login. Ports do not identify separate machines. A plain connection uses the default protocol's " +
+		"port, username and login. These are the top-level fields that host_update changes. hosts_list, vault_records and the host_* " +
 		"results show default_protocol and protocols (protocol, port, username; never a password). ssh_login, SFTP and known_host_trust " +
 		"use a host's SSH protocol whatever its default. host_protocol_set adds or changes one protocol (make_default switches the default), " +
 		"host_protocol_remove removes one, and host_merge joins hosts with the same address into one; host_create names the hosts already " +
@@ -191,12 +191,12 @@ func helpAnswer(tools []*mcp.Tool, guide, topic string) (map[string]any, error) 
 				}
 			}
 			if len(rows) > 0 {
-				groups = append(groups, map[string]any{"group": group.key, "about": group.about, "tools": rows})
+				groups = append(groups, map[string]any{"group": group.key, "about": firstSentence(group.about), "tools": rows})
 			}
 		}
-		more := "Call help with topic set to a tool name for its parameters, or to a group name for all tools of that group."
+		more := "Set topic to a tool or group name for details."
 		if hasDesktop {
-			more += " Use topic skydive for RDP/VNC examples, pairing status, vision requirements and handoff."
+			more += " Use skydive for desktop help."
 		}
 		answer := map[string]any{"server": name, "version": version, "guide": guide, "groups": groups, "more": more}
 		if hasDesktop {

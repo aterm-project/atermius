@@ -52,7 +52,16 @@ func TestHelpTopics(t *testing.T) {
 	for _, topic := range []string{"", "tools"} {
 		full := ask(topic)
 		if full["guide"] != guide || full["groups"] == nil {
-			t.Errorf("missing full overview for %q", topic)
+			t.Fatalf("missing full overview for %q", topic)
+		}
+		for _, group := range full["groups"].([]map[string]any) {
+			key := group["group"].(string)
+			if key == "team" || key == "protocols" {
+				detail := ask(key)["about"].(string)
+				if group["about"] != firstSentence(detail) || group["about"] == detail {
+					t.Errorf("expected a summary and separate %s details", key)
+				}
+			}
 		}
 	}
 	if detail := ask("sftp_stat"); detail["parameters"] == nil || detail["guide"] != nil || detail["groups"] != nil {
