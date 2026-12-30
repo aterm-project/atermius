@@ -897,7 +897,7 @@ class CloudTerminalPageState extends State<CloudTerminalPage> {
                 tab,
                 textStyle: textStyle,
                 padding: padding,
-                view: (autoResize) => TerminalView(
+                view: (autoResize, theme) => TerminalView(
                   tab.terminal,
                   foregroundDecorator: TerminalKeywordHighlighter.instance,
                   onLinkTap: showTerminalLink,
@@ -919,15 +919,9 @@ class CloudTerminalPageState extends State<CloudTerminalPage> {
                   autoResize: autoResize,
                   onKeyEvent: (_, event) => _handleTerminalKeyEvent(id, event),
                   padding: padding,
-                  backgroundOpacity: wallpaperTerminalBackgroundOpacity(
-                    context,
-                  ),
+                  backgroundOpacity: 0,
                   textStyle: textStyle,
-                  theme: terminalColorThemeOf(
-                    context,
-                    app.terminalTheme,
-                    usesWallpaper: true,
-                  ),
+                  theme: theme,
                 ),
               );
             },
@@ -1058,18 +1052,32 @@ class CloudTerminalPageState extends State<CloudTerminalPage> {
     TerminalTabSession tab, {
     required TerminalStyle textStyle,
     required EdgeInsets padding,
-    required Widget Function(bool autoResize) view,
+    required Widget Function(bool autoResize, TerminalTheme theme) view,
   }) => ValueListenableBuilder<TerminalSizeFollow?>(
     valueListenable: tab.sizeFollow,
-    builder: (context, follow, _) => TerminalSizeFrame(
-      follow: follow,
-      textStyle: textStyle,
-      padding: padding,
-      onPreferredSize: (columns, rows) =>
-          app.terminalViewGridChanged(tab.id, columns, rows),
-      onTakeSize: () => app.takeTerminalSize(tab.id),
-      builder: (context, autoResize) => view(autoResize),
-    ),
+    builder: (context, follow, _) {
+      final theme = terminalColorThemeOf(
+        context,
+        app.terminalTheme,
+        usesWallpaper: true,
+      );
+      // A followed grid can leave part of a cell or a larger margin empty.
+      // Paint the tint once across the pane, outside the scaled view.
+      return ColoredBox(
+        color: theme.background.withValues(
+          alpha: wallpaperTerminalBackgroundOpacity(context),
+        ),
+        child: TerminalSizeFrame(
+          follow: follow,
+          textStyle: textStyle,
+          padding: padding,
+          onPreferredSize: (columns, rows) =>
+              app.terminalViewGridChanged(tab.id, columns, rows),
+          onTakeSize: () => app.takeTerminalSize(tab.id),
+          builder: (context, autoResize) => view(autoResize, theme),
+        ),
+      );
+    },
   );
 
   /// [padding] is the text inset of the pane: the native views' 12 px, or
@@ -1093,7 +1101,7 @@ class CloudTerminalPageState extends State<CloudTerminalPage> {
           tab,
           textStyle: textStyle,
           padding: insets,
-          view: (autoResize) => TerminalView(
+          view: (autoResize, theme) => TerminalView(
             tab.terminal,
             foregroundDecorator: TerminalKeywordHighlighter.instance,
             onLinkTap: showTerminalLink,
@@ -1111,13 +1119,9 @@ class CloudTerminalPageState extends State<CloudTerminalPage> {
             autoResize: autoResize,
             onKeyEvent: (_, event) => _handleTerminalKeyEvent(tab.id, event),
             padding: insets,
-            backgroundOpacity: wallpaperTerminalBackgroundOpacity(context),
+            backgroundOpacity: 0,
             textStyle: textStyle,
-            theme: terminalColorThemeOf(
-              context,
-              app.terminalTheme,
-              usesWallpaper: true,
-            ),
+            theme: theme,
           ),
         );
       },

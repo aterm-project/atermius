@@ -8,10 +8,12 @@ import 'package:aterm_client/ui/workspace_chrome_surface.dart';
 // takes that page's color overlay instead of the window's.
 import 'dart:ui' as ui;
 
+import 'package:aterm_client/l10n/l10n.dart';
 import 'package:aterm_client/platform/fullscreen.dart';
 import 'package:aterm_client/platform/window_chrome.dart';
 import 'package:aterm_client/storage/wallpaper_store.dart';
 import 'package:aterm_client/storage/terminal_keybar_store.dart';
+import 'package:aterm_client/terminal/terminal_size_follow.dart';
 import 'package:aterm_client/ui/app_theme.dart';
 import 'package:aterm_client/ui/fullscreen_tabs_peek.dart';
 import 'package:aterm_client/ui/terminal_keybar.dart';
@@ -26,6 +28,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xterm/xterm.dart';
+
+import 'ui_review/terminal_fixture.dart';
 
 const _channel = MethodChannel('atermius/window_chrome');
 const _imageColor = Color(0xFF3366CC);
@@ -250,6 +254,72 @@ void main() {
   final navBar = find.byKey(const ValueKey('workspace_navigation_bar'));
   final caption = find.byKey(const ValueKey('windows_window_caption'));
 
+  testWidgets(
+    'following a remote grid keeps the terminal tint up to both pane edges',
+    (tester) async {
+      tester.view.physicalSize = const Size(1007, 400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final wallpaper = await _wallpaper(
+        tester,
+        mode: WallpaperLayoutMode.window,
+      );
+      final fixture = await TerminalFixture.create();
+      try {
+        await fixture.connect(tester, dbHost, '');
+        final tab = fixture.app.activeTerminalTab!;
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: _boundary,
+            child: MaterialApp(
+              theme: buildAppTheme(),
+              localizationsDelegates: AppLocalizationSetup.delegates,
+              supportedLocales: AppLocalizationSetup.locales,
+              builder: (_, child) => WallpaperWindowHost(
+                controller: wallpaper,
+                child: child!,
+              ),
+              home: fixture.shell(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final terminal = find.byType(TerminalView);
+        final pane = tester.getRect(terminal);
+        final expected = (await _raster(tester))(pane.center);
+        final grid = tab.terminal;
+        tab.sizeFollow.value = TerminalSizeFollow(
+          grid.viewWidth,
+          grid.viewHeight,
+        );
+        await tester.pumpAndSettle();
+        final drawn = tester.getRect(terminal);
+        expect(drawn.bottom, lessThan(pane.bottom - 1));
+        expect(drawn.right, lessThan(pane.right - 1));
+        final at = await _raster(tester);
+        expect(at(pane.center), expected);
+        expect(at(pane.bottomCenter - const Offset(0, 1)), expected);
+        expect(at(pane.centerRight - const Offset(1, 0)), expected);
+
+        // A wider remote grid scales down and leaves a larger gap below.
+        grid.resize(grid.viewWidth * 2, grid.viewHeight);
+        tab.sizeFollow.value = TerminalSizeFollow(
+          grid.viewWidth,
+          grid.viewHeight,
+        );
+        await tester.pumpAndSettle();
+        final scaled = tester.getRect(terminal);
+        expect(scaled.height, lessThan(drawn.height));
+        final afterScale = await _raster(tester);
+        expect(afterScale(scaled.center), expected);
+        expect(afterScale(pane.bottomCenter - const Offset(0, 1)), expected);
+      } finally {
+        await fixture.dispose(tester);
+      }
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
+
   for (final platform in [
     TargetPlatform.windows,
     TargetPlatform.macOS,
@@ -262,8 +332,9 @@ void main() {
         'connection panel and top bars share a solid surface on ${platform.name} ${brightness.name}',
         (tester) async {
           view(tester);
-          if (platform == TargetPlatform.android)
+          if (platform == TargetPlatform.android) {
             tester.view.padding = const FakeViewPadding(top: 24, bottom: 12);
+          }
           mockChrome();
           for (final mode in [
             null,
@@ -295,8 +366,9 @@ void main() {
               ConnectPhase.cancelled,
             ]) {
               final attempt = progress.begin();
-              if (phase == ConnectPhase.failed)
+              if (phase == ConnectPhase.failed) {
                 progress.fail(attempt, 'Connection failed');
+              }
               if (phase == ConnectPhase.cancelled) progress.cancel();
               await tester.pumpWidget(window());
               await tester.pump(const Duration(milliseconds: 40));
@@ -338,11 +410,12 @@ void main() {
                   tester.view.padding = FakeViewPadding(top: top, bottom: 12);
                   await tester.pump(const Duration(milliseconds: 30));
                   expect(tester.getRect(navBar).top, top);
-                  if (top > 0)
+                  if (top > 0) {
                     expect(
                       (await _raster(tester))(Offset(800, top / 2)),
                       panel.color,
                     );
+                  }
                 }
               }
               // The Home tab remains available while this session is covered.
