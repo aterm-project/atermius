@@ -5,11 +5,76 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+func TestCodexServerGuide(t *testing.T) {
+	for _, protocol := range []string{"2025-06-18", "2026-07-28"} {
+		t.Run(protocol, func(t *testing.T) {
+			testCodexServerGuide(t, protocol)
+		})
+	}
+}
+
+func testCodexServerGuide(t *testing.T, protocol string) {
+	pool := newSessionPool()
+	t.Cleanup(pool.close)
+	server := newServer(nil, nil, pool, t.TempDir())
+	connect := func(name string) *mcp.ClientSession {
+		t.Helper()
+		ct, st := mcp.NewInMemoryTransports()
+		ss, err := server.Connect(t.Context(), st, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ss.Close() })
+		agent := mcp.NewClient(&mcp.Implementation{Name: name, Version: "0.180.0"}, nil)
+		client, err := agent.Connect(t.Context(), ct, &mcp.ClientSessionOptions{ProtocolVersion: protocol})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { client.Close() })
+		return client
+	}
+	regular := connect("agent-test")
+	want := regular.InitializeResult()
+	if want.ProtocolVersion != protocol || want.Instructions == "" || want.ServerInfo == nil || want.ServerInfo.Description != "" {
+		t.Fatal("expected the standard MCP instructions")
+	}
+	codex := connect("codex-mcp-client")
+	got := codex.InitializeResult()
+	if got.Instructions != "" || got.ServerInfo == nil || got.ServerInfo.Description != want.Instructions {
+		t.Fatal("Codex should receive the complete guide once in serverInfo.description")
+	}
+	if got.ServerInfo.Name != want.ServerInfo.Name || got.ServerInfo.Version != want.ServerInfo.Version {
+		t.Fatal("the server identity changed")
+	}
+	if next := connect("other-codex-mcp-client").InitializeResult(); !reflect.DeepEqual(next, want) {
+		t.Fatal("the Codex handshake changed another client's metadata")
+	}
+	list := func(client *mcp.ClientSession) []*mcp.Tool {
+		t.Helper()
+		res, err := client.ListTools(t.Context(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Tools
+	}
+	if !reflect.DeepEqual(list(codex), list(regular)) {
+		t.Fatal("tool definitions differ between clients")
+	}
+	help, err := codex.CallTool(t.Context(), &mcp.CallToolParams{Name: "help"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if overview, ok := help.StructuredContent.(map[string]any); !ok || overview["guide"] != want.Instructions {
+		t.Fatal("help should return the same server guide")
+	}
+}
 
 // Every tool the server offers is described by help, under a named group,
 // with the same parameters the tool itself declares.

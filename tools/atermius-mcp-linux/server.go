@@ -78,6 +78,43 @@ func newServer(fixed *settings, profiles map[string]sshProfile, pool *sessionPoo
 	return makeServer(fixed, profiles, pool, transferRoot, false)
 }
 
+// Codex Code Mode appends instructions to every ALL_TOOLS entry. Keep the
+// guide in server metadata for that client. The help tool also returns it.
+func codexServerGuide(info mcp.Implementation) mcp.Middleware {
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			result, err := next(ctx, method, req)
+			if err != nil || (method != "initialize" && method != "server/discover") {
+				return result, err
+			}
+			r, ok := req.(interface{ ClientInfo() *mcp.Implementation })
+			if !ok {
+				return result, nil
+			}
+			if client := r.ClientInfo(); client == nil || client.Name != "codex-mcp-client" {
+				return result, nil
+			}
+			// Never edit the SDK's shared implementation or other clients' replies.
+			server := info
+			switch reply := result.(type) {
+			case *mcp.InitializeResult:
+				server.Description = reply.Instructions
+				reply.ServerInfo = &server
+				reply.Instructions = ""
+			case *mcp.DiscoverResult:
+				// Since 2026-07-28 the server identity travels in _meta.
+				if reply.Meta == nil {
+					reply.Meta = mcp.Meta{}
+				}
+				server.Description = reply.Instructions
+				reply.Meta[mcp.MetaKeyServerInfo] = &server
+				reply.Instructions = ""
+			}
+			return result, nil
+		}
+	}
+}
+
 func makeServer(fixed *settings, profiles map[string]sshProfile, pool *sessionPool, transferRoot string, accountOnly bool) *mcp.Server {
 	// The account's Vault can be edited wherever its hosts are offered: a
 	// server bound to one host or to YAML profiles never sees the account.
@@ -89,7 +126,9 @@ func makeServer(fixed *settings, profiles map[string]sshProfile, pool *sessionPo
 		instructions += vaultToolsGuide + " Use account_status for login readiness and host_connect for an interactive SSH, Telnet, VNC or RDP session. Use terminal_read and terminal_write for text. " +
 			"For RDP/VNC goals prefer desktop_task. Call help with topic skydive for pairing, vision, examples and recovery. Use desktop_stop to interrupt. On needs_action inspect the latest image before desktop_act and preserve any observe-only restriction. On handoff wait for the user. Never replay uncertain input. Close only temporary sessions you opened with session_close."
 	}
-	srv := mcp.NewServer(&mcp.Implementation{Name: name, Version: version}, &mcp.ServerOptions{Instructions: instructions})
+	info := mcp.Implementation{Name: name, Version: version}
+	srv := mcp.NewServer(&info, &mcp.ServerOptions{Instructions: instructions})
+	srv.AddReceivingMiddleware(codexServerGuide(info))
 	hosts := []string{}
 	sources := []string{}
 	mode := "known_hosts"

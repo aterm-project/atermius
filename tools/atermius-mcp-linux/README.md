@@ -181,6 +181,8 @@ CMAKE_TOOLCHAIN_FILE=/path/to/arm64-linux.cmake RDP_TARGET_ARCH=arm64 ./build-rd
 
 ## 查询帮助
 
+Codex 在生成 `ALL_TOOLS` 时会把 `instructions` 追加到每个工具描述。为避免重复，HTTP 和 stdio 服务在收到 `codex-mcp-client` 的初始化请求时，把完整指南放在 `serverInfo.description`。在 Codex 中调用不带参数的 `help` 即可读取返回值里的 `guide`。其他客户端仍从 `instructions` 读取指南。
+
 远程桌面任务先查 `atermius-mcp-linux help skydive`，或调用 MCP 工具 `help {"topic":"skydive"}`。可用别名包括 `desktop`、`vision`、`rdp`、`vnc`、`桌面`、`视觉`。帮助只核对本机的规划器配对配置，不会发出网络探测或启动桌面任务。
 
 | `planner_config` | 含义 |
