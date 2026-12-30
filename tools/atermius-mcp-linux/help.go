@@ -146,6 +146,9 @@ func schemaParameters(schema any) []map[string]any {
 			} else if kind, ok := items["type"].(string); ok {
 				parameter["item_type"] = kind
 			}
+			if values, ok := items["enum"]; ok {
+				parameter["item_enum"] = values
+			}
 		}
 		parameters = append(parameters, parameter)
 	}
@@ -160,10 +163,20 @@ func toolHelp(tool *mcp.Tool) map[string]any {
 		"description": tool.Description, "parameters": schemaParameters(tool.InputSchema)}
 }
 
-// helpAnswer answers one help query: the overview for an empty topic, one
-// tool, or the tools of one group.
+// Keep the full overview available for callers that omit topic.
 func helpAnswer(tools []*mcp.Tool, guide, topic string) (map[string]any, error) {
 	topic = strings.ToLower(strings.TrimSpace(topic))
+	switch topic {
+	case "guide":
+		return map[string]any{"guide": guide}, nil
+	case "index":
+		index := map[string][]string{}
+		for _, tool := range tools {
+			group := helpGroupOf(tool.Name)
+			index[group] = append(index[group], tool.Name)
+		}
+		return map[string]any{"index": index}, nil
+	}
 	hasDesktop := hasDesktopTasks(tools)
 	if hasDesktop && desktopTopic(topic) {
 		return desktopHelp(), nil
@@ -228,7 +241,7 @@ func helpAnswer(tools []*mcp.Tool, guide, topic string) (map[string]any, error) 
 	if len(near) > 0 {
 		return nil, fmt.Errorf("no tool or group is named %q; tools with that in their name: %s", topic, strings.Join(near, ", "))
 	}
-	return nil, fmt.Errorf("no tool or group is named %q; call help without a topic for the list", topic)
+	return nil, fmt.Errorf("no tool or group is named %q; use help with topic index for available names", topic)
 }
 
 // registerHelp adds the help tool. Register it after every other tool.
@@ -238,12 +251,10 @@ func registerHelp(srv *mcp.Server, guide string, desktop bool) {
 	var listErr error
 	extra := ""
 	if desktop {
-		extra = " Use topic skydive for desktop tasks, pairing, vision and troubleshooting."
+		extra = " Use skydive for desktop tasks and pairing."
 	}
-	call := tool("help", "Describe this server's tools. Without topic: every tool by group with a one-line summary. "+
-		"With topic set to a tool name: its full description and parameters. With topic set to a group name "+
-		"(sessions, interactive, commands, files, team, vault, protocols): all tools of that group in full; protocols also explains hosts that offer several protocols."+extra,
-		map[string]any{"topic": map[string]any{"type": "string", "maxLength": 64, "description": "A tool name or a group name. Omit for the overview." + extra}})
+	call := tool("help", "Prefer a tool name as topic for its parameters and usage. Use index for names by group, a group name for details, or guide for server guidance. Omit topic only for the full overview."+extra,
+		map[string]any{"topic": map[string]any{"type": "string", "maxLength": 64, "description": "Tool name (such as sftp_stat), group name or help topic."}})
 	mcp.AddTool(srv, call, func(_ context.Context, _ *mcp.CallToolRequest, in struct {
 		Topic string `json:"topic,omitempty"`
 	}) (*mcp.CallToolResult, map[string]any, error) {
@@ -272,7 +283,7 @@ func printHelp(out io.Writer, answer map[string]any) {
 			} else if parameter["secret"] == true {
 				line += ", secret"
 			}
-			for _, field := range []string{"enum", "default", "minimum", "maximum"} {
+			for _, field := range []string{"enum", "item_enum", "default", "minimum", "maximum"} {
 				if value, ok := parameter[field]; ok {
 					encoded, _ := json.Marshal(value)
 					line += fmt.Sprintf(", %s %s", field, encoded)
@@ -303,6 +314,13 @@ func printHelp(out io.Writer, answer map[string]any) {
 	switch {
 	case answer["topic"] == "skydive":
 		printDesktopHelp(out, answer)
+	case answer["index"] != nil:
+		index := answer["index"].(map[string][]string)
+		for _, group := range helpGroups {
+			if names := index[group.key]; len(names) > 0 {
+				fmt.Fprintf(out, "%s: %s\n", group.key, strings.Join(names, ", "))
+			}
+		}
 	case answer["groups"] != nil:
 		for _, group := range answer["groups"].([]map[string]any) {
 			fmt.Fprintf(out, "%s: %s\n", group["group"], group["about"])
@@ -315,6 +333,8 @@ func printHelp(out io.Writer, answer map[string]any) {
 		if answer["related_topic"] == "skydive" {
 			fmt.Fprintf(out, "Run %s help skydive for desktop tasks and vision.\n", name)
 		}
+	case answer["guide"] != nil:
+		fmt.Fprintln(out, answer["guide"])
 	case answer["tools"] != nil:
 		fmt.Fprintf(out, "%s: %s\n\n", answer["group"], answer["about"])
 		for _, tool := range answer["tools"].([]map[string]any) {
@@ -351,7 +371,7 @@ func helpCommand(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	answer, err := helpAnswer(tools, "", args[0])
+	answer, err := helpAnswer(tools, serverGuide(true), args[0])
 	if err != nil {
 		return err
 	}

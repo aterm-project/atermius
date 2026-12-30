@@ -41,6 +41,8 @@ cd atermius-mcp-linux
 
 使用自定义 YAML 时，给 `http-config` 传入相同的 `--config`。客户端向 `/mcp` 的每个请求都应携带 `Authorization: Bearer <token>`。启动日志只显示端点和配置路径。修改 YAML 后重启服务；更换 Token 后，用新文件名重新生成 agent 配置。
 
+在 Codex 项目目录运行 `codex mcp list` 检查已启用的入口。如果全局配置已经接入同一端点和账户，项目中沿用全局名称即可。用两个名称注册同一个服务会让工具清单出现两份。
+
 ## 由 agent 登录 SSH
 
 1. 调用 `hosts_list`。默认 `hosts: {}` 时，agent 可以在 `ssh_login` 中指定已受本机 OpenSSH 信任的主机、用户名和端口。配置了具名主机时，工具列出允许使用的配置名。
@@ -181,7 +183,17 @@ CMAKE_TOOLCHAIN_FILE=/path/to/arm64-linux.cmake RDP_TARGET_ARCH=arm64 ./build-rd
 
 ## 查询帮助
 
-所有客户端通过 HTTP 或 stdio 连接时，完整指南只随握手发送一次。`initialize` 从 `serverInfo.description` 读取，`server/discover` 从 `_meta["io.modelcontextprotocol/serverInfo"].description` 读取。服务省略 `instructions`，避免客户端将指南追加到每个工具描述。只支持工具调用的客户端可以调用不带参数的 `help`，从返回值的 `guide` 读取同一份指南。
+已知工具名时，优先把它作为 `topic`，只取所需参数和用法。客户端可直接读取 `structuredContent`，缺失时再读 `content` 中的文本，避免向模型重复传入同一份结果。
+
+| 需要的内容 | MCP 调用 | 命令行（接在 `atermius-mcp-linux` 后） |
+| --- | --- | --- |
+| 单个工具的说明、参数和取值范围 | `help {"topic":"sftp_stat"}` | `help sftp_stat` |
+| 按分组列出工具名 | `help {"topic":"index"}` | `help index` |
+| 一组工具的详细说明 | `help {"topic":"files"}` | `help files` |
+| 仅服务器使用指南 | `help {"topic":"guide"}` | `help guide` |
+| 全部工具的一句话摘要和操作影响 | `help {}` 或 `help {"topic":"tools"}` | `help tools` |
+
+HTTP 和 stdio 服务仅在握手时主动发送一次完整指南。`initialize` 从 `serverInfo.description` 读取，`server/discover` 从 `_meta["io.modelcontextprotocol/serverInfo"].description` 读取。服务省略 `instructions`，避免客户端将指南追加到每个工具描述。无参 `help` 也保留 `guide` 字段。
 
 远程桌面任务先查 `atermius-mcp-linux help skydive`，或调用 MCP 工具 `help {"topic":"skydive"}`。可用别名包括 `desktop`、`vision`、`rdp`、`vnc`、`桌面`、`视觉`。帮助只核对本机的规划器配对配置，不会发出网络探测或启动桌面任务。
 
@@ -193,10 +205,7 @@ CMAKE_TOOLCHAIN_FILE=/path/to/arm64-linux.cmake RDP_TARGET_ARCH=arm64 ./build-rd
 
 用 `help desktop_task` 查看目标和超时参数，`help desktop_act` 查看各动作的参数限制。帮助中的示例是独立的操作，替换示例编号后按实际需要选择。
 
-每个 MCP 工具和每个子命令都能查到说明，内容直接取自服务自己声明的工具和参数：
-
-- **Agent**：调用 MCP 工具 `help`。不带参数时按分组（`sessions`、`interactive`、`commands`、`files`、`team`、`vault`、`protocols`）列出当前服务提供的全部工具和一句话说明；`topic` 填工具名返回完整说明和每个参数的类型、是否必填、取值范围；填分组名返回该组全部工具的完整说明，`protocols` 还会说明多协议主机的规则。每个工具标明它只读取（`reads`）、会修改（`changes`）还是可能删除（`changes or deletes`）。
-- **命令行**：`atermius-mcp-linux help tools` 列出工具，`atermius-mcp-linux help host_update`、`atermius-mcp-linux help vault` 查看工具或分组，`atermius-mcp-linux help account` 等查看子命令。命令行列出的是登录账户并配置了本地传输目录时的完整工具集。
+MCP 帮助只列出当前服务提供的工具。详情和完整概览标明操作影响，包括只读（`reads`）、修改（`changes`）或可能删除（`changes or deletes`）。用 `protocols` 查询多协议主机规则，用 `terminal_send_keys` 查看 `keys` 支持的按键名。命令行展示登录账户并配置本地传输目录时的完整工具集，也可用 `atermius-mcp-linux help account` 等查询子命令。
 
 ## 编辑账户保险库
 
@@ -343,7 +352,7 @@ JSON 输出使用 `mcpServers`，TOML 输出使用 `mcp_servers`。省略输出�
 
 | MCP 工具 | 功能和参数 |
 | --- | --- |
-| `help` | 列出当前服务的全部工具；`topic` 填工具名或分组名查看参数，见「查询帮助」 |
+| `help` | 优先用 `topic` 指定工具名查参数，工具名未知时查 `index`，见「查询帮助」 |
 | `hosts_list` | 列出可以登录的主机；登录账户时 `details` 给出每个主机的地址、默认协议和全部协议 |
 | `ssh_login` / `ssh_logout` | 登录主机并得到 `session_id`，用完后关闭 |
 | `ssh_run` / `ssh_run_many` | 在指定主机上启动一条命令，自动连接并复用同一目标的连接 |
