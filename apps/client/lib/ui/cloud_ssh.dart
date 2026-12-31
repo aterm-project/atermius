@@ -147,9 +147,14 @@ class CloudSshHostList extends StatefulWidget {
     super.key,
     required this.app,
     required this.builder,
+    this.scope,
     this.onJoinable,
   });
   final AppController app;
+
+  /// Account and Vault the list belongs to. A new value asks again at once;
+  /// what [builder] built stays mounted.
+  final Object? scope;
   final Widget Function(BuildContext, List<CloudSshSession>) builder;
 
   /// Also asks for other members' windows that can be joined; called when
@@ -161,22 +166,63 @@ class CloudSshHostList extends StatefulWidget {
 }
 
 class _CloudSshHostListState extends State<CloudSshHostList> {
-  List<CloudSshSession> _sessions = [];
+  // The windows known from before, until the server answers: running Hosts
+  // are listed first and would otherwise change place twice.
+  late List<CloudSshSession> _sessions = _knownSessions();
   Timer? _timer;
-  bool _loading = false;
+
+  /// The request under way; one of another scope no longer counts.
+  Object? _loading;
 
   /// The server refused the joinable list for this Vault: stop asking.
   bool _joinRefused = false;
-  String _joinSignature = '';
+
+  /// Null until the list was reported for this scope.
+  String? _joinSignature;
+
+  List<CloudSshSession> _knownSessions() => widget.app.cloudSshAvailable
+      ? widget.app.homeWindowsOf(widget.app.currentVaultId).sessions
+      : const [];
 
   @override
   void initState() {
     super.initState();
-    unawaited(_refresh());
+    _refreshSoon();
     _timer = Timer.periodic(
       const Duration(seconds: 5),
       (_) => unawaited(_refresh()),
     );
+  }
+
+  @override
+  void didUpdateWidget(CloudSshHostList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scope == widget.scope) return;
+    _sessions = _knownSessions();
+    _loading = null;
+    _joinRefused = false;
+    _joinSignature = null;
+    _refreshSoon();
+  }
+
+  // Not while the page builds: the result may be reported at once.
+  void _refreshSoon() => scheduleMicrotask(() {
+    if (mounted) unawaited(_refresh());
+  });
+
+  static String _signature(List<CloudSshSession> sessions) => sessions
+      .map(
+        (s) =>
+            '${s.id}:${s.hostId}:${s.hostName}:${s.windowName}:${s.attachedDevices}',
+      )
+      .join(',');
+
+  void _setSessions(List<CloudSshSession> sessions) {
+    if (!mounted) return;
+    widget.app.noteHomeWindows(widget.app.currentVaultId, sessions: sessions);
+    // Polled every few seconds: an unchanged list rebuilds nothing.
+    if (_signature(sessions) == _signature(_sessions)) return;
+    setState(() => _sessions = sessions);
   }
 
   @override
@@ -193,16 +239,18 @@ class _CloudSshHostListState extends State<CloudSshHostList> {
         !_joinRefused &&
         app.sessionJoinAvailable &&
         app.vaultIsShared(app.currentVaultId);
-    if (_loading || app.workspaceLocked) return;
+    if (_loading != null || app.workspaceLocked) return;
+    if (!own) _setSessions(const []);
     if (!join) _setJoinable(const []);
     if (!own && !join) return;
-    _loading = true;
+    final request = _loading = Object();
     final vault = app.currentVaultId;
     final account = app.session?.accountId;
     final generation = app.vaultSelectionGeneration;
     final api = app.api!;
     bool current() =>
         mounted &&
+        identical(_loading, request) &&
         !app.workspaceLocked &&
         app.currentVaultId == vault &&
         app.session?.accountId == account &&
@@ -212,10 +260,8 @@ class _CloudSshHostListState extends State<CloudSshHostList> {
       if (own) {
         final sessions = await CloudSshApi(api, vault).list();
         if (current()) {
-          setState(
-            () => _sessions = sessions
-                .where((session) => session.state == 'running')
-                .toList(),
+          _setSessions(
+            sessions.where((session) => session.state == 'running').toList(),
           );
         }
       }
@@ -236,7 +282,7 @@ class _CloudSshHostListState extends State<CloudSshHostList> {
     } catch (_) {
       // Likewise.
     } finally {
-      _loading = false;
+      if (identical(_loading, request)) _loading = null;
     }
   }
 

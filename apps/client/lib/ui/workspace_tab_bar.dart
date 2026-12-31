@@ -11,6 +11,7 @@ import 'app_density.dart';
 import 'app_motion.dart';
 import 'app_theme.dart';
 import 'apple_hig.dart';
+import 'mouse_drag_start.dart';
 import 'workspace_tab_drag.dart';
 import 'tab_throw.dart';
 import 'workspace_tab_merge_region.dart';
@@ -2493,7 +2494,7 @@ class _WorkspaceMenuButton extends StatelessWidget {
 /// the context menu. When the strip overflows, a touch drag only starts on
 /// vertical motion and horizontal swipes keep scrolling the strip; the
 /// lifted tab can then be carried back along the strip to reorder it. Mouse
-/// and trackpad pointers always drag immediately, as on desktop.
+/// and trackpad pointers drag in every direction, as on desktop.
 class _WorkspaceTabTouchDraggable extends Draggable<WorkspaceTabDragData> {
   const _WorkspaceTabTouchDraggable({
     required super.data,
@@ -2550,7 +2551,7 @@ class _WorkspaceTabDragPointerState extends MultiDragPointerState {
   @override
   void checkForResolutionAfterMove() {
     final delta = pendingDelta!;
-    final slop = computeHitSlop(kind, gestureSettings);
+    final slop = dragStartSlop(kind, gestureSettings);
     // Resolve a deliberate downward/diagonal pull before horizontal scroll
     // wins the arena. Tiny vertical jitter on a swipe remains scrolling.
     final moved = verticalOnly

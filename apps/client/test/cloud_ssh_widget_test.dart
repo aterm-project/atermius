@@ -72,6 +72,15 @@ class _App extends Fake implements AppController {
     ),
   );
   @override
+  ({List<CloudSshSession> sessions, List<CloudSshJoinable> joinable})
+  homeWindowsOf(String vaultId) => (sessions: const [], joinable: const []);
+  @override
+  void noteHomeWindows(
+    String vaultId, {
+    List<CloudSshSession>? sessions,
+    List<CloudSshJoinable>? joinable,
+  }) {}
+  @override
   ApiClient get api => _api;
   @override
   List<HostRecord> get hosts => [savedHost];

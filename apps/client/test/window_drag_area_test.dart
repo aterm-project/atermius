@@ -101,6 +101,33 @@ void main() {
     ),
   );
 
+  testWidgets('only a real pull moves the window, a slipping click does not', (
+    tester,
+  ) async {
+    await pumpBar(tester, width: 1200, sessions: 2);
+    Future<void> press(Offset travel, {int times = 1}) async {
+      for (var i = 0; i < times; i++) {
+        final gesture = await tester.startGesture(
+          tester.getCenter(_drag),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.moveBy(travel);
+        await gesture.up();
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      await tester.pumpAndSettle();
+    }
+
+    calls.clear();
+    await press(const Offset(4, 3));
+    expect(calls, isNot(contains('beginDrag')));
+    await press(const Offset(3, 2), times: 2);
+    expect(calls, contains('toggleMaximize'));
+    expect(calls, isNot(contains('beginDrag')));
+    await press(const Offset(6, 5));
+    expect(calls.where((call) => call == 'beginDrag'), hasLength(1));
+  });
+
   testWidgets('a full tab strip scrolls under drag space that stays in view', (
     tester,
   ) async {

@@ -285,6 +285,20 @@ Win32Window::MessageHandler(HWND hwnd, UINT const message, WPARAM const wparam,
       }
     }
     break;
+  case WM_NCLBUTTONDOWN:
+    // On some versions of Windows DefWindowProc paints the native caption while
+    // it handles a press in the non-client area. Ask for the move or resize it
+    // would start instead.
+    if (custom_chrome_enabled_ && BeginMoveOrResize(wparam, lparam))
+      return 0;
+    break;
+  case WM_NCMOUSEMOVE:
+  case WM_NCMOUSELEAVE:
+    // The default hot tracking can redraw native caption buttons. Flutter draws
+    // the buttons, and the maximize button has its own handling.
+    if (custom_chrome_enabled_)
+      return 0;
+    break;
   case WM_GETMINMAXINFO:
     if (custom_chrome_enabled_) {
       MONITORINFO monitor{sizeof(MONITORINFO)};
@@ -561,6 +575,20 @@ LRESULT Win32Window::HitTestResizeBorder(LPARAM position) const {
   if (bottom)
     return HTBOTTOM;
   return HTCLIENT;
+}
+
+bool Win32Window::BeginMoveOrResize(WPARAM hit_code, LPARAM position) {
+  WPARAM command = 0;
+  if (hit_code == HTCAPTION) {
+    command = SC_MOVE | HTCAPTION;
+  } else if (hit_code >= HTLEFT && hit_code <= HTBOTTOMRIGHT) {
+    // The edge follows the command in the order of the hit codes.
+    command = SC_SIZE | (hit_code - HTLEFT + WMSZ_LEFT);
+  } else {
+    return false;
+  }
+  SendMessage(window_handle_, WM_SYSCOMMAND, command, position);
+  return true;
 }
 
 void Win32Window::SetMaximizeButton(int right_inset, int top, int width,

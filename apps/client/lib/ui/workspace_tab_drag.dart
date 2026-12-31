@@ -1,6 +1,8 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+import 'mouse_drag_start.dart';
+
 @immutable
 class WorkspaceTabDragData {
   const WorkspaceTabDragData({
@@ -53,7 +55,7 @@ class _WorkspaceTabDraggableState extends State<WorkspaceTabDraggable> {
     onPointerDown: (_) => _release = null,
     onPointerUp: (event) => _release = event,
     onPointerCancel: (_) => _release = null,
-    child: Draggable<WorkspaceTabDragData>(
+    child: _TabDraggable(
       data: widget.data,
       feedback: widget.feedback,
       maxSimultaneousDrags: 1,
@@ -94,4 +96,30 @@ class _WorkspaceTabDraggableState extends State<WorkspaceTabDraggable> {
       child: widget.child,
     ),
   );
+}
+
+class _TabDraggable extends Draggable<WorkspaceTabDragData> {
+  const _TabDraggable({
+    required super.data,
+    required super.feedback,
+    required super.child,
+    super.childWhenDragging,
+    super.maxSimultaneousDrags,
+    super.allowedButtonsFilter,
+    super.dragAnchorStrategy,
+    super.onDragStarted,
+    super.onDragCompleted,
+    super.onDraggableCanceled,
+    super.onDragUpdate,
+    super.onDragEnd,
+  });
+
+  @override
+  MultiDragGestureRecognizer createRecognizer(
+    GestureMultiDragStartCallback onStart,
+  ) =>
+      SteadyMultiDragGestureRecognizer(
+          allowedButtonsFilter: allowedButtonsFilter,
+        )
+        ..onStart = onStart;
 }

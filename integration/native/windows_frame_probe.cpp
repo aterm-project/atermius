@@ -3,6 +3,7 @@
 #include "win32_window.h"
 
 #include <cstdio>
+#include <vector>
 
 namespace {
 
@@ -14,6 +15,9 @@ class ProbeWindow final : public Win32Window {
   // Whether a title or icon change reached the default handler while the
   // window could still be painted.
   bool painted_visible = false;
+  // System commands the window received. They are not run while recorded.
+  bool record_commands = false;
+  std::vector<WPARAM> commands;
   static constexpr LRESULT kForwarded = 42;
 
  protected:
@@ -22,6 +26,10 @@ class ProbeWindow final : public Win32Window {
     if (message == WM_SETTEXT || message == WM_SETICON)
       painted_visible = painted_visible || IsWindowVisible(hwnd);
     if (watch && message == watch) return kForwarded;
+    if (record_commands && message == WM_SYSCOMMAND) {
+      commands.push_back(wparam);
+      return 0;
+    }
     return Win32Window::MessageHandler(hwnd, message, wparam, lparam);
   }
 };
@@ -95,6 +103,21 @@ int main() {
   Check(SendMessage(hwnd, WM_NCHITTEST, 0,
                     MAKELPARAM(rect.left, rect.top)) == HTTOPLEFT,
         "resize hit testing");
+  // A press on the caption or an edge becomes the matching system command. The
+  // default handler can paint the native caption before it sends the same.
+  window.record_commands = true;
+  for (WPARAM hit = HTLEFT; hit <= HTBOTTOMRIGHT; ++hit)
+    SendMessage(hwnd, WM_NCLBUTTONDOWN, hit, MAKELPARAM(rect.left, rect.top));
+  SendMessage(hwnd, WM_NCLBUTTONDOWN, HTCAPTION,
+              MAKELPARAM(rect.left + 200, rect.top + 20));
+  const std::vector<WPARAM> expected{
+      SC_SIZE | WMSZ_LEFT,       SC_SIZE | WMSZ_RIGHT,
+      SC_SIZE | WMSZ_TOP,        SC_SIZE | WMSZ_TOPLEFT,
+      SC_SIZE | WMSZ_TOPRIGHT,   SC_SIZE | WMSZ_BOTTOM,
+      SC_SIZE | WMSZ_BOTTOMLEFT, SC_SIZE | WMSZ_BOTTOMRIGHT,
+      SC_MOVE | HTCAPTION};
+  Check(window.commands == expected, "caption and edge presses");
+  window.record_commands = false;
   window.SetMaximizeButton(40, 0, 40, 40);
   Check(SendMessage(hwnd, WM_NCHITTEST, 0,
                     MAKELPARAM(rect.right - 60, rect.top + 24)) == HTMAXBUTTON,

@@ -36,6 +36,7 @@ import '../home_vault_switch.dart';
 import '../host_activity_ui.dart';
 import '../host_attachments_dialog.dart';
 import '../host_card_layout.dart';
+import '../host_card_motion.dart';
 import '../host_search_field.dart';
 import '../host_search_palette.dart';
 import '../host_system_icon.dart';
@@ -102,6 +103,7 @@ class _HostsPageState extends State<CloudHostsPage>
   RemoteDirectory? get listenedDirectory =>
       widget.files ? null : widget.app.remoteDirectory;
   final _homeSearch = TextEditingController();
+  final _cardMotion = HostListMotion();
 
   /// Other members' running windows of the Vault they were listed for.
   List<CloudSshJoinable> _joinable = const [];
@@ -205,15 +207,17 @@ class _HostsPageState extends State<CloudHostsPage>
         HostSortController.instance,
         app.hostActivity,
       ]),
-      builder: (context, _) =>
-          widget.files || (!app.cloudSshAvailable && !app.sessionJoinAvailable)
+      builder: (context, _) => widget.files
           ? _buildHosts(context, const [])
+          // Never re-keyed: another Vault or a server that starts to offer
+          // shared windows must not remount the page under it.
           : CloudSshHostList(
-              key: ValueKey(_cloudScope),
               app: app,
+              scope: _cloudScope,
               builder: _buildHosts,
               onJoinable: (joinable) {
                 if (!mounted) return;
+                app.noteHomeWindows(app.currentVaultId, joinable: joinable);
                 setState(() {
                   _joinable = joinable;
                   _joinableScope = _cloudScope;
@@ -222,6 +226,23 @@ class _HostsPageState extends State<CloudHostsPage>
             ),
     ),
   );
+
+  /// Runs [action] with the saved Host once the records of the selected Vault
+  /// are complete again: a card stays on screen while they are read again.
+  Future<void> _whenSettled(
+    HostRecord displayed,
+    bool Function() current,
+    FutureOr<void> Function(HostRecord) action,
+  ) async {
+    await app.homeRecordsSettled;
+    if (!mounted || !current()) return;
+    final saved = app.hosts.where((h) => h.id == displayed.id).firstOrNull;
+    if (saved == null) {
+      showWorkspaceNotice(context, context.l10n.hostUnavailable, error: true);
+      return;
+    }
+    await action(saved);
+  }
 
   Widget _buildHosts(
     BuildContext context,
@@ -232,15 +253,17 @@ class _HostsPageState extends State<CloudHostsPage>
     final auth = app.authScopeToken;
     final active = app.activeVault;
     if (active == null) return const SizedBox.shrink();
+    final records = app.homeRecords;
+    final reading = app.homeRecordsLoading;
     final catalogs = mixed
         ? app.homeVaults.toList()
         : [
             (
               vault: active,
-              hosts: app.hosts,
-              groups: app.groups,
+              hosts: records.hosts,
+              groups: records.groups,
               sessions: const <CloudSshSession>[],
-              joinable: const <CloudSshJoinable>[],
+              joinable: app.homeWindowsOf(active.id).joinable,
             ),
           ];
     final colors = mixed ? homeVaultColors(app) : const <String, Color>{};
@@ -280,6 +303,8 @@ class _HostsPageState extends State<CloudHostsPage>
       if (mixed) {
         final vault = source[h];
         if (vault != null) unawaited(_inVault(vault, h, auth, action));
+      } else if (app.homeRecordsLoading) {
+        unawaited(_whenSettled(h, currentSelection, action));
       } else {
         action(h);
       }
@@ -302,9 +327,11 @@ class _HostsPageState extends State<CloudHostsPage>
         for (final session in current ? cloudSessions : entry.sessions) {
           (cloudWindows[(id, session.hostId)] ??= []).add(session);
         }
-        if (app.sessionJoinAvailable &&
-            (!current || _joinableScope == _cloudScope)) {
-          for (final window in current ? _joinable : entry.joinable) {
+        if (app.sessionJoinAvailable) {
+          for (final window
+              in current && _joinableScope == _cloudScope
+                  ? _joinable
+                  : entry.joinable) {
             (joinable[(id, window.hostId)] ??= []).add(window);
           }
         }
@@ -345,23 +372,23 @@ class _HostsPageState extends State<CloudHostsPage>
                 app.homeIncludesVault(v.id),
           )
         : canWrite;
-    final jumpHostRouteIssues = app.jumpHostRouteIssues;
-    final hostGroupReferenceIssues = app.hostGroupReferenceIssues;
+    final jumpHostRouteIssues = records.jumpHostRouteIssues;
+    final hostGroupReferenceIssues = records.hostGroupReferenceIssues;
     final hostsNeedingGroupRepair =
         files || (mixed && !app.homeIncludesVault(active.id))
         ? const <HostRecord>[]
-        : app.hostsNeedingGroupRepair;
+        : records.hostsNeedingGroupRepair;
     // Files need SSH: the files mode lists the Hosts that offer it, each as
     // its SSH view.
     final hosts = files
-        ? sshHostViews(app.hosts)
+        ? sshHostViews(records.hosts)
         : mixed
         ? mixedHosts
-        : app.hosts;
+        : records.hosts;
     // Hosts that share their address with a Host they could merge with.
     final mergeGroups = files || mixed || !canWrite
         ? const <SameAddressHostGroup>[]
-        : mergeableHostGroups(app.hosts);
+        : mergeableHostGroups(records.hosts);
     final mergeableIds = {
       for (final group in mergeGroups)
         for (final host in group.hosts) host.id,
@@ -550,7 +577,7 @@ class _HostsPageState extends State<CloudHostsPage>
       return IosWorkspaceScope(
         data: IosWorkspaceData(
           hosts: hosts,
-          groups: mixed ? const [] : app.groups,
+          groups: mixed ? const [] : records.groups,
           hostKeyPrefix: 'cloud',
           hostSortScope: app.hostSortScope,
           hostSortScopeFor: mixed ? (h) => scope[origin(h).id] : null,
@@ -657,6 +684,13 @@ class _HostsPageState extends State<CloudHostsPage>
       for (var index = 0; index < visible.length; index++)
         cardId(visible[index]): index,
     };
+    // Search text and Vault filter show another list; the same list in a new
+    // order moves its cards.
+    final motionScope = (
+      _homeSearch.text,
+      mixed ? app.homeFilter : active.id,
+      files,
+    );
     // Host IDs are unique. Should a snapshot ever repeat one, the cards go
     // without keys rather than with duplicate ones.
     final keyedCards = cardIndex.length == visible.length;
@@ -716,7 +750,7 @@ class _HostsPageState extends State<CloudHostsPage>
                     ? HomeCatalogActions(
                         count: hosts.length,
                         onMembers: () => manageVaultMembers(context, app),
-                        onRefresh: app.homeVaultsLoading
+                        onRefresh: app.visibleHomeVaultsLoading
                             ? null
                             : _refreshCatalog,
                       )
@@ -730,7 +764,17 @@ class _HostsPageState extends State<CloudHostsPage>
                       ),
               ),
             ),
-            const SizedBox(height: 12),
+            // The gap below the search row holds the progress line, so loading
+            // never moves the page.
+            SizedBox(
+              height: 12,
+              child: mixed && app.visibleHomeVaultsLoading
+                  ? const Align(
+                      alignment: Alignment.bottomCenter,
+                      child: LinearProgressIndicator(minHeight: 2),
+                    )
+                  : null,
+            ),
             if (app.syncDisplayStatus == 'offline')
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -745,9 +789,7 @@ class _HostsPageState extends State<CloudHostsPage>
                     Flexible(child: Text(context.l10n.offline)),
                   ],
                 ),
-              )
-            else if (mixed && app.visibleHomeVaultsLoading)
-              const LinearProgressIndicator(minHeight: 2),
+              ),
             if (mixed && app.homeVaultFailures.any(app.homeIncludesVault))
               Text(
                 '${context.l10n.requestFailed} · ${app.homeVaultFailures.where(app.homeIncludesVault).map(app.vaultNameFor).join(', ')}',
@@ -757,7 +799,7 @@ class _HostsPageState extends State<CloudHostsPage>
               WindowCombinationsStrip(
                 key: ValueKey('cloud-combinations-${app.currentVaultId}'),
                 canRemove: app.activeVault?.canWrite == true,
-                load: () async => app.windowCombinations,
+                load: () async => app.homeRecords.windowCombinations,
                 open: widget.onOpenWindowCombination,
                 busy: widget.openingCombination,
                 remove: (recipe) async {
@@ -812,13 +854,13 @@ class _HostsPageState extends State<CloudHostsPage>
             ),
             const SizedBox(height: 12),
           ],
-          if (app.groups.isNotEmpty && !files && !mixed) ...[
+          if (records.groups.isNotEmpty && !files && !mixed) ...[
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 6,
               children: [
-                for (final group in app.groups)
+                for (final group in records.groups)
                   DecoratedBox(
                     key: ValueKey('cloud_group_tile_${group.id}'),
                     decoration: BoxDecoration(
@@ -837,8 +879,13 @@ class _HostsPageState extends State<CloudHostsPage>
                             message: context.l10n.connectEverySshHostInThe,
                             child: TextButton.icon(
                               key: ValueKey('cloud_group_connect_${group.id}'),
-                              onPressed: () =>
-                                  unawaited(widget.onOpenGroup(group)),
+                              onPressed: () => unawaited(
+                                app.homeRecordsSettled.then((_) async {
+                                  if (currentSelection()) {
+                                    await widget.onOpenGroup(group);
+                                  }
+                                }),
+                              ),
                               style: TextButton.styleFrom(
                                 foregroundColor: context.palette.text,
                               ),
@@ -851,7 +898,7 @@ class _HostsPageState extends State<CloudHostsPage>
                                 size: 17,
                               ),
                               label: Text(
-                                '${group.name} · ${GroupSessionLayout.groupHosts(group, app.groups, sshHostViews(app.hosts)).length}',
+                                '${group.name} · ${GroupSessionLayout.groupHosts(group, records.groups, sshHostViews(records.hosts)).length}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -890,7 +937,7 @@ class _HostsPageState extends State<CloudHostsPage>
             ),
           ],
           const SizedBox(height: 15),
-          if (visible.isEmpty && files && hosts.isEmpty)
+          if (visible.isEmpty && files && hosts.isEmpty && !reading)
             WorkspaceEmptyState(
               key: const ValueKey('cloud_files_no_ssh_hosts'),
               icon: Icons.folder_open_outlined,
@@ -903,7 +950,9 @@ class _HostsPageState extends State<CloudHostsPage>
                 label: Text(context.l10n.hosts),
               ),
             )
-          else if (visible.isEmpty && !(mixed && app.visibleHomeVaultsLoading))
+          else if (visible.isEmpty &&
+              !(reading && hosts.isEmpty) &&
+              !(mixed && app.visibleHomeVaultsLoading))
             WorkspaceEmptyState(
               icon: Icons.dns_outlined,
               title: hosts.isEmpty
@@ -935,17 +984,41 @@ class _HostsPageState extends State<CloudHostsPage>
         // A GridView pads itself with the safe-area insets along its scroll
         // axis; the grid keeps them now that it is a sliver of the page.
         final safeArea = MediaQuery.paddingOf(context);
-        Key? cardKey(HostRecord host) =>
-            keyedCards ? ValueKey<String>(cardId(host)) : null;
+        if (keyedCards) {
+          _cardMotion.arrange(
+            motionScope,
+            cardIndex,
+            HostCellLayout.grid(
+              columns: compact ? 1 : metrics.columnsFor(width),
+              cell: Size(
+                (compact ? width : metrics.tileWidth(width)) +
+                    HostCardMetrics.spacing,
+                metrics.extent(withMeta: !compact) + HostCardMetrics.spacing,
+              ),
+              viewportHeight: viewport.maxHeight,
+            ),
+          );
+        }
         // Runs for the cards near the viewport only (the delegates below
         // build on demand): keep it free of scans over the Vault.
-        Widget card(HostRecord host, {Key? key}) {
-          final content = cardContent(
-            host,
-            compact: compact,
-            foldFavorite: foldFavorite,
+        Widget card(int index, {EdgeInsets padding = EdgeInsets.zero}) {
+          final host = visible[index];
+          final content = Padding(
+            padding: padding,
+            child: protect(
+              host,
+              cardContent(host, compact: compact, foldFavorite: foldFavorite),
+            ),
           );
-          return protect(host, content, key: key);
+          if (!keyedCards) return content;
+          final id = cardId(host);
+          return HostCardMotion(
+            key: ValueKey<String>(id),
+            list: _cardMotion,
+            id: id,
+            index: index,
+            child: content,
+          );
         }
 
         // One lazy scroll view for the whole page: only the cards near the
@@ -977,15 +1050,16 @@ class _HostsPageState extends State<CloudHostsPage>
                             metrics.extent(withMeta: false) +
                             HostCardMetrics.spacing,
                         delegate: SliverChildBuilderDelegate(
-                          (_, index) => Padding(
-                            key: cardKey(visible[index]),
+                          (_, index) => card(
+                            index,
                             padding: const EdgeInsets.only(
                               bottom: HostCardMetrics.spacing,
                             ),
-                            child: card(visible[index]),
                           ),
                           childCount: visible.length,
                           findChildIndexCallback: keyedCards ? findCard : null,
+                          addRepaintBoundaries: !keyedCards,
+                          addSemanticIndexes: !keyedCards,
                         ),
                       )
                     : SliverGrid(
@@ -994,12 +1068,11 @@ class _HostsPageState extends State<CloudHostsPage>
                         ),
                         gridDelegate: metrics.gridDelegate(width),
                         delegate: SliverChildBuilderDelegate(
-                          (_, index) => card(
-                            visible[index],
-                            key: cardKey(visible[index]),
-                          ),
+                          (_, index) => card(index),
                           childCount: visible.length,
                           findChildIndexCallback: keyedCards ? findCard : null,
+                          addRepaintBoundaries: !keyedCards,
+                          addSemanticIndexes: !keyedCards,
                         ),
                       ),
               ),
@@ -1106,7 +1179,11 @@ class _HostsPageState extends State<CloudHostsPage>
   ]) async {
     if (!_connectingHosts.add(host.id)) return;
     final routeContext = DialogFrames.stableContextOf(context);
+    final vaultId = app.currentVaultId;
     try {
+      // Its credentials are read again together with the records.
+      await app.homeRecordsSettled;
+      if (app.workspaceLocked || app.currentVaultId != vaultId) return;
       await widget.onOpenFiles(host, protocol);
     } catch (error) {
       if (routeContext.mounted) {

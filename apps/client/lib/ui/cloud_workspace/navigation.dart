@@ -219,7 +219,7 @@ class CloudSideNavigation extends StatelessWidget {
                                     0,
                                     (n, v) => n + v.hosts.length,
                                   )
-                                : app.hosts.length,
+                                : app.homeRecords.hosts.length,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

@@ -416,6 +416,40 @@ void main() {
     expect(layout.sessionIds, ['a']);
     layout.dispose();
   });
+  for (final platform in [TargetPlatform.windows, TargetPlatform.android]) {
+    testWidgets('a mouse click that slips a little selects the tab on '
+        '$platform', (tester) async {
+      final selected = <String>[];
+      var reordered = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: platform),
+          home: Scaffold(
+            body: WorkspaceTabBar(
+              tabs: _tabs,
+              selectedId: 'a',
+              onSelect: selected.add,
+              onClose: (_) {},
+              onReorder: (_, _) => reordered = true,
+            ),
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('workspace-tab-b'))),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.moveBy(const Offset(4, 0));
+      await gesture.moveBy(const Offset(0, 4));
+      await tester.pump();
+      expect(_dragInFlight, findsNothing, reason: 'the tab stays in place');
+      await gesture.up();
+      await tester.pump();
+      expect(selected, ['b']);
+      expect(reordered, isFalse);
+      await tester.pumpAndSettle();
+    });
+  }
   testWidgets('mouse drag reorders SSH tabs while Home stays pinned', (
     tester,
   ) async {
@@ -448,7 +482,7 @@ void main() {
     expect(
       find.ancestor(
         of: home,
-        matching: find.byType(Draggable<WorkspaceTabDragData>),
+        matching: find.bySubtype<Draggable<WorkspaceTabDragData>>(),
       ),
       findsNothing,
     );

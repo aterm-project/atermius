@@ -255,6 +255,7 @@ extension _IosCloudHosts on _HostsPageState {
     final badGroups = mixed
         ? const <GroupRecord>[]
         : app.groupsNeedingParentRepair;
+    final windowSets = app.homeRecords.windowCombinations;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -336,11 +337,11 @@ extension _IosCloudHosts on _HostsPageState {
               ),
           ],
         ),
-        if (!mixed && app.windowCombinations.isNotEmpty)
+        if (!mixed && windowSets.isNotEmpty)
           IosListSection(
             header: l10n.windowSets,
             children: [
-              for (final recipe in app.windowCombinations)
+              for (final recipe in windowSets)
                 IosSwipeActionCell(
                   key: ValueKey('window-combination-${recipe.id}'),
                   fullSwipe: false,

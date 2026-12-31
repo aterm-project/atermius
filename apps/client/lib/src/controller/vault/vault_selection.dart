@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../../../api/api_client.dart' show VaultDescriptor;
 import '../../../controller/workspace_types.dart';
 import '../../../l10n/l10n.dart';
 import '../workspace_context.dart';
+import 'home_directory.dart' show HomeRecordsHold;
 import 'workspace_keys.dart';
 
 /// Changes the selected Vault after checking for conflicting operations.
@@ -16,6 +18,10 @@ mixin VaultSelection on WorkspaceContext {
   void resetAuditState();
   @protected
   void startSyncHints();
+  @protected
+  HomeRecordsHold? holdHomeVaultSwitch(VaultDescriptor? previous);
+  @protected
+  void releaseHomeRecords([HomeRecordsHold? hold]);
 
   String? get currentSyncInstanceId {
     final repository = WorkspaceKeys.of(this).repository;
@@ -73,7 +79,9 @@ mixin VaultSelection on WorkspaceContext {
     }
     selectionGenerationCounter++;
     final selectionGeneration = selectionGenerationCounter;
+    final previous = activeVault;
     activeVault = next;
+    final hold = holdHomeVaultSwitch(previous);
     lastSuccessfulSyncAt = null;
     syncCheckpointServerGeneration = null;
     // The selected sync gate belongs to one repository. Let a new Vault sync
@@ -109,21 +117,25 @@ mixin VaultSelection on WorkspaceContext {
     stopVaultPresence(clearState: true);
     defaultWorkspaceAppliedForVault = false;
     notifyListeners();
-    final repositoryBuild = buildRepository(
-      waitForPreviousRepositoryDrain: false,
-      expectedVaultSelectionGeneration: selectionGeneration,
-    );
-    await loadShellHistorySyncPreference();
-    if (!requestIsCurrent() ||
-        selectionGeneration != selectionGenerationCounter) {
-      return;
+    try {
+      final repositoryBuild = buildRepository(
+        waitForPreviousRepositoryDrain: false,
+        expectedVaultSelectionGeneration: selectionGeneration,
+      );
+      await loadShellHistorySyncPreference();
+      if (!requestIsCurrent() ||
+          selectionGeneration != selectionGenerationCounter) {
+        return;
+      }
+      await repositoryBuild;
+      if (!requestIsCurrent() ||
+          selectionGeneration != selectionGenerationCounter) {
+        return;
+      }
+      await reloadRecords();
+    } finally {
+      releaseHomeRecords(hold);
     }
-    await repositoryBuild;
-    if (!requestIsCurrent() ||
-        selectionGeneration != selectionGenerationCounter) {
-      return;
-    }
-    await reloadRecords();
     if (!requestIsCurrent() ||
         selectionGeneration != selectionGenerationCounter) {
       return;

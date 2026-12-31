@@ -10,6 +10,7 @@ import '../../../terminal/shell_history_sync.dart';
 import '../vault/workspace_keys.dart';
 import '../workspace_context.dart';
 import '../workspace_support.dart';
+import '../vault/home_directory.dart' show HomeRecordsHold;
 
 /// Publishes a single revision-consistent view of the active Vault.
 mixin RecordProjection on WorkspaceContext {
@@ -26,6 +27,8 @@ mixin RecordProjection on WorkspaceContext {
   void clearVaultDeviceRows();
   @protected
   void seedServerSourceAcks();
+  @protected
+  void releaseHomeRecords([HomeRecordsHold? hold]);
 
   // Clears only the active in-memory view. Durable encrypted rows, outbox
   // operations, and conflict history stay keyed to their original Vault IDs.
@@ -185,6 +188,7 @@ mixin RecordProjection on WorkspaceContext {
     knownHosts.sort(VaultRecordProjection.compareKnownHosts);
     shellHistoryRecords.sort(VaultRecordProjection.compareHistory);
     traceTeamLifecycle('records.notify.start');
+    releaseHomeRecords();
     unawaited(cacheOfflineHosts());
     notifyListeners();
     traceTeamLifecycle('records.notify.done');

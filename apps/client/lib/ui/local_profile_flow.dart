@@ -138,6 +138,7 @@ import 'host_system_icon.dart';
 import 'atermius_icons.dart';
 import 'group_color_name.dart';
 import 'host_card_layout.dart';
+import 'host_card_motion.dart';
 import 'terminal_palette.dart';
 import 'terminal_keyword_highlight_settings.dart';
 import 'terminal_palette_picker.dart';
@@ -4874,10 +4875,10 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
 
   Widget _groupMenu(LocalGroupRecord group) => PopupMenuButton<String>(
     popUpAnimationStyle: AppMotion.menuStyle(context),
-    enabled: !_busy,
     tooltip: context.l10n.groupActionsName(group.name),
     icon: Icon(appMoreIcon(context)),
     onSelected: (value) {
+      if (_busy) return;
       switch (value) {
         case 'connect':
           _connectGroup(group);
@@ -7151,6 +7152,10 @@ _showMessage(
           .toList(),
       scope: localHostSortScope(profile.record.profileId),
     );
+    final motion = files ? _filesMotion : _hostMotion;
+    final places = {
+      for (final (index, host) in hosts.indexed) host.id: index,
+    };
     final searchField = HostSearchField(
       fieldKey: ValueKey(files ? 'local_files_search' : 'local_home_search'),
       controller: search,
@@ -7177,9 +7182,12 @@ _showMessage(
               : HomeAddSharingRow(
                   search: searchField,
                   idPrefix: 'local',
-                  enabled: !_busy,
-                  onAddHost: _addHost,
-                  onLaunchShell: (launch) => _openConsole(shell: launch),
+                  onAddHost: (protocol) {
+                    if (!_busy) unawaited(_addHost(protocol));
+                  },
+                  onLaunchShell: (launch) {
+                    if (!_busy) _openConsole(shell: launch);
+                  },
                   onSerialConsole: _quickConnect,
                   // A local Profile has no Vault members or presence: show the
                   // truthful local-only indicator, never other users.
@@ -7229,7 +7237,7 @@ _showMessage(
                             avatar: Icon(
                               Icons.folder_outlined,
                               size: 16,
-                              color: _busy || kIsWeb
+                              color: kIsWeb
                                   ? null
                                   : context.palette.groupForeground(
                                       group.color,
@@ -7237,9 +7245,13 @@ _showMessage(
                                     ),
                             ),
                             label: Text(group.name),
-                            onPressed: _busy || kIsWeb
+                            // Not disabled while a change is saved: the
+                            // list would blink with every update.
+                            onPressed: kIsWeb
                                 ? null
-                                : () => _connectGroup(group),
+                                : () {
+                                    if (!_busy) _connectGroup(group);
+                                  },
                           ),
                           _groupMenu(group),
                         ],
@@ -7250,7 +7262,6 @@ _showMessage(
             ),
           ),
         if (kIsWeb) _WebLocalVaultSshNotice(onReturnToWorkspace: _exit),
-        if (_busy) const LinearProgressIndicator(),
         if (_hostListError != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
@@ -7276,7 +7287,7 @@ _showMessage(
             ),
           ),
         Expanded(
-          child: files && candidates.isEmpty
+          child: _withBusyLine(files && candidates.isEmpty
               ? LocalEmptyState(
                   key: const ValueKey('local_files_no_ssh_hosts'),
                   icon: Icons.folder_open_outlined,
@@ -7305,10 +7316,32 @@ _showMessage(
                     final grid =
                         _hostGrid &&
                         constraints.maxWidth - padding.horizontal >= 360;
+                    final width = constraints.maxWidth - padding.horizontal;
+                    motion.arrange(
+                      (search.text, profile.record.profileId),
+                      places,
+                      HostCellLayout.grid(
+                        columns: grid ? metrics.columnsFor(width) : 1,
+                        cell: Size(
+                          (grid ? metrics.tileWidth(width) : width) +
+                              HostCardMetrics.spacing,
+                          metrics.extent(withMeta: grid) +
+                              HostCardMetrics.spacing,
+                        ),
+                        viewportHeight: constraints.maxHeight,
+                      ),
+                    );
                     return GridView.builder(
                       key: ValueKey(
                         files ? 'local_files_list' : 'local_host_list',
                       ),
+                      // A card keeps its element (hover, an open menu) when
+                      // the list is sorted again.
+                      findChildIndexCallback: (key) =>
+                          key is ValueKey<String> ? places[key.value] : null,
+                      // HostCardMotion does both.
+                      addRepaintBoundaries: false,
+                      addSemanticIndexes: false,
                       padding: padding,
                       gridDelegate: grid
                           ? metrics.gridDelegate(
@@ -7321,29 +7354,59 @@ _showMessage(
                               mainAxisSpacing: HostCardMetrics.spacing,
                             ),
                       itemCount: hosts.length,
-                      itemBuilder: (_, index) =>
-                          // The card stands for this Host for the MCP
-                          // ui_* tools (AI access follows its policy).
-                          McpUiScope.host(
-                            hosts[index].id,
-                            child: _hostTile(
-                              hosts[index],
-                              metrics,
-                              showMeta: grid,
-                              onTap: files
-                                  ? () => unawaited(
-                                      _chooseHostFiles(hosts[index]),
-                                    )
-                                  : null,
-                            ),
+                      itemBuilder: (_, index) => HostCardMotion(
+                        key: ValueKey<String>(hosts[index].id),
+                        list: motion,
+                        id: hosts[index].id,
+                        index: index,
+                        // The card stands for this Host for the MCP
+                        // ui_* tools (AI access follows its policy).
+                        child: McpUiScope.host(
+                          hosts[index].id,
+                          child: _hostTile(
+                            hosts[index],
+                            metrics,
+                            showMeta: grid,
+                            onTap: files
+                                ? () =>
+                                      unawaited(_chooseHostFiles(hosts[index]))
+                                : null,
                           ),
+                        ),
+                      ),
                     );
                   },
                 ),
+          ),
         ),
       ],
     );
   }
+
+  final _hostMotion = HostListMotion(), _filesMotion = HostListMotion();
+
+  /// [list] with the progress line over its top edge: a change being saved
+  /// neither moves the page nor flashes a line when it takes only a moment.
+  Widget _withBusyLine(Widget list) => Stack(
+    fit: StackFit.expand,
+    children: [
+      list,
+      if (_busy)
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 500),
+            curve: const Interval(.6, 1),
+            builder: (context, opacity, child) =>
+                Opacity(opacity: opacity, child: child),
+            child: const LinearProgressIndicator(minHeight: 2),
+          ),
+        ),
+    ],
+  );
 
   IosHostFavoriteAction _iosFavoriteAction(HostRecord shown) {
     final host = shown.canonical;
@@ -7479,11 +7542,12 @@ _showMessage(
               key: ValueKey('local_host_protocols_${host.id}'),
               host: host,
               dense: true,
-              onOpen: _busy || kIsWeb
+              onOpen: kIsWeb
                   ? null
-                  : (protocol) => unawaited(
-                      _connectLocalHost(host.forProtocol(protocol)),
-                    ),
+                  : (protocol) {
+                      if (_busy) return;
+                      unawaited(_connectLocalHost(host.forProtocol(protocol)));
+                    },
             ),
           )
         : null;
@@ -7503,9 +7567,10 @@ _showMessage(
       key: ValueKey('local_host_${host.id}'),
       customBorder: cardShape,
       overlayColor: HostCardMetrics.overlayColor(context),
-      onTap: _busy || kIsWeb
+      onTap: kIsWeb
           ? null
           : () {
+              if (_busy) return;
               AppleHaptics.light(context);
               if (onTap != null) {
                 onTap();

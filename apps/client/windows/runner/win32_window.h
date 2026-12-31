@@ -122,6 +122,9 @@ private:
                                             WPARAM wparam, LPARAM lparam,
                                             UINT_PTR id, DWORD_PTR reference);
 
+  // Starts the system move or resize for a press on |hit_code|, without the
+  // default non-client press handling. Returns false for other hit codes.
+  bool BeginMoveOrResize(WPARAM hit_code, LPARAM position);
   bool InMaximizeButton(LPARAM screen_position) const;
   void SetMaximizeButtonState(bool hovered, bool pressed);
 

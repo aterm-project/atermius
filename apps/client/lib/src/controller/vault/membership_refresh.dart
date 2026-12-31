@@ -10,6 +10,7 @@ import '../records/record_contracts.dart';
 import '../session/session_contracts.dart';
 import '../workspace_context.dart';
 import '../workspace_support.dart';
+import 'home_directory.dart' show HomeRecordsHold;
 import 'workspace_keys.dart';
 
 /// Reconciles updated membership without discarding newer selections.
@@ -22,6 +23,10 @@ mixin MembershipRefresh on WorkspaceContext
   Future<void> loadAudit({bool reset = false});
   @protected
   void resetAuditState();
+  @protected
+  HomeRecordsHold? holdHomeRecords();
+  @protected
+  void releaseHomeRecords([HomeRecordsHold? hold]);
 
   @protected
   Future<void> reloadVaultsForMembershipHint() async {
@@ -158,12 +163,20 @@ mixin MembershipRefresh on WorkspaceContext
     // The projection reset drops the selected host; the reload below brings
     // the same Vault's records back, so the selection follows the host id.
     final selectedHostIdBeforeRefresh = selectedHost?.id;
+    // Home keeps its cards until the same Vault's records are back.
+    final hold = activeVault?.id == previousActive?.id
+        ? holdHomeRecords()
+        : null;
     clearVaultWorkspaceProjection(preserveSyncStatus: true);
     if (activeVault == null) {
       unawaited(cacheOfflineHosts());
     } else {
       traceTeamLifecycle('reload.records.start');
-      await reloadRecords();
+      try {
+        await reloadRecords();
+      } finally {
+        if (hold != null) releaseHomeRecords(hold);
+      }
       traceTeamLifecycle('reload.records.done');
       if (selectedHost == null &&
           selectedHostIdBeforeRefresh != null &&

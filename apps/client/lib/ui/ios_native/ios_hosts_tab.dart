@@ -1,4 +1,5 @@
 import '../../domain/host_sort.dart';
+import '../host_card_motion.dart';
 import '../host_sort_menu.dart';
 
 import 'dart:async';
@@ -124,6 +125,7 @@ class IosHostsTab extends StatefulWidget {
 class _IosHostsTabState extends State<IosHostsTab> {
   bool _groupsCollapsed = false;
   bool _sectionByGroup = false;
+  final _rowMotion = HostListMotion();
   HostSortOrder get _sortOrder => HostSortController.instance.order;
 
   String get _quickConnectTitle => context.l10n.iosQuickConnect;
@@ -514,9 +516,7 @@ class _IosHostsTabState extends State<IosHostsTab> {
                 separatorIndent: IosListSection.indentForIcon(
                   IosMetrics.hostIconTile,
                 ),
-                children: [
-                  for (final host in filteredHosts) _hostRow(scope, host),
-                ],
+                children: _movingHostRows(scope, filteredHosts),
               ),
             ),
           );
@@ -537,7 +537,32 @@ class _IosHostsTabState extends State<IosHostsTab> {
   Widget _hostRow(IosWorkspaceData scope, HostRecord host) {
     final onTap = widget.files ? () => _chooseFiles(scope, host) : null;
     return scope.hostRowBuilder?.call(host, onTap) ??
-        IosHostRow(host: host, onTap: onTap);
+        IosHostRow(key: ValueKey(host.id), host: host, onTap: onTap);
+  }
+
+  /// The rows of the one list of all Hosts: sorted again, they move to their
+  /// new place.
+  List<Widget> _movingHostRows(IosWorkspaceData scope, List<HostRecord> hosts) {
+    final rows = [for (final host in hosts) _hostRow(scope, host)];
+    final places = <String, int>{
+      for (final (index, row) in rows.indexed)
+        if (row.key case ValueKey<String>(:final value)) value: index,
+    };
+    if (places.length != rows.length) return rows;
+    _rowMotion.arrange(
+      (_searchOf(scope).text, widget.files),
+      places,
+      const HostCellLayout.rows(),
+    );
+    return [
+      for (final id in places.keys)
+        HostCardMotion(
+          key: ValueKey(('host_motion', id)),
+          list: _rowMotion,
+          id: id,
+          child: rows[places[id]!],
+        ),
+    ];
   }
 
   List<Widget> _buildGroupedHostSections(

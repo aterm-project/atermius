@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../platform/window_chrome.dart';
+import 'mouse_drag_start.dart';
 import 'terminal_palette.dart';
 import 'visual_platform.dart';
 import 'workspace_controls.dart';
@@ -390,7 +391,6 @@ class WindowDragArea extends StatelessWidget {
   Widget build(BuildContext context) => GestureDetector(
     key: const ValueKey('window_caption_drag_area'),
     behavior: HitTestBehavior.opaque,
-    onPanStart: (_) => unawaited(controller.beginDrag()),
     onDoubleTap: () => unawaited(controller.toggleMaximize()),
     onSecondaryTapDown: (event) {
       final target = Navigator.maybeOf(context) != null
@@ -431,7 +431,18 @@ class WindowDragArea extends StatelessWidget {
         ]),
       );
     },
-    child: child,
+    child: RawGestureDetector(
+      behavior: HitTestBehavior.opaque,
+      gestures: {
+        SteadyPanGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<SteadyPanGestureRecognizer>(
+              () => SteadyPanGestureRecognizer(debugOwner: this),
+              (recognizer) => recognizer.onStart = (_) =>
+                  unawaited(controller.beginDrag()),
+            ),
+      },
+      child: child,
+    ),
   );
 }
 
