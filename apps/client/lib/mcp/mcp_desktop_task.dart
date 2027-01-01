@@ -1,5 +1,8 @@
 part of 'mcp_tools.dart';
 
+bool isAndroidControlGoal(String goal) =>
+    const {'controls', '查看控件', '读取控件树'}.contains(goal.trim().toLowerCase());
+
 /// Interactive use in a saved desktop's own menu, including the web client
 /// which cannot expose a listening HTTP server. Guest sessions are excluded.
 Future<Map<String, Object?>> runLocalDesktopTask(
@@ -14,7 +17,8 @@ Future<Map<String, Object?>> runLocalDesktopTask(
   if (host == null ||
       protocol == null ||
       !desktop.ownsEndpoint(host, protocol) ||
-      !SkydivePair.active(scope)) {
+      (!SkydivePair.active(scope) &&
+          !(desktop.adbConnection != null && isAndroidControlGoal(goal)))) {
     throw _noDesktop;
   }
   final session = McpSession(
@@ -45,7 +49,7 @@ Future<Map<String, Object?>> runLocalDesktopTask(
 const _taskTools = [
   McpToolDefinition(
     'desktop_task',
-    'Prefer for multi-step RDP/VNC tasks. Open Skydive follows changed frames and checks progress. On needs_action continue manually using the returned frame_id. On handoff wait for the user. Never include passwords, codes or secrets. Requires read_write.',
+    'Prefer for multi-step RDP/VNC/ADB tasks. Open Skydive follows changed frames and checks progress. On needs_action continue manually using the returned frame_id. On handoff wait for the user. Never include passwords, codes or secrets. Requires read_write.',
     {
       'session_id': _id,
       'goal': {
@@ -53,7 +57,7 @@ const _taskTools = [
         'minLength': 1,
         'maxLength': 600,
         'writeOnly': true,
-        'description': 'Use inspect for a snapshot or a visible goal such as click Settings then wait for General. Never include secrets.',
+        'description': 'On Android use controls to read the UI tree without an image. Use inspect for a snapshot or a visible goal such as click Settings then wait for General. Never include secrets.',
       },
       'max_width': {
         'type': 'integer',
@@ -217,7 +221,9 @@ Future<Map<String, Object?>> _desktopTask(
   final desktop = session.desktop;
   if (desktop == null ||
       !desktop.ownsEndpoint(session.hostId, session.protocol) ||
-      (session.kind != 'rdp' && session.kind != 'vnc')) {
+      (session.kind != 'rdp' &&
+          session.kind != 'vnc' &&
+          session.kind != 'adb')) {
     throw _noDesktop;
   }
   final state = _desktopStates[desktop] ??= _DesktopState();
@@ -245,8 +251,12 @@ Future<Map<String, Object?>> _desktopTask(
     '读取控件树',
   }.contains(goal.trim().toLowerCase());
   final observe = snapshot || args['observe_only'] == true;
+  final android = desktop.adbConnection;
+  List<Map<String, Object>>? androidRows;
   final tree =
-      pair?.controlsHost != null && pair!.controlsHost == session.hostId;
+      android == null &&
+      pair?.controlsHost != null &&
+      pair!.controlsHost == session.hostId;
   final generation = desktop.displayGeneration;
   var input = desktop.inputRevision;
   var completed = 0, frames = 0;
@@ -317,8 +327,55 @@ Future<Map<String, Object?>> _desktopTask(
     'frames': frames,
   };
   try {
+    if (android != null && isAndroidControlGoal(goal)) {
+      guard();
+      if (desktop.state != 'connected' ||
+          desktop.display.closed ||
+          desktop.display.frameRevision == 0 ||
+          session.prompt?.call() != null ||
+          session.dialogOpen?.call() == true) {
+        throw _noDesktop;
+      }
+      final view = _DesktopView(desktop, maxWidth);
+      final controls = await android.controls(view.width, view.height);
+      guard();
+      final available =
+          !controls.stale &&
+          !controls.protected &&
+          controls.rows.isNotEmpty &&
+          desktop.display.frameRevision == view.revision;
+      context.pngBase64 = null;
+      return {
+        ...report(
+          controls.protected
+              ? 'handoff'
+              : available
+              ? 'done'
+              : 'needs_action',
+        ),
+        'engine': 'android-ui',
+        if (available) ...{
+          'controls': controls.rows,
+          'width': view.width,
+          'height': view.height,
+          'revision': view.revision,
+        },
+      };
+    }
     if (pair == null) {
       final meta = await capture();
+      if (android != null) {
+        final controls = await android.controls(
+          meta['width'] as int,
+          meta['height'] as int,
+        );
+        guard();
+        if (controls.protected || controls.stale) {
+          state.view = null;
+          context.pngBase64 = null;
+          return report('handoff');
+        }
+      }
       return {...meta, ...report('needs_action')};
     }
     final channel = socket = WebSocketChannel.connect(pair.uri);
@@ -353,6 +410,7 @@ Future<Map<String, Object?>> _desktopTask(
       'seconds': seconds,
       'observe_only': observe,
       'controls': tree,
+      if (android != null) 'android': true,
     });
     while (true) {
       final msg = await receive();
@@ -379,13 +437,30 @@ Future<Map<String, Object?>> _desktopTask(
         }
         final meta = await capture();
         final stillCurrent = meta['revision'] == view?.revision;
+        if (android != null && !stillCurrent) {
+          final controls = await android.controls(
+            meta['width'] as int,
+            meta['height'] as int,
+          );
+          guard();
+          if (controls.protected || controls.stale) {
+            state.view = null;
+            context.pngBase64 = null;
+            return report('handoff');
+          }
+        }
         if (status == 'done' && !snapshot && !stillCurrent) {
           status = 'needs_action';
         }
         return {
           ...meta,
           ...report(status),
-          if (tree &&
+          if (androidRows != null &&
+              snapshot &&
+              stillCurrent &&
+              status == 'done')
+            'controls': androidRows
+          else if (tree &&
               stillCurrent &&
               status == 'done' &&
               msg['controls'] is List)
@@ -418,8 +493,25 @@ Future<Map<String, Object?>> _desktopTask(
       }
       final meta = await capture(step);
       if (step != null) completed++;
+      final controls = await android?.controls(
+        meta['width'] as int,
+        meta['height'] as int,
+      );
+      guard();
+      if (controls != null && (controls.protected || controls.stale)) {
+        state.view = null;
+        context.pngBase64 = null;
+        return report('handoff');
+      }
+      androidRows =
+          controls != null &&
+              controls.rows.isNotEmpty &&
+              desktop.display.frameRevision == meta['revision']
+          ? controls.rows
+          : null;
       frames++;
       send({
+        'android_controls': ?androidRows,
         'frame_id': meta['frame_id'],
         'image': context.pngBase64,
         'width': meta['width'],

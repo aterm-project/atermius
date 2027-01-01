@@ -126,6 +126,76 @@ class DesktopDisplay extends ChangeNotifier {
     }
   }
 
+  /// An Android frame already has a compressed representation. Check the
+  /// JPEG geometry before decoding, then give the layer the decoded raster.
+  Future<DesktopFrame?> jpegFrame(
+    DesktopFrame frame, {
+    required bool Function() current,
+    required bool Function() mirror,
+  }) async {
+    final data = frame.jpeg!;
+    if (data.length < 3 ||
+        data.length > 6 << 20 ||
+        data[0] != 0xff ||
+        data[1] != 0xd8 ||
+        data[2] != 0xff ||
+        frame.width < 1 ||
+        frame.height < 1 ||
+        frame.width > 2160 ||
+        frame.height > 2160) {
+      throw const FormatException('Invalid Android JPEG');
+    }
+    final buffer = await ui.ImmutableBuffer.fromUint8List(data);
+    try {
+      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      try {
+        if (frame.width != descriptor.width ||
+            frame.height != descriptor.height) {
+          throw const FormatException('Android frame dimensions changed');
+        }
+        final codec = await descriptor.instantiateCodec();
+        try {
+          final image = (await codec.getNextFrame()).image;
+          if (closed || !current()) {
+            image.dispose();
+            return null;
+          }
+          final share = mirror() ? image.clone() : null;
+          _frameRevision++;
+          layer(0)._replaceRaster(image, frame.width, frame.height);
+          notifyListeners();
+          if (share == null) return null;
+          try {
+            final pixels = await share.toByteData(
+              format: ui.ImageByteFormat.rawRgba,
+            );
+            if (pixels == null)
+              throw const FormatException('Android pixel readback failed');
+            final bytes = Uint8List.view(
+              pixels.buffer,
+              pixels.offsetInBytes,
+              pixels.lengthInBytes,
+            );
+            for (var i = 0; i < bytes.length; i += 4) {
+              final r = bytes[i];
+              bytes[i] = bytes[i + 2];
+              bytes[i + 2] = r;
+            }
+            return DesktopFrame(frame.width, frame.height, bytes);
+          } finally {
+            share.dispose();
+          }
+        } finally {
+          codec.dispose();
+        }
+      } finally {
+        descriptor.dispose();
+      }
+    } finally {
+      buffer.dispose();
+    }
+  }
+
   /// Apply a native desktop framebuffer update. Without a region, [bgra]
   /// replaces the whole desktop; with one it updates only that rectangle of an
   /// existing desktop of the same size. Caller serializes image decoding.

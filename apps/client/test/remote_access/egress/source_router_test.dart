@@ -61,7 +61,12 @@ void main() {
         caps,
         allowCloudSsh: true,
       );
-      expect(transport, protocol.isTerminal ? ServerTransport.relay : null);
+      expect(
+        transport,
+        protocol.isTerminal || protocol == HostProtocol.adb
+            ? ServerTransport.relay
+            : null,
+      );
       final plan = SourceRouter.plan(
         _host(protocol, source: HostConnectionSource.server),
         _context(capabilities: caps),
@@ -195,6 +200,7 @@ void main() {
           HostProtocol.telnet,
           HostProtocol.rdp,
           HostProtocol.vnc,
+          HostProtocol.adb,
         ]) {
           final plan = SourceRouter.plan(
             _host(protocol, source: _officeSource),
@@ -217,7 +223,11 @@ void main() {
           expect(plan.serverSync, isFalse);
           expect(plan.requiresServerAck, isFalse);
           expect(plan.available, isTrue);
-          expect(plan.desktopBridge, web && !protocol.isTerminal);
+          expect(
+            plan.desktopBridge,
+            web &&
+                (protocol == HostProtocol.rdp || protocol == HostProtocol.vnc),
+          );
         }
       }
     });
@@ -283,6 +293,25 @@ void main() {
         expect(plan.errorCode, isNull, reason: '$protocol');
         expect(plan.deviceId, _office);
       }
+    });
+
+    test('browser ADB uses egress without a server desktop grant', () {
+      final context = _context(
+        web: true,
+        capabilities: const {RemoteAccessProtocol.capability},
+        devices: {
+          _office: deviceView(_office, features: const {RemoteFeature.egress}),
+        },
+      );
+      final host = _host(HostProtocol.adb, source: _officeSource);
+      final plan = SourceRouter.plan(host, context);
+      expect(plan.available, isTrue);
+      expect(plan.route, RemoteSourceRoute.device);
+      expect(plan.desktopBridge, isFalse);
+      expect(
+        SourceRouter.plan(host.copyWith(jumpHostId: 'jump'), context).available,
+        isFalse,
+      );
     });
 
     test('browser desktops need the bridge on both sides', () {

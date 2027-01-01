@@ -817,7 +817,7 @@ func entryJSON(e SessionEntry) map[string]any {
 }
 
 var (
-	sessionProtocols = map[string]bool{"ssh": true, "telnet": true, "rdp": true, "vnc": true, "console": true, "serial": true}
+	sessionProtocols = map[string]bool{"ssh": true, "telnet": true, "rdp": true, "vnc": true, "adb": true, "console": true, "serial": true}
 	sessionKinds     = map[string]bool{"host": true, "quick": true, "console": true}
 	sessionStates    = map[string]bool{"connecting": true, "connected": true, "reconnecting": true, "disconnected": true}
 )

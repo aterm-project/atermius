@@ -102,6 +102,7 @@ class RemoteSessionViewer {
   ) {
     final protocol = switch (binding.protocol) {
       RemoteSessionProtocol.vnc => HostProtocol.vnc,
+      RemoteSessionProtocol.adb => HostProtocol.adb,
       RemoteSessionProtocol.rdp => HostProtocol.rdp,
       _ => HostProtocol.ssh,
     };
@@ -452,6 +453,7 @@ class RemoteSessionViewer {
     RemoteDesktopAttachOpener? remoteDesktopAttachOpener,
   }) async {
     if (session.protocol == RemoteSessionProtocol.rdp ||
+        session.protocol == RemoteSessionProtocol.adb ||
         session.protocol == RemoteSessionProtocol.vnc) {
       final opener = remoteDesktopAttachOpener;
       if (opener == null) {

@@ -36,7 +36,9 @@ SessionPreview remoteSessionPreview(
   }
 
   switch (session.protocol) {
-    case RemoteSessionProtocol.rdp || RemoteSessionProtocol.vnc:
+    case RemoteSessionProtocol.rdp ||
+        RemoteSessionProtocol.vnc ||
+        RemoteSessionProtocol.adb:
       return SessionPreview.desktop(() async {
         final channel = await open(
           remoteDesktopAttachOpen(

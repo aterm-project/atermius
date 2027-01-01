@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/aterm-project/atermius/tools/atermius-mcp-linux/headless"
 	"github.com/aterm-project/atermius/tools/atermius-mcp-linux/sshcore"
 	"go.yaml.in/yaml/v3"
 )
@@ -32,6 +33,7 @@ type sshProfile struct {
 	LogSources []string `yaml:"log_sources,omitempty"`
 }
 type daemonConfig struct {
+	LocalADBSerial    string                `yaml:"local_adb_serial,omitempty"`
 	Token             string                `yaml:"bearer_token"`
 	Listen            string                `yaml:"listen"`
 	Cert              string                `yaml:"tls_cert,omitempty"`
@@ -54,6 +56,9 @@ func defaultConfigPath() (string, error) {
 }
 
 func validateDaemonConfig(c *daemonConfig, dir string) error {
+	if c.LocalADBSerial != "" && (!headless.ValidLocalADBSerial(c.LocalADBSerial) || len(c.Hosts) != 0) {
+		return errors.New("local_adb_serial requires an exact IP:port and account mode")
+	}
 	if c.Listen == "" {
 		c.Listen = defaultListen
 	}

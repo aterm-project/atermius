@@ -644,6 +644,7 @@ class _ProtocolCountChip extends StatelessWidget {
       HostProtocol.telnet => (Icons.settings_ethernet_rounded, palette.orange),
       HostProtocol.rdp => (AtermiusIcons.remoteDesktop, palette.hostBlue),
       HostProtocol.vnc => (Icons.desktop_mac_outlined, palette.info),
+      HostProtocol.adb => (Icons.android_rounded, palette.teal),
     };
     return Container(
       padding: const EdgeInsets.fromLTRB(7, 3, 8, 3),

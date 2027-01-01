@@ -17832,7 +17832,7 @@ abstract class AppLocalizations {
   /// No description provided for @searchHostsOrTypeAnSsh.
   ///
   /// In en, this message translates to:
-  /// **'Search hosts, or type an ssh / rdp / vnc / console command'**
+  /// **'Search hosts, or type an ssh / rdp / vnc / adb / console command'**
   String get searchHostsOrTypeAnSsh;
 
   /// No description provided for @clearSearch.
@@ -17892,7 +17892,7 @@ abstract class AppLocalizations {
   /// No description provided for @noMatchingHostsTypeAnSsh.
   ///
   /// In en, this message translates to:
-  /// **'No matching hosts. Type an ssh / rdp / vnc command to connect to a new address.'**
+  /// **'No matching hosts. Type an ssh / rdp / vnc / adb command to connect to a new address.'**
   String get noMatchingHostsTypeAnSsh;
 
   /// No description provided for @operatingSystemNotIdentifiedYet.
@@ -35365,6 +35365,84 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use the latest client on a device or browser where you opened your Vaults before. Change the administrator-set password there before adding a new device.'**
   String get adminPasswordDeviceRequired;
+
+  /// No description provided for @adbHostInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'ADB uses device authorization. Leave out the user name, password, keys and port forwards.'**
+  String get adbHostInvalid;
+
+  /// No description provided for @adbAuthorizationHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the Android ADB TCP port, usually 5555. Approve this client on the device the first time. The Android connection is unencrypted. Use a trusted network or a protected tunnel.'**
+  String get adbAuthorizationHint;
+
+  /// No description provided for @adbApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the fingerprint and allow debugging on the Android device.'**
+  String get adbApprove;
+
+  /// No description provided for @adbTlsPort.
+  ///
+  /// In en, this message translates to:
+  /// **'This port uses TLS wireless debugging. Choose the ADB TCP port on a trusted network.'**
+  String get adbTlsPort;
+
+  /// No description provided for @adbConnectionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not start Android mirroring. Check the ADB TCP endpoint, device authorization and Android version (8 or later).'**
+  String get adbConnectionFailed;
+
+  /// No description provided for @adbIdentityFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not access the ADB identity in secure storage. Unlock this device and try again.'**
+  String get adbIdentityFailed;
+
+  /// No description provided for @adbInputFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Android could not accept this input. Check the screen before continuing.'**
+  String get adbInputFailed;
+
+  /// No description provided for @adbBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Android back'**
+  String get adbBack;
+
+  /// No description provided for @adbHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Android home'**
+  String get adbHome;
+
+  /// No description provided for @adbRecents.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent apps'**
+  String get adbRecents;
+
+  /// No description provided for @adbDeviceAuthorization.
+  ///
+  /// In en, this message translates to:
+  /// **'Android device authorization'**
+  String get adbDeviceAuthorization;
+
+  /// No description provided for @adbReadControls.
+  ///
+  /// In en, this message translates to:
+  /// **'Read Android controls'**
+  String get adbReadControls;
+
+  /// No description provided for @adbControlSnapshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Local snapshot only. Names and positions may change.'**
+  String get adbControlSnapshot;
 }
 
 class _AppLocalizationsDelegate

@@ -151,6 +151,7 @@ class SessionReporter extends ChangeNotifier implements RemoteSessionSource {
       final started = _startedAt.putIfAbsent(id, () => now);
       final desktop =
           tab.protocol == RemoteSessionProtocol.rdp ||
+          tab.protocol == RemoteSessionProtocol.adb ||
           tab.protocol == RemoteSessionProtocol.vnc;
       final connected = tab.state == RemoteSessionState.connected;
       final attachable =

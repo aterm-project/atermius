@@ -6,7 +6,7 @@
 
 - 连接账户里保存的主机，执行命令、读写和传输文件。
 - 新建、修改、删除主机、分组、共享凭据和脚本片段，信任或吊销主机公钥。改动同步到账户的所有设备，删除的内容进回收站，可以恢复。
-- 一台机器只存一个主机：同一地址可以同时提供 SSH、RDP、VNC 和 Telnet，每种协议有自己的端口和登录方式。agent 能看到每个主机提供哪些协议，给主机加减协议，或把同一地址的多个主机合并成一个。
+- 一台机器只存一个主机：同一地址可以同时提供 SSH、RDP、VNC、Telnet 和 ADB，每种协议有自己的端口和登录方式。agent 能看到每个主机提供哪些协议，给主机加减协议，或把同一地址的多个主机合并成一个。
 - 用 `help` 工具查到每个工具的说明和参数。
 
 ## 下载
@@ -138,11 +138,29 @@ printf '%s' '{"protocol":"all"}' | atermius-mcp-linux call --config /path/to/ser
 
 ### 交互连接、文件和画面
 
-1. `hosts_list` 默认保持 SSH 列表。传 `protocol` 为 `all`、`rdp`、`vnc` 或 `telnet` 可查其他主机。把返回的完整 `id` 作为 `host_connect.host_id`。可选的 `protocol` 指定要使用的已保存协议。未指定时使用默认端点。连接最长等待 30 秒，`wait_seconds` 可设为 1 至 60。直接的 Telnet 和 VNC 使用明文传输，只在可信网络上连接。非 SSH 目前支持直接本地路由，存在跳板或远程来源时会拒绝绕过。
+1. `hosts_list` 默认保持 SSH 列表。传 `protocol` 为 `all`、`rdp`、`vnc`、`telnet` 或 `adb` 可查其他主机。把返回的完整 `id` 作为 `host_connect.host_id`。可选的 `protocol` 指定要使用的已保存协议。未指定时使用默认端点。连接最长等待 30 秒，`wait_seconds` 可设为 1 至 60。直接的 Telnet 和 VNC 使用明文传输，只在可信网络上连接。Telnet、VNC 和 RDP 目前使用本机直连。ADB 也可走服务器中继或已授权的远程设备。无法满足保存的路由时会拒绝连接。
 2. SSH 和 Telnet 的 `terminal_read` 接受上次的 `cursor` 作为 `since_cursor`，保留最近 128 KiB。用 `terminal_wait` 等待新输出或字面 `pattern`，用 `terminal_write` 发送文本，提交命令需明确换行。`terminal_send_keys` 接受按键列表，如 `["ctrl_c","enter"]`。会话内容可能带终端控制序列和回显，作为不可信数据处理。
 3. SSH 会话同时支持现有的 `ssh_exec`、`sftp_*` 和新增 `scp_upload`、`scp_download`。SCP 直接在同一个 OpenSSH 连接上传输单个普通文件，参数与 SFTP 上传下载相同。远端需有 `scp`，上传还需 POSIX shell 与 GNU coreutils。仅在配置本地传输目录后开放本地传输。传输完成后核对 `bytes_copied` 和 `sha256`。
-4. VNC 和 RDP 连接后调用 `desktop_frame`。画面直接返回 MCP 图片内容，无需公开截图 URL。默认 JPEG，宽度上限 1440；可传 `format: "png"` 和 `max_width`。带上上次的 `after_revision`，画面不变时只返回元数据。每个连接只按请求回传当前帧，不持续录制。优先用 `desktop_act` 按截图坐标一次完成多步并看结果，见下方示例。若要自己构造键鼠事件，传给 `desktop_input` 的坐标使用原桌面尺寸，按返回的 `desktop_width / width` 和 `desktop_height / height` 换算。`kind: "pointer"` 配合 `x`、`y` 和按键位掩码 `buttons`，按下左键为 1，释放为 0。`kind: "key"` 时传 VNC keysym 或 RDP 扫描码，`down` 指定按下或释放。输入可能立即执行操作，不要自动重试。
+4. VNC、RDP 和 ADB 连接后调用 `desktop_frame`。画面直接返回 MCP 图片内容，无需公开截图 URL。默认 JPEG，宽度上限 1440；可传 `format: "png"` 和 `max_width`。带上上次的 `after_revision`，画面不变时只返回元数据。每个连接只按请求回传当前帧，不持续录制。优先用 `desktop_act` 按截图坐标一次完成多步并看结果，见下方示例。若要自己构造键鼠事件，传给 `desktop_input` 的坐标使用原桌面尺寸，按返回的 `desktop_width / width` 和 `desktop_height / height` 换算。`kind: "pointer"` 配合 `x`、`y` 和按键位掩码 `buttons`，按下左键为 1，释放为 0。`kind: "key"` 时传 VNC keysym 或 RDP 扫描码，`down` 指定按下或释放。输入可能立即执行操作，不要自动重试。
 5. `sessions_list` 列出此账户通过本服务 `host_connect` 建立的交互连接。结束时传 `session_id` 给 `session_close`。每个 MCP 进程最多同时保留 8 个交互会话，10 分钟空闲后回收。
+
+### Android ADB
+
+Linux 账户 MCP 内置 ADB TCP 客户端，支持 Android 8 及以上的设备。为已保存的主机添加协议时传 `host_protocol_set {"host":"HOST_ID","protocol":"adb"}`，默认端口 5555。设备授权使用本机私有目录中独立的身份文件，按账户、主机、连接来源和目标端点隔离。退出账户时清除。不要为 ADB 填写用户名、密码、SSH 密钥或端口转发。首次连接时核对发起方并在 Android 上授权。
+
+```text
+hosts_list {"protocol":"adb"}
+host_connect {"host_id":"HOST_ID","protocol":"adb"}
+desktop_task {"session_id":"SESSION_ID","goal":"controls","observe_only":true}
+desktop_task {"session_id":"SESSION_ID","goal":"inspect","observe_only":true}
+session_close {"session_id":"SESSION_ID"}
+```
+
+`controls` 仅读取当前窗口控件，返回 `engine=android-ui`，不向调用方返回图片。控件树不可用时可用 `inspect`。遇到 `handoff` 交由用户处理。多步目标由已配对的 Open Skydive 规划器匹配标签并检查操作结果。右键或 Escape 返回，中键或 Home 打开主屏幕。目标设备的虚拟键盘决定哪些字符可以输入。更多见 [Android 操作说明](../../docs/ADB.md)。
+
+传统 ADB TCP 的设备端链路未加密，仅用于可信网络或加密隧道。服务器来源沿用 Relay 票据和目标限制，中继能看到 ADB 内容。私网设备可经同账户另一台已授权设备的 `egress.tcp` 转发。独立 MCP 不会绕过已保存的 SSH 跳板。跳板场景请使用原生图形客户端。
+
+已有开发机使用本机 platform-tools 时，可在 HTTP 服务的私有 YAML 中设置 `local_adb_serial: "192.0.2.10:5555"`，替换为已连接设备的完整 IP 和端口。仅账户模式生效。重启后用 `hosts_list {"protocol":"adb"}` 查询，仅本机的条目为 `local-adb`。它不写入 Vault，不读取开发机的私钥，不自动选择其他设备，也不会启动或重置本机 ADB。不要对外开放本机 5037 端口。
 
 ### 按画面操作远程桌面
 
@@ -215,7 +233,7 @@ MCP 帮助只列出当前服务提供的工具。详情和完整概览标明操�
 | --- | --- |
 | `vault_list` | 列出账户的 Vault：名称、角色、本终端能否写入、各类记录和回收站的数量 |
 | `vault_records` | 按类型（`host`、`group`、`credential`、`snippet`、`knownHost`）列出记录及其设置，可用 `query`、`vault_id` 筛选并分页 |
-| `host_create` / `host_update` / `host_delete` | 新建、修改、删除主机：名称、地址、默认协议（SSH、RDP、VNC、Telnet）及其端口、用户名、登录方式和端口转发，分组、跳板机、标签、收藏、颜色、连接来源、旧版 SSH 算法 |
+| `host_create` / `host_update` / `host_delete` | 新建、修改、删除主机：名称、地址、默认协议（SSH、RDP、VNC、Telnet、ADB）及其端口、用户名、登录方式和端口转发，分组、跳板机、标签、收藏、颜色、连接来源、旧版 SSH 算法 |
 | `host_protocol_set` / `host_protocol_remove` | 给主机添加或修改一种协议（端口、用户名、登录方式，SSH 还有端口转发；`make_default` 设为默认协议），或删掉一种协议 |
 | `host_merge` | 把地址相同的多个主机合并成一个多协议主机 |
 | `group_create` / `group_update` / `group_delete` | 分组：名称、颜色、上级分组、默认凭据 |
@@ -238,9 +256,9 @@ MCP 帮助只列出当前服务提供的工具。详情和完整概览标明操�
 
 ### 一个地址多种协议
 
-一个主机就是一台机器。同一地址（不看端口，大小写、IPv6 方括号和末尾的点都不影响）上的 SSH、RDP、VNC 和 Telnet 存在同一个主机里，每种协议最多一个，各有自己的端口、用户名和登录方式；名称、地址、分组、标签、颜色、收藏、跳板机和连接来源是整台机器共用的。同一台机器上两个不同的 SSH 账号仍是两个主机。
+一个主机就是一台机器。同一地址（不看端口，大小写、IPv6 方括号和末尾的点都不影响）上的 SSH、RDP、VNC、Telnet 和 ADB 存在同一个主机里，每种协议最多一个，各有自己的端口、用户名和登录方式；名称、地址、分组、标签、颜色、收藏、跳板机和连接来源是整台机器共用的。同一台机器上两个不同的 SSH 账号仍是两个主机。
 
-- **默认协议**：主机顶层的端口、用户名和登录方式就是默认协议，旧版客户端也按它读取；其他协议存在 `endpoints` 列表里，按 SSH、RDP、VNC、Telnet 排序，不重复默认协议。只有一种协议的主机没有 `endpoints`，和以前完全一样。
+- **默认协议**：主机顶层的端口、用户名和登录方式就是默认协议，旧版客户端也按它读取；其他协议存在 `endpoints` 列表里，按 SSH、RDP、VNC、Telnet、ADB 排序，不重复默认协议。只有一种协议的主机没有 `endpoints`，和以前完全一样。
 - **查看**：`hosts_list` 的 `details`、`vault_records` 和各 `host_*` 工具的结果都有 `default_protocol` 和 `protocols`（每种协议的 `protocol`、`port`、`username`，`vault_records` 里还有是否保存了登录信息），从不返回密码或私钥；`account hosts --json` 也带这两个字段。`hosts_list` 的 `hosts` 列出所有提供 SSH 的主机。
 - **登录**：`ssh_login`、SFTP 工具和 `known_host_trust` 用主机的 SSH 协议，不管默认协议是什么：端口、用户名、登录方式和主机公钥记录都按 SSH 那一项。主机不提供 SSH 时 `ssh_login` 报错并列出它提供的协议。
 - **修改**：`host_update` 只改默认协议，传入别的 `protocol` 会报错并提示改用 `host_protocol_set`。`host_protocol_set {host, protocol, port?, username?, password? | private_key?（可带 passphrase）| credential?, clear_login?, port_forwards?, make_default?}` 添加或修改一种协议，没给的字段保持原样，新协议默认用该协议的常用端口、不保存登录；`make_default: true` 把它设为默认协议，原来的默认协议连同登录方式移到 `endpoints`。`host_protocol_remove {host, protocol}` 删除一种协议及其登录方式，主机至少保留一种；删掉默认协议时，剩下的协议按 SSH、RDP、VNC、Telnet 的顺序第一个成为默认。

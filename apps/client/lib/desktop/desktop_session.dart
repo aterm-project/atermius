@@ -27,6 +27,8 @@ import 'desktop_clipboard_sync.dart';
 import 'desktop_display.dart';
 import 'direct/connection.dart';
 import 'direct/rfb.dart';
+import 'direct/adb/mirror.dart';
+import 'direct/adb/platform_tools.dart';
 import 'direct/rdp.dart';
 import 'guacamole_protocol.dart';
 import 'desktop_resolution.dart';
@@ -58,6 +60,8 @@ class DesktopSession extends ChangeNotifier {
     this.latestHost,
     this.openSshTunnel,
     this.openRemoteRoute,
+    this.adbIdentityScope = 'local',
+    this.openAdbRoute,
     this.localDrives,
     this.permissions,
     this.permissionViewWait = const Duration(seconds: 2),
@@ -69,6 +73,15 @@ class DesktopSession extends ChangeNotifier {
   /// Whether the server's desktop gateway carries sound (its instance
   /// capability `desktop_audio_v1`; older servers refuse the request).
   final bool Function()? serverSound;
+  final String adbIdentityScope;
+  final AdbConnector Function(
+    HostRecord host,
+    SshConnectCancellation cancellation,
+  )?
+  openAdbRoute;
+
+  AdbConnection? get adbConnection =>
+      _direct is AdbConnection ? _direct as AdbConnection : null;
 
   @visibleForTesting
   final PcmPlayer Function()? pcmPlayerForTesting;
@@ -382,7 +395,8 @@ class DesktopSession extends ChangeNotifier {
   /// [connectLocal] reports plainly when an APK was built without it.
   static bool supportsDirect(HostProtocol protocol) =>
       !kIsWeb &&
-      (protocol == HostProtocol.vnc ||
+      (protocol == HostProtocol.adb ||
+          protocol == HostProtocol.vnc ||
           (protocol == HostProtocol.rdp &&
               (bundledRdpAvailable ||
                   defaultTargetPlatform == TargetPlatform.android ||
@@ -534,7 +548,7 @@ class DesktopSession extends ChangeNotifier {
     bool server = false,
   }) async {
     final host = _host;
-    if (host == null || _closed) return;
+    if (host == null || _closed || host.protocol == HostProtocol.adb) return;
     final fixed = width != null && height != null;
     if (fixed) {
       final issue = validateDesktopSize(width, height);
@@ -595,7 +609,9 @@ class DesktopSession extends ChangeNotifier {
 
   Future<void> _persistDisplay() async {
     final host = _host, save = saveDisplaySettings;
-    if (host == null || save == null) return;
+    if (host == null || save == null || host.protocol == HostProtocol.adb) {
+      return;
+    }
     final manifest = host.protocol == HostProtocol.vnc
         ? _vnc.applyTo(host.manifest)
         : _rdp.applyTo(host.manifest);
@@ -724,6 +740,25 @@ class DesktopSession extends ChangeNotifier {
     _reconnectHostId = host.id;
     _reconnectProtocol = host.protocol;
     _reconnect = (latest) => connect(api, deviceId, latest ?? host);
+    if (host.protocol == HostProtocol.adb && host.jumpHostId == null) {
+      await connectLocal(
+        host,
+        adbRelay: (target) async {
+          final ticket = await api.createRelayTicket(
+            deviceId: deviceId,
+            targetHost: target.address,
+            targetPort: target.port,
+          );
+          if (_closed) throw StateError(currentL10n.theWorkspaceChanged);
+          return transport.connectRelaySocket(
+            api.relayUri(),
+            ticket.value,
+            insecure: api.insecureServer,
+          );
+        },
+      );
+      return;
+    }
     if (host.jumpHostId != null) {
       if (kIsWeb) {
         _fail(currentL10n.desktopJumpNativeRequired);
@@ -928,6 +963,7 @@ class DesktopSession extends ChangeNotifier {
     HostRecord host, {
     int? guacdPort,
     bool userStarted = true,
+    AdbRelay? adbRelay,
   }) async {
     useWindowsSystemCursor = host.protocol == HostProtocol.vnc;
     _userStarted = userStarted;
@@ -937,8 +973,11 @@ class DesktopSession extends ChangeNotifier {
     // in-session display change of the same Host still carries over below.
     // The user starts every reconnect (see [reconnect]), so it is
     // userStarted whoever opened the session.
-    _reconnect = (latest) =>
-        connectLocal(latest ?? _host ?? host, guacdPort: guacdPort);
+    _reconnect = (latest) => connectLocal(
+      latest ?? _host ?? host,
+      guacdPort: guacdPort,
+      adbRelay: adbRelay,
+    );
     if (_closed) return;
     if (host.protocol.isTerminal || host.validate() != null) {
       _fail(currentL10n.invalidRemoteDesktopHostSettings);
@@ -946,7 +985,7 @@ class DesktopSession extends ChangeNotifier {
     }
     final attempt = ++_directAttempt;
     try {
-      await _startLocal(host, attempt, guacdPort);
+      await _startLocal(host, attempt, guacdPort, adbRelay: adbRelay);
     } catch (_) {
       if (!_closed && attempt == _directAttempt) {
         _fail(currentL10n.theRemoteDesktopConnectionFailed);
@@ -954,7 +993,19 @@ class DesktopSession extends ChangeNotifier {
     }
   }
 
-  Future<void> _startLocal(HostRecord host, int attempt, int? gatewayPort) async {
+  Future<void> _startLocal(
+    HostRecord host,
+    int attempt,
+    int? gatewayPort, {
+    AdbRelay? adbRelay,
+  }) async {
+    if (host.protocol == HostProtocol.adb) {
+      gatewayPort = null;
+      if (kIsWeb && adbRelay == null && openAdbRoute == null) {
+        _fail(currentL10n.remoteDesktopRequiresASignIn);
+        return;
+      }
+    }
     _detachDevices();
     _connectedDrives = null;
     _driveHotplug = _usbHotplug = false;
@@ -1063,9 +1114,11 @@ class DesktopSession extends ChangeNotifier {
               scaling: _vnc.scaling,
             )
           : vnc;
-      _clipboardText = host.protocol == HostProtocol.vnc
-          ? _vnc.clipboardText
-          : _rdp.clipboardText;
+      _clipboardText = switch (host.protocol) {
+        HostProtocol.adb => false,
+        HostProtocol.vnc => _vnc.clipboardText,
+        _ => _rdp.clipboardText,
+      };
       _host = host;
       serverResize = null;
       _lastRdpLayout = null;
@@ -1096,24 +1149,57 @@ class DesktopSession extends ChangeNotifier {
           return;
         }
       }
+      AdbConnection openAndroid() {
+        final local = !routed && adbRelay == null && openAdbRoute == null
+            ? localAdbSerial(host.address, host.port)
+            : null;
+        final AdbConnector dial;
+        if (local != null) {
+          dial = () => transport.connectDirect('127.0.0.1', 5037);
+        } else if (!viaJump && openAdbRoute != null) {
+          dial = openAdbRoute!(
+            host,
+            _tunnelCancellation = SshConnectCancellation(),
+          );
+        } else if (!viaJump && adbRelay != null) {
+          dial = () => adbRelay(host);
+        } else {
+          dial = () => transport.connectDirect(endpoint.address, endpoint.port);
+        }
+        return AdbConnection.connect(
+          dial,
+          platformSerial: local,
+          identityScope: jsonEncode([
+            adbIdentityScope,
+            host.id,
+            host.address,
+            host.port,
+            host.jumpHostId,
+          ]),
+        );
+      }
+
       _direct =
           directConnectionForTesting?.call(endpoint) ??
-          (host.protocol == HostProtocol.vnc
-              ? RfbConnection.connect(
-                  endpoint.address,
-                  endpoint.port,
-                  host.login?.password ?? '',
-                )
-              : RdpConnection.connect(
-                  host.address,
-                  host.port,
-                  host.username,
-                  host.login?.password ?? '',
-                  host.rdpCertificateSha256 ?? '',
-                  config: config,
-                ));
+          switch (host.protocol) {
+            HostProtocol.adb => openAndroid(),
+            HostProtocol.vnc => RfbConnection.connect(
+              endpoint.address,
+              endpoint.port,
+              host.login?.password ?? '',
+            ),
+            HostProtocol.rdp => RdpConnection.connect(
+              host.address,
+              host.port,
+              host.username,
+              host.login?.password ?? '',
+              host.rdpCertificateSha256 ?? '',
+              config: config,
+            ),
+            _ => throw const FormatException('Not a desktop protocol'),
+          };
       _setupTimeout = Timer(
-        const Duration(seconds: 35),
+        Duration(seconds: host.protocol == HostProtocol.adb ? 75 : 35),
         () => _fail(currentL10n.theRemoteDesktopConnectionTimedOut),
       );
       if (host.protocol == HostProtocol.rdp) {
@@ -1193,6 +1279,9 @@ class DesktopSession extends ChangeNotifier {
                 }
               }().catchError((Object _) {}),
             );
+          } else if (event is DesktopGeometryReset) {
+            displayGeneration++;
+            notifyListeners();
           } else if (event is DesktopTouchSupport) {
             if (nativeTouch != event.available) {
               nativeTouch = event.available;
@@ -1286,18 +1375,27 @@ class DesktopSession extends ChangeNotifier {
         final frame = _pendingFrames.removeFirst();
         final frameAttempt = _directAttempt;
         try {
-          await display.frame(
-            frame.width,
-            frame.height,
-            frame.bgra,
-            x: frame.x,
-            y: frame.y,
-            regionWidth: frame.regionWidth,
-            regionHeight: frame.regionHeight,
-          );
+          DesktopFrame? update = frame;
+          if (frame.jpeg != null) {
+            update = await display.jpegFrame(
+              frame,
+              current: () => !_closed && frameAttempt == _directAttempt,
+              mirror: () => _frameUpdates.hasListener,
+            );
+          } else {
+            await display.frame(
+              frame.width,
+              frame.height,
+              frame.bgra,
+              x: frame.x,
+              y: frame.y,
+              regionWidth: frame.regionWidth,
+              regionHeight: frame.regionHeight,
+            );
+          }
           if (_closed || frameAttempt != _directAttempt) continue;
           display.setTexture(frame.textureId);
-          if (!_closed) _frameUpdates.add(frame);
+          if (!_closed && update != null) _frameUpdates.add(update);
           if (!_closed && state != 'connected') {
             _setupTimeout?.cancel();
             state = 'connected';

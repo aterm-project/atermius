@@ -4,7 +4,7 @@ import '../console/local_console_contract.dart'
 import '../console/usb_serial_port_id.dart';
 import '../l10n/l10n.dart';
 
-enum QuickConnectKind { ssh, rdp, vnc, console, serial, telnet }
+enum QuickConnectKind { ssh, rdp, vnc, console, serial, telnet, adb }
 
 class QuickConnectRequest {
   const QuickConnectRequest(
@@ -20,6 +20,7 @@ class QuickConnectRequest {
   bool get isConsole =>
       kind == QuickConnectKind.console || kind == QuickConnectKind.serial;
   HostProtocol get protocol => switch (kind) {
+    QuickConnectKind.adb => HostProtocol.adb,
     QuickConnectKind.rdp => HostProtocol.rdp,
     QuickConnectKind.vnc => HostProtocol.vnc,
     QuickConnectKind.telnet => HostProtocol.telnet,
@@ -68,8 +69,17 @@ class QuickConnectRequest {
   static QuickConnectRequest? parse(String input) {
     final words = input.trim().split(RegExp(r'\s+'));
     final verb = words.first.toLowerCase();
-    if (!const ['ssh', 'rdp', 'vnc', 'console', 'tty', 'telnet'].contains(verb))
+    if (!const [
+      'ssh',
+      'rdp',
+      'vnc',
+      'console',
+      'tty',
+      'telnet',
+      'adb',
+    ].contains(verb)) {
       return null;
+    }
     if (verb == 'console' && words.length == 1)
       return const QuickConnectRequest(QuickConnectKind.console);
     if (verb == 'console' || verb == 'tty') {
@@ -114,7 +124,11 @@ class QuickConnectRequest {
     }
     String? target;
     int? port;
-    for (var i = 1; i < words.length; i++) {
+    final start =
+        verb == 'adb' && words.length > 1 && words[1].toLowerCase() == 'connect'
+        ? 2
+        : 1;
+    for (var i = start; i < words.length; i++) {
       final word = words[i];
       if (word == '-p' ||
           word == '--port' ||
@@ -147,13 +161,7 @@ class QuickConnectRequest {
         currentL10n.formatVerbValuevalueHostPValuevalue2(
           verb,
           verb == 'ssh' ? 'root@' : '',
-          verb == 'rdp'
-              ? 3389
-              : verb == 'vnc'
-              ? 5900
-              : verb == 'telnet'
-              ? 23
-              : 22,
+          HostProtocol.values.byName(verb).defaultPort,
         ),
       );
     }
@@ -167,6 +175,7 @@ class QuickConnectRequest {
       }
       // Telnet login is always interactive in the terminal; a user name is
       // never sent automatically, so do not accept one here.
+      if (verb == 'adb') throw FormatException(currentL10n.adbHostInvalid);
       if (verb == 'telnet') {
         throw FormatException(currentL10n.telnetQuickConnectNoUser);
       }
@@ -198,13 +207,7 @@ class QuickConnectRequest {
       }
       port = int.tryParse(endpointPort) ?? 0;
     }
-    port ??= verb == 'rdp'
-        ? 3389
-        : verb == 'vnc'
-        ? 5900
-        : verb == 'telnet'
-        ? 23
-        : 22;
+    port ??= HostProtocol.values.byName(verb).defaultPort;
     if (port < 1 || port > 65535) {
       throw FormatException(currentL10n.portMustBe165535);
     }

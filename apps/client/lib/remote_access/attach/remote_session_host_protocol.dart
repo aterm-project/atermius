@@ -13,6 +13,7 @@ HostProtocol? hostProtocolOfRemoteSession(RemoteSessionProtocol protocol) =>
       RemoteSessionProtocol.telnet => HostProtocol.telnet,
       RemoteSessionProtocol.rdp => HostProtocol.rdp,
       RemoteSessionProtocol.vnc => HostProtocol.vnc,
+      RemoteSessionProtocol.adb => HostProtocol.adb,
       RemoteSessionProtocol.console || RemoteSessionProtocol.serial => null,
     };
 
@@ -23,6 +24,7 @@ RemoteSessionProtocol remoteSessionProtocolOfHost(HostProtocol protocol) =>
       HostProtocol.telnet => RemoteSessionProtocol.telnet,
       HostProtocol.rdp => RemoteSessionProtocol.rdp,
       HostProtocol.vnc => RemoteSessionProtocol.vnc,
+      HostProtocol.adb => RemoteSessionProtocol.adb,
     };
 
 /// [host] as its view for the protocol of a session of [protocol]: null when

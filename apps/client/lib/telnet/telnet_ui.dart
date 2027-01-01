@@ -13,6 +13,7 @@ IconData hostProtocolIcon(HostProtocol protocol) => switch (protocol) {
   HostProtocol.telnet => Icons.settings_ethernet,
   HostProtocol.rdp => AtermiusIcons.remoteDesktop,
   HostProtocol.vnc => Icons.desktop_windows_outlined,
+  HostProtocol.adb => Icons.android_rounded,
 };
 
 /// Icon of an open session (workspace tabs, connect actions): every text

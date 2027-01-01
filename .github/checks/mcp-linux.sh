@@ -4,6 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../../tools/atermius-mcp-linux"
 
+cmp headless/adb/mirror.jar ../../apps/client/assets/adb/mirror.jar
 unset UPDATE_VAULT_CREATION_VECTOR
 tests=(
   AccountSSHRequiresSavedHost AccountSSHChecksEffectiveDestination
@@ -16,6 +17,7 @@ tests=(
   SealCloudRecordMatchesProtocolFixture NextDeviceSeqNeverRepeats CanonicalKnownHost
   RunOutputDrain RunLimits ExpireRun AccountSSHReferences ConcurrentLoginFailureShared RunToolInputs
   AccountModeAndNoSecrets HeadlessToolScope CopyGraphAndRepreview MCPFrameRoundTrip
+  ADBHost ADBTreeTask ADBRotation
   DesktopObserveAct DesktopCancelReleasesInput DesktopEndpointRejectsNonLoopback DesktopPlannerGuards DesktopTaskUnpaired
   HelpCoversEveryTool HelpCommand HelpTopics AgentDiscoveryWithoutLogSources ServerGuide
   GeneratedSettingsSurviveDifferentWorkingDirectory RejectInvalidConnectionSettings

@@ -148,7 +148,7 @@ Future<bool> _save(
   check: verifyHost,
   loadBytes: () async {
     await verifyHost();
-    final credential = host.protocol == HostProtocol.telnet
+    final credential = !host.protocol.acceptsLogin
         ? null
         : await credentialFor(host);
     await verifyHost();

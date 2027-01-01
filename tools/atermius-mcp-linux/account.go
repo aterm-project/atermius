@@ -512,7 +512,7 @@ func saveAccountSession(path string, session accountSession) error {
 // `remote-access run` notices and stops.
 func wipeAccountState(dir string) error {
 	var errs []error
-	for _, name := range []string{"remote-access", "ssh", "pending-vaults.json"} {
+	for _, name := range []string{"remote-access", "ssh", "adb", "pending-vaults.json"} {
 		if err := os.RemoveAll(filepath.Join(dir, name)); err != nil {
 			errs = append(errs, err)
 		}

@@ -2,7 +2,7 @@
 
 For built-in guidance, call `help {"topic":"skydive"}` on the Linux account MCP, or run `atermius-mcp-linux help skydive`. App MCP clients can call `docs_read {"topic":"skydive"}` or read `atermius://docs/skydive`. Help never starts a desktop task.
 
-The desktop menu is available on connected, saved RDP and VNC hosts, including in the web app. It excludes mirrors and guest shares. The local MCP listeners on Linux, Windows, macOS, iOS (foreground), Android and the standalone Linux account service expose `desktop_task` and `desktop_stop`. An agent can continue to use `desktop_frame` and `desktop_act` directly. The browser does not host an MCP server.
+The desktop menu is available on connected, saved RDP, VNC and ADB hosts, including in the web app. It excludes mirrors and guest shares. The local MCP listeners on Linux, Windows, macOS, iOS (foreground), Android and the standalone Linux account service expose `desktop_task` and `desktop_stop`. An agent can continue to use `desktop_frame` and `desktop_act` directly. The browser does not host an MCP server.
 
 ## Pair a trusted planner
 
@@ -25,6 +25,10 @@ The default listener is loopback only, on port 18796. The private pairing file i
 - `engine=open-skydive` identifies a paired task. The planner runs Brain and SafetyGate, keeps up to three changed frames in memory, and proposes one action against a specific frame. The client rejects a stale reference before acting. A changing desktop is sampled at most about five times per second. No microphone, clipboard, recordings or video files are used.
 - `done` means that a visible condition was matched, inspection completed or the configured model verified the final view. It cannot prove server-side delivery. On `needs_action` inspect the current frame and continue using the supplied frame ID. On `handoff`, `blocked`, `timeout` or `stopped` check with the operator. Never replay unverified input.
 - Authentication and sensitive actions belong to the user. Stop before entering credentials. Detection is best effort. Desktop pixels can contain private information. The standalone service cannot detect every out-of-band keystroke on a remote host.
+
+## Android over ADB
+
+Select a saved ADB host on TCP port 5555 or its configured port. Call `desktop_task` with `goal: "controls"` and `observe_only: true` for an image-free local UI tree. Its engine is `android-ui`, even without a paired planner. It returns no actionable frame ID. Use `inspect` to see the current frame. Paired tasks can use device labels and coordinates on changed frames. OCR still screens for sensitive text and supplies labels missing from the tree. Ambiguous labels require manual inspection. Editable values are excluded and a protected field triggers handoff. The device owner must handle debugging authorization.
 
 ## Optional capabilities
 

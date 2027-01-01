@@ -138,6 +138,7 @@ class HomeAddSharingRow extends StatelessWidget {
         HostProtocol.telnet,
         HostProtocol.rdp,
         HostProtocol.vnc,
+        HostProtocol.adb,
       ])
         WorkspaceAction(
           '${idPrefix}_home_add_${protocol.name}',

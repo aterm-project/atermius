@@ -33,6 +33,7 @@ func daemonURL(c daemonConfig) string {
 }
 
 func httpHandler(c daemonConfig, pool *sessionPool) http.Handler {
+	pool.localADBSerial = c.LocalADBSerial
 	server := newServer(nil, c.Hosts, pool, c.LocalTransferRoot)
 	handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
 		Stateless: true, JSONResponse: true, MaxRequestBodyBytes: 1 << 20,

@@ -76,7 +76,11 @@ func (p *sessionPool) remoteSession(ctx context.Context, id string) (*remoteSess
 	p.mu.Unlock()
 	vault, _, _ := strings.Cut(s.hostID, "/")
 	// Recheck membership as well as the original credential on every action.
-	if err := cloudJSON(ctx, session, "GET", "/api/v1/vaults/"+vault+"/members", nil, nil); err != nil {
+	path := "/api/v1/vaults/" + vault + "/members"
+	if s.hostID == localADBID && s.protocol == "adb" && p.localADBSerial != "" {
+		path = "/api/v1/me"
+	}
+	if err := cloudJSON(ctx, session, "GET", path, nil, nil); err != nil {
 		var rejected *cloudError
 		if errors.As(err, &rejected) && rejected.Status >= 400 && rejected.Status < 500 && rejected.Status != 429 {
 			_ = p.closeRemote(id)
@@ -142,11 +146,7 @@ func (p *sessionPool) connectSaved(ctx context.Context, in connectArgs) (map[str
 	if err != nil || account.Access == nil {
 		return nil, errors.New("account login is required")
 	}
-	records, err := readCloudRecords(ctx, account)
-	if err != nil {
-		return nil, err
-	}
-	key, view, err := records.endpoint(in.HostID, in.Protocol)
+	records, key, view, err := p.interactiveEndpoint(ctx, account, in)
 	if err != nil {
 		return nil, err
 	}
@@ -180,6 +180,19 @@ func (p *sessionPool) connectSaved(ctx context.Context, in connectArgs) (map[str
 			return nil, err
 		}
 		s.terminal = headless.OpenTerminal(shell, false)
+	case "adb":
+		if in.HostKey != "" {
+			return nil, errors.New("host_key applies only to SSH")
+		}
+		s.id = rand.Text()
+		if key == localADBID {
+			s.desktop, err = headless.OpenLocalADB(ctx, p.localADBSerial)
+		} else {
+			s.desktop, err = openSavedADB(ctx, account, key, view)
+		}
+		if err != nil {
+			return nil, err
+		}
 	case "telnet", "vnc", "rdp":
 		if in.HostKey != "" {
 			return nil, errors.New("host_key applies only to SSH")
@@ -230,6 +243,9 @@ func (p *sessionPool) connectSaved(ctx context.Context, in connectArgs) (map[str
 	result := s.describe()
 	if notice != "" {
 		result["host_key_notice"] = notice
+	}
+	if protocol == "adb" {
+		result["transport_notice"] = "ADB TCP is not encrypted on the Android segment. Use a trusted network. Run desktop_task with goal=controls and observe_only=true first."
 	}
 	if protocol == "telnet" || protocol == "vnc" {
 		result["transport_notice"] = "This direct protocol is unencrypted. Use only over a trusted network."

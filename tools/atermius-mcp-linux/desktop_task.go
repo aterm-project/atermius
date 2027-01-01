@@ -49,10 +49,10 @@ type plannerMsg struct {
 
 var errPlanner = errors.New("desktop planner unavailable or invalid response; inspect the current desktop before continuing")
 
-const taskHelp = "Prefer desktop_task for multi-step RDP/VNC work. Call help with topic skydive for examples and model requirements. Open Skydive observes changed frames and verifies the goal. Use observe_only to forbid input. A trusted operator pairs the planner. Never pass credentials or planner URLs. On needs_action inspect the frame and act only if authorized. On handoff stop for the user. No logins, payments or destructive actions."
+const taskHelp = "Prefer desktop_task for multi-step RDP/VNC/ADB work. Call help with topic skydive for examples and model requirements. Open Skydive observes changed frames and verifies the goal. Use observe_only to forbid input. A trusted operator pairs the planner. Never pass credentials or planner URLs. On needs_action inspect the frame and act only if authorized. On handoff stop for the user. No logins, payments or destructive actions."
 
 func registerDesktopTasks(srv *mcp.Server, p *sessionPool, id map[string]any) {
-	stop := tool("desktop_stop", "Stop the current desktop_task without closing the RDP/VNC session. Does not undo input.", map[string]any{"session_id": id}, "session_id")
+	stop := tool("desktop_stop", "Stop the current desktop_task without closing the RDP/VNC/ADB session. Does not undo input.", map[string]any{"session_id": id}, "session_id")
 	stop.Annotations = &mcp.ToolAnnotations{}
 	mcp.AddTool(srv, stop, func(ctx context.Context, _ *mcp.CallToolRequest, in sessionArgs) (*mcp.CallToolResult, map[string]any, error) {
 		s, err := p.remoteSession(ctx, in.ID)
@@ -62,7 +62,7 @@ func registerDesktopTasks(srv *mcp.Server, p *sessionPool, id map[string]any) {
 		return nil, map[string]any{"stopping": s.stopDesktopTask()}, nil
 	})
 	t := tool("desktop_task", taskHelp, map[string]any{
-		"session_id": id, "goal": map[string]any{"type": "string", "minLength": 1, "maxLength": 600, "writeOnly": true, "description": "Use inspect for a snapshot or a visible goal such as click Settings then wait for General. Never include secrets."},
+		"session_id": id, "goal": map[string]any{"type": "string", "minLength": 1, "maxLength": 600, "writeOnly": true, "description": "For Android use controls for a local, image-free UI tree. Use inspect for a snapshot or a visible goal such as click Settings then wait for General. Never include secrets."},
 		"observe_only": map[string]any{"type": "boolean", "default": false, "description": "Forbid all input. Inspection goals are always read-only."}, "max_steps": intParam(1, 16, 8),
 		"timeout_seconds": intParam(3, 90, 45), "max_width": intParam(480, 1600, 1280),
 	}, "session_id", "goal")
@@ -180,6 +180,48 @@ func safeStep(goal string, v desktopView, step map[string]any) bool {
 	return false
 }
 
+type androidTreeReader interface {
+	AndroidControls(context.Context, int, int) ([]headless.AndroidControl, error)
+}
+
+// goal=controls is a local snapshot. No planner, image encoding, input token
+// or image sent back to the caller. Geometry only applies to this observation.
+func (s *remoteSession) androidTree(ctx context.Context, reader androidTreeReader, maxWidth int, check func(context.Context) error) (map[string]any, error) {
+	out := map[string]any{"engine": "android-ui", "state": "needs_action", "frames": 0, "completed_steps": 0}
+	img, rev, err := s.desktop.Frame(ctx)
+	if err != nil {
+		return nil, err
+	}
+	w := min(maxWidth, img.Rect.Dx())
+	h := max(1, w*img.Rect.Dy()/img.Rect.Dx())
+	rows, err := reader.AndroidControls(ctx, w, h)
+	if errors.Is(err, headless.ErrAndroidProtected) {
+		out["state"] = "handoff"
+		return out, nil
+	}
+	if errors.Is(err, headless.ErrAndroidChanged) {
+		return out, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err = check(ctx); err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		return out, nil
+	}
+	current, err := s.revision(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if current != rev {
+		return out, nil
+	}
+	out["state"], out["controls"], out["width"], out["height"], out["revision"] = "done", rows, w, h, rev
+	return out, nil
+}
+
 func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check func(context.Context) error) (*mcp.CallToolResult, map[string]any, error) {
 	if strings.TrimSpace(in.Goal) == "" {
 		return nil, nil, errors.New("goal required")
@@ -193,18 +235,30 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 	if in.Seconds == 0 {
 		in.Seconds = 45
 	}
+	s.view = desktopView{}
+	android, hasAndroid := s.desktop.(androidTreeReader)
+	ctx, cancel := context.WithTimeout(parent, time.Duration(in.Seconds)*time.Second)
+	s.taskMu.Lock()
+	s.stopTask = cancel
+	s.taskMu.Unlock()
+	defer func() { cancel(); s.taskMu.Lock(); s.stopTask = nil; s.taskMu.Unlock() }()
+	goal := strings.ToLower(strings.TrimSpace(in.Goal))
+	if hasAndroid && (goal == "controls" || goal == "查看控件" || goal == "读取控件树") {
+		meta, err := s.androidTree(ctx, android, in.Width, check)
+		return nil, meta, err
+	}
 	cfg, err := readPlanner()
 	if err != nil {
 		return nil, nil, err
 	}
-	s.view = desktopView{}
 	frames, completed := 0, 0
 	snapshot := false
-	switch strings.ToLower(strings.TrimSpace(in.Goal)) {
+	switch goal {
 	case "inspect", "controls", "查看控件", "读取控件树":
 		snapshot = true
 		in.Observe = true
 	}
+	var androidRows []headless.AndroidControl
 	engine := "caller"
 	finish := func(state string, controls []map[string]any) (*mcp.CallToolResult, map[string]any, error) {
 		result := map[string]any{"engine": engine, "state": state, "frames": frames, "completed_steps": completed}
@@ -220,6 +274,19 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 		if err != nil {
 			return nil, nil, err
 		}
+		if hasAndroid && (frames == 0 || s.view.revision != verifiedRevision) {
+			// With no planner, or a repaint after its last check, screen the
+			// final view locally before returning any pixels to the caller.
+			_, e := android.AndroidControls(parent, s.view.width, s.view.height)
+			if errors.Is(e, headless.ErrAndroidProtected) || errors.Is(e, headless.ErrAndroidChanged) {
+				s.view = desktopView{}
+				result["state"] = "handoff"
+				return nil, result, nil
+			}
+			if e != nil {
+				return nil, nil, e
+			}
+		}
 		if s.view.revision != verifiedRevision {
 			controls = nil
 			if !snapshot && state == "done" {
@@ -229,7 +296,9 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 		for k, v := range result {
 			meta[k] = v
 		}
-		if len(controls) > 0 {
+		if hasAndroid && snapshot && state == "done" && s.view.revision == verifiedRevision && len(androidRows) > 0 {
+			meta["controls"] = androidRows
+		} else if !hasAndroid && len(controls) > 0 {
 			meta["controls"] = controls
 		}
 		caption, _ := json.Marshal(meta)
@@ -239,11 +308,6 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 	if cfg.URL == "" {
 		return finish("needs_action", nil)
 	}
-	ctx, cancel := context.WithTimeout(parent, time.Duration(in.Seconds)*time.Second)
-	s.taskMu.Lock()
-	s.stopTask = cancel
-	s.taskMu.Unlock()
-	defer func() { cancel(); s.taskMu.Lock(); s.stopTask = nil; s.taskMu.Unlock() }()
 	ws, err := pairPlanner(ctx, cfg)
 	if err != nil {
 		return nil, nil, err
@@ -255,8 +319,8 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 	ws.SetReadDeadline(deadline)
 	ws.SetWriteDeadline(deadline)
 	engine = "open-skydive"
-	withTree := cfg.ControlsHost != "" && cfg.ControlsHost == s.hostID
-	if ws.WriteJSON(map[string]any{"goal": in.Goal, "limit": in.Limit, "seconds": in.Seconds, "observe_only": in.Observe, "controls": withTree}) != nil {
+	withTree := !hasAndroid && cfg.ControlsHost != "" && cfg.ControlsHost == s.hostID
+	if ws.WriteJSON(map[string]any{"goal": in.Goal, "limit": in.Limit, "seconds": in.Seconds, "observe_only": in.Observe, "controls": withTree, "android": hasAndroid}) != nil {
 		return nil, nil, errPlanner
 	}
 	lastCheck := time.Now()
@@ -343,9 +407,32 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 		if e != nil {
 			return nil, nil, e
 		}
+		var rows []headless.AndroidControl
+		if hasAndroid {
+			rows, e = android.AndroidControls(ctx, w, h)
+			if errors.Is(e, headless.ErrAndroidProtected) || errors.Is(e, headless.ErrAndroidChanged) {
+				return finish("handoff", nil)
+			}
+			if e != nil {
+				return nil, nil, e
+			}
+			// Never bind a control to pixels that changed during inspection.
+			now, e := s.revision(ctx)
+			if e != nil {
+				return nil, nil, e
+			}
+			if rev != now {
+				rows = nil
+			}
+		}
+		androidRows = rows
 		frames++
-		s.view = desktopView{id: rand.Text(), created: time.Now(), revision: rev, width: w, height: h, nativeW: frame.Rect.Dx(), nativeH: frame.Rect.Dy()}
-		if ws.WriteJSON(map[string]any{"image": base64.StdEncoding.EncodeToString(pixels), "frame_id": s.view.id, "width": w, "height": h, "native_width": s.view.nativeW, "native_height": s.view.nativeH}) != nil {
+		s.view = desktopView{id: rand.Text(), created: time.Now(), revision: rev, generation: s.displayGeneration(), width: w, height: h, nativeW: frame.Rect.Dx(), nativeH: frame.Rect.Dy()}
+		packet := map[string]any{"image": base64.StdEncoding.EncodeToString(pixels), "frame_id": s.view.id, "width": w, "height": h, "native_width": s.view.nativeW, "native_height": s.view.nativeH}
+		if len(rows) > 0 {
+			packet["android_controls"] = rows
+		}
+		if ws.WriteJSON(packet) != nil {
 			return nil, nil, errPlanner
 		}
 	}

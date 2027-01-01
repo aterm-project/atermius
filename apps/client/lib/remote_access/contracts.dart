@@ -145,7 +145,7 @@ class RemoteAccessException implements Exception {
   String toString() => 'RemoteAccessException($code)';
 }
 
-enum RemoteSessionProtocol { ssh, telnet, rdp, vnc, console, serial }
+enum RemoteSessionProtocol { ssh, telnet, rdp, vnc, console, serial, adb }
 
 enum RemoteSessionKind { host, quick, console }
 

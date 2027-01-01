@@ -33,7 +33,7 @@ var helpGroups = []struct {
 		names: []string{"org_list", "org_get", "team_vault_create", "team_vault_status", "host_copy_preview", "host_copy"}},
 	{key: "vault", about: "Read and edit what the Atermius account saves for all its devices: hosts, groups, credentials, snippets, trusted host keys and the recycle bin.",
 		prefixes: []string{"vault_", "host_", "group_", "credential_", "snippet_", "known_host_", "recycle_bin_", "record_"}},
-	{key: "protocols", about: "A single host can offer SSH, RDP, VNC and Telnet at the same address. " +
+	{key: "protocols", about: "A single host can offer SSH, RDP, VNC, Telnet and ADB at the same address. " +
 		"Each protocol has its own port and login. Ports do not identify separate machines. A plain connection uses the default protocol's " +
 		"port, username and login. These are the top-level fields that host_update changes. hosts_list, vault_records and the host_* " +
 		"results show default_protocol and protocols (protocol, port, username; never a password). ssh_login, SFTP and known_host_trust " +

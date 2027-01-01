@@ -10,6 +10,7 @@ import '../l10n/l10n.dart';
 import '../remote_access/contracts.dart';
 import '../remote_access/egress/server_desktop_via_remote.dart';
 import '../remote_access/egress/source_router.dart';
+import '../remote_access/egress/remote_egress_socket.dart';
 import '../ssh/host_operating_system_persistence.dart';
 import '../terminal/connect_progress.dart';
 import '../terminal/terminal_tab_session.dart';
@@ -107,6 +108,28 @@ class DesktopTabSessions {
 
     final desktop = DesktopSession(
       serverSound: serverSound,
+      adbIdentityScope:
+          '${reviewed.accountId}/${reviewed.vaultId}/${reviewed.deviceId}/${plan.route.name}/${plan.deviceId}',
+      openAdbRoute: viaDevice && host.protocol == HostProtocol.adb
+          ? (target, cancel) => () async {
+              if (!allowed() || cancel.isCancelled) {
+                throw StateError(currentL10n.theWorkspaceChanged);
+              }
+              final channel = await tunnels.openChannel(
+                plan.deviceId!,
+                target.address,
+                target.port,
+                protocol: 'tcp',
+                tabId: tab.id,
+                cancel: cancel.whenCancelled,
+              );
+              if (!allowed() || cancel.isCancelled) {
+                await channel.close('closed');
+                throw StateError(currentL10n.theWorkspaceChanged);
+              }
+              return RemoteEgressSocket(channel);
+            }
+          : null,
       directConnectionForTesting: directConnection,
       onUserReconnect: () => noteHostRequested(host),
       openSshTunnel: (target, cancellation) => tunnels.ssh(
@@ -118,7 +141,8 @@ class DesktopTabSessions {
         scope: reviewed,
         plan: plan,
       ),
-      openRemoteRoute: viaDevice && !plan.desktopBridge
+      openRemoteRoute:
+          viaDevice && !plan.desktopBridge && host.protocol != HostProtocol.adb
           ? (target, cancellation) => tunnels.remote(
               target: target,
               cancellation: cancellation,

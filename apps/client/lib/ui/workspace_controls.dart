@@ -289,14 +289,16 @@ Future<void> showHostProperties(
         context.l10n.name: host.name,
         context.l10n.address: host.address,
         context.l10n.port2: '${host.port}',
-        context.l10n.userName: host.username,
+        if (host.protocol != HostProtocol.adb) context.l10n.userName: host.username,
         context.l10n.protocol2: host.protocol == HostProtocol.ssh
             ? 'SSH / SFTP / SCP'
             : host.protocol == HostProtocol.telnet
             ? context.l10n.telnetProtocolUnencrypted
             : host.protocol.label,
         context.l10n.propertyAuthentication:
-            host.protocol == HostProtocol.telnet
+            host.protocol == HostProtocol.adb
+            ? context.l10n.adbDeviceAuthorization
+            : host.protocol == HostProtocol.telnet
             ? context.l10n.telnetInteractiveLogin
             : host.authKind == AuthKind.password
             ? context.l10n.password2

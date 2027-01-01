@@ -61,7 +61,9 @@ Map<String, List<DeviceHostWindow>> deviceHostWindows(
       }
       final shown = switch (session.protocol) {
         RemoteSessionProtocol.ssh || RemoteSessionProtocol.telnet => terminal,
-        RemoteSessionProtocol.rdp || RemoteSessionProtocol.vnc => desktop,
+        RemoteSessionProtocol.rdp ||
+        RemoteSessionProtocol.vnc ||
+        RemoteSessionProtocol.adb => desktop,
         RemoteSessionProtocol.console || RemoteSessionProtocol.serial => false,
       };
       if (shown)

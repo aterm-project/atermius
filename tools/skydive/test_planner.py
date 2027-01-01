@@ -2,7 +2,7 @@
 import asyncio
 import unittest
 
-from planner import Frame, Hold, Session, find, proof
+from planner import Frame, Hold, Session, android_rows, find, proof
 
 
 class PlannerTest(unittest.IsolatedAsyncioTestCase):
@@ -12,6 +12,35 @@ class PlannerTest(unittest.IsolatedAsyncioTestCase):
             "rows": [dict(name=k, x=20, y=30) for k in labels], "id":"a"})
         s.ring.append(f)
         return s, f
+
+    async def test_android_tree(self):
+        item = dict(id=0, parent=-1, name="设置", role="Button", clickable=True, x=200, y=60)
+        rows = android_rows([dict(item, command="ignored")], (600, 400))
+        self.assertEqual(rows, [item])
+        for invalid in (dict(item, x=600), dict(item, parent=0), dict(item, role="EditText"), dict(item, y=True)):
+            with self.assertRaises(Hold):
+                android_rows([invalid], (600, 400))
+        s, f = self.task("点击 设置 然后 等待出现 通用", ["设置"])
+        f.meta["android"] = rows
+        self.assertEqual([x async for x in s.stream([], images=[f])], ["click 200 60\n"])
+        f.meta["android"] = [item, dict(item, id=1)]
+        with self.assertRaises(Hold):
+            await s.choose(f, [f])
+        f.meta["android"] = [dict(item, name="验证码")]
+        with self.assertRaises(Hold):
+            await s.choose(f, [f])
+
+    async def test_android_inspect_and_ocr(self):
+        s, f = self.task("inspect", ["text on canvas"])
+        f.meta["android"] = [dict(id=0, name="Settings", x=100, y=80)]
+        self.assertEqual(await s.choose(f, [f]), "done")
+        self.assertEqual(s.labels, f.meta["android"])
+        s, f = self.task("wait for Settings", ["Settings"], True)
+        f.meta["android"] = [dict(name="Other", x=90, y=10)]
+        self.assertEqual(await s.choose(f, [f]), "done")
+        f.meta["rows"][0]["name"] = "Password"
+        with self.assertRaises(Hold):
+            await s.choose(f, [f])
 
     def test_identity(self):
         self.assertNotEqual(proof("k","client","x"), proof("k","server","x"))

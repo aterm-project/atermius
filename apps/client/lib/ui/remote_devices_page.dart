@@ -585,6 +585,7 @@ class _RemoteDevicesPageState extends State<RemoteDevicesPage>
               session.via != RemoteSessionVia.server &&
               switch (session.protocol) {
                 RemoteSessionProtocol.rdp ||
+                RemoteSessionProtocol.adb ||
                 RemoteSessionProtocol.vnc => desktopAttach,
                 _ => terminalAttach,
               },
@@ -700,6 +701,7 @@ class _RemoteDevicesPageState extends State<RemoteDevicesPage>
         RemoteSessionProtocol.telnet => Icons.lan_outlined,
         RemoteSessionProtocol.rdp ||
         RemoteSessionProtocol.vnc => Icons.desktop_windows_outlined,
+        RemoteSessionProtocol.adb => Icons.android_rounded,
         RemoteSessionProtocol.console => Icons.keyboard_alt_outlined,
         RemoteSessionProtocol.serial => Icons.cable_rounded,
       };

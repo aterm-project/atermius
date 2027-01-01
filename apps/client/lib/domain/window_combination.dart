@@ -58,7 +58,7 @@ class WindowCombination {
       if (window.pane < 0 ||
           window.pane >= panes.length ||
           (window.viewport != null &&
-              !{'rdp', 'vnc'}.contains(panes[window.pane].kind)) ||
+              !{'rdp', 'vnc', 'adb'}.contains(panes[window.pane].kind)) ||
           (window.independentFile &&
               (!{'sftp', 'scp'}.contains(panes[window.pane].kind) ||
                   panes[window.pane].remotePath == null ||
@@ -368,6 +368,7 @@ class CombinationPane {
           'scp',
           'rdp',
           'vnc',
+          'adb',
           'console',
           'telnet',
         }.contains(kind) ||
@@ -405,6 +406,7 @@ class CombinationPane {
     'telnet' => HostProtocol.telnet,
     'rdp' => HostProtocol.rdp,
     'vnc' => HostProtocol.vnc,
+    'adb' => HostProtocol.adb,
     _ => null,
   };
 

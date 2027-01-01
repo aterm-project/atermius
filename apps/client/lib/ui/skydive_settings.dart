@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../mcp/mcp_tools.dart';
 import '../desktop/desktop_session.dart';
 import '../mcp/mcp_workspace.dart';
+import '../l10n/l10n.dart';
+import 'password_field.dart';
 import 'mcp_ui_protected.dart';
 import 'settings_scaffold.dart';
 
@@ -39,11 +41,9 @@ class _SkydiveSettingsState extends State<SkydiveSettings> {
                       zh ? '桌面任务会将远程画面发送到配对的规划器。仅使用自己信任的服务。只在当前工作区和本次运行中有效。' : 'Desktop tasks send remote frames to the paired planner. Use only a trusted service. Pairing lasts for this workspace and app run.',
                     ),
                     const SizedBox(height: 16),
-                    TextField(
+                    PasswordField(
+                      fieldKey: const ValueKey('skydive_pairing'),
                       controller: input,
-                      obscureText: true,
-                      autocorrect: false,
-                      enableSuggestions: false,
                       decoration: InputDecoration(
                         labelText: 'client.json',
                         errorText: failed
@@ -149,6 +149,7 @@ class _TaskDialogState extends State<_TaskDialog> with WidgetsBindingObserver {
   bool observe = true;
   McpCallContext? task;
   String status = '';
+  List<Map<String, Object>> controls = const [];
   @override
   void initState() {
     super.initState();
@@ -157,7 +158,10 @@ class _TaskDialogState extends State<_TaskDialog> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) task?.cancel();
+    if (state != AppLifecycleState.resumed) {
+      task?.cancel();
+      if (controls.isNotEmpty && mounted) setState(() => controls = const []);
+    }
   }
 
   @override
@@ -168,9 +172,12 @@ class _TaskDialogState extends State<_TaskDialog> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> run(bool zh) async {
-    if (task != null || goal.text.trim().isEmpty) return;
-    if (!SkydivePair.active(scope)) {
+  Future<void> run(bool zh, {bool readControls = false}) async {
+    final request = readControls ? 'controls' : goal.text.trim();
+    if (task != null || request.isEmpty) return;
+    final local =
+        widget.desktop.adbConnection != null && isAndroidControlGoal(request);
+    if (!local && !SkydivePair.active(scope)) {
       setState(() => status = zh ? '请先配对规划器' : 'Pair the planner first');
       return;
     }
@@ -183,16 +190,22 @@ class _TaskDialogState extends State<_TaskDialog> with WidgetsBindingObserver {
     });
     setState(() {
       task = call;
+      controls = const [];
       status = zh ? '正在观察远程画面…' : 'Observing remote desktop…';
     });
     try {
       final result = await runLocalDesktopTask(
         widget.desktop,
         scope,
-        goal.text.trim(),
-        observe,
+        request,
+        local || observe,
         call,
       );
+      if (local && result['state'] == 'done' && !call.cancelled && mounted) {
+        controls = (result['controls'] as List).cast<Map<String, Object>>();
+        status = context.l10n.adbControlSnapshot;
+        return;
+      }
       status = switch (result['state']) {
         'done' => zh ? '已核对画面，目标已完成' : 'Verified on screen',
         'handoff' => zh ? '需要你接管操作' : 'Manual control required',
@@ -250,7 +263,41 @@ class _TaskDialogState extends State<_TaskDialog> with WidgetsBindingObserver {
                   ? (v) => setState(() => observe = v ?? true)
                   : null,
             ),
+            if (widget.desktop.adbConnection != null)
+              OutlinedButton.icon(
+                key: const ValueKey('skydive_android_controls'),
+                icon: const Icon(Icons.account_tree_outlined, size: 18),
+                label: Text(context.l10n.adbReadControls),
+                onPressed: task == null
+                    ? () => run(zh, readControls: true)
+                    : null,
+              ),
             if (status.isNotEmpty) Text(status),
+            if (controls.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              for (final item in controls)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          (item['name'] as String).isEmpty
+                              ? item['role'] as String
+                              : item['name'] as String,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        "${item['x']}, ${item['y']}",
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+            ],
           ],
         ),
       ),

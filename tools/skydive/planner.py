@@ -97,6 +97,28 @@ def controls(frame, settings, use_uia):
     return rows[:320]
 
 
+def android_rows(data, size):
+    # Controls are untrusted device data. Accept only display labels and
+    # points in the corresponding image. Never accept actions or edit values.
+    if data is None:
+        return []
+    if not isinstance(data, list) or len(data) > 120:
+        raise Hold()
+    rows = []
+    for i, row in enumerate(data):
+        if not isinstance(row, dict):
+            raise Hold()
+        name, role = row.get("name"), row.get("role")
+        x, y, parent = row.get("x"), row.get("y"), row.get("parent")
+        if (type(x) is not int or type(y) is not int or not (0 <= x < size[0] and 0 <= y < size[1])
+                or row.get("id") != i or type(parent) is not int or not -1 <= parent < i
+                or not isinstance(name, str) or len(name) > 120 or not isinstance(role, str) or len(role) > 48
+                or type(row.get("clickable")) is not bool or (name and role.endswith("EditText"))):
+            raise Hold()
+        rows.append(dict(id=i, parent=parent, name=name, role=role, x=x, y=y, clickable=row["clickable"]))
+    return rows
+
+
 def find(rows, label):
     choices = [r for r in rows if text_key(r["name"]) == text_key(label)]
     if len(choices) != 1:
@@ -141,7 +163,8 @@ class Session:
         self.ws, self.cfg = ws, cfg
         self.goal = start["goal"].strip()
         self.snapshot = self.goal.lower() in ("inspect", "controls", "查看控件", "读取控件树")
-        self.tree = bool(start.get("controls") and cfg.get("windows_controls") and os.name == "nt")
+        self.android = start.get("android") is True
+        self.tree = not self.android and bool(start.get("controls") and cfg.get("windows_controls") and os.name == "nt")
         self.observe = start.get("observe_only") is not False
         self.limit = min(16, max(1, int(start["limit"])))
         self.seconds = min(90, max(3, int(start["seconds"])))
@@ -198,7 +221,8 @@ class Session:
                 image = out.getvalue()
         self.changes += 1
         self.ring.append(Frame(image, *size, self.clock.now(), seq=self.changes, meta={
-            "id": data["frame_id"], "native": (data["native_width"], data["native_height"])}))
+            "id": data["frame_id"], "native": (data["native_width"], data["native_height"]),
+            "android": android_rows(data.get("android_controls"), size) if self.android else []}))
         self.updated.set()
 
     async def monitor(self):
@@ -215,8 +239,14 @@ class Session:
         if "rows" not in frame.meta:
             frame.meta["rows"] = await asyncio.to_thread(controls, frame, self.cfg, self.tree)
         rows = frame.meta["rows"]
-        if PRIVATE.search(" ".join(r["name"] for r in rows)):
+        native = frame.meta.get("android", [])
+        if PRIVATE.search(" ".join(r["name"] for r in rows + native)):
             raise Hold()
+        # Prefer the device's precise labels. Preserve ambiguity inside the
+        # tree and use OCR only for labels absent from the tree (canvas UI).
+        if native:
+            known = {text_key(r["name"]) for r in native}
+            return native + [r for r in rows if text_key(r["name"]) not in known]
         return rows
 
     async def choose(self, frame, images):
@@ -228,7 +258,7 @@ class Session:
         click = re.fullmatch(r'(?:click\s+|点击\s*|单击\s*)["“]?([^"”]{1,100})["”]?', instruction, re.I)
         wait = re.fullmatch(r'(?:wait for\s+|find\s+|等待(?:出现)?\s*|查找\s*|出现\s*)["“]?([^"”]{1,100})["”]?', instruction, re.I)
         if self.snapshot:
-            self.labels = rows[:80] if self.tree else []
+            self.labels = rows[:80] if self.tree else frame.meta.get("android", [])[:80]
             self.verified = frame
             return "done"
         if wait and index == len(self.goal_steps)-1:
@@ -280,7 +310,7 @@ class Session:
                 raise Hold("blocked")
             if command.verb == "click":
                 if not any((r["x"],r["y"]) == (command.args["x"],command.args["y"]) and
-                           not RISK.search(r["name"]) for r in frame.meta["rows"]):
+                           not RISK.search(r["name"]) for r in frame.meta["rows"] + frame.meta.get("android", [])):
                     raise Hold()
             if frame is not self.newest() and command.verb != "wait":
                 yield "wait 80\n"
@@ -344,7 +374,7 @@ class Session:
                         self.verified is not None and self.verified is self.newest() else
                         "limit" if result.status == "max_turns" else "needs_action")
                     packet = {"op": "finish", "state": state, "frame_id": self.newest().meta["id"]}
-                    if state == "done" and self.tree:
+                    if state == "done" and (self.tree or self.android):
                         packet["controls"] = self.labels
                     await self.ws.send(json.dumps(packet,ensure_ascii=False))
         finally:

@@ -339,6 +339,8 @@ func defaultPort(protocol string) int {
 		return 5900
 	case "telnet":
 		return 23
+	case "adb":
+		return 5555
 	}
 	return 22
 }
@@ -350,8 +352,8 @@ func (s *vaultState) applyHost(record map[string]any, in fields, vaultID string,
 	if value, ok, err := in.text("protocol"); err != nil {
 		return err
 	} else if ok {
-		if value != "ssh" && value != "rdp" && value != "vnc" && value != "telnet" {
-			return errors.New("protocol must be ssh, rdp, vnc or telnet")
+		if !knownHostProtocol(value) {
+			return errors.New("protocol must be ssh, rdp, vnc, telnet or adb")
 		}
 		if !creating && value != hostProtocol(record) {
 			if hostSupports(record, value) {
@@ -771,7 +773,7 @@ func (s *vaultState) validateHost(record map[string]any, vaultID, hostID string)
 // and credentials. Jump routes are checked separately.
 func (s *vaultState) validateHostRecord(record map[string]any, vaultID string) error {
 	if !knownHostProtocol(hostProtocol(record)) {
-		return errors.New("protocol must be ssh, rdp, vnc or telnet")
+		return errors.New("protocol must be ssh, rdp, vnc, telnet or adb")
 	}
 	others, err := hostEndpoints(record)
 	if err != nil {
@@ -825,6 +827,9 @@ func (s *vaultState) validateHostEndpoint(record map[string]any, vaultID string)
 	}
 	credentialID := stringField(record, "credential_id")
 	jumpID := stringField(record, "jump_host_id")
+	if protocol == "adb" && (stringField(record, "username") != "" || authKind != "password" || hasLogin || credentialID != "" || len(forwards) > 0) {
+		return errors.New("ADB uses per-device authorization, without a username, login, credential or port forwards")
+	}
 	if protocol == "telnet" && (jumpID != "" || len(forwards) > 0 || authKind != "password" || credentialID != "" || hasLogin) {
 		return errors.New("Telnet has no saved login, credential, jump host or port forwards")
 	}

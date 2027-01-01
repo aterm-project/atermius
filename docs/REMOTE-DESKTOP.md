@@ -1,4 +1,4 @@
-# RDP、VNC 与本机 Console
+# RDP、VNC、ADB 与本机 Console
 
 [文档导航](README.md) · [平台矩阵](FEATURES.md) · [安装构建](INSTALLATION.md)
 
@@ -8,11 +8,12 @@
 | --- | --- |
 | Windows 原生 RDP | 与应用匹配的 `atermius_rdp.dll` bundle，直接连接目标，不依赖 guacd |
 | Android 原生 RDP | APK 内的 `libatermius_rdp.so`（arm64-v8a、x86_64），直接连接目标，不依赖 guacd 或外部查看器 |
+| [Android ADB](ADB.md) | 原生直连、账户中继或远程设备转发。默认端口 5555，设备授权，无需 guacd |
 | 原生 VNC | 使用应用中的直接 RFB 实现，具体平台取决于构建和运行能力 |
 | 账户模式浏览器 RDP/VNC | 服务端配置 guacd 和来源，并启用 Relay |
-| 连接来源选「服务器」 | 原生客户端也改用服务端 guacd 桌面网关（需 Relay 与 guacd）；服务器能看到画面、输入和登录凭据，本机第一次这样连接前会确认一次 |
+| RDP/VNC 连接来源选「服务器」 | 原生客户端也改用服务端 guacd 桌面网关（需 Relay 与 guacd）；服务器能看到画面、输入和登录凭据，本机第一次这样连接前会确认一次 |
 | 原生客户端经另一台设备（连接来源选该设备） | 本机回环地址上的临时隧道经目标设备拨出，与跳板机隧道相同；端到端加密，RDP 证书仍按真实主机校验；没有内置引擎的 Linux 经同一隧道使用本机 guacd。见[设备间远程访问](REMOTE-ACCESS.zh-CN.md) |
-| 浏览器经另一台设备 | 服务端需开启 `ATERMIUS_REMOTE_ACCESS_SERVER_DESKTOP` 并配置 guacd；目标设备建立 TCP 连接，桌面由服务器的 guacd 运行，服务器能看到画面和登录凭据，目标设备上标为「经由服务器」 |
+| 浏览器 RDP/VNC 经另一台设备 | 服务端需开启 `ATERMIUS_REMOTE_ACCESS_SERVER_DESKTOP` 并配置 guacd；目标设备建立 TCP 连接，桌面由服务器的 guacd 运行，服务器能看到画面和登录凭据，目标设备上标为「经由服务器」 |
 | 临时访客 SSH/RDP | 单独的可信分享网关，要求 SQLite、HTTPS、胶囊与链接策略 |
 | 本机 Shell / 串口 Console | 本机 Shell 需桌面操作系统和已安装的 Shell；串口 Console 支持 Windows COM、macOS `/dev/cu.*`、Linux `/dev/tty{S,USB,ACM,AMA}*` 与 `/dev/serial/by-id/*`，以及 Android 经 OTG 连接的 USB 转串口适配器（见[快捷连接](QUICK-CONNECT.md)）；浏览器不能创建系统进程或串口。也可以在另一台设备上打开 Console 或串口，见[本机 Shell](LOCAL-SHELL.md#console-on-another-device) |
 

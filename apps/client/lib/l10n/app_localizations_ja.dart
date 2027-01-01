@@ -10616,7 +10616,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get searchHostsOrTypeAnSsh =>
-      'ホストを検索、または ssh / rdp / vnc / console コマンドを入力';
+      'ホストを検索、または ssh / rdp / vnc / adb / console コマンドを入力';
 
   @override
   String get clearSearch => '検索をクリア';
@@ -10649,7 +10649,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get noMatchingHostsTypeAnSsh =>
-      '一致するホストはありません。ssh / rdp / vnc コマンドを入力すると新しいアドレスに接続できます。';
+      '一致するホストはありません。ssh / rdp / vnc / adb コマンドを入力すると新しいアドレスに接続できます。';
 
   @override
   String get operatingSystemNotIdentifiedYet => 'OS はまだ識別されていません';
@@ -20974,4 +20974,46 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get adminPasswordDeviceRequired =>
       '以前 Vault を開いた端末またはブラウザで、最新のクライアントにサインインしてください。管理者が設定したパスワードを変更すると、新しい端末を追加できます。';
+
+  @override
+  String get adbHostInvalid => 'ADB は端末で認証します。ユーザー名、パスワード、鍵、ポート転送の設定は不要です。';
+
+  @override
+  String get adbAuthorizationHint =>
+      'Android の ADB TCP ポート（通常は 5555）を指定します。初回接続時に端末で許可してください。Android への通信は暗号化されないため、信頼できるネットワークまたは暗号化トンネルを使用してください。';
+
+  @override
+  String get adbApprove => 'フィンガープリントを確認し、Android 端末でデバッグを許可してください。';
+
+  @override
+  String get adbTlsPort =>
+      'このポートは TLS ワイヤレスデバッグ用です。信頼できるネットワークで ADB TCP ポートを選択してください。';
+
+  @override
+  String get adbConnectionFailed =>
+      'Android の画面を表示できません。ADB TCP の接続先、端末の認証、Android バージョン（8 以降）を確認してください。';
+
+  @override
+  String get adbIdentityFailed => '安全なストレージで ADB の鍵を利用できません。端末のロックを解除してください。';
+
+  @override
+  String get adbInputFailed => 'Android が入力を受け付けませんでした。画面を確認してください。';
+
+  @override
+  String get adbBack => 'Android で戻る';
+
+  @override
+  String get adbHome => 'Android のホーム';
+
+  @override
+  String get adbRecents => '最近使ったアプリ';
+
+  @override
+  String get adbDeviceAuthorization => 'Android 端末での認証';
+
+  @override
+  String get adbReadControls => 'Android のコントロールを読み取る';
+
+  @override
+  String get adbControlSnapshot => '端末でのみ読み取った情報です。名前や位置は変わることがあります。';
 }

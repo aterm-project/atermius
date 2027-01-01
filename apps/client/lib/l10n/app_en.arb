@@ -8310,7 +8310,7 @@
       }
     }
   },
-  "searchHostsOrTypeAnSsh": "Search hosts, or type an ssh / rdp / vnc / console command",
+  "searchHostsOrTypeAnSsh": "Search hosts, or type an ssh / rdp / vnc / adb / console command",
   "@searchHostsOrTypeAnSsh": {},
   "clearSearch": "Clear search",
   "@clearSearch": {},
@@ -8336,7 +8336,7 @@
   "@searchAndQuickConnect": {},
   "favorites": "Favorites",
   "@favorites": {},
-  "noMatchingHostsTypeAnSsh": "No matching hosts. Type an ssh / rdp / vnc command to connect to a new address.",
+  "noMatchingHostsTypeAnSsh": "No matching hosts. Type an ssh / rdp / vnc / adb command to connect to a new address.",
   "@noMatchingHostsTypeAnSsh": {},
   "operatingSystemNotIdentifiedYet": "Operating system not identified yet",
   "@operatingSystemNotIdentifiedYet": {},
@@ -17459,5 +17459,18 @@
   "adminPasswordConsequences": "Confirm the user still has a device with their Vault keys. Without it they may lose access to encrypted data. This signs them out everywhere and preserves two-step verification. They must change this password before adding a new device.",
   "adminPasswordSaved": "Password reset. All previous sessions have ended.",
   "passwordSetByAdmin": "An administrator reset the password",
-  "adminPasswordDeviceRequired": "Use the latest client on a device or browser where you opened your Vaults before. Change the administrator-set password there before adding a new device."
+  "adminPasswordDeviceRequired": "Use the latest client on a device or browser where you opened your Vaults before. Change the administrator-set password there before adding a new device.",
+  "adbHostInvalid": "ADB uses device authorization. Leave out the user name, password, keys and port forwards.",
+  "adbAuthorizationHint": "Use the Android ADB TCP port, usually 5555. Approve this client on the device the first time. The Android connection is unencrypted. Use a trusted network or a protected tunnel.",
+  "adbApprove": "Check the fingerprint and allow debugging on the Android device.",
+  "adbTlsPort": "This port uses TLS wireless debugging. Choose the ADB TCP port on a trusted network.",
+  "adbConnectionFailed": "Could not start Android mirroring. Check the ADB TCP endpoint, device authorization and Android version (8 or later).",
+  "adbIdentityFailed": "Could not access the ADB identity in secure storage. Unlock this device and try again.",
+  "adbInputFailed": "Android could not accept this input. Check the screen before continuing.",
+  "adbBack": "Android back",
+  "adbHome": "Android home",
+  "adbRecents": "Recent apps",
+  "adbDeviceAuthorization": "Android device authorization",
+  "adbReadControls": "Read Android controls",
+  "adbControlSnapshot": "Local snapshot only. Names and positions may change."
 }

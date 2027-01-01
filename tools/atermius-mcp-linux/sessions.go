@@ -22,16 +22,17 @@ type activeSession struct {
 	started time.Time
 }
 type sessionPool struct {
-	mu         sync.Mutex
-	items      map[string]*activeSession
-	remote     map[string]*remoteSession
-	runs       map[string]*commandRun
-	connecting map[string]*pendingLogin
-	opening    int
-	closed     bool
-	ctx        context.Context
-	cancel     context.CancelFunc
-	wg         sync.WaitGroup
+	localADBSerial string // immutable operator setting, never an MCP argument
+	mu             sync.Mutex
+	items          map[string]*activeSession
+	remote         map[string]*remoteSession
+	runs           map[string]*commandRun
+	connecting     map[string]*pendingLogin
+	opening        int
+	closed         bool
+	ctx            context.Context
+	cancel         context.CancelFunc
+	wg             sync.WaitGroup
 	// report publishes the open sessions for Session Sync (nil: off).
 	report   func([]syncedSession)
 	reportMu sync.Mutex

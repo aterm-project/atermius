@@ -9989,7 +9989,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get searchHostsOrTypeAnSsh => '搜索主机，或输入 ssh / rdp / vnc / console 命令';
+  String get searchHostsOrTypeAnSsh =>
+      '搜索主机，或输入 ssh / rdp / vnc / adb / console 命令';
 
   @override
   String get clearSearch => '清空搜索';
@@ -10021,7 +10022,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get favorites => '收藏';
 
   @override
-  String get noMatchingHostsTypeAnSsh => '没有匹配的主机，可输入 ssh / rdp / vnc 命令连接新地址。';
+  String get noMatchingHostsTypeAnSsh =>
+      '没有匹配的主机，可输入 ssh / rdp / vnc / adb 命令连接新地址。';
 
   @override
   String get operatingSystemNotIdentifiedYet => '尚未识别操作系统';
@@ -20066,4 +20068,45 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get adminPasswordDeviceRequired =>
       '请在之前能打开保管库的设备或浏览器上使用最新版客户端登录。将管理员设置的密码改为自己的密码后，即可添加新设备。';
+
+  @override
+  String get adbHostInvalid => 'ADB 使用设备授权，不填写用户名、密码、密钥或端口转发。';
+
+  @override
+  String get adbAuthorizationHint =>
+      '填写 Android 的 ADB TCP 端口，通常为 5555。首次连接需要在设备上授权。连接到 Android 的这一段没有加密，请使用可信网络或加密隧道。';
+
+  @override
+  String get adbApprove => '请核对指纹并在 Android 设备上允许调试。';
+
+  @override
+  String get adbTlsPort => '该端口使用 TLS 无线调试。请在可信网络上选择 ADB TCP 端口。';
+
+  @override
+  String get adbConnectionFailed =>
+      '无法启动 Android 投屏。请检查 ADB TCP 地址和端口、设备授权以及 Android 版本（需 8 或更高版本）。';
+
+  @override
+  String get adbIdentityFailed => '无法从安全存储读取或保存 ADB 身份。请先解锁本机。';
+
+  @override
+  String get adbInputFailed => 'Android 未能接受这次输入，请先检查当前画面。';
+
+  @override
+  String get adbBack => 'Android 返回';
+
+  @override
+  String get adbHome => 'Android 主屏幕';
+
+  @override
+  String get adbRecents => '最近使用的应用';
+
+  @override
+  String get adbDeviceAuthorization => 'Android 设备授权';
+
+  @override
+  String get adbReadControls => '读取 Android 控件';
+
+  @override
+  String get adbControlSnapshot => '只读快照，控件名称和位置可能变化。';
 }

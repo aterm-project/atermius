@@ -15,6 +15,7 @@ fi
 bundle="$stage/$name"
 mkdir -p "$bundle/licenses"
 cp README.md atermius-remote-access.service "$bundle/"
+cp ../../apps/client/assets/adb/NOTICE "$bundle/licenses/scrcpy-NOTICE"
 mkdir -p "$bundle/skydive"
 cp ../skydive/{README.md,planner.py,setup.py,test_planner.py,windows-controls.ps1,atermius-skydive.service} "$bundle/skydive/"
 cp "$(go env GOROOT)/LICENSE" "$bundle/licenses/Go-LICENSE"

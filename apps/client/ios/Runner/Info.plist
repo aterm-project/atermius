@@ -44,7 +44,7 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>Atermius uses Face ID to authenticate and unlock your encrypted local vault, SSH private keys, and saved host credentials.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Atermius connects to SSH, SFTP, Telnet, RDP, VNC, and MCP hosts on your local network.</string>
+	<string>Atermius connects to SSH, SFTP, Telnet, RDP, VNC, ADB, and MCP hosts on your local network.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Atermius accesses your location while using the app only if you choose to include location metadata when capturing host attachment photos.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

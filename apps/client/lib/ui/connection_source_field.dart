@@ -258,7 +258,9 @@ List<ConnectionSourceEntry> connectionSourceEntries({
               current?.deviceId == id,
           helper:
               warning ??
-              (options.web && !protocol.isTerminal
+              (options.web &&
+                      !protocol.isTerminal &&
+                      protocol != HostProtocol.adb
                   ? l10n.connectionSourceHelperDesktopBridge(view.name)
                   : l10n.connectionSourceHelperDevice(view.name)),
           warning: warning != null,

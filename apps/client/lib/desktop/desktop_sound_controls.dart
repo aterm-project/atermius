@@ -12,6 +12,7 @@ import 'desktop_session.dart';
 /// connection knows whether it can play.
 bool desktopSoundShown(DesktopSession session) =>
     session.protocol != HostProtocol.vnc &&
+    session.protocol != HostProtocol.adb &&
     session.audio.state != DesktopSoundState.unknown;
 
 /// One short line saying why there is no sound; null while it plays.

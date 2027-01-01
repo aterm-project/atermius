@@ -70,6 +70,7 @@ void main() {
           .icon!;
       expect(shown('rdp'), AtermiusIcons.remoteDesktop);
       expect(shown('vnc'), Icons.desktop_windows_outlined);
+      expect(shown('adb'), Icons.android_rounded);
       for (final protocol in ['ssh', 'telnet']) {
         expect(
           find.descendant(

@@ -19,11 +19,11 @@ Android 使用带“停止 MCP”按钮的前台通知；切换到其他应用�
 | `host_password_export` | 请本机用户把一台主机保存的密码导出为他选的文件，`protocol` 指定导出哪个协议的登录（默认为默认协议）；默认关闭，见下文「密码导出」。结果只有 `saved`（是否已保存） | 是 |
 | `groups_list` | 分组（只列含可见主机的分组，`host_count` 只计可见主机） | 否 |
 | `sessions_list` | 分页列出会话，可按 `host_id` 筛选；返回会话用的协议 `protocol`、是否为当前标签、终端行列数、是否处于全屏程序；`state` 为 `waiting` 时带 `prompt`（连接在等待回答），`dialog_open` 表示该窗格上开着对话框，`error` 是上次连接失败的原因 | 否 |
-| `host_connect` / `console_open` | 连接已保存的主机 / 打开 Console；`host_connect` 可带 `protocol`（`ssh`、`rdp`、`vnc`、`telnet`，默认为主机的默认协议）选择打开主机的哪个协议，主机没有这个协议时返回 `protocol_unavailable` 并列出它有的协议；最多等 `wait_seconds`（默认 10，最大 60）秒就返回新会话当时的状态，标签在应用里继续连接。`host_connect` 可带 `host_key`（见「会话提示」），连接途中遇到新的 SSH 主机密钥时默认直接信任，并在结果的 `host_key_notice` 中说明 | 是 |
+| `host_connect` / `console_open` | 连接已保存的主机 / 打开 Console；`host_connect` 可带 `protocol`（`ssh`、`rdp`、`vnc`、`telnet`、`adb`，默认为主机的默认协议）选择打开主机的哪个协议，主机没有这个协议时返回 `protocol_unavailable` 并列出它有的协议；最多等 `wait_seconds`（默认 10，最大 60）秒就返回新会话当时的状态，标签在应用里继续连接。`host_connect` 可带 `host_key`（见「会话提示」），连接途中遇到新的 SSH 主机密钥时默认直接信任，并在结果的 `host_key_notice` 中说明 | 是 |
 | `session_wait` | 等到会话不再处于连接中（已连接、失败、在等待回答或弹出了对话框），最多 `wait_seconds` 秒；用它代替轮询 `sessions_list` | 否 |
 | `session_answer_prompt` | 回答会话正在等待的提示（SSH 主机密钥、RDP 证书）：`prompt_id` + `approve`；标为 `dangerous` 的提示须另带 `confirm_dangerous` | 是 |
 | `session_focus` / `session_close` | 切换 / 关闭标签 | 是 |
-| `desktop_frame` | 查看已连接的 RDP / VNC 远程画面，取得图片、尺寸、版本和一次性 `frame_id` | 是 |
+| `desktop_frame` | 查看已连接的 RDP / VNC / ADB 远程画面，取得图片、尺寸、版本和一次性 `frame_id` | 是 |
 | `desktop_task` | 通过已配对的 Open Skydive 规划器执行目标，或返回当前画面给调用方决策。可选 `observe_only` | 是 |
 | `desktop_stop` | 停止当前会话的自主任务，保留远程桌面 | 是 |
 | `desktop_act` | 按截图坐标执行点击、滚动、拖动、按键、输入或等待，返回下一张图 | 是 |
@@ -60,6 +60,8 @@ Android 使用带“停止 MCP”按钮的前台通知；切换到其他应用�
 
 ## 远程桌面操作
 
+[Android ADB 会话](ADB.md) 优先用 `desktop_task` 的 `controls` 目标读取原生控件树，设置 `observe_only: true`。返回 `engine=android-ui` 时不附图片，不调用外部模型。需要看布局时改用 `inspect`。配对的规划器会优先用控件标签定位，并用 OCR 补充画布文字。
+
 ### 在 MCP 里查帮助
 
 - **应用内 MCP** 可调用 `docs_read {"topic":"skydive"}`，也可用 `resources/read` 读取 `atermius://docs/skydive`。查询具体参数用 `docs_read {"tool":"desktop_task"}`。
@@ -71,7 +73,7 @@ Android 使用带“停止 MCP”按钮的前台通知；切换到其他应用�
 
 工作区 MCP、进程内原生网关和 Linux 独立 MCP 的账户模式都支持以下流程。参考 [Skydive](https://openai.com/index/meet-skydive/) 的交互方式和社区 [OpenSkydive](https://github.com/Mars-CRM-Agent/OpenSkydive) 的批量操作接口。普通操作由调用方的模型看图和决定下一步。多步目标也可以交给配对的 [Open Skydive](../tools/skydive/README.md) 引擎。通过 `desktop_task` 传入 `session_id` 和 `goal`，默认最多 8 个动作和 45 秒。`desktop_stop` 可随时停止，已发送的输入无法撤销。未配对时返回 `engine=caller`、`state=needs_action` 和当前画面。不录制本机桌面，不采集语音，也不调用 ChatGPT 的私有接口。
 
-1. 用 `host_connect` 打开已保存的 RDP 或 VNC 主机，确认会话已连接。应用端使用 `sessions[0].id`，Linux 独立服务使用 `session_id`。也可从 `sessions_list` 选择已有会话。
+1. 用 `host_connect` 打开已保存的 RDP、VNC 或 ADB 主机，确认会话已连接。应用端使用 `sessions[0].id`，Linux 独立服务使用 `session_id`。也可从 `sessions_list` 选择已有会话。
 2. 调用 `desktop_frame`，参数为 `{"session_id":"…","max_width":1280,"format":"png"}`。从 MCP 的 image 内容看图，按图片左上角为 (0, 0) 读坐标。默认最大宽度 1440，输出图像最大 6 MiB。应用端返回 PNG，独立 Linux 服务还支持 JPEG，默认 JPEG。
 3. 确认目标和操作后，用最新的 `frame_id` 调用 `desktop_act`。下例假设刚才的截图在 (320, 185) 处有一个空的测试输入框。
 
@@ -105,13 +107,13 @@ Android 使用带“停止 MCP”按钮的前台通知；切换到其他应用�
 
 ## 一台机器多个协议
 
-一台保存的主机就是一台机器（同一个地址，端口不区分机器），可以同时提供 SSH、RDP、VNC 和 Telnet，每个协议有自己的端口和登录信息，设计见 [多协议主机](MULTI-PROTOCOL-HOSTS.md)。MCP 里：
+一台保存的主机就是一台机器（同一个地址，端口不区分机器），可以同时提供 SSH、RDP、VNC、Telnet 和 ADB，每个协议有自己的端口和登录信息，设计见 [多协议主机](MULTI-PROTOCOL-HOSTS.md)。MCP 里：
 
 - `hosts_list`、`host_get` 的每台主机带 `protocols`（默认协议在前，每项有 `protocol`、`port`、`username`）和 `default_protocol`。顶层的 `protocol`、`port`、`username` 仍是默认协议的，旧客户端照常能用。从不返回任何协议的密码或私钥。
 - `hosts_list {protocol}` 匹配提供这个协议的主机（不只看默认协议）；`query` 也匹配每个协议的用户名。
 - `host_connect {host_id, protocol}` 打开指定的协议，不带 `protocol` 时打开默认协议；主机没有这个协议时返回 `protocol_unavailable`，消息和 `protocols` 里列出它有的协议。同一台主机可以同时开着几个不同协议的标签，会话的 `protocol` 说明各用哪个。
-- `ssh_run` 总用主机的 SSH 协议（它自己的端口和登录），默认协议是 RDP 或 VNC 也一样；只复用这台主机的 SSH 会话，不会把 RDP、VNC 标签当成连接。`host` 写成 `用户@地址` 或 `地址:端口` 时先按 SSH 协议的用户名和端口匹配。主机不提供 SSH 时返回 `ssh_required`。
-- `ssh_exec`、`sftp_*`、`ssh_*` 诊断这些按 `session_id` 工作的工具需要 SSH 会话；对同一台主机的 RDP、VNC 标签调用时返回 `ssh_required`，主机也提供 SSH 时消息里写明改用 `ssh_run` 或 `host_connect {host_id, protocol: "ssh"}`。
+- `ssh_run` 总用主机的 SSH 协议（它自己的端口和登录），默认协议是 RDP 或 VNC 也一样；只复用这台主机的 SSH 会话，不会把 RDP、VNC、ADB 标签当成连接。`host` 写成 `用户@地址` 或 `地址:端口` 时先按 SSH 协议的用户名和端口匹配。主机不提供 SSH 时返回 `ssh_required`。
+- `ssh_exec`、`sftp_*`、`ssh_*` 诊断这些按 `session_id` 工作的工具需要 SSH 会话；对同一台主机的 RDP、VNC、ADB 标签调用时返回 `ssh_required`，主机也提供 SSH 时消息里写明改用 `ssh_run` 或 `host_connect {host_id, protocol: "ssh"}`。
 - 一种协议的登录信息只用于这种协议，不会发给另一种协议的服务。
 - 机器访问权限按主机设置：一项设置覆盖它的所有协议。设置页的「机器访问权限」里一台多协议主机只占一行，显示它的协议（如 `SSH / RDP / VNC · 10.0.0.5`）。
 
@@ -207,7 +209,7 @@ AI 的操作在终端里和用户自己操作时一样，不再插入 `[MCP]` �
 - `terminal_run`、`terminal_write` 输入的内容就是敲在提示符后面的命令，由远端 shell 回显；回显出来的这段文字显示成彩虹渐变色，用来区分是 AI 输入的：每个字符按它在输入内容里的位置取色，从红橙色开始，每 24 个字符转完一圈色环，shell 重画这一行时颜色不变。只给真正回显出来的字符上色：密码这类不回显的输入不会有任何变化，全屏程序（vim、htop 等）里也不上色。颜色跟随终端主题：色表是按深色终端定的，单元格带「自适应」标记，绘制时按所在背景把亮度调到对比度不低于 4.5:1、色相不变，所以浅色主题下是一条更深的彩虹，切换主题后已有的内容也跟着变；深色主题下画面与色表完全一致。
 - `ssh_run`、`ssh_exec` 在独立通道执行，命令结束后按 shell 本来会显示的样子写进该会话的终端：提示符后面是命令（同样的彩虹渐变色），下面是输出，最后再画一次提示符，光标回到 shell 认为它所在的位置。这是本地显示，不会发送到远端；输出最多显示 200 行或 16 KiB（客户端拿到的不受这个限制），其中的控制字符显示为 `\e`、`\x07` 这类转义，不能借此操纵终端。全屏程序运行期间不在其画面上写字，等它退出后补写。
 - 读取、搜索、等待、切换标签、按键和 SFTP 操作不往终端里写任何东西；每一次调用都在顶栏的 AI 活动面板里。
-- RDP、VNC 没有终端，仍在远程桌面画面上弹出一条提示。
+- RDP、VNC、ADB 没有终端，仍在远程桌面画面上弹出一条提示。
 
 ## 像 `ssh 主机 命令` 一样执行命令
 

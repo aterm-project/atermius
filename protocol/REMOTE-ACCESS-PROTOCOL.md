@@ -469,7 +469,7 @@ Clients ignore unknown server frame types.
 
 | Field | Values |
 |---|---|
-| `protocol` | `"ssh"`, `"telnet"`, `"rdp"`, `"vnc"`, `"console"` or `"serial"` |
+| `protocol` | `"ssh"`, `"telnet"`, `"rdp"`, `"vnc"`, `"adb"`, `"console"` or `"serial"` |
 | `kind` | `"host"`, `"quick"` or `"console"` |
 | `state` | `"connecting"`, `"connected"`, `"reconnecting"` or `"disconnected"` |
 | `via` | `"local"`, `"server"` or `"device"` |

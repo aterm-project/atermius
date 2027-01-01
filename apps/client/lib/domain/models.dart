@@ -37,7 +37,12 @@ enum HostProtocol {
 
   /// Plaintext Telnet terminal (RFC 854). Login is always interactive; saved
   /// credentials, Jump Hosts and forwarding never apply.
-  telnet(23, 'Telnet');
+  telnet(23, 'Telnet'),
+
+  /// Authenticated by a device-local ADB identity, never a Host password.
+  adb(5555, 'ADB');
+
+  bool get acceptsLogin => this != telnet && this != adb;
 
   /// True for protocols rendered in a text terminal (SSH and Telnet).
   bool get isTerminal => this == ssh || this == telnet;
@@ -461,6 +466,8 @@ class HostEndpoint {
                ? 5900
                : protocol == HostProtocol.telnet
                ? 23
+               : protocol == HostProtocol.adb
+               ? 5555
                : 22);
 
   final HostProtocol protocol;
@@ -653,6 +660,8 @@ class HostRecord {
                ? 5900
                : protocol == HostProtocol.telnet
                ? 23
+               : protocol == HostProtocol.adb
+               ? 5555
                : 22),
        _defaultProtocol = defaultProtocol;
 
@@ -990,6 +999,14 @@ return currentL10n.rdpCertificateFingerprintMustContain64;
       {
 return currentL10n.usernameIsRequired;
 }
+    if (protocol == HostProtocol.adb &&
+        (username.isNotEmpty ||
+            login != null ||
+            credentialId != null ||
+            authKind != AuthKind.password ||
+            portForwardProfiles.isNotEmpty)) {
+      return currentL10n.adbHostInvalid;
+    }
     if (protocol == HostProtocol.telnet &&
         (jumpHostId != null ||
             portForwardProfiles.isNotEmpty ||

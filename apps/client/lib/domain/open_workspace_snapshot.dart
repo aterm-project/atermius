@@ -53,7 +53,7 @@ class OpenWorkspaceSnapshot {
   static const layoutId = 'open-workspace';
 
   /// Tab kinds a snapshot may hold: sessions of a saved Host.
-  static const tabKinds = {'ssh', 'telnet', 'rdp', 'vnc'};
+  static const tabKinds = {'ssh', 'telnet', 'rdp', 'vnc', 'adb'};
 
   static const _version = 1;
   static const _maxBytes = 30000;

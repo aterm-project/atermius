@@ -89,6 +89,43 @@ void main() {
     portForwardProfiles: [forward],
   );
 
+  testWidgets('ADB keeps the original SSH login out of its endpoint', (
+    tester,
+  ) async {
+    final saved = await edit(
+      tester,
+      existing: sshHost,
+      interact: () async {
+        await tapKey(tester, 'host_editor_add_protocol');
+        await tapKey(tester, 'host_editor_add_protocol_adb');
+        expect(find.byKey(const ValueKey('adb_authorization_hint')), findsOne);
+        expect(
+          find.byKey(const ValueKey('host_editor_username')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey('host_editor_password')),
+          findsNothing,
+        );
+        expect(
+          tester
+              .widget<TextField>(find.byKey(const ValueKey('host_editor_port')))
+              .controller!
+              .text,
+          '5555',
+        );
+        await enter(tester, 'host_editor_port', '5557');
+      },
+    );
+    final host = HostRecord.fromJson(saved!.toJson());
+    expect(host.validate(), isNull);
+    expect(host.endpointFor(HostProtocol.ssh), sshHost.activeEndpoint);
+    expect(
+      host.endpointFor(HostProtocol.adb),
+      const HostEndpoint(protocol: HostProtocol.adb, port: 5557),
+    );
+  });
+
   testWidgets('adding RDP to an SSH host keeps every SSH field', (
     tester,
   ) async {
@@ -274,6 +311,9 @@ void main() {
                         )
                         .withEndpoint(
                           const HostEndpoint(protocol: HostProtocol.telnet),
+                        )
+                        .withEndpoint(
+                          const HostEndpoint(protocol: HostProtocol.adb),
                         ),
                     groups: const [],
                     hosts: const [],

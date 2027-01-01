@@ -44,7 +44,7 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Atermius connects to SSH, SFTP, RDP, VNC, and MCP hosts on your local network.</string>
+	<string>Atermius connects to SSH, SFTP, RDP, VNC, ADB, and MCP hosts on your local network.</string>
 	<key>NSMainNibFile</key>
 	<string>MainMenu</string>
 	<key>NSPrincipalClass</key>

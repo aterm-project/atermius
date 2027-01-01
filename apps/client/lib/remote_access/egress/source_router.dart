@@ -123,7 +123,7 @@ abstract final class SourceRouter {
     Iterable<String> capabilities, {
     required bool allowCloudSsh,
   }) {
-    if (!protocol.isTerminal) {
+    if (!protocol.isTerminal && protocol != HostProtocol.adb) {
       return capabilities.contains(
             RemoteAccessProtocol.serverDesktopGatewayCapability,
           )
@@ -168,7 +168,8 @@ abstract final class SourceRouter {
     }
     final capabilities = context.serverCapabilities;
     final ssh = host.protocol == HostProtocol.ssh;
-    final desktop = !host.protocol.isTerminal;
+    final desktop =
+        !host.protocol.isTerminal && host.protocol != HostProtocol.adb;
     switch (source?.kind) {
       case null || HostConnectionSourceKind.local:
         return RemoteSourcePlan(
@@ -230,6 +231,11 @@ abstract final class SourceRouter {
           return failed(RemoteErrorCode.featureUnavailable);
         }
         var bridge = false;
+        if (context.web &&
+            host.protocol == HostProtocol.adb &&
+            host.jumpHostId != null) {
+          return failed(RemoteSourceError.desktopJumpInBrowser);
+        }
         if (desktop && context.web) {
           if (host.jumpHostId != null) {
             return failed(RemoteSourceError.desktopJumpInBrowser);

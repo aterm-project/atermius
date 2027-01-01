@@ -27,7 +27,7 @@ func (s *vaultState) setHostProtocol(ctx context.Context, in fields) (map[string
 		return nil, err
 	}
 	if !knownHostProtocol(protocol) {
-		return nil, errors.New("protocol must be ssh, rdp, vnc or telnet")
+		return nil, errors.New("protocol must be ssh, rdp, vnc, telnet or adb")
 	}
 	makeDefault, _, err := in.boolean("make_default")
 	if err != nil {
@@ -77,14 +77,14 @@ func (s *vaultState) setHostProtocol(ctx context.Context, in fields) (map[string
 }
 
 // removeHostProtocol removes one protocol from a saved Host. Removing the
-// default promotes the first remaining one in ssh, rdp, vnc, telnet order.
+// default promotes the first remaining one in ssh, rdp, vnc, telnet, adb order.
 func (s *vaultState) removeHostProtocol(ctx context.Context, in fields) (map[string]any, error) {
 	protocol, _, err := in.text("protocol")
 	if err != nil {
 		return nil, err
 	}
 	if !knownHostProtocol(protocol) {
-		return nil, errors.New("protocol must be ssh, rdp, vnc or telnet")
+		return nil, errors.New("protocol must be ssh, rdp, vnc, telnet or adb")
 	}
 	return s.update(ctx, in, kindHost, "host", func(host *vaultRecord, record map[string]any) error {
 		if err := hostWithout(record, protocol); err != nil {

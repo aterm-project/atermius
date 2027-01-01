@@ -11352,7 +11352,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get searchHostsOrTypeAnSsh =>
-      'Поиск хостов или команда ssh / rdp / vnc / console';
+      'Поиск хостов или команда ssh / rdp / vnc / adb / console';
 
   @override
   String get clearSearch => 'Очистить поиск';
@@ -11393,7 +11393,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get noMatchingHostsTypeAnSsh =>
-      'Подходящих хостов нет. Введите команду ssh / rdp / vnc, чтобы подключиться к новому адресу.';
+      'Подходящих хостов нет. Введите команду ssh / rdp / vnc / adb, чтобы подключиться к новому адресу.';
 
   @override
   String get operatingSystemNotIdentifiedYet =>
@@ -22333,4 +22333,51 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get adminPasswordDeviceRequired =>
       'Войдите через последнюю версию клиента на устройстве или в браузере, где вы открывали хранилища. Чтобы добавить новое устройство, измените заданный администратором пароль.';
+
+  @override
+  String get adbHostInvalid =>
+      'ADB использует разрешение на устройстве. Не указывайте имя пользователя, пароль, ключи и перенаправление портов.';
+
+  @override
+  String get adbAuthorizationHint =>
+      'Укажите TCP-порт ADB устройства Android, обычно 5555. При первом подключении подтвердите доступ на устройстве. Соединение с Android не зашифровано. Используйте доверенную сеть или защищённый туннель.';
+
+  @override
+  String get adbApprove =>
+      'Сверьте отпечаток и разрешите отладку на устройстве Android.';
+
+  @override
+  String get adbTlsPort =>
+      'Этот порт предназначен для беспроводной отладки с TLS. Выберите TCP-порт ADB в доверенной сети.';
+
+  @override
+  String get adbConnectionFailed =>
+      'Не удалось запустить трансляцию экрана Android. Проверьте адрес и порт ADB, разрешение на устройстве и версию Android (8 или новее).';
+
+  @override
+  String get adbIdentityFailed =>
+      'Не удалось получить ключ ADB в защищённом хранилище. Разблокируйте устройство.';
+
+  @override
+  String get adbInputFailed =>
+      'Android не принял ввод. Проверьте экран, прежде чем продолжить.';
+
+  @override
+  String get adbBack => 'Назад в Android';
+
+  @override
+  String get adbHome => 'Главный экран Android';
+
+  @override
+  String get adbRecents => 'Недавние приложения';
+
+  @override
+  String get adbDeviceAuthorization => 'Разрешение на устройстве Android';
+
+  @override
+  String get adbReadControls => 'Прочитать элементы Android';
+
+  @override
+  String get adbControlSnapshot =>
+      'Локальный снимок. Названия и координаты могут измениться.';
 }

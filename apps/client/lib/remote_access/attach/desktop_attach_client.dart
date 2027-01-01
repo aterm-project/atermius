@@ -103,7 +103,7 @@ class RemoteMirroredDesktop extends DesktopSession {
   final RemoteChannel channel;
   final DesktopFrameAssembler _assembler;
 
-  /// `rdp` or `vnc`, from ACCEPT.
+  /// `rdp`, `vnc` or `adb`, from ACCEPT.
   final String? protocolName;
   final Duration answerTimeout;
 

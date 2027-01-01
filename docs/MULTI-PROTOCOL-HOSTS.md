@@ -1,7 +1,7 @@
 # Multi-protocol hosts
 
 One saved Host is one machine. A machine often offers several protocols at the
-same address, for example SSH on 22, RDP on 3389 and VNC on 5900. Since
+same address, for example SSH on 22, RDP on 3389, VNC on 5900 and ADB on 5555. Since
 2026-12-17 such a machine is one Host with several **endpoints** instead of
 one Host per protocol. Ports do not identify a machine: two Hosts are the
 same machine when their addresses are equal after `hostAddressIdentity`
@@ -16,12 +16,18 @@ same machine when their addresses are equal after `hostAddressIdentity`
 A Host has at most one endpoint per protocol. Two different SSH logins to one
 machine stay two Hosts.
 
+ADB endpoints use port 5555 by default and have an empty username. The
+legacy `auth_kind` field stays `password` for schema compatibility. ADB
+rejects any login, credential ID or SSH forwarding rule. The device
+authorizes a local client identity. Upgrade older clients before editing a
+host with an ADB endpoint because they reject unknown protocol names.
+
 ## Stored record (Vault JSON, encrypted like every record)
 
 The top-level connection fields are exactly the old single-protocol fields
 and describe the **default** endpoint, so older clients still read the Host
 as the default protocol. The other protocols are listed in `endpoints`,
-sorted in protocol order (`ssh`, `rdp`, `vnc`, `telnet`), never repeating the
+sorted in protocol order (`ssh`, `rdp`, `vnc`, `telnet`, `adb`), never repeating the
 top-level protocol:
 
 ```json

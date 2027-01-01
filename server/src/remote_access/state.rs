@@ -16,7 +16,7 @@ const MAX_LABEL_CT_CHARS: usize = 400;
 /// nonce (24) + tag (16): anything shorter cannot be a sealed label.
 const MIN_LABEL_CT_BYTES: usize = 40;
 
-const PROTOCOLS: &[&str] = &["ssh", "telnet", "rdp", "vnc", "console", "serial"];
+const PROTOCOLS: &[&str] = &["ssh", "telnet", "rdp", "vnc", "console", "serial", "adb"];
 const KINDS: &[&str] = &["host", "quick", "console"];
 const STATES: &[&str] = &["connecting", "connected", "reconnecting", "disconnected"];
 const VIAS: &[&str] = &["local", "server", "device"];
@@ -194,6 +194,18 @@ pub(crate) mod tests {
             "label_ct": "A".repeat(64)
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn adb_session_reports_keep_the_protocol_and_route() {
+        let mut android = entry(2);
+        android.protocol = "adb".into();
+        android.via = "device".into();
+        assert!(android.is_valid());
+        let served = android.served("AAAAAAAAAAAAAAAAAAAAAA");
+        assert_eq!(served["protocol"], "adb");
+        assert_eq!(served["via"], "device");
+        assert!(served.get("address").is_none());
     }
 
     #[test]

@@ -59,7 +59,7 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
         _protocol == HostProtocol.ssh &&
         (widget.keychain.isNotEmpty || _initialSource != _sourceOwn);
     final showInlineAuth =
-        _protocol != HostProtocol.telnet &&
+        _protocol.acceptsLogin &&
         !(_protocol == HostProtocol.ssh && _source != _sourceOwn);
 
     final authFooter = _signInHint(l10n);
@@ -183,6 +183,18 @@ extension _HostEditorPanelIos on _HostEditorPanelState {
           header: l10n.authentication,
           footer: authFooter,
           children: [
+            if (_protocol == HostProtocol.adb)
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: IosMetrics.rowPaddingH,
+                  vertical: 10,
+                ),
+                child: Text(
+                  l10n.adbAuthorizationHint,
+                  key: const ValueKey('adb_authorization_hint'),
+                  style: IosType.footnote.copyWith(color: c.secondaryLabel),
+                ),
+              ),
             if (_protocol == HostProtocol.telnet)
               const Padding(
                 padding: EdgeInsets.symmetric(

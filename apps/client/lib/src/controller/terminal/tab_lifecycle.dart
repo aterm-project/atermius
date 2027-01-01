@@ -118,7 +118,7 @@ mixin TabLifecycle on WorkspaceContext
             id: _uuid.v4(),
             name: desktop.title,
             address: 'localhost',
-            protocol: HostProtocol.rdp,
+            protocol: desktop.hostProtocol ?? HostProtocol.rdp,
           ),
     );
     releaseTerminalRecovery(tab);

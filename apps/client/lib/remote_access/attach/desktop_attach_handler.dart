@@ -34,7 +34,7 @@ abstract interface class RemoteAttachableDesktop {
   /// The tab id; it is the `session_id` of the state entry.
   String get sessionId;
 
-  /// [RemoteSessionProtocol.rdp] or [RemoteSessionProtocol.vnc].
+  /// [RemoteSessionProtocol.rdp], [RemoteSessionProtocol.vnc] or [RemoteSessionProtocol.adb].
   RemoteSessionProtocol get protocol;
   DesktopSession get session;
 

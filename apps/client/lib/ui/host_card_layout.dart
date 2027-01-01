@@ -20,6 +20,7 @@ extension HostCardColors on AppPalette {
           HostProtocol.rdp => tools,
           HostProtocol.vnc => activity,
           HostProtocol.telnet => complement,
+          HostProtocol.adb => teal,
         };
 
   Color _indexedTone(int index) => switch (index % 4) {

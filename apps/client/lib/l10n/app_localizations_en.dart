@@ -11341,7 +11341,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get searchHostsOrTypeAnSsh =>
-      'Search hosts, or type an ssh / rdp / vnc / console command';
+      'Search hosts, or type an ssh / rdp / vnc / adb / console command';
 
   @override
   String get clearSearch => 'Clear search';
@@ -11380,7 +11380,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noMatchingHostsTypeAnSsh =>
-      'No matching hosts. Type an ssh / rdp / vnc command to connect to a new address.';
+      'No matching hosts. Type an ssh / rdp / vnc / adb command to connect to a new address.';
 
   @override
   String get operatingSystemNotIdentifiedYet =>
@@ -22237,4 +22237,51 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get adminPasswordDeviceRequired =>
       'Use the latest client on a device or browser where you opened your Vaults before. Change the administrator-set password there before adding a new device.';
+
+  @override
+  String get adbHostInvalid =>
+      'ADB uses device authorization. Leave out the user name, password, keys and port forwards.';
+
+  @override
+  String get adbAuthorizationHint =>
+      'Use the Android ADB TCP port, usually 5555. Approve this client on the device the first time. The Android connection is unencrypted. Use a trusted network or a protected tunnel.';
+
+  @override
+  String get adbApprove =>
+      'Check the fingerprint and allow debugging on the Android device.';
+
+  @override
+  String get adbTlsPort =>
+      'This port uses TLS wireless debugging. Choose the ADB TCP port on a trusted network.';
+
+  @override
+  String get adbConnectionFailed =>
+      'Could not start Android mirroring. Check the ADB TCP endpoint, device authorization and Android version (8 or later).';
+
+  @override
+  String get adbIdentityFailed =>
+      'Could not access the ADB identity in secure storage. Unlock this device and try again.';
+
+  @override
+  String get adbInputFailed =>
+      'Android could not accept this input. Check the screen before continuing.';
+
+  @override
+  String get adbBack => 'Android back';
+
+  @override
+  String get adbHome => 'Android home';
+
+  @override
+  String get adbRecents => 'Recent apps';
+
+  @override
+  String get adbDeviceAuthorization => 'Android device authorization';
+
+  @override
+  String get adbReadControls => 'Read Android controls';
+
+  @override
+  String get adbControlSnapshot =>
+      'Local snapshot only. Names and positions may change.';
 }

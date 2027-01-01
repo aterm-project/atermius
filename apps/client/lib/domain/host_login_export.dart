@@ -72,7 +72,7 @@ Future<HostLoginExport> exportHostLogin({
   // Telnet always signs in interactively: a saved credential (a Group default,
   // say) is never what its session used.
   Future<CredentialRecord?> signInOf(HostRecord view) async =>
-      view.protocol == HostProtocol.telnet ? null : await credentialOf(view);
+      view.protocol.acceptsLogin ? await credentialOf(view) : null;
   final login = _loginFields(host, await signInOf(host));
 
   // Every other protocol of the same machine, each with its own sign-in.

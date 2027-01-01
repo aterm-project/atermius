@@ -15,12 +15,12 @@ import (
 // port_forward_profiles) are its default endpoint, exactly as older clients
 // read a single-protocol Host. The other protocols it offers at the same
 // address are listed in "endpoints", one entry per protocol, never the
-// top-level protocol, sorted ssh, rdp, vnc, telnet. These helpers mirror the
+// top-level protocol, sorted ssh, rdp, vnc, telnet, adb. These helpers mirror the
 // app's HostRecord (forProtocol, withEndpoint, withoutProtocol,
 // withDefaultProtocol) on the decoded record maps.
 
 // hostProtocolOrder is the order endpoints are stored and promoted in.
-var hostProtocolOrder = []string{"ssh", "rdp", "vnc", "telnet"}
+var hostProtocolOrder = []string{"ssh", "rdp", "vnc", "telnet", "adb"}
 
 func protocolRank(protocol string) int {
 	for index, known := range hostProtocolOrder {
@@ -37,7 +37,7 @@ func knownHostProtocol(protocol string) bool {
 
 func protocolLabel(protocol string) string {
 	switch protocol {
-	case "ssh", "rdp", "vnc":
+	case "ssh", "rdp", "vnc", "adb":
 		return strings.ToUpper(protocol)
 	case "telnet":
 		return "Telnet"
@@ -399,7 +399,7 @@ func hostWithDefault(record map[string]any, protocol string) error {
 }
 
 // hostWithout is HostRecord.withoutProtocol: removing the default promotes
-// the first remaining protocol in ssh, rdp, vnc, telnet order. A Host keeps
+// the first remaining protocol in ssh, rdp, vnc, telnet, adb order. A Host keeps
 // at least one protocol.
 func hostWithout(record map[string]any, protocol string) error {
 	others, err := hostEndpoints(record)

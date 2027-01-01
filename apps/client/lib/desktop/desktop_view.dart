@@ -1067,6 +1067,18 @@ class DesktopViewState extends State<DesktopView>
         _paneSlot?.release();
         if (value == 'fullscreen') {
           await toggleAppFullscreen(context);
+        } else if (session.protocol == HostProtocol.adb &&
+            value.startsWith('adb_')) {
+          final symbol = switch (value) {
+            'adb_back' => 0xff1b,
+            'adb_home' => 0xff50,
+            'adb_recents' => 0x1008ff65,
+            _ => null,
+          };
+          if (symbol != null && session.state == 'connected') {
+            session.send(['key', symbol, 1]);
+            session.send(['key', symbol, 0]);
+          }
         } else if (value == 'cad') {
           for (final key in [65507, 65513, 65535]) {
             session.send(['key', key, 1]);
@@ -1128,12 +1140,30 @@ class DesktopViewState extends State<DesktopView>
                   : context.l10n.enterFullscreen,
             ),
           ),
-        appMenuItem(
-          context,
-          value: 'cad',
-          enabled: session.state == 'connected',
-          child: Text(context.l10n.sendCtrlAltDelete),
-        ),
+        if (session.protocol == HostProtocol.adb)
+          for (final (value, label, icon) in [
+            ('adb_back', context.l10n.adbBack, Icons.arrow_back),
+            ('adb_home', context.l10n.adbHome, Icons.home_outlined),
+            (
+              'adb_recents',
+              context.l10n.adbRecents,
+              Icons.view_carousel_outlined,
+            ),
+          ])
+            appMenuItem(
+              context,
+              key: ValueKey(value),
+              value: value,
+              enabled: session.state == 'connected',
+              child: AppMenuLabel(icon, label),
+            )
+        else
+          appMenuItem(
+            context,
+            value: 'cad',
+            enabled: session.state == 'connected',
+            child: Text(context.l10n.sendCtrlAltDelete),
+          ),
         const PopupMenuDivider(height: 8),
         if (desktopSoundShown(session)) ...[
           appMenuItem(
@@ -1156,17 +1186,19 @@ class DesktopViewState extends State<DesktopView>
             DesktopVolumeEntry(session.audio),
           const PopupMenuDivider(height: 8),
         ],
-        appMenuItem(
-          context,
-          value: 'paste',
-          enabled: session.state == 'connected',
-          child: Text(context.l10n.pasteLocalClipboardText),
-        ),
-        appMenuItem(
-          context,
-          value: 'copy',
-          child: Text(context.l10n.copyRemoteClipboardText),
-        ),
+        if (session.protocol != HostProtocol.adb) ...[
+          appMenuItem(
+            context,
+            value: 'paste',
+            enabled: session.state == 'connected',
+            child: Text(context.l10n.pasteLocalClipboardText),
+          ),
+          appMenuItem(
+            context,
+            value: 'copy',
+            child: Text(context.l10n.copyRemoteClipboardText),
+          ),
+        ],
         if (session.ownsEndpoint(session.savedHostId, session.protocol))
           appMenuItem(
             context,
@@ -1174,8 +1206,9 @@ class DesktopViewState extends State<DesktopView>
             enabled: session.state == 'connected',
             child: const Text('Open Skydive'),
           ),
-        if (session.protocol != null) const PopupMenuDivider(height: 8),
-        if (session.protocol != null)
+        if (session.protocol != null && session.protocol != HostProtocol.adb)
+          const PopupMenuDivider(height: 8),
+        if (session.protocol != null && session.protocol != HostProtocol.adb)
           appMenuItem(
             context,
             key: const ValueKey('desktop_display_menu'),

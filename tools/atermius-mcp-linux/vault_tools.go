@@ -13,7 +13,7 @@ import (
 // Vault tools are registered.
 const vaultToolsGuide = " With an Atermius account signed in, the saved hosts, groups, credentials, snippets and trusted host keys can be read and changed: " +
 	"vault_list and vault_records read them (never a password or key), and host_*, group_*, credential_*, snippet_* and known_host_* change them for every device of the account. " +
-	"A saved host is one machine that can offer SSH, RDP, VNC and Telnet at its address, each with its own port and login: " +
+	"A saved host is one machine that can offer SSH, RDP, VNC, Telnet and ADB at its address, each with its own port and login: " +
 	"host_protocol_set adds or changes one, host_protocol_remove removes one, host_merge joins hosts with the same address. " +
 	"A delete moves the record to the recycle bin (recycle_bin_list, record_restore). " +
 	"Team Vaults: org_list, org_get and team_vault_status read organizations, teams and what still needs a person's confirmation; " +
@@ -190,8 +190,8 @@ func registerVaultTools(srv *mcp.Server) {
 			"When hosts already exist at the same address (ports ignored), the result names them in same_address_hosts: " +
 			"one machine is usually one host, so prefer host_protocol_set on the existing host, or host_merge.",
 			properties: merge(hostFields, map[string]any{"vault_id": vaultID,
-				"protocol": map[string]any{"type": "string", "enum": []string{"ssh", "rdp", "vnc", "telnet"}, "default": "ssh",
-					"description": "Default protocol of the new host. Add more protocols with host_protocol_set."}}),
+				"protocol": map[string]any{"type": "string", "enum": hostProtocolOrder, "default": "ssh",
+					"description": "Default protocol of the new host. ADB defaults to 5555 and uses device approval without username or login. Add more protocols with host_protocol_set."}}),
 			required: []string{"name", "address"}, write: true,
 			run: func(ctx context.Context, state *vaultState, in fields) (map[string]any, error) {
 				return state.createHost(ctx, in)
@@ -200,7 +200,7 @@ func registerVaultTools(srv *mcp.Server) {
 			"Port, username, login and port forwards are those of the host's default protocol; change another protocol with host_protocol_set, " +
 			"and switch the default with host_protocol_set {make_default: true}.",
 			properties: merge(hostFields, map[string]any{"host": hostRef,
-				"protocol": map[string]any{"type": "string", "enum": []string{"ssh", "rdp", "vnc", "telnet"},
+				"protocol": map[string]any{"type": "string", "enum": hostProtocolOrder,
 					"description": "Must be the host's default protocol if given; host_update never changes it."}}),
 			required: []string{"host"}, write: true,
 			run: func(ctx context.Context, state *vaultState, in fields) (map[string]any, error) {
@@ -211,11 +211,11 @@ func registerVaultTools(srv *mcp.Server) {
 			run: func(ctx context.Context, state *vaultState, in fields) (map[string]any, error) {
 				return state.deleteHost(ctx, in)
 			}},
-		{name: "host_protocol_set", description: "Add one protocol (SSH, RDP, VNC or Telnet) to a saved host, or change that protocol's port, user and login. " +
+		{name: "host_protocol_set", description: "Add one protocol (SSH, RDP, VNC, Telnet or ADB) to a saved host, or change that protocol's port, user and login. " +
 			"A host offers each protocol at most once, all at the host's address; make_default makes this protocol the one a plain connection uses " +
-			"(the previous default stays as another protocol). Fields not given keep their values; a new protocol starts on its usual port without a login.",
+			"(the previous default stays as another protocol). Fields not given keep their values; a new protocol starts on its usual port without a login. ADB uses device authorization, no login or username.",
 			properties: map[string]any{"host": hostRef,
-				"protocol":    map[string]any{"type": "string", "enum": []string{"ssh", "rdp", "vnc", "telnet"}, "description": "The protocol to add or change."},
+				"protocol":    map[string]any{"type": "string", "enum": hostProtocolOrder, "description": "The protocol to add or change."},
 				"port":        map[string]any{"type": "integer", "minimum": 1, "maximum": 65535, "description": "Port of this protocol. A new protocol defaults to its usual port."},
 				"username":    text("Login user of this protocol. Required for SSH.", 256),
 				"password":    secret("Save this password for this protocol. Replaces its saved login.", 65536),
@@ -234,9 +234,9 @@ func registerVaultTools(srv *mcp.Server) {
 				return state.setHostProtocol(ctx, in)
 			}},
 		{name: "host_protocol_remove", description: "Remove one protocol and its saved login from a saved host. A host keeps at least one protocol; " +
-			"removing the default makes the first remaining one in the order SSH, RDP, VNC, Telnet the default.",
+			"removing the default makes the first remaining one in the order SSH, RDP, VNC, Telnet, ADB the default.",
 			properties: map[string]any{"host": hostRef,
-				"protocol": map[string]any{"type": "string", "enum": []string{"ssh", "rdp", "vnc", "telnet"}, "description": "The protocol to remove."}},
+				"protocol": map[string]any{"type": "string", "enum": hostProtocolOrder, "description": "The protocol to remove."}},
 			required: []string{"host", "protocol"}, write: true, destructive: true,
 			run: func(ctx context.Context, state *vaultState, in fields) (map[string]any, error) {
 				return state.removeHostProtocol(ctx, in)

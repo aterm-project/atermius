@@ -340,7 +340,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
   }
 
   bool get _showsUsername => switch (_protocol) {
-    HostProtocol.telnet => false,
+    HostProtocol.telnet || HostProtocol.adb => false,
     HostProtocol.vnc => !DesktopSession.supportsDirect(_protocol),
     _ => true,
   };
@@ -1063,7 +1063,12 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
           onChanged: canEdit ? (value) => setState(() => _kind = value!) : null,
         ),
       fieldGap,
-      if (_protocol == HostProtocol.telnet)
+      if (_protocol == HostProtocol.adb)
+        Text(
+          l10n.adbAuthorizationHint,
+          key: const ValueKey('adb_authorization_hint'),
+        )
+      else if (_protocol == HostProtocol.telnet)
         const TelnetPlaintextNotice()
       else if (_protocol == HostProtocol.ssh && _source != _sourceOwn)
         const SizedBox.shrink()
@@ -1100,7 +1105,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
   /// What a remote desktop sign-in passes through; SSH and Telnet need no
   /// note (Telnet carries its own warning block).
   String? _signInHint(AppLocalizations l10n) =>
-      _protocol == HostProtocol.ssh || _protocol == HostProtocol.telnet
+      _protocol.isTerminal || _protocol == HostProtocol.adb
       ? null
       // Direct desktops (Android VNC/RDP, Windows) have no gateway; the
       // gateway notice stays for web and gateway-routed clients.
@@ -1392,7 +1397,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
         !(protocol == HostProtocol.ssh && form.source != _sourceOwn);
     final kind = form.kind;
     final username = switch (protocol) {
-      HostProtocol.telnet => '',
+      HostProtocol.telnet || HostProtocol.adb => '',
       // Preserve a username supplied for this VNC host for gateway
       // connections where the field is hidden.
       HostProtocol.vnc when DesktopSession.supportsDirect(protocol) =>
@@ -1408,7 +1413,7 @@ class _HostEditorPanelState extends State<HostEditorPanel> {
           ? form.source.substring(2)
           : null,
       login:
-          protocol == HostProtocol.telnet ||
+          !protocol.acceptsLogin ||
               !ownSignIn ||
               (kind == AuthKind.password
                   ? form.password.text.isEmpty

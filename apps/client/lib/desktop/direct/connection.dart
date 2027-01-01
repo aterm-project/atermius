@@ -18,8 +18,21 @@ class DesktopFrame extends DesktopEvent {
     this.y = 0,
     int? regionWidth,
     int? regionHeight,
-  }) : regionWidth = regionWidth ?? width,
+  }) : jpeg = null,
+       regionWidth = regionWidth ?? width,
        regionHeight = regionHeight ?? height;
+
+  /// Compressed on the way from Android. Only desktop mirrors that need
+  /// raw pixels incur a readback. frameUpdates always exposes BGRA as usual.
+  DesktopFrame.jpeg(this.width, this.height, this.jpeg, {this.onConsumed})
+    : bgra = Uint8List(0),
+      textureId = null,
+      x = 0,
+      y = 0,
+      regionWidth = width,
+      regionHeight = height;
+
+  final Uint8List? jpeg;
   final void Function()? onConsumed;
   final int? textureId;
   final int width, height;
@@ -78,6 +91,10 @@ class DesktopClipboard extends DesktopEvent {
 class DesktopClipboardRefused extends DesktopEvent {}
 
 class DesktopReady extends DesktopEvent {}
+
+/// A rotation or display restart invalidates old input targets even if
+/// the width and height happen to remain the same.
+class DesktopGeometryReset extends DesktopEvent {}
 
 /// The Windows version an RDP server stated while authenticating (NLA).
 /// Not sent by servers that state none; informational only.

@@ -151,10 +151,12 @@ RemoteSessionProtocol attachmentProtocolOf(TerminalTabSession tab) {
     // A moved desktop's mirror knows no Host; the protocol it came with does.
     final protocol =
         tab.desktop?.protocol ?? tab.movedHostProtocol ?? tab.host?.protocol;
+    if (protocol == HostProtocol.adb) return RemoteSessionProtocol.adb;
     return protocol == HostProtocol.vnc
         ? RemoteSessionProtocol.vnc
         : RemoteSessionProtocol.rdp;
   }
+  if (tab.host?.protocol == HostProtocol.adb) return RemoteSessionProtocol.adb;
   if (tab.host?.protocol == HostProtocol.vnc) return RemoteSessionProtocol.vnc;
   if (tab.host?.protocol == HostProtocol.telnet) {
     return RemoteSessionProtocol.telnet;

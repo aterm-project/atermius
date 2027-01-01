@@ -2771,6 +2771,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       // TCP; say so instead of silently doing nothing.
       if (host.protocol == HostProtocol.telnet && mounted) {
         _showMessage(context.l10n.telnetUnsupportedInBrowser);
+      } else if (host.protocol == HostProtocol.adb && mounted) {
+        _showMessage(context.l10n.remoteDesktopRequiresASignIn);
       }
       return;
     }
@@ -2835,9 +2837,10 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
       }
 
       final desktop = DesktopSession(
+        adbIdentityScope: 'local/${profile!.record.profileId}',
         reconnectAllowed: current,
         onUserReconnect: () => HostSortController.instance.requested(
-            localHostSortScope(profile!.record.profileId), [host.id],
+            localHostSortScope(profile.record.profileId), [host.id],
         ),
         openSshTunnel: (target, cancellation) async {
           bool active() =>
@@ -3853,7 +3856,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
               id: const Uuid().v4(),
               name: desktop.title,
               address: 'localhost',
-              protocol: HostProtocol.rdp,
+              protocol: desktop.hostProtocol ?? HostProtocol.rdp,
             ),
         desktop,
       )..movedHostId = desktop.hostId;

@@ -9,7 +9,7 @@ import (
 )
 
 // Only advertise the workflow on endpoints which can carry it out. A fixed
-// SSH connection also has help, but no RDP/VNC sessions.
+// SSH connection also has help, but no RDP/VNC/ADB sessions.
 func hasDesktopTasks(tools []*mcp.Tool) bool {
 	for _, t := range tools {
 		if t.Name == "desktop_task" {
@@ -21,7 +21,7 @@ func hasDesktopTasks(tools []*mcp.Tool) bool {
 
 func desktopTopic(topic string) bool {
 	switch topic {
-	case "skydive", "openskydive", "open-skydive", "open skydive", "desktop", "vision", "rdp", "vnc", "桌面", "视觉":
+	case "skydive", "openskydive", "open-skydive", "open skydive", "desktop", "vision", "rdp", "vnc", "adb", "android", "桌面", "视觉":
 		return true
 	}
 	return false
@@ -56,11 +56,12 @@ func desktopExamples() []desktopExample {
 
 func desktopHelp() map[string]any {
 	return map[string]any{
-		"topic": "skydive", "title": "Open Skydive · RDP / VNC 桌面任务", "version": version,
+		"topic": "skydive", "title": "Open Skydive · RDP / VNC / ADB 桌面任务", "version": version,
 		"planner_config": pairingState(),
 		"guide": []string{
-			"Use sessions_list to reuse the intended connected desktop. Otherwise use hosts_list with protocol=all, then host_connect with protocol=rdp or vnc. Use the returned session_id. An SSH login ID cannot drive a desktop.",
+			"Use sessions_list to reuse the intended connected desktop. Otherwise use hosts_list with protocol=all, then host_connect with protocol=rdp, vnc or adb. Use the returned session_id. An SSH login ID cannot drive a desktop.",
 			"桌面任务先用 inspect 只读观察。看到 engine=caller 表示由当前 AI 看图决策。看到 engine=open-skydive 表示已调用规划器。需要人工操作时用 desktop_stop 停止并保留窗口。",
+			"Android: hosts_list protocol=adb, host_connect protocol=adb, desktop_task goal=controls observe_only=true for just the UI tree. Use inspect for an image. The device must authorize the client. Do not enter credentials. Escape or right click goes back, Home or middle click goes home.",
 			"Start with inspect and observe_only=true. For authorized input, set a visible end condition. Match a unique label exactly, e.g. 点击 设置 然后等待出现 通用. Examples are alternatives, not a script. Only close temporary sessions you opened and no longer need.",
 			"Local OCR supports inspect, wait for LABEL and click LABEL then wait for LABEL. It needs no model key. Windows UI Automation also needs a paired reader in the target interactive session and a matching controls_host. ui_snapshot in the app describes Atermius itself.",
 			"General goals need a vision model that accepts image_url inputs at a trusted chat completions endpoint. It sees recent changed frames, goals and action history. A text-only model cannot inspect pixels. Native video input is optional. 默认文字识别不需要模型，复杂任务需要支持图片输入的视觉模型。",
@@ -70,6 +71,7 @@ func desktopHelp() map[string]any {
 		},
 		"examples": desktopExamples(),
 		"results": []string{
+			"engine=android-ui is an image-free, read-only Android control tree. For a frame use inspect. Do not use a tree coordinate on a different frame.",
 			"engine=open-skydive means the paired planner ran. engine=caller means the calling AI must decide the next step.",
 			"done means the screen check or inspection finished. Verify external effects separately. frames counts frames supplied to the planner. completed_steps counts executed actions.",
 			"needs_action means inspect the result. Continue manually with desktop_act only when safe and a fresh frame_id is present. Preserve observe_only and the user's scope.",

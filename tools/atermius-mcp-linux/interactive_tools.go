@@ -54,7 +54,7 @@ func (p *sessionPool) lockDesktop(ctx context.Context, id string) (*remoteSessio
 		return nil, err
 	}
 	if s.desktop == nil {
-		return nil, errors.New("a connected RDP or VNC session is required")
+		return nil, errors.New("a connected RDP, VNC or ADB session is required")
 	}
 	if !s.frameMu.TryLock() {
 		return nil, errors.New("another desktop operation is pending")
@@ -69,7 +69,7 @@ func registerInteractive(srv *mcp.Server, p *sessionPool) {
 		return map[string]any{"type": "string", "minLength": 1, "maxLength": limit}
 	}
 	writable := func(t *mcp.Tool) *mcp.Tool { t.Annotations = &mcp.ToolAnnotations{}; return t }
-	connect := tool("host_connect", "Open a saved Host's default protocol or choose SSH, Telnet, VNC or RDP. SSH also allows SFTP and SCP. VNC and Telnet are unencrypted. Use desktop_frame and desktop_act for graphical control, terminal_read for text, and session_close when done. Never retry a login automatically.", map[string]any{
+	connect := tool("host_connect", "Open a saved Host's default protocol or choose SSH, Telnet, VNC, RDP or ADB. SSH also allows SFTP and SCP. VNC, Telnet and ADB TCP are unencrypted. Android ADB uses device approval and no stored credentials. Start with desktop_task goal=controls observe_only=true. Use desktop_frame and desktop_act for graphical control, terminal_read for text, and session_close when done. Never retry a login automatically.", map[string]any{
 		"host_id": stringArg(512), "protocol": map[string]any{"type": "string", "enum": hostProtocolOrder},
 		"wait_seconds": intParam(1, 60, 30), "host_key": map[string]any{"type": "string", "maxLength": 600, "description": hostKeyParamDescription},
 	}, "host_id")
