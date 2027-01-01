@@ -44,7 +44,6 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(app.askTrustHost, isNotNull);
         expect(app.askTrustHostApproval, isNotNull);
 
         app.showWorkspacePage(WorkspacePage.groups);
@@ -102,6 +101,30 @@ void main() {
         await tester.tap(find.text('Reject'));
         await tester.pumpAndSettle();
         expect(await revoked, isFalse);
+
+        final changed = app.askTrustHostApproval!(
+          const KnownHostApprovalRequest(
+            host: 'deploy.example.test',
+            port: 22,
+            algorithm: 'ssh-ed25519',
+            fingerprint: 'SHA256:new-fingerprint',
+            previouslyRevoked: false,
+            changed: true,
+            savedKeys: [
+              (algorithm: 'ssh-rsa', fingerprint: 'SHA256:old-fingerprint'),
+            ],
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('SSH host key changed'), findsOneWidget);
+        expect(find.textContaining('deploy.example.test:22'), findsOneWidget);
+        expect(find.text('Saved fingerprint (ssh-rsa)'), findsOneWidget);
+        expect(find.text('SHA256:old-fingerprint'), findsOneWidget);
+        expect(find.text('New fingerprint (ssh-ed25519)'), findsOneWidget);
+        expect(find.text('SHA256:new-fingerprint'), findsOneWidget);
+        await tester.tap(find.text('Trust new fingerprint'));
+        await tester.pumpAndSettle();
+        expect(await changed, isTrue);
       } finally {
         semanticsHandle.dispose();
         await tester.pumpWidget(const SizedBox.shrink());

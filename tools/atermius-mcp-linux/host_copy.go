@@ -168,12 +168,12 @@ func (p *copyPlan) include(id, kind string, depth int) (string, error) {
 				continue
 			}
 			if data["fingerprint"] != other.data["fingerprint"] {
-				if data["algorithm"] == other.data["algorithm"] && other.data["state"] == "trusted" {
+				if sameHostKeyType(data, other.data) && other.data["state"] == "trusted" {
 					return "", fmt.Errorf("conflicting SSH host key %s in the target; review trust before copying", other.id)
 				}
 				continue
 			}
-			if other.data["state"] != "trusted" || data["algorithm"] != other.data["algorithm"] {
+			if other.data["state"] != "trusted" || !sameHostKeyType(data, other.data) {
 				return "", errors.New("a selected SSH key is revoked or inconsistent in the target")
 			}
 		} else {

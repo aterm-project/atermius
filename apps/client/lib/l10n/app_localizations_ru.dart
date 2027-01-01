@@ -5635,7 +5635,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get theSshHostKeyDiffersFrom =>
-      'Ключ SSH-хоста отличается от сохранённого отпечатка, подключение отклонено. Сверьте новый отпечаток по доверенному каналу, прежде чем обновлять доверие.';
+      'Ключ SSH-хоста отличается от сохранённого отпечатка, новый ключ не принят; подключение отменено.';
 
   @override
   String get sshHostKeyVerificationFailedThe =>
@@ -6336,10 +6336,6 @@ class AppLocalizationsRu extends AppLocalizations {
       'После одобрения новое устройство получит доступ ко всем доступным вам сейфам. Сначала сверьте отпечатки с его владельцем.';
 
   @override
-  String get conflictConnectionsBlocked =>
-      'КОНФЛИКТ — ПОДКЛЮЧЕНИЯ ЗАБЛОКИРОВАНЫ';
-
-  @override
   String get currentVault => 'ТЕКУЩИЙ СЕЙФ';
 
   @override
@@ -6542,7 +6538,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String conflictingSshKeysAreSavedFor(String join) {
-    return 'Для $join сохранены конфликтующие SSH-ключи, подключения заблокированы. Отзовите все ключи, которым не собираетесь доверять; если ни один отпечаток не проверен, отзовите оба и одобряйте ключ только после проверки по отдельному каналу.';
+    return 'Для $join доверенными отмечены разные SSH-ключи. При следующем подключении появится запрос: выбранный ключ заменит остальные. Ненужные ключи можно отозвать и здесь.';
   }
 
   @override
@@ -9778,6 +9774,30 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get conflictAsksWhenConnecting => 'КОНФЛИКТ — ЗАПРОС ПРИ ПОДКЛЮЧЕНИИ';
+
+  @override
+  String get sshHostKeyChanged => 'Ключ SSH-хоста изменился';
+
+  @override
+  String sshHostKeyChangedFor(String endpoint) {
+    return '$endpoint предъявляет ключ, отличный от сохранённого. Это нормально, если сервер переустановили или его ключ заменили; иначе подключение могут перехватывать. Доверять новому отпечатку?';
+  }
+
+  @override
+  String savedSshHostKey(String algorithm) {
+    return 'Сохранённый отпечаток ($algorithm)';
+  }
+
+  @override
+  String newSshHostKey(String algorithm) {
+    return 'Новый отпечаток ($algorithm)';
+  }
+
+  @override
+  String get trustNewFingerprint => 'Доверять новому отпечатку';
+
+  @override
   String get verifySshHostKey => 'Проверьте ключ SSH-хоста';
 
   @override
@@ -11477,10 +11497,6 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get protectedDeviceKeyUnavailable =>
       'Защищённый ключ устройства недоступен.';
-
-  @override
-  String get theSshHostKeyChangedOr =>
-      'Ключ SSH-хоста изменился или записи доверия конфликтуют; подключение отклонено. Сначала проверьте и отзовите старое доверие.';
 
   @override
   String get theSshHostKeyWasntApproved =>

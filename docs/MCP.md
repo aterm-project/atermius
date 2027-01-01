@@ -215,7 +215,7 @@ AI 的操作在终端里和用户自己操作时一样，不再插入 `[MCP]` �
 
 - `host` 填已保存主机的 ID、名称或地址（`用户@地址`、`地址:端口` 也能匹配，不区分大小写）；也可以改用 `session_id` 指定一个已打开的 SSH 会话。重名时报 `ambiguous_host` 并列出候选 ID。
 - 该主机已有连接就直接复用；没有就先在标签里打开它，最多等约 25 秒。到时还没连上，或窗格上开着登录对话框，返回 `connecting`，命令没有执行；再调一次 `ssh_run` 会接着等同一个标签，不会把主机再打开一遍。
-- 第一次连接的主机不再等人确认 SSH 主机密钥：默认（`host_key: "accept_new"`）直接信任新密钥、连接并执行命令，结果里的 `host_key_notice` 用一句话告诉 AI 信任了哪个主机的哪把密钥（含指纹），`host_keys_trusted` 列出明细，AI 按需转告用户。要自己把关时带 `host_key: "ask"`：`ssh_run` 返回 `answer_required`，消息里写明主机、密钥类型、指纹、会话和下一步怎么调，AI 用同样的参数加上 `host_key: "<该指纹>"` 再调一次即可；或一开始就传入预期的指纹。用户撤销过的密钥和与已信任密钥不一致的密钥不受默认值影响，仍然交回或直接失败。
+- 第一次连接的主机不再等人确认 SSH 主机密钥：默认（`host_key: "accept_new"`）直接信任新密钥、连接并执行命令，结果里的 `host_key_notice` 用一句话告诉 AI 信任了哪个主机的哪把密钥（含指纹），`host_keys_trusted` 列出明细，AI 按需转告用户。要自己把关时带 `host_key: "ask"`：`ssh_run` 返回 `answer_required`，消息里写明主机、密钥类型、指纹、会话和下一步怎么调，AI 用同样的参数加上 `host_key: "<该指纹>"` 再调一次即可；或一开始就传入预期的指纹。用户撤销过的密钥和与已信任密钥不一致的密钥不受默认值影响，始终交回，由用户决定。
 - `command` 可以是一整段脚本（多行、管道、here-document），在独立通道经远端登录 shell 执行，不影响交互终端，也不继承它的当前目录；`stdin` 作为标准输入。
 - 返回 `output`（标准输出和标准错误按到达顺序合并）和 `exit_code`。输出超过 `max_output_chars`（默认 30000）时保留开头和结尾、省略中间。
 - 调用最多等 `wait_seconds`（默认 30，上限 100）。命令还没结束就返回 `running: true` 和 `run_id`，之后用 `ssh_run_output {run_id}` 接着读（只返回新增的输出，命令结束时带上退出码），用 `ssh_run_kill {run_id}` 终止。`timeout_seconds`（默认 120，上限 3600）是命令本身的时限。
@@ -241,11 +241,11 @@ AI 的操作在终端里和用户自己操作时一样，不再插入 `[MCP]` �
 
 | `kind` | 内容 |
 | --- | --- |
-| `ssh_host_key` | `host`、`port`、`key_type`、`fingerprint`、`key_status`：`new`（该主机还没有受信任的密钥）或 `revoked`（用户以前撤销过这把密钥，`dangerous: true`）；可能带 `legacy_algorithms`、`offline` |
+| `ssh_host_key` | `host`、`port`、`key_type`、`fingerprint`、`key_status`：`new`（该主机还没有受信任的密钥）、`changed`（与已信任的密钥不同，带 `known_fingerprint`，批准后替换旧密钥，`dangerous: true`）或 `revoked`（用户以前撤销过这把密钥，`dangerous: true`）；可能带 `legacy_algorithms`、`offline` |
 | `rdp_certificate` | `host`、`port`、`fingerprint`、`key_status`：`new`，或 `changed`（服务器证书与保存的不同，带 `known_fingerprint`，`dangerous: true`） |
 | `other` | 本版本无法描述的提问，用 `ui_snapshot {session_id}` 读取界面上的内容 |
 
-每个提示有唯一的 `id`。`session_answer_prompt {session_id, prompt_id, approve}` 只回答 `prompt_id` 指的那一个提问：提问已被回答、丢弃或换成新的提问时返回 `prompt_changed`，什么都不会被回答。批准等同于用户点击「信任」：指纹被保存。带 `dangerous: true` 的提示（证书已变、密钥曾被撤销）可能意味着连接被劫持，工具说明要求 AI 停下来问用户；未带 `confirm_dangerous: true` 的批准会以 `confirmation_required` 拒绝。SSH 主机密钥与已信任的不一致时应用根本不提问，连接直接失败。
+每个提示有唯一的 `id`。`session_answer_prompt {session_id, prompt_id, approve}` 只回答 `prompt_id` 指的那一个提问：提问已被回答、丢弃或换成新的提问时返回 `prompt_changed`，什么都不会被回答。批准等同于用户点击「信任」：指纹被保存。带 `dangerous: true` 的提示（证书或主机密钥已变、密钥曾被撤销）可能意味着连接被劫持，工具说明要求 AI 停下来问用户；未带 `confirm_dangerous: true` 的批准会以 `confirmation_required` 拒绝。
 
 `ssh_run` 和 `host_connect` 的 `host_key` 参数让 AI 在同一次调用里回答新的 SSH 主机密钥，不需要用户点击。默认首次连接直接信任新密钥并继续，结果里用 `host_key_notice`（一句话说明信任了哪个主机的哪把密钥、指纹是什么）和 `host_keys_trusted` 告诉 AI：
 

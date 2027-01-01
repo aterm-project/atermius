@@ -278,6 +278,8 @@ class RemoteOpenedHostSession extends ChangeNotifier
         algorithm: request.algorithm,
         fingerprint: request.fingerprint,
         revoked: request.previouslyRevoked,
+        changed: request.changed,
+        savedKeys: request.savedKeys,
         legacyAlgorithms: request.legacyAlgorithms,
         offline: request.offlineTransportUnavailable,
       );

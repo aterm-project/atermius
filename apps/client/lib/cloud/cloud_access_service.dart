@@ -785,8 +785,10 @@ class CloudAccessService<W extends CloudAccessWorkspace> {
               k.state == KnownHostState.trusted &&
               k.host == key.host &&
               k.port == key.port &&
-              k.algorithm == key.algorithm &&
-              k.fingerprint == key.fingerprint,
+              k.matchesKey(
+                algorithm: key.algorithm,
+                fingerprint: key.fingerprint,
+              ),
         );
         if (already) continue;
         await app.approveKnownHost(

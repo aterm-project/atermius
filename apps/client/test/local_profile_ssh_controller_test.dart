@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:aterm_client/crypto/vault_crypto.dart';
+import 'package:aterm_client/domain/known_host.dart';
 import 'package:aterm_client/domain/models.dart';
 import 'package:aterm_client/ssh/local_profile_ssh_controller.dart';
 import 'package:aterm_client/ssh/ssh_service.dart';
@@ -211,7 +212,7 @@ void main() {
   );
 
   test(
-    'changed key fails closed without prompting or user authentication',
+    'a changed key is asked about and replaces the saved one only on approval',
     () async {
       await repository.approveKnownHost(
         host: host.address,
@@ -225,17 +226,27 @@ void main() {
         repository: repository,
         serviceForTesting: service.service,
       );
-      var promptCount = 0;
+      final requests = <LocalKnownHostApprovalRequest>[];
+      Future<SshConnection> connect({required bool approve}) =>
+          controller.connect(
+            host: host,
+            credential: credential,
+            askApproval: (request) async {
+              requests.add(request);
+              expect(service.userAuthenticationCount, 0);
+              return approve;
+            },
+          );
+      Future<LocalKnownHostTrustStatus> statusOf(String fingerprint) =>
+          repository.knownHostTrustStatus(
+            host: host.address,
+            port: host.port,
+            algorithm: 'ssh-ed25519',
+            fingerprint: fingerprint,
+          );
 
       await expectLater(
-        controller.connect(
-          host: host,
-          credential: credential,
-          askApproval: (_) async {
-            promptCount++;
-            return true;
-          },
-        ),
+        connect(approve: false),
         throwsA(
           isA<SshHostKeyVerificationException>().having(
             (error) => error.failure,
@@ -244,12 +255,58 @@ void main() {
           ),
         ),
       );
-      expect(promptCount, 0);
+      expect(requests.single.changed, isTrue);
+      expect(requests.single.fingerprint, _changedFingerprint);
+      expect(requests.single.savedKeys, [
+        (algorithm: 'ssh-ed25519', fingerprint: _fingerprint),
+      ]);
       expect(service.socketCount, 1);
       expect(service.handshakeCount, 1);
       expect(service.userAuthenticationCount, 0);
+      expect(await statusOf(_fingerprint), LocalKnownHostTrustStatus.trusted);
+
+      final connection = await connect(approve: true);
+      addTearDown(connection.close);
+      expect(requests, hasLength(2));
+      expect(service.userAuthenticationCount, 1);
+      expect(
+        await statusOf(_changedFingerprint),
+        LocalKnownHostTrustStatus.trusted,
+      );
+      expect(await statusOf(_fingerprint), LocalKnownHostTrustStatus.changed);
+      expect(
+        {
+          for (final record in await repository.listKnownHosts())
+            record.fingerprint: record.state,
+        },
+        {
+          _fingerprint: KnownHostState.revoked,
+          _changedFingerprint: KnownHostState.trusted,
+        },
+      );
     },
   );
+
+  test('an RSA key saved under another signature name is the same key', () async {
+    await repository.approveKnownHost(
+      host: host.address,
+      port: host.port,
+      algorithm: 'ssh-rsa',
+      fingerprint: _fingerprint,
+      explicitlyConfirmed: true,
+    );
+    for (final algorithm in ['rsa-sha2-512', 'rsa-sha2-256', 'ssh-rsa']) {
+      expect(
+        await repository.knownHostTrustStatus(
+          host: host.address,
+          port: host.port,
+          algorithm: algorithm,
+          fingerprint: _fingerprint,
+        ),
+        LocalKnownHostTrustStatus.trusted,
+      );
+    }
+  });
 
   test('revoked key requires a second explicit approval decision', () async {
     final approved = await repository.approveKnownHost(
@@ -390,7 +447,7 @@ void main() {
   );
 
   test(
-    'changed Jump Host key is rejected before user authentication',
+    'a declined changed Jump Host key ends before user authentication',
     () async {
       const bastionId = '11111111-1111-4111-8111-111111111111';
       final jumpCredential = await repository.createCredential(
@@ -428,14 +485,14 @@ void main() {
         repository: repository,
         serviceForTesting: service.service,
       );
-      var approvalCount = 0;
+      final asked = <LocalKnownHostApprovalRequest>[];
       await expectLater(
         controller.connect(
           host: host.copyWith(jumpHostId: bastionId),
           credential: credential,
-          askApproval: (_) async {
-            approvalCount++;
-            return true;
+          askApproval: (request) async {
+            asked.add(request);
+            return false;
           },
         ),
         throwsA(
@@ -446,7 +503,8 @@ void main() {
           ),
         ),
       );
-      expect(approvalCount, 0);
+      expect(asked.single.host, 'bastion.local.test');
+      expect(asked.single.changed, isTrue);
       expect(service.userAuthenticationCount, 0);
       expect(service.socketCount, 1);
     },

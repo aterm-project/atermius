@@ -4739,8 +4739,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get theSshRelayConnectionTimedOut => 'SSH 中继连接超时。请检查服务端可用性、网络和目标地址。';
 
   @override
-  String get theSshHostKeyDiffersFrom =>
-      'SSH 主机密钥与已保存指纹不同，连接已拒绝。请通过可信渠道核对新指纹后再更新信任。';
+  String get theSshHostKeyDiffersFrom => 'SSH 主机密钥与已保存指纹不同，新指纹未被信任，连接已取消。';
 
   @override
   String get sshHostKeyVerificationFailedThe =>
@@ -5358,9 +5357,6 @@ class AppLocalizationsZh extends AppLocalizations {
       '批准后，新设备可访问你能打开的所有保险库。请先与对方核对指纹。';
 
   @override
-  String get conflictConnectionsBlocked => '冲突 — 连接已阻止';
-
-  @override
   String get currentVault => '当前保险库';
 
   @override
@@ -5540,7 +5536,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String conflictingSshKeysAreSavedFor(String join) {
-    return '$join 保存了相互冲突的 SSH 密钥，连接已被阻止。请撤销所有你不打算信任的密钥；如果两个指纹都未验证，请全部撤销，并仅在通过独立渠道核对后再批准密钥。';
+    return '$join 信任了多把不同的 SSH 密钥。下次连接时会询问，你信任的密钥会替换其他密钥；也可以在这里撤销不需要的密钥。';
   }
 
   @override
@@ -8605,6 +8601,30 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get conflictAsksWhenConnecting => '冲突 — 连接时询问';
+
+  @override
+  String get sshHostKeyChanged => 'SSH 主机密钥已变更';
+
+  @override
+  String sshHostKeyChangedFor(String endpoint) {
+    return '$endpoint 出示的密钥与已保存的不同。如果服务器重装过或更换过密钥，这是正常的；否则连接可能被劫持。是否信任新指纹？';
+  }
+
+  @override
+  String savedSshHostKey(String algorithm) {
+    return '已保存的指纹（$algorithm）';
+  }
+
+  @override
+  String newSshHostKey(String algorithm) {
+    return '新指纹（$algorithm）';
+  }
+
+  @override
+  String get trustNewFingerprint => '信任新指纹';
+
+  @override
   String get verifySshHostKey => '验证 SSH 主机密钥';
 
   @override
@@ -10092,9 +10112,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get protectedDeviceKeyUnavailable => '受保护的设备密钥不可用。';
-
-  @override
-  String get theSshHostKeyChangedOr => 'SSH 主机密钥已变化或信任记录冲突，连接已拒绝。请先检查并撤销旧信任。';
 
   @override
   String get theSshHostKeyWasntApproved => 'SSH 主机密钥未获批准，连接已拒绝。';

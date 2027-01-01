@@ -74,6 +74,10 @@ class KnownHostVault {
 
 typedef KnownHostDecision = ({
   KnownHostTrustStatus status,
+
+  /// Every approval in force for the endpoint, whichever key it names.
+  List<KnownHostRecord> trusted,
+  bool previouslyRevoked,
   SyncRepository? repository,
   int generation,
 });
@@ -91,7 +95,7 @@ class KnownHostTrust {
 
   final KnownHostVault Function() vault;
   final void Function() requireWritable;
-  final Future<void> Function(KnownHostRecord) onChanged;
+  final Future<void> Function(List<KnownHostRecord>) onChanged;
   final KnownHostTrustStatusForTesting? _lookupForTesting;
   final Duration decisionBudget;
 
@@ -128,6 +132,8 @@ class KnownHostTrust {
       final current = vault();
       return (
         status: status,
+        trusted: const <KnownHostRecord>[],
+        previouslyRevoked: status == KnownHostTrustStatus.revoked,
         repository: current.repository,
         generation: current.generation,
       );
@@ -166,6 +172,8 @@ class KnownHostTrust {
     );
     return (
       status: snapshot.status,
+      trusted: snapshot.trusted,
+      previouslyRevoked: snapshot.previouslyRevoked,
       repository: repository,
       generation: generation,
     );
@@ -217,34 +225,48 @@ class KnownHostTrust {
     return _read(repository, before.generation, key);
   }
 
+  /// [replacing] names the approvals the user agreed to give up for this key.
+  /// One saved since the question was shown is not among them, and makes the
+  /// approval fail instead of being replaced unseen.
   Future<KnownHostRecord> approve(
     VerifiedTerminalHostKey key,
-    KnownHostApprovalSource source,
-  ) => _edit(
-    (repository) => repository.approveKnownHost(
-      host: key.host,
-      port: key.port,
-      algorithm: key.algorithm,
-      fingerprint: key.fingerprint,
-      approvalSource: source,
-      useCachedSignerDirectory: true,
-    ),
+    KnownHostApprovalSource source, {
+    List<String> replacing = const [],
+  }) => _edit(
+    (repository) async => [
+      for (final recordId in replacing)
+        await repository.revokeKnownHost(
+          recordId: recordId,
+          useCachedSignerDirectory: true,
+        ),
+      await repository.approveKnownHost(
+        host: key.host,
+        port: key.port,
+        algorithm: key.algorithm,
+        fingerprint: key.fingerprint,
+        approvalSource: source,
+        useCachedSignerDirectory: true,
+      ),
+    ],
     revoked: false,
   );
 
   Future<KnownHostRecord> revoke(String recordId) async {
     requireWritable();
     return _edit(
-      (repository) => repository.revokeKnownHost(
-        recordId: recordId,
-        useCachedSignerDirectory: true,
-      ),
+      (repository) async => [
+        await repository.revokeKnownHost(
+          recordId: recordId,
+          useCachedSignerDirectory: true,
+        ),
+      ],
       revoked: true,
     );
   }
 
+  /// Completes with the last record of [write], the one it is about.
   Future<KnownHostRecord> _edit(
-    Future<KnownHostRecord> Function(SyncRepository) write, {
+    Future<List<KnownHostRecord>> Function(SyncRepository) write, {
     required bool revoked,
   }) async {
     final scope = vault().scope;
@@ -253,7 +275,7 @@ class KnownHostTrust {
     final repository = before.requireUnlocked();
     before.requireScope(scope);
     requireWritable();
-    final record = await write(repository);
+    final records = await write(repository);
     final after = vault();
     after.requireUnlocked();
     after.requireScope(scope);
@@ -264,7 +286,7 @@ class KnownHostTrust {
             : currentL10n.vaultChangedWhileSshHostKey2,
       );
     }
-    await onChanged(record);
-    return record;
+    await onChanged(records);
+    return records.last;
   }
 }

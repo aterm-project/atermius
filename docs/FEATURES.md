@@ -33,9 +33,9 @@ Locking the workspace or signing out disables cached access. If only an older ho
 
 ## Offline SSH trust / 离线 SSH 信任
 
-SSH host-key decisions use the unlocked device's authenticated local Vault. An unavailable or older sync server does not block an existing trusted key or a newly confirmed key: approvals are saved encrypted locally, take effect immediately, and synchronize when available. Local revocations, changed fingerprints, conflicting approvals, unreadable records and account/Vault boundaries are still checked. Offline devices learn other devices' trust changes on their next successful sync. Native direct connections can operate without the cloud; browser connections still need their server Relay for the SSH transport.
+SSH host-key decisions use the unlocked device's authenticated local Vault. An unavailable or older sync server does not block an existing trusted key or a newly confirmed key: approvals are saved encrypted locally, take effect immediately, and synchronize when available. A key that differs from the trusted one is shown next to it with the question whether to trust the new fingerprint; it replaces the old one only when you agree, and declining ends the connection. An RSA key is the same key whichever signature algorithm (`ssh-rsa`, `rsa-sha2-256`, `rsa-sha2-512`) it was saved under. Local revocations, unreadable records and account/Vault boundaries are still checked. Offline devices learn other devices' trust changes on their next successful sync. Native direct connections can operate without the cloud; browser connections still need their server Relay for the SSH transport.
 
-SSH 主机密钥使用当前设备已解锁、通过完整性验证的本地 Vault 判断信任。同步服务器不可用或版本较旧时，已信任的密钥和新确认的密钥都可立即用于连接；批准记录加密保存在本地，同步可用时再上传。本地撤销、指纹变化、冲突批准、无法验证的记录及账户/Vault 边界仍会检查；其他设备的信任变化在下一次成功同步后生效。原生客户端的直接连接不依赖云端，浏览器的 SSH 传输仍需要服务端 Relay。
+SSH 主机密钥使用当前设备已解锁、通过完整性验证的本地 Vault 判断信任。同步服务器不可用或版本较旧时，已信任的密钥和新确认的密钥都可立即用于连接；批准记录加密保存在本地，同步可用时再上传。密钥与已信任的不同时，会并排显示新旧指纹并询问是否信任新指纹：同意后才替换旧密钥，拒绝则结束连接。同一把 RSA 密钥无论以哪种签名算法名（`ssh-rsa`、`rsa-sha2-256`、`rsa-sha2-512`）保存，都视为同一把。本地撤销、无法验证的记录及账户/Vault 边界仍会检查；其他设备的信任变化在下一次成功同步后生效。原生客户端的直接连接不依赖云端，浏览器的 SSH 传输仍需要服务端 Relay。
 
 ## Files / 文件
 

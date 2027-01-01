@@ -8487,7 +8487,7 @@ abstract class AppLocalizations {
   /// No description provided for @theSshHostKeyDiffersFrom.
   ///
   /// In en, this message translates to:
-  /// **'The SSH host key differs from the saved fingerprint; the connection was rejected. Verify the new fingerprint over a trusted channel before updating trust.'**
+  /// **'The SSH host key differs from the saved fingerprint and the new key was not trusted; the connection was cancelled.'**
   String get theSshHostKeyDiffersFrom;
 
   /// No description provided for @sshHostKeyVerificationFailedThe.
@@ -9553,12 +9553,6 @@ abstract class AppLocalizations {
   /// **'Approving gives the new device access to every vault you can open. Compare the fingerprints with its owner first.'**
   String get byApprovingThisActiveMemberDevice;
 
-  /// No description provided for @conflictConnectionsBlocked.
-  ///
-  /// In en, this message translates to:
-  /// **'CONFLICT — CONNECTIONS BLOCKED'**
-  String get conflictConnectionsBlocked;
-
   /// No description provided for @currentVault.
   ///
   /// In en, this message translates to:
@@ -9875,7 +9869,7 @@ abstract class AppLocalizations {
   /// No description provided for @conflictingSshKeysAreSavedFor.
   ///
   /// In en, this message translates to:
-  /// **'Conflicting SSH keys are saved for {join}. Connections are blocked. Revoke every key you do not intend to trust; if neither fingerprint is verified, revoke both, then approve a key only after checking it out of band.'**
+  /// **'Different SSH keys are trusted for {join}. The next connection asks; the key you trust then replaces the others. You can also revoke the keys you do not want here.'**
   String conflictingSshKeysAreSavedFor(String join);
 
   /// No description provided for @connect.
@@ -15324,6 +15318,42 @@ abstract class AppLocalizations {
   /// **'Verified revisions: {recordCount}'**
   String verifiedRevisionsRecordcount(int recordCount);
 
+  /// No description provided for @conflictAsksWhenConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'CONFLICT — ASKS WHEN CONNECTING'**
+  String get conflictAsksWhenConnecting;
+
+  /// No description provided for @sshHostKeyChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH host key changed'**
+  String get sshHostKeyChanged;
+
+  /// No description provided for @sshHostKeyChangedFor.
+  ///
+  /// In en, this message translates to:
+  /// **'{endpoint} presents a different key than the saved one. This is normal if the server was reinstalled or its key was replaced; otherwise the connection may be intercepted. Trust the new fingerprint?'**
+  String sshHostKeyChangedFor(String endpoint);
+
+  /// No description provided for @savedSshHostKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved fingerprint ({algorithm})'**
+  String savedSshHostKey(String algorithm);
+
+  /// No description provided for @newSshHostKey.
+  ///
+  /// In en, this message translates to:
+  /// **'New fingerprint ({algorithm})'**
+  String newSshHostKey(String algorithm);
+
+  /// No description provided for @trustNewFingerprint.
+  ///
+  /// In en, this message translates to:
+  /// **'Trust new fingerprint'**
+  String get trustNewFingerprint;
+
   /// No description provided for @verifySshHostKey.
   ///
   /// In en, this message translates to:
@@ -18032,12 +18062,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Protected device key unavailable.'**
   String get protectedDeviceKeyUnavailable;
-
-  /// No description provided for @theSshHostKeyChangedOr.
-  ///
-  /// In en, this message translates to:
-  /// **'The SSH host key changed or the trust records conflict; the connection was rejected. Review and revoke the old trust first.'**
-  String get theSshHostKeyChangedOr;
 
   /// No description provided for @theSshHostKeyWasntApproved.
   ///

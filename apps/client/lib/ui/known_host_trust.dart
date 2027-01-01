@@ -19,21 +19,25 @@ class KnownHostTrustPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final records = app.knownHosts;
-    final trustedCountByEndpoint = <String, int>{};
+    final trustedByEndpoint = <String, KnownHostRecord>{};
+    final conflictEndpoints = <String>{};
     for (final record in records) {
-      if (record.state == KnownHostState.trusted &&
-          !app.pendingKnownHostRecordIds.contains(record.id)) {
-        trustedCountByEndpoint.update(
-          record.endpoint,
-          (count) => count + 1,
-          ifAbsent: () => 1,
-        );
+      if (record.state != KnownHostState.trusted ||
+          app.pendingKnownHostRecordIds.contains(record.id)) {
+        continue;
+      }
+      final other = trustedByEndpoint.putIfAbsent(
+        record.endpoint,
+        () => record,
+      );
+      // Two devices may have approved the same key: that is no conflict.
+      if (!other.matchesKey(
+        algorithm: record.algorithm,
+        fingerprint: record.fingerprint,
+      )) {
+        conflictEndpoints.add(record.endpoint);
       }
     }
-    final conflictEndpoints = trustedCountByEndpoint.entries
-        .where((entry) => entry.value > 1)
-        .map((entry) => entry.key)
-        .toSet();
     final canRevoke =
         app.activeVault?.canWrite == true &&
         !app.vaultMembershipBusy &&
@@ -85,13 +89,13 @@ class KnownHostTrustPanel extends StatelessWidget {
                 final conflicted =
                     !revoked &&
                     !pending &&
-                    (trustedCountByEndpoint[record.endpoint] ?? 0) > 1;
+                    conflictEndpoints.contains(record.endpoint);
                 final trustStatus = revoked
                     ? context.l10n.knownHostRevoked
                     : pending
                     ? context.l10n.queuedNotTrusted
                     : conflicted
-                    ? context.l10n.conflictConnectionsBlocked
+                    ? context.l10n.conflictAsksWhenConnecting
                     : context.l10n.knownHostTrusted;
                 final revokedAt = record.revokedAt?.toLocal();
                 return Container(

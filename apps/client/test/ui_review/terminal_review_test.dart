@@ -175,6 +175,40 @@ void main() {
   for (final index in dialogVariants) {
     final variant = uiVariants[index];
 
+    testWidgets('host key changed ${variant.name}', (tester) async {
+      await page(
+        tester,
+        'host_key_changed',
+        variant,
+        setup: (f) async {
+          final id = await f.connecting(tester, dbHost);
+          return () async {
+            unawaited(
+              f.app.askTrustHostApproval!(
+                KnownHostApprovalRequest(
+                  host: 'db-primary.internal.example',
+                  port: 22,
+                  algorithm: 'ssh-ed25519',
+                  fingerprint:
+                      'SHA256:3f9a1c0e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9',
+                  previouslyRevoked: false,
+                  changed: true,
+                  savedKeys: const [
+                    (
+                      algorithm: 'ssh-ed25519',
+                      fingerprint:
+                          'SHA256:9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7d8b0e1c2a9',
+                    ),
+                  ],
+                  tabId: id,
+                ),
+              ),
+            );
+          };
+        },
+      );
+    });
+
     testWidgets('function menu ${variant.name}', (tester) async {
       await page(
         tester,

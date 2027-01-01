@@ -10,8 +10,9 @@ typedef LocalKnownHostApprovalPrompt = Future<bool> Function(
 
 /// Tracks one LocalVault SSH handshake's deferred host-key decision.
 ///
-/// Unknown keys are never accepted during key exchange. A caller must review
-/// the request, persist an explicit approval, then start a fresh handshake.
+/// Unknown and changed keys are never accepted during key exchange. A caller
+/// must review the request, persist an explicit approval, then start a fresh
+/// handshake.
 final class LocalKnownHostTrustController {
   LocalKnownHostTrustController(
     this.repository, {
@@ -23,6 +24,9 @@ final class LocalKnownHostTrustController {
   LocalKnownHostApprovalRequest? pendingRequest;
   LocalKnownHostTrustStatus? pendingStatus;
 
+  /// The approvals the pending key takes the place of once it is approved.
+  List<String> _replacing = const [];
+
   Future<bool> verifyHostKey({
     required String host,
     required int port,
@@ -31,14 +35,15 @@ final class LocalKnownHostTrustController {
   }) async {
     pendingRequest = null;
     pendingStatus = null;
-    final status = decisionLockAlreadyHeld
-        ? await repository.knownHostTrustStatusWhileDecisionLockHeld(
+    _replacing = const [];
+    final (:status, :trusted, :previouslyRevoked) = decisionLockAlreadyHeld
+        ? await repository.knownHostTrustWhileDecisionLockHeld(
             host: host,
             port: port,
             algorithm: algorithm,
             fingerprint: fingerprint,
           )
-        : await repository.knownHostTrustStatus(
+        : await repository.knownHostTrust(
             host: host,
             port: port,
             algorithm: algorithm,
@@ -46,12 +51,21 @@ final class LocalKnownHostTrustController {
           );
     if (status == LocalKnownHostTrustStatus.trusted) return true;
     pendingStatus = status;
+    _replacing = [for (final saved in trusted) saved.id];
     pendingRequest = LocalKnownHostApprovalRequest(
       host: host,
       port: port,
       algorithm: algorithm,
       fingerprint: fingerprint,
-      previouslyRevoked: status == LocalKnownHostTrustStatus.revoked,
+      previouslyRevoked: previouslyRevoked,
+      changed:
+          status == LocalKnownHostTrustStatus.changed ||
+          status == LocalKnownHostTrustStatus.conflict,
+      savedKeys: [
+        for (final saved in trusted)
+          if (!saved.matchesKey(algorithm: algorithm, fingerprint: fingerprint))
+            (algorithm: saved.algorithm, fingerprint: saved.fingerprint),
+      ],
       legacyAlgorithms: currentSshLegacyAlgorithms,
     );
     return false;
@@ -59,14 +73,14 @@ final class LocalKnownHostTrustController {
 
   Future<void> approvePending({required bool explicitlyConfirmed}) async {
     final request = pendingRequest;
-    final status = pendingStatus;
-    if (request == null ||
-        (status != LocalKnownHostTrustStatus.unknown &&
-            status != LocalKnownHostTrustStatus.revoked)) {
+    if (request == null) {
       throw StateError('No reviewable local SSH host-key approval is pending.');
     }
     if (!explicitlyConfirmed) {
       throw StateError('Local SSH host-key approval was not confirmed.');
+    }
+    for (final recordId in _replacing) {
+      await repository.revokeKnownHost(recordId: recordId);
     }
     await repository.approveKnownHost(
       host: request.host,
@@ -88,6 +102,7 @@ final class LocalKnownHostTrustController {
     }
     pendingRequest = null;
     pendingStatus = null;
+    _replacing = const [];
   }
 }
 
@@ -233,23 +248,14 @@ final class LocalProfileSshController {
       } on Object {
         final trust = pendingTrust;
         final request = trust?.pendingRequest;
-        final status = trust?.pendingStatus;
-        if (request == null || status == null) rethrow;
-        if (status == LocalKnownHostTrustStatus.changed ||
-            status == LocalKnownHostTrustStatus.conflict) {
-          throw const SshHostKeyVerificationException(
-            SshHostKeyFailure.changed,
-          );
-        }
-        if (status != LocalKnownHostTrustStatus.unknown &&
-            status != LocalKnownHostTrustStatus.revoked) {
-          rethrow;
-        }
+        if (request == null) rethrow;
         if (cancellation?.isCancelled == true ||
             !await askApproval(request) ||
             cancellation?.isCancelled == true) {
-          throw const SshHostKeyVerificationException(
-            SshHostKeyFailure.rejected,
+          throw SshHostKeyVerificationException(
+            request.changed
+                ? SshHostKeyFailure.changed
+                : SshHostKeyFailure.rejected,
           );
         }
         try {

@@ -30,6 +30,8 @@ class KnownHostApprovalRequest {
     required this.algorithm,
     required this.fingerprint,
     required this.previouslyRevoked,
+    this.changed = false,
+    this.savedKeys = const [],
     this.legacyAlgorithms = const [],
     this.offlineTransportUnavailable = false,
     this.tabId,
@@ -40,6 +42,11 @@ class KnownHostApprovalRequest {
   final String algorithm;
   final String fingerprint;
   final bool previouslyRevoked;
+
+  /// Other keys ([savedKeys]) are trusted for this endpoint. Approving
+  /// replaces them.
+  final bool changed;
+  final List<SavedHostKey> savedKeys;
   final List<String> legacyAlgorithms;
   final bool offlineTransportUnavailable;
 

@@ -518,10 +518,18 @@ final class CachedKnownHostTrustSnapshot {
   const CachedKnownHostTrustSnapshot({
     required this.status,
     required this.hasEndpointHistory,
+    required this.trusted,
+    required this.previouslyRevoked,
   });
 
   final KnownHostTrustStatus status;
   final bool hasEndpointHistory;
+
+  /// Every approval in force for the endpoint, whichever key it names.
+  final List<KnownHostRecord> trusted;
+
+  /// Whether exactly the presented key was revoked at some time.
+  final bool previouslyRevoked;
 }
 
 /// Client-side encrypted record persistence and the offline-first sync worker.
@@ -772,6 +780,18 @@ class SyncRepository {
         hasEndpointHistory: records.any(
           (record) => record.endpoint == endpoint,
         ),
+        trusted: [
+          for (final record in records)
+            if (record.endpoint == endpoint &&
+                record.state == KnownHostState.trusted)
+              record,
+        ],
+        previouslyRevoked: records.any(
+          (record) =>
+              record.endpoint == endpoint &&
+              record.state == KnownHostState.revoked &&
+              record.matchesKey(algorithm: algorithm, fingerprint: fingerprint),
+        ),
       );
     });
   });
@@ -818,7 +838,7 @@ class SyncRepository {
           fingerprint: fingerprint,
         );
         if (status == KnownHostTrustStatus.trusted) {
-          return records.singleWhere(
+          return records.firstWhere(
             (record) =>
                 record.endpoint == endpoint &&
                 record.state == KnownHostState.trusted,
@@ -947,28 +967,34 @@ class SyncRepository {
     final trusted = atEndpoint
         .where((record) => record.state == KnownHostState.trusted)
         .toList(growable: false);
-    if (trusted.length > 1) return KnownHostTrustStatus.conflict;
-    if (trusted.length == 1) {
-      final approval = trusted.single;
-      if (!approval.matchesKey(
-        algorithm: algorithm,
-        fingerprint: fingerprint,
+    if (trusted.isNotEmpty) {
+      // Two devices can approve the same key before they sync: several
+      // approvals of one key are not a conflict.
+      if (!trusted.every(
+        (approval) => approval.matchesKey(
+          algorithm: algorithm,
+          fingerprint: fingerprint,
+        ),
       )) {
-        return KnownHostTrustStatus.changed;
+        return trusted.length > 1
+            ? KnownHostTrustStatus.conflict
+            : KnownHostTrustStatus.changed;
       }
       final matchingRevocations = atEndpoint.where(
         (record) =>
             record.state == KnownHostState.revoked &&
             record.matchesKey(algorithm: algorithm, fingerprint: fingerprint),
       );
-      final acknowledgesAllRevocations = matchingRevocations.every(
-        (revoked) =>
-            revoked.revisionId != null &&
-            approval.observedRevocations.any(
-              (reference) =>
-                  reference.recordId == revoked.id &&
-                  reference.revisionId == revoked.revisionId,
-            ),
+      final acknowledgesAllRevocations = trusted.any(
+        (approval) => matchingRevocations.every(
+          (revoked) =>
+              revoked.revisionId != null &&
+              approval.observedRevocations.any(
+                (reference) =>
+                    reference.recordId == revoked.id &&
+                    reference.revisionId == revoked.revisionId,
+              ),
+        ),
       );
       return acknowledgesAllRevocations
           ? KnownHostTrustStatus.trusted
@@ -1001,26 +1027,25 @@ class SyncRepository {
     // A newly approved record is projected locally before it is uploaded. It
     // must not authorize SSH until the exact row has a server commit sequence
     // and its outbox operation is gone, including during a route retry.
-    final matchingApproval = records.singleWhere(
-      (record) =>
-          record.endpoint == endpoint &&
-          record.state == KnownHostState.trusted &&
-          record.matchesKey(algorithm: algorithm, fingerprint: fingerprint),
-    );
-    final cachedEnvelope = await database.cachedEnvelope(
-      vaultId,
-      matchingApproval.id,
-      instanceId: instanceId,
-      serverSpaceId: serverSpaceId,
-    );
     final pending = await database.allPendingOperations(
       vaultId,
       instanceId: instanceId,
       serverSpaceId: serverSpaceId,
     );
-    if (cachedEnvelope?.commitSeq == null ||
-        pending.any((operation) => operation.recordId == matchingApproval.id)) {
-      return KnownHostTrustStatus.unknown;
+    for (final approval in records.where(
+      (record) =>
+          record.endpoint == endpoint && record.state == KnownHostState.trusted,
+    )) {
+      final cachedEnvelope = await database.cachedEnvelope(
+        vaultId,
+        approval.id,
+        instanceId: instanceId,
+        serverSpaceId: serverSpaceId,
+      );
+      if (cachedEnvelope?.commitSeq == null ||
+          pending.any((operation) => operation.recordId == approval.id)) {
+        return KnownHostTrustStatus.unknown;
+      }
     }
     return status;
   }

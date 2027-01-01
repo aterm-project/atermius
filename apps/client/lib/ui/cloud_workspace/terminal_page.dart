@@ -782,16 +782,7 @@ class CloudTerminalPageState extends State<CloudTerminalPage> {
       onClose: () => widget.onWorkspaceClose(id),
       questionBuilder: (context, request, answer) =>
           request is KnownHostApprovalRequest
-          ? sshHostKeyReview(
-              context,
-              endpoint: request.endpoint,
-              fingerprint: request.fingerprint,
-              algorithm: request.algorithm,
-              legacyAlgorithms: request.legacyAlgorithms,
-              previouslyRevoked: request.previouslyRevoked,
-              offlineTransportUnavailable: request.offlineTransportUnavailable,
-              answer: answer,
-            )
+          ? sshHostKeyReview(context, request, answer)
           : request is RemoteSpawnOtherQuestion
           ? AlertDialog(
               key: const ValueKey('remote-spawn-other-question'),

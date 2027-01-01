@@ -33,10 +33,11 @@ class _Key {
     this.fingerprint, {
     this.host = 'web1.example',
     this.revoked = false,
+    this.changed = false,
     this.offline = false,
   });
   final String fingerprint, host;
-  final bool revoked, offline;
+  final bool revoked, changed, offline;
 }
 
 class _Connection implements SshConnection {
@@ -119,6 +120,11 @@ class _Fixture {
                     algorithm: 'ssh-ed25519',
                     fingerprint: request.fingerprint,
                     previouslyRevoked: request.revoked,
+                    changed: request.changed,
+                    savedKeys: [
+                      if (request.changed)
+                        (algorithm: 'ssh-ed25519', fingerprint: _otherKey),
+                    ],
                     offline: request.offline,
                     answer: answer,
                   )
@@ -313,6 +319,32 @@ void main() {
           contains('Ask the user'),
           contains('confirm_dangerous: true'),
           isNot(contains('nobody has to click')),
+        ),
+      );
+      expect(f.tabs.single.progress.question, isNotNull);
+      expect(f.connection.commands, isEmpty);
+    }
+  });
+
+  test('a changed key is asked about and never trusted by host_key', () async {
+    for (final hostKey in ['accept_new', _targetKey]) {
+      final f = _Fixture(keys: const [_Key(_targetKey, changed: true)]);
+      final asked = await f.call('ssh_run', {
+        'host': 'web-1',
+        'command': 'id',
+        'host_key': hostKey,
+      });
+      expect(asked['error'], 'answer_required');
+      final prompt = asked['prompt'] as Map;
+      expect(prompt['dangerous'], isTrue);
+      expect(prompt['key_status'], 'changed');
+      expect(prompt['known_fingerprint'], _otherKey);
+      expect(
+        asked['#text'],
+        allOf(
+          contains('HOST KEY CHANGED'),
+          contains('Ask the user'),
+          contains('confirm_dangerous: true'),
         ),
       );
       expect(f.tabs.single.progress.question, isNotNull);

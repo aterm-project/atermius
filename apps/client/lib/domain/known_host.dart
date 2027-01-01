@@ -85,6 +85,18 @@ final class KnownHostRevocationReference {
 
 const int maxKnownHostObservedRevocations = 256;
 
+/// A key already trusted for an endpoint, shown next to a different one that
+/// the server presents now.
+typedef SavedHostKey = ({String algorithm, String fingerprint});
+
+/// An RSA host key has one public key blob, and so one fingerprint, but the
+/// handshake can name it by any of its signature algorithms. Clients have
+/// saved all three names; they mean the same key.
+String _hostKeyType(String algorithm) => switch (algorithm) {
+  'rsa-sha2-256' || 'rsa-sha2-512' => 'ssh-rsa',
+  _ => algorithm,
+};
+
 /// An approved SSH host key stored as an encrypted Vault record.
 ///
 /// `host` is always persisted in canonical form. DNS names are ASCII DNS
@@ -321,7 +333,8 @@ class KnownHostRecord {
   String get endpoint => endpointKey(host: host, port: port);
 
   bool matchesKey({required String algorithm, required String fingerprint}) =>
-      this.algorithm == algorithm && this.fingerprint == fingerprint;
+      _hostKeyType(this.algorithm) == _hostKeyType(algorithm) &&
+      this.fingerprint == fingerprint;
 
   /// Produces a revocation state while retaining the original approval
   /// decision. It does not create, locate, or overwrite an endpoint slot.

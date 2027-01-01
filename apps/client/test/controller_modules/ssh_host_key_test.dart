@@ -73,7 +73,7 @@ void main() {
         questions.add(request);
         return answer(request);
       },
-      approve: (key) async {
+      approve: (key, replacing) async {
         expect(key.proofKey, _key.proofKey);
         status = KnownHostTrustStatus.trusted;
       },
@@ -124,12 +124,26 @@ void main() {
     },
   );
 
-  for (final denied in [
+  for (final different in [
     KnownHostTrustStatus.changed,
     KnownHostTrustStatus.conflict,
   ]) {
-    test('$denied cannot be approved interactively', () async {
-      status = denied;
+    test('$different asks before the new key is used', () async {
+      status = different;
+      answer = (request) async {
+        expect(closed, [1]);
+        expect(request.changed, isTrue);
+        expect(request.previouslyRevoked, isFalse);
+        return true;
+      };
+      expect(await run(), 2);
+      expect(questions, hasLength(1));
+      expect(verified.single.proofKey, _key.proofKey);
+    });
+
+    test('$different stays untrusted when the new key is declined', () async {
+      status = different;
+      answer = (_) async => false;
       await expectLater(
         run(),
         throwsA(
@@ -140,7 +154,8 @@ void main() {
           ),
         ),
       );
-      expect(questions, isEmpty);
+      expect(questions, hasLength(1));
+      expect(status, different);
       expect(verified, isEmpty);
       expect(closed, [1]);
     });

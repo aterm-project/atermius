@@ -46,8 +46,10 @@ mixin HostTrust on WorkspaceContext implements HostCredentials {
     },
     requireWritable: () => assertEditsAllowed(requireWritableVault: true),
     lookupForTesting: knownHostTrustStatusForTesting,
-    onChanged: (record) async {
-      _upsertKnownHost(record);
+    onChanged: (records) async {
+      records.forEach(_upsertKnownHost);
+      // A replaced approval comes before the one that took its place.
+      final record = records.last;
       if (record.state == KnownHostState.trusted) {
         pendingKnownHostRecordIds.add(record.id);
         showNotice(currentL10n.sshHostKeyTrustWasConfirmed);
@@ -86,6 +88,7 @@ mixin HostTrust on WorkspaceContext implements HostCredentials {
     required String fingerprint,
     KnownHostApprovalSource approvalSource =
         KnownHostApprovalSource.interactiveConfirmation,
+    List<String> replacing = const [],
   }) => _knownHostTrust.approve(
     VerifiedTerminalHostKey(
       host: host,
@@ -94,6 +97,7 @@ mixin HostTrust on WorkspaceContext implements HostCredentials {
       fingerprint: fingerprint,
     ),
     approvalSource,
+    replacing: replacing,
   );
 
   Future<KnownHostRecord> revokeKnownHost(String recordId) =>
@@ -143,17 +147,15 @@ mixin HostTrust on WorkspaceContext implements HostCredentials {
       // A tab opened for another device can ask in its pane without a window.
       final id = request.tabId;
       final opened = remoteOpenedHosts[id] != null ? tabsById[id] : null;
-      if (opened != null) return opened.connectProgress.ask(request);
-      final legacy = askTrustHost;
-      if (legacy == null) return false;
-      return legacy(request.endpoint, request.fingerprint);
+      return await opened?.connectProgress.ask(request) ?? false;
     },
-    approve: (key) async {
+    approve: (key, replacing) async {
       await approveKnownHost(
         host: key.host,
         port: key.port,
         algorithm: key.algorithm,
         fingerprint: key.fingerprint,
+        replacing: replacing,
       );
     },
   );

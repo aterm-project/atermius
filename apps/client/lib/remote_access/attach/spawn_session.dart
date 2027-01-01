@@ -13,6 +13,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
+import '../../domain/known_host.dart' show SavedHostKey;
 import '../contracts.dart';
 import 'attach_host.dart';
 import 'terminal_attach_handler.dart';
@@ -62,6 +63,7 @@ abstract final class RemoteSpawnPromptKind {
 /// than [maxAnswerBytes] is refused.
 abstract final class RemoteSpawnLimits {
   static const maxPrompts = 8;
+  static const maxKnownKeys = 8;
   static const maxNameChars = 256;
   static const maxInstructionChars = 1024;
   static const maxPromptChars = 256;
@@ -88,6 +90,8 @@ class RemoteSpawnPrompt {
     required String algorithm,
     required String fingerprint,
     required bool revoked,
+    bool changed = false,
+    List<SavedHostKey> savedKeys = const [],
     List<String> legacyAlgorithms = const [],
     bool offline = false,
   }) => RemoteSpawnPrompt._(id, RemoteSpawnPromptKind.sshHostKey, {
@@ -95,7 +99,19 @@ class RemoteSpawnPrompt {
     'port': port,
     'key_type': _clip(algorithm, 64),
     'fingerprint': _clip(fingerprint, 128),
-    'key_status': revoked ? 'revoked' : 'new',
+    'key_status': changed
+        ? 'changed'
+        : revoked
+        ? 'revoked'
+        : 'new',
+    if (changed)
+      'known_keys': [
+        for (final saved in savedKeys.take(RemoteSpawnLimits.maxKnownKeys))
+          {
+            'key_type': _clip(saved.algorithm, 64),
+            'fingerprint': _clip(saved.fingerprint, 128),
+          },
+      ],
     if (legacyAlgorithms.isNotEmpty)
       'legacy_algorithms': [
         for (final name in legacyAlgorithms.take(8)) _clip(name, 64),
@@ -130,9 +146,15 @@ class RemoteSpawnPrompt {
   final String kind;
   final Map<String, Object?> fields;
 
-  /// Approving needs an explicit confirmation (a host key the user revoked
-  /// before), on whichever side answers.
-  bool get dangerous =>
+  /// Approving needs an explicit confirmation (a host key that differs from
+  /// the trusted one, or one the user revoked before), on whichever side
+  /// answers.
+  bool get dangerous => changed || revoked;
+
+  bool get changed =>
+      kind == RemoteSpawnPromptKind.sshHostKey &&
+      fields['key_status'] == 'changed';
+  bool get revoked =>
       kind == RemoteSpawnPromptKind.sshHostKey &&
       fields['key_status'] == 'revoked';
 
@@ -159,6 +181,7 @@ class RemoteSpawnPrompt {
         final fingerprint = message['fingerprint'];
         final status = message['key_status'];
         final legacy = message['legacy_algorithms'];
+        final known = message['known_keys'];
         if (host is! String ||
             host.isEmpty ||
             port is! int ||
@@ -167,10 +190,20 @@ class RemoteSpawnPrompt {
             algorithm is! String ||
             fingerprint is! String ||
             fingerprint.isEmpty ||
-            (status != 'new' && status != 'revoked') ||
+            (status != 'new' && status != 'revoked' && status != 'changed') ||
             (legacy != null &&
-                (legacy is! List || !legacy.every((n) => n is String)))) {
+                (legacy is! List || !legacy.every((n) => n is String))) ||
+            (known != null &&
+                (known is! List ||
+                    known.length > RemoteSpawnLimits.maxKnownKeys))) {
           return null;
+        }
+        final savedKeys = <SavedHostKey>[];
+        for (final key in (known as List?) ?? const []) {
+          if (key is! Map) return null;
+          final type = key['key_type'], digest = key['fingerprint'];
+          if (type is! String || digest is! String) return null;
+          savedKeys.add((algorithm: type, fingerprint: digest));
         }
         return RemoteSpawnPrompt.hostKey(
           id: id,
@@ -179,6 +212,8 @@ class RemoteSpawnPrompt {
           algorithm: algorithm,
           fingerprint: fingerprint,
           revoked: status == 'revoked',
+          changed: status == 'changed',
+          savedKeys: savedKeys,
           legacyAlgorithms: legacy == null
               ? const []
               : (legacy as List).cast<String>(),
@@ -216,6 +251,13 @@ class RemoteSpawnPrompt {
   int get port => fields['port'] as int? ?? 0;
   String get algorithm => fields['key_type'] as String? ?? '';
   String get fingerprint => fields['fingerprint'] as String? ?? '';
+  List<SavedHostKey> get savedKeys => [
+    for (final key in (fields['known_keys'] as List?) ?? const [])
+      (
+        algorithm: (key as Map)['key_type'] as String,
+        fingerprint: key['fingerprint'] as String,
+      ),
+  ];
   List<String> get legacyAlgorithms =>
       (fields['legacy_algorithms'] as List?)?.cast<String>() ?? const [];
   bool get offline => fields['offline'] == true;

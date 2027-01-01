@@ -468,7 +468,8 @@ void main() {
         app = harness.app
           ..askTrustHostApproval = (request) async {
             approvals.add(request);
-            if (request.host == bastion.address && request.previouslyRevoked) {
+            if (request.host == bastion.address &&
+                (request.previouslyRevoked || request.changed)) {
               return false;
             }
             if (request.host == bastion.address) {
@@ -575,7 +576,9 @@ void main() {
               expect(approvals.map((request) => request.host), [
                 bastion.address,
                 target.address,
+                bastion.address,
               ]);
+              expect(approvals.last.changed, isTrue);
             }
           }
           expect(refreshDuringTargetApproval, isTrue);

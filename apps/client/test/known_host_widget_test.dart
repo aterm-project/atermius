@@ -206,11 +206,11 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(
-        find.text('ssh-ed25519 · CONFLICT — CONNECTIONS BLOCKED'),
+        find.text('ssh-ed25519 · CONFLICT — ASKS WHEN CONNECTING'),
         findsNWidgets(2),
       );
       expect(
-        find.bySemanticsLabel('ssh-ed25519 · CONFLICT — CONNECTIONS BLOCKED'),
+        find.bySemanticsLabel('ssh-ed25519 · CONFLICT — ASKS WHEN CONNECTING'),
         findsNWidgets(2),
       );
       final originalRevisions = {
@@ -345,7 +345,7 @@ void main() {
   });
 
   testWidgets(
-    'conflicting synced approvals are clearly marked and fail closed',
+    'conflicting synced approvals are clearly marked',
     (tester) async {
       final sodium = await SodiumSumoInit.init();
       final database = ClientDatabase.forTesting(NativeDatabase.memory());
@@ -403,16 +403,18 @@ void main() {
 
         expect(
           find.textContaining(
-            'Revoke every key you do not intend to trust; if neither fingerprint is verified, revoke both',
+            'the key you trust then replaces the others',
           ),
           findsOneWidget,
         );
         expect(
-          find.text('ssh-ed25519 · CONFLICT — CONNECTIONS BLOCKED'),
+          find.text('ssh-ed25519 · CONFLICT — ASKS WHEN CONNECTING'),
           findsNWidgets(2),
         );
         expect(
-          find.bySemanticsLabel('ssh-ed25519 · CONFLICT — CONNECTIONS BLOCKED'),
+          find.bySemanticsLabel(
+            'ssh-ed25519 · CONFLICT — ASKS WHEN CONNECTING',
+          ),
           findsNWidgets(2),
         );
         expect(find.text(_fingerprint), findsOneWidget);

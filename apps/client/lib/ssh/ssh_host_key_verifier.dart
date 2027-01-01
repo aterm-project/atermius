@@ -32,7 +32,10 @@ class SshHostKeyVerifier {
 
   final KnownHostTrust trust;
   final Future<bool> Function(KnownHostApprovalRequest) confirm;
-  final Future<void> Function(VerifiedTerminalHostKey) approve;
+
+  /// Trusts a key in place of the approvals with the given record IDs.
+  final Future<void> Function(VerifiedTerminalHostKey, List<String> replacing)
+  approve;
   _Review? _review;
   int _stored = 0;
 
@@ -126,10 +129,6 @@ class SshHostKeyVerifier {
     final decision = await trust.decide(key);
     if (!attemptCurrent()) throw const SshConnectCancelledException();
     trust.requireRouteScope(scope, decision);
-    if (decision.status == KnownHostTrustStatus.changed ||
-        decision.status == KnownHostTrustStatus.conflict) {
-      throw const SshHostKeyVerificationException(SshHostKeyFailure.changed);
-    }
     return decision;
   }
 
@@ -161,6 +160,9 @@ class SshHostKeyVerifier {
       }
       trust.requireRouteScope(scope);
       advance(ConnectStage.awaitingUser);
+      final changed =
+          decision.status == KnownHostTrustStatus.changed ||
+          decision.status == KnownHostTrustStatus.conflict;
       final approved = await confirm(
         KnownHostApprovalRequest(
           host: key.host,
@@ -168,17 +170,28 @@ class SshHostKeyVerifier {
           algorithm: key.algorithm,
           fingerprint: key.fingerprint,
           legacyAlgorithms: legacy,
-          previouslyRevoked: decision.status == KnownHostTrustStatus.revoked,
+          previouslyRevoked: decision.previouslyRevoked,
+          changed: changed,
+          savedKeys: [
+            for (final saved in decision.trusted)
+              if (!saved.matchesKey(
+                algorithm: key.algorithm,
+                fingerprint: key.fingerprint,
+              ))
+                (algorithm: saved.algorithm, fingerprint: saved.fingerprint),
+          ],
           tabId: tabId,
         ),
       );
       review.answered.complete();
       if (!attemptCurrent() || !approved) {
-        throw const SshHostKeyVerificationException(SshHostKeyFailure.rejected);
+        throw SshHostKeyVerificationException(
+          changed ? SshHostKeyFailure.changed : SshHostKeyFailure.rejected,
+        );
       }
       advance(ConnectStage.verifyingHost);
       trust.requireRouteScope(scope);
-      await approve(key);
+      await approve(key, [for (final saved in decision.trusted) saved.id]);
       _stored++;
       // Bind the proof to the authenticated local result, never just to a
       // positive answer. A concurrent refresh can require another attempt.

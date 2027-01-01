@@ -445,7 +445,9 @@ class RemoteHostRequester {
             port: prompt.port,
             algorithm: prompt.algorithm,
             fingerprint: prompt.fingerprint,
-            previouslyRevoked: prompt.dangerous,
+            previouslyRevoked: prompt.revoked,
+            changed: prompt.changed,
+            savedKeys: prompt.savedKeys,
             legacyAlgorithms: prompt.legacyAlgorithms,
             offlineTransportUnavailable: prompt.offline,
             tabId: tab.id,
@@ -458,8 +460,8 @@ class RemoteHostRequester {
               remoteSpawnAnswer(
                 prompt.id,
                 approve: approved,
-                // The review here showed that the key was revoked before:
-                // trusting it is the confirmation.
+                // The review here showed that the key changed or was revoked
+                // before: trusting it is the confirmation.
                 confirmDangerous: approved && prompt.dangerous,
               ),
             ),

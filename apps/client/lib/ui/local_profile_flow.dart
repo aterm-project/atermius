@@ -351,6 +351,8 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
                           algorithm: request.algorithm,
                           fingerprint: request.fingerprint,
                           previouslyRevoked: request.previouslyRevoked,
+                          changed: request.changed,
+                          savedKeys: request.savedKeys,
                           legacyAlgorithms: request.legacyAlgorithms,
                           answer: answer,
                         )
@@ -3128,7 +3130,7 @@ class _LocalProfileFlowState extends State<LocalProfileFlow>
         reuseSession?.recovery?.blockAutomatic();
         report(
           error.failure == SshHostKeyFailure.changed
-              ? currentL10n.theSshHostKeyChangedOr
+              ? currentL10n.theSshHostKeyDiffersFrom
               : currentL10n.theSshHostKeyWasntApproved,
         );
       }

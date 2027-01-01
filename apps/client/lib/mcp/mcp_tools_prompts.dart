@@ -22,7 +22,7 @@ const _hostKey = {
       '"accept_new" (default): trust the key and go on, like ssh -o StrictHostKeyChecking=accept-new; the result lists it in host_keys_trusted and says so in host_key_notice. '
       '"ask": answer nothing; the question is returned to you with its fingerprint. '
       'A fingerprint as the question shows it ("SHA256:…"; several separated by spaces): trust the key only when its fingerprint is one of them. '
-      'Only a key that is new is ever trusted this way: one the user revoked before is always returned to you, and a key that differs from the trusted one still fails.',
+      'Only a key that is new is ever trusted this way: one the user revoked before, or one that differs from the trusted key, is always returned to you.',
 };
 
 /// The `host_key` argument: which SSH host key questions a call answers on
@@ -31,10 +31,9 @@ const _hostKey = {
 /// result tells the client which key that was.
 ///
 /// Only ever approves a question whose key is new for its host. A key the
-/// user revoked before stays a question (it needs `confirm_dangerous`), and
-/// so does one whose approval could only be queued (the Vault is out of
-/// reach: approving ends the attempt anyway). A key that differs from the
-/// trusted one is never asked about: the connection fails.
+/// user revoked before or that differs from the trusted one stays a question
+/// (it needs `confirm_dangerous`), and so does one whose approval could only
+/// be queued (the Vault is out of reach: approving ends the attempt anyway).
 class _HostKeyPolicy {
   const _HostKeyPolicy._(this.acceptNew, this.fingerprints);
 

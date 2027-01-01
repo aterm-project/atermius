@@ -1,4 +1,5 @@
 import '../desktop/desktop_session.dart';
+import '../domain/known_host.dart';
 import '../terminal/connect_progress.dart';
 import 'mcp_workspace.dart';
 
@@ -17,6 +18,12 @@ const _revokedWarning =
     'this host key earlier. Do not approve unless the user told you, for '
     'this host, to trust it again.';
 
+const _changedKeyWarning =
+    'HOST KEY CHANGED: the server presents a different SSH host key than the '
+    'one trusted for this host. A reinstalled server does this, and so does '
+    'an intercepted connection. Do not approve unless the user told you, for '
+    'this host, that the key was replaced.';
+
 const _changedWarning =
     'CERTIFICATE CHANGED: the server presents a different certificate than '
     'the one saved for this host. This is what an intercepted connection '
@@ -25,10 +32,8 @@ const _changedWarning =
 
 /// An SSH host key review as MCP shows it.
 ///
-/// Atermius only ever asks about a key that is new for the endpoint or that
-/// was revoked before; a key that differs from the trusted one is refused
-/// without a question (the connection fails), so [changed] is always false
-/// here and is reported for symmetry with [mcpRdpCertificatePrompt].
+/// The key is new for the endpoint, differs from the trusted one ([changed],
+/// with the keys trusted now in [savedKeys]) or was revoked before.
 McpSessionPrompt mcpSshHostKeyPrompt({
   required Object question,
   required String host,
@@ -37,30 +42,49 @@ McpSessionPrompt mcpSshHostKeyPrompt({
   required String fingerprint,
   required bool previouslyRevoked,
   required Future<bool> Function(bool approve) answer,
+  bool changed = false,
+  List<SavedHostKey> savedKeys = const [],
   List<String> legacyAlgorithms = const [],
   bool offline = false,
 }) => McpSessionPrompt(
   id: McpPromptIds.of(question),
   kind: 'ssh_host_key',
   details: {
-    'title': previouslyRevoked
+    'title': changed
+        ? 'SSH host key changed'
+        : previouslyRevoked
         ? 'This SSH host key was revoked before'
         : 'Unknown SSH host key (first connection)',
     'host': host,
     'port': port,
     'key_type': algorithm,
     'fingerprint': fingerprint,
-    'key_status': previouslyRevoked ? 'revoked' : 'new',
-    'changed': false,
+    'key_status': changed
+        ? 'changed'
+        : previouslyRevoked
+        ? 'revoked'
+        : 'new',
+    'changed': changed,
+    if (savedKeys.isNotEmpty)
+      'known_fingerprint': [
+        for (final saved in savedKeys) saved.fingerprint,
+      ].join(' '),
+    if (changed && previouslyRevoked) 'revoked_before': true,
     if (legacyAlgorithms.isNotEmpty) 'legacy_algorithms': legacyAlgorithms,
     // The Vault cannot be reached: approving only queues the approval and
     // this connection attempt stops.
     if (offline) 'offline': true,
     'approve_effect': offline
         ? 'The approval is queued until the Vault syncs; this connection attempt stops.'
+        : changed
+        ? 'The key trusted for this host is replaced by this one and the connection continues.'
         : 'The fingerprint is saved as trusted for this host and the connection continues.',
   },
-  warning: previouslyRevoked ? _revokedWarning : null,
+  warning: changed
+      ? _changedKeyWarning
+      : previouslyRevoked
+      ? _revokedWarning
+      : null,
   answer: answer,
 );
 

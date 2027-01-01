@@ -148,7 +148,6 @@ mixin TabState on AdminSession {
 
   String get sftpPath => activeTerminalTab?.sftpPath ?? '/';
 
-  Future<bool> Function(String endpoint, String fingerprint)? askTrustHost;
 
   Future<bool> Function(KnownHostApprovalRequest request)? askTrustHostApproval;
 

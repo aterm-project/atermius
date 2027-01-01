@@ -5225,7 +5225,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get theSshHostKeyDiffersFrom =>
-      'SSH ホスト鍵が保存済みのフィンガープリントと異なるため、接続を拒否しました。信頼を更新する前に、信頼できる経路で新しいフィンガープリントを確認してください。';
+      'SSH ホスト鍵が保存済みのフィンガープリントと異なり、新しい鍵を信頼しなかったため、接続をキャンセルしました。';
 
   @override
   String get sshHostKeyVerificationFailedThe =>
@@ -5872,9 +5872,6 @@ class AppLocalizationsJa extends AppLocalizations {
       '承認すると、新しい端末はあなたが開けるすべての保管庫にアクセスできます。先に相手とフィンガープリントを照合してください。';
 
   @override
-  String get conflictConnectionsBlocked => '競合 — 接続はブロック';
-
-  @override
   String get currentVault => '現在の保管庫';
 
   @override
@@ -6061,7 +6058,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String conflictingSshKeysAreSavedFor(String join) {
-    return '$join について競合する SSH 鍵が保存されているため、接続はブロックされています。信頼するつもりのない鍵はすべて失効させてください。どちらのフィンガープリントも未検証の場合は両方を失効させ、別の経路で確認した後でのみ鍵を承認してください。';
+    return '$join に対して異なる SSH 鍵が信頼されています。次回の接続時に確認し、そこで信頼した鍵が他の鍵を置き換えます。不要な鍵はここで失効させることもできます。';
   }
 
   @override
@@ -9177,6 +9174,30 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get conflictAsksWhenConnecting => '競合 — 接続時に確認';
+
+  @override
+  String get sshHostKeyChanged => 'SSH ホスト鍵が変更されました';
+
+  @override
+  String sshHostKeyChangedFor(String endpoint) {
+    return '$endpoint が提示した鍵は保存済みの鍵と異なります。サーバーの再インストールや鍵の交換後であれば正常ですが、そうでない場合は通信が傍受されている可能性があります。新しいフィンガープリントを信頼しますか？';
+  }
+
+  @override
+  String savedSshHostKey(String algorithm) {
+    return '保存済みのフィンガープリント（$algorithm）';
+  }
+
+  @override
+  String newSshHostKey(String algorithm) {
+    return '新しいフィンガープリント（$algorithm）';
+  }
+
+  @override
+  String get trustNewFingerprint => '新しいフィンガープリントを信頼';
+
+  @override
   String get verifySshHostKey => 'SSH ホスト鍵を確認';
 
   @override
@@ -10728,10 +10749,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get protectedDeviceKeyUnavailable => '保護されたデバイスの鍵を利用できません。';
-
-  @override
-  String get theSshHostKeyChangedOr =>
-      'SSH ホスト鍵が変更されたか、信頼レコードが競合しているため、接続を拒否しました。先に古い信頼を確認して取り消してください。';
 
   @override
   String get theSshHostKeyWasntApproved => 'SSH ホスト鍵が承認されなかったため、接続を拒否しました。';

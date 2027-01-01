@@ -295,6 +295,38 @@ void main() {
           KnownHostTrustStatus.trusted,
         );
 
+        // Two devices can approve one key before they sync, and name its
+        // RSA signature algorithm differently. That is one trusted key.
+        for (final algorithm in ['ssh-rsa', 'rsa-sha2-256']) {
+          final approval = KnownHostRecord.approve(
+            host: 'rsa.example.test',
+            port: 22,
+            algorithm: algorithm,
+            fingerprint: _fingerprintA,
+            approvalSource: KnownHostApprovalSource.outOfBandFingerprint,
+            approvedByDeviceId: identity.deviceId,
+            approvedAt: DateTime.utc(2026, 9, 27),
+          );
+          await repository.saveRecord(
+            recordId: approval.id,
+            plaintext: approval.toJson(),
+            operation: 'create',
+          );
+        }
+        for (final (fingerprint, expected) in [
+          (_fingerprintA, KnownHostTrustStatus.trusted),
+          (_fingerprintB, KnownHostTrustStatus.conflict),
+        ]) {
+          final snapshot = await repository.cachedKnownHostTrustSnapshot(
+            host: 'rsa.example.test',
+            port: 22,
+            algorithm: 'rsa-sha2-512',
+            fingerprint: fingerprint,
+          );
+          expect(snapshot.status, expected);
+          expect(snapshot.trusted, hasLength(2));
+        }
+
         final conflictRecords = <KnownHostRecord>[];
         for (final fingerprint in [_fingerprintA, _fingerprintB]) {
           final competing = KnownHostRecord.approve(
@@ -1390,10 +1422,20 @@ void main() {
         connectorCalls = 0;
         retryFingerprint = _fingerprintB;
         verificationResults.clear();
+        final changes = <KnownHostApprovalRequest>[];
+        controller.askTrustHostApproval = (request) async {
+          changes.add(request);
+          return false;
+        };
         await expectLater(
           controller.openTerminalTab(host),
           throwsA(isA<SshHostKeyVerificationException>()),
         );
+        expect(changes.single.changed, isTrue);
+        expect(changes.single.fingerprint, _fingerprintB);
+        expect(changes.single.savedKeys, [
+          (algorithm: 'ssh-ed25519', fingerprint: _fingerprintA),
+        ]);
         expect(connectorCalls, 2);
         expect(verificationResults, [false, false]);
         expect(
@@ -1435,6 +1477,44 @@ void main() {
           same(connections.last));
         expect(api.pushCalls, 0);
         expect(await database.allPendingOperations(_vaultId), hasLength(1));
+
+        // Trusting the changed key replaces the saved one.
+        await controller.disconnectAllTerminalTabs();
+        controller.credentials.add(
+          const CredentialRecord(
+            id: 'approval-retry-credential',
+            name: 'Approval retry fixture',
+            username: 'fixture-user',
+            secret: 'unused-test-secret',
+          ),
+        );
+        retryFingerprint = _fingerprintB;
+        controller.askTrustHostApproval = (_) async => true;
+        await controller.openTerminalTab(host);
+        expect(
+          {
+            for (final record in controller.knownHosts)
+              record.fingerprint: record.state,
+          },
+          {
+            _fingerprintA: KnownHostState.revoked,
+            _fingerprintB: KnownHostState.trusted,
+          },
+        );
+        for (final (fingerprint, expected) in [
+          (_fingerprintA, KnownHostTrustStatus.changed),
+          (_fingerprintB, KnownHostTrustStatus.trusted),
+        ]) {
+          expect(
+            await controller.knownHostTrustStatus(
+              host: host.address,
+              port: 22,
+              algorithm: 'ssh-ed25519',
+              fingerprint: fingerprint,
+            ),
+            expected,
+          );
+        }
       } finally {
         await controller.disconnectAllTerminalTabs();
         controller.dispose();

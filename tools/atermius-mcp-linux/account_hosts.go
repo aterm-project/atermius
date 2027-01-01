@@ -807,6 +807,20 @@ func (records cloudRecords) hostKeyTrusted(scope, host string, port int, public 
 	return localTrust(net.JoinHostPort(host, strconv.Itoa(port)), remote, public) == nil
 }
 
+// sameHostKeyType compares the algorithms of two knownHost records. An RSA key
+// may be recorded under any of its signature algorithms.
+func sameHostKeyType(a, b map[string]any) bool {
+	kind := func(data map[string]any) string {
+		switch algorithm := stringField(data, "algorithm"); algorithm {
+		case ssh.KeyAlgoRSASHA256, ssh.KeyAlgoRSASHA512:
+			return ssh.KeyAlgoRSA
+		default:
+			return algorithm
+		}
+	}
+	return kind(a) == kind(b)
+}
+
 // keyScanType maps a knownHost algorithm to an ssh-keyscan -t type.
 func keyScanType(algorithm string) string {
 	switch {

@@ -92,6 +92,8 @@ McpSessionPrompt? _tabPrompt(TerminalTabSession tab) =>
               algorithm: request.algorithm,
               fingerprint: request.fingerprint,
               previouslyRevoked: request.previouslyRevoked,
+              changed: request.changed,
+              savedKeys: request.savedKeys,
               legacyAlgorithms: request.legacyAlgorithms,
               offline: request.offlineTransportUnavailable,
               answer: answer,

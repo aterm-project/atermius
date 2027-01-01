@@ -378,6 +378,34 @@ void main() {
       expect(parsed.offline, isTrue);
     });
 
+    test('a changed key carries the saved ones and needs confirmation', () {
+      final message = RemoteSpawnPrompt.hostKey(
+        id: 'p9',
+        host: 'h.example.test',
+        port: 22,
+        algorithm: 'ssh-ed25519',
+        fingerprint: 'SHA256:new',
+        revoked: false,
+        changed: true,
+        savedKeys: const [(algorithm: 'ssh-rsa', fingerprint: 'SHA256:old')],
+      ).toMessage();
+      expect(message['key_status'], 'changed');
+      final parsed = RemoteSpawnPrompt.parse(message)!;
+      expect(parsed.changed, isTrue);
+      expect(parsed.revoked, isFalse);
+      expect(parsed.dangerous, isTrue);
+      expect(parsed.savedKeys, [
+        (algorithm: 'ssh-rsa', fingerprint: 'SHA256:old'),
+      ]);
+      expect(
+        RemoteSpawnPrompt.parse({
+          ...message,
+          'known_keys': ['SHA256:old'],
+        }),
+        isNull,
+      );
+    });
+
     test('unknown kinds read as other; malformed prompts are dropped', () {
       expect(
         RemoteSpawnPrompt.parse({'t': 'prompt', 'id': 'x', 'kind': 'new'})!

@@ -431,7 +431,6 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
         }
       },
     );
-    app.askTrustHost = _askTrustHost;
     app.askTrustHostApproval = _askTrustHostApproval;
     app.askSshUserInfo = _askSshUserInfo;
     app.askSshUserInfoInTab = _askSshUserInfoInTab;
@@ -464,7 +463,6 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
     _sshForwardingControllerOrNull?.dispose();
     _webUpdateMonitor?.removeListener(_onWebUpdateChanged);
     if (_ownsWebUpdateMonitor) _webUpdateMonitor?.dispose();
-    if (app.askTrustHost == _askTrustHost) app.askTrustHost = null;
     if (app.askTrustHostApproval == _askTrustHostApproval) {
       app.askTrustHostApproval = null;
     }
@@ -621,9 +619,6 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
     }
   }
 
-  Future<bool> _askTrustHost(String endpoint, String fingerprint) =>
-      confirmSshHostKey(context, endpoint: endpoint, fingerprint: fingerprint);
-
   Future<bool> _askTrustHostApproval(KnownHostApprovalRequest request) {
     // Reviews arrive one at a time. Each is shown inside the pane of the tab
     // that asks for it, never over the whole window, and the tab is not
@@ -640,15 +635,7 @@ class _AppShellState extends State<AppShell> with DialogFrameOwner<AppShell> {
       });
     }
     // A tab shown in another window (or no tab at all) asks here instead.
-    return confirmSshHostKey(
-      context,
-      endpoint: request.endpoint,
-      fingerprint: request.fingerprint,
-      algorithm: request.algorithm,
-      previouslyRevoked: request.previouslyRevoked,
-      legacyAlgorithms: request.legacyAlgorithms,
-      offlineTransportUnavailable: request.offlineTransportUnavailable,
-    );
+    return confirmSshHostKey(context, request);
   }
 
   Future<List<String>?> _askSshUserInfo(

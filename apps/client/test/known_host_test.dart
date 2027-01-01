@@ -171,6 +171,25 @@ void main() {
           decoded.matchesKey(algorithm: 'ssh-rsa', fingerprint: _fingerprint),
           isFalse,
         );
+        // One RSA key goes by any of its signature algorithms.
+        const names = ['ssh-rsa', 'rsa-sha2-256', 'rsa-sha2-512'];
+        for (final saved in names) {
+          final rsa = KnownHostRecord.approve(
+            host: 'rsa.example.test',
+            port: 22,
+            algorithm: saved,
+            fingerprint: _fingerprint,
+            approvalSource: KnownHostApprovalSource.interactiveConfirmation,
+            approvedByDeviceId: _deviceId,
+            approvedAt: _approvedAt,
+          );
+          for (final presented in names) {
+            expect(
+              rsa.matchesKey(algorithm: presented, fingerprint: _fingerprint),
+              isTrue,
+            );
+          }
+        }
         expect(
           decoded.matchesKey(
             algorithm: 'ssh-ed25519',

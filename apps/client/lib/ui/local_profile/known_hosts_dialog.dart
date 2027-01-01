@@ -16,19 +16,33 @@ Widget buildLocalHostKeyReview(
   ValueChanged<bool> answer,
 ) {
   final l10n = context.l10n;
-  final title = request.previouslyRevoked
+  final title = request.changed
+      ? l10n.sshHostKeyChanged
+      : request.previouslyRevoked
       ? l10n.thisHostKeyWasRevokedBefore
       : l10n.firstConnectionUnknownSshHostKey;
+  final approveLabel = request.changed
+      ? l10n.trustNewFingerprint
+      : l10n.verifyAndTrustThisKey;
   final message = [
-    l10n.targetHostPortAlgorithmAlgorithmFingerprint(
-      request.host,
-      request.port,
-      request.algorithm,
-      request.fingerprint,
-      request.previouslyRevoked
-          ? l10n.thisKeyWasRevokedBeforeOnly
-          : l10n.verifyThisFingerprintOverATrusted,
-    ),
+    if (request.changed) ...[
+      l10n.sshHostKeyChangedFor(
+        endpointKey(host: request.host, port: request.port),
+      ),
+      for (final saved in request.savedKeys)
+        '${l10n.savedSshHostKey(saved.algorithm)}\n${saved.fingerprint}',
+      '${l10n.newSshHostKey(request.algorithm)}\n${request.fingerprint}',
+      if (request.previouslyRevoked) l10n.thisKeyWasRevokedBeforeOnly,
+    ] else
+      l10n.targetHostPortAlgorithmAlgorithmFingerprint(
+        request.host,
+        request.port,
+        request.algorithm,
+        request.fingerprint,
+        request.previouslyRevoked
+            ? l10n.thisKeyWasRevokedBeforeOnly
+            : l10n.verifyThisFingerprintOverATrusted,
+      ),
     if (request.legacyAlgorithms.isNotEmpty)
       l10n.sshLegacyAlgorithmsNegotiated(request.legacyAlgorithms.join(', ')),
   ].join('\n\n');
@@ -37,8 +51,8 @@ Widget buildLocalHostKeyReview(
       title: title,
       message: message,
       rejectLabel: l10n.reject,
-      approveLabel: l10n.verifyAndTrustThisKey,
-      destructive: request.previouslyRevoked,
+      approveLabel: approveLabel,
+      destructive: request.changed || request.previouslyRevoked,
       rejectKey: const ValueKey('local_ssh_host_key_reject'),
       approveKey: const ValueKey('local_ssh_host_key_approve'),
       onAnswer: answer,
@@ -57,7 +71,7 @@ Widget buildLocalHostKeyReview(
       FilledButton(
         key: const ValueKey('local_ssh_host_key_approve'),
         onPressed: () => answer(true),
-        child: Text(l10n.verifyAndTrustThisKey),
+        child: Text(approveLabel),
       ),
     ],
   );

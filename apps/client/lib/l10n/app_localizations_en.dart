@@ -5659,7 +5659,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get theSshHostKeyDiffersFrom =>
-      'The SSH host key differs from the saved fingerprint; the connection was rejected. Verify the new fingerprint over a trusted channel before updating trust.';
+      'The SSH host key differs from the saved fingerprint and the new key was not trusted; the connection was cancelled.';
 
   @override
   String get sshHostKeyVerificationFailedThe =>
@@ -6349,9 +6349,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Approving gives the new device access to every vault you can open. Compare the fingerprints with its owner first.';
 
   @override
-  String get conflictConnectionsBlocked => 'CONFLICT — CONNECTIONS BLOCKED';
-
-  @override
   String get currentVault => 'CURRENT VAULT';
 
   @override
@@ -6549,7 +6546,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String conflictingSshKeysAreSavedFor(String join) {
-    return 'Conflicting SSH keys are saved for $join. Connections are blocked. Revoke every key you do not intend to trust; if neither fingerprint is verified, revoke both, then approve a key only after checking it out of band.';
+    return 'Different SSH keys are trusted for $join. The next connection asks; the key you trust then replaces the others. You can also revoke the keys you do not want here.';
   }
 
   @override
@@ -9775,6 +9772,30 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get conflictAsksWhenConnecting => 'CONFLICT — ASKS WHEN CONNECTING';
+
+  @override
+  String get sshHostKeyChanged => 'SSH host key changed';
+
+  @override
+  String sshHostKeyChangedFor(String endpoint) {
+    return '$endpoint presents a different key than the saved one. This is normal if the server was reinstalled or its key was replaced; otherwise the connection may be intercepted. Trust the new fingerprint?';
+  }
+
+  @override
+  String savedSshHostKey(String algorithm) {
+    return 'Saved fingerprint ($algorithm)';
+  }
+
+  @override
+  String newSshHostKey(String algorithm) {
+    return 'New fingerprint ($algorithm)';
+  }
+
+  @override
+  String get trustNewFingerprint => 'Trust new fingerprint';
+
+  @override
   String get verifySshHostKey => 'Verify SSH host key';
 
   @override
@@ -11461,10 +11482,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get protectedDeviceKeyUnavailable =>
       'Protected device key unavailable.';
-
-  @override
-  String get theSshHostKeyChangedOr =>
-      'The SSH host key changed or the trust records conflict; the connection was rejected. Review and revoke the old trust first.';
 
   @override
   String get theSshHostKeyWasntApproved =>

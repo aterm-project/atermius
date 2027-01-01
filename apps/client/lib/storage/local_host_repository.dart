@@ -120,7 +120,16 @@ final _preferenceJsonKeyControl = RegExp(r'[\u0000-\u001f\u007f-\u009f]');
 
 enum LocalKnownHostTrustStatus { trusted, unknown, changed, revoked, conflict }
 
-/// A first-seen or previously revoked local SSH key awaiting explicit review.
+/// What a local profile knows about one presented key: its [status], every
+/// approval in force for the endpoint, and whether the key was ever revoked.
+typedef LocalKnownHostTrust = ({
+  LocalKnownHostTrustStatus status,
+  List<KnownHostRecord> trusted,
+  bool previouslyRevoked,
+});
+
+/// A first-seen, changed or previously revoked local SSH key awaiting
+/// explicit review.
 final class LocalKnownHostApprovalRequest {
   const LocalKnownHostApprovalRequest({
     required this.host,
@@ -128,6 +137,8 @@ final class LocalKnownHostApprovalRequest {
     required this.algorithm,
     required this.fingerprint,
     required this.previouslyRevoked,
+    this.changed = false,
+    this.savedKeys = const [],
     this.legacyAlgorithms = const [],
   });
 
@@ -136,6 +147,11 @@ final class LocalKnownHostApprovalRequest {
   final String algorithm;
   final String fingerprint;
   final bool previouslyRevoked;
+
+  /// Other keys ([savedKeys]) are trusted for this endpoint. Approving
+  /// replaces them.
+  final bool changed;
+  final List<SavedHostKey> savedKeys;
   final List<String> legacyAlgorithms;
 }
 
@@ -4153,7 +4169,7 @@ class LocalHostRepository {
         );
       }
       if (status == LocalKnownHostTrustStatus.trusted) {
-        final existing = currentRecords.singleWhere(
+        final existing = currentRecords.firstWhere(
           (record) =>
               record.state == KnownHostState.trusted &&
               record.endpoint == candidate.endpoint &&
@@ -4301,9 +4317,21 @@ class LocalHostRepository {
     required int port,
     required String algorithm,
     required String fingerprint,
+  }) async => (await knownHostTrust(
+    host: host,
+    port: port,
+    algorithm: algorithm,
+    fingerprint: fingerprint,
+  )).status;
+
+  Future<LocalKnownHostTrust> knownHostTrust({
+    required String host,
+    required int port,
+    required String algorithm,
+    required String fingerprint,
   }) => knownHostDecisionLock.run(
     knownHostDecisionScope,
-    () => knownHostTrustStatusWhileDecisionLockHeld(
+    () => knownHostTrustWhileDecisionLockHeld(
       host: host,
       port: port,
       algorithm: algorithm,
@@ -4317,7 +4345,7 @@ class LocalHostRepository {
   /// [knownHostDecisionScope]. This supports the SSH handshake path, which
   /// holds that lock through user authentication and must not queue a nested
   /// reader behind a pending writer.
-  Future<LocalKnownHostTrustStatus> knownHostTrustStatusWhileDecisionLockHeld({
+  Future<LocalKnownHostTrust> knownHostTrustWhileDecisionLockHeld({
     required String host,
     required int port,
     required String algorithm,
@@ -4326,11 +4354,26 @@ class LocalHostRepository {
     await _verifyContext();
     final canonicalHost = canonicalizeKnownHost(host);
     final endpoint = endpointKey(host: canonicalHost, port: port);
-    return _localKnownHostStatus(
-      await _loadLocalKnownHosts(identity, vaultKey),
-      endpoint: endpoint,
-      algorithm: algorithm,
-      fingerprint: fingerprint,
+    final records = [
+      for (final record in await _loadLocalKnownHosts(identity, vaultKey))
+        if (record.endpoint == endpoint) record,
+    ];
+    return (
+      status: _localKnownHostStatus(
+        records,
+        endpoint: endpoint,
+        algorithm: algorithm,
+        fingerprint: fingerprint,
+      ),
+      trusted: [
+        for (final record in records)
+          if (record.state == KnownHostState.trusted) record,
+      ],
+      previouslyRevoked: records.any(
+        (record) =>
+            record.state == KnownHostState.revoked &&
+            record.matchesKey(algorithm: algorithm, fingerprint: fingerprint),
+      ),
     );
   });
 
@@ -4366,7 +4409,7 @@ class LocalHostRepository {
         fingerprint: fingerprint,
       );
       if (status == LocalKnownHostTrustStatus.trusted) {
-        return records.singleWhere(
+        return records.firstWhere(
           (record) =>
               record.endpoint == endpoint &&
               record.state == KnownHostState.trusted &&
@@ -4985,25 +5028,32 @@ LocalKnownHostTrustStatus _localKnownHostStatus(
   final trusted = atEndpoint
       .where((record) => record.state == KnownHostState.trusted)
       .toList(growable: false);
-  if (trusted.length > 1) return LocalKnownHostTrustStatus.conflict;
-  if (trusted.length == 1) {
-    final approval = trusted.single;
-    if (!approval.matchesKey(algorithm: algorithm, fingerprint: fingerprint)) {
-      return LocalKnownHostTrustStatus.changed;
+  if (trusted.isNotEmpty) {
+    // Two devices can approve the same key before they sync: several
+    // approvals of one key are not a conflict.
+    if (!trusted.every(
+      (approval) =>
+          approval.matchesKey(algorithm: algorithm, fingerprint: fingerprint),
+    )) {
+      return trusted.length > 1
+          ? LocalKnownHostTrustStatus.conflict
+          : LocalKnownHostTrustStatus.changed;
     }
     final matchingRevocations = atEndpoint.where(
       (record) =>
           record.state == KnownHostState.revoked &&
           record.matchesKey(algorithm: algorithm, fingerprint: fingerprint),
     );
-    final acknowledgesAllRevocations = matchingRevocations.every(
-      (revoked) =>
-          revoked.revisionId != null &&
-          approval.observedRevocations.any(
-            (reference) =>
-                reference.recordId == revoked.id &&
-                reference.revisionId == revoked.revisionId,
-          ),
+    final acknowledgesAllRevocations = trusted.any(
+      (approval) => matchingRevocations.every(
+        (revoked) =>
+            revoked.revisionId != null &&
+            approval.observedRevocations.any(
+              (reference) =>
+                  reference.recordId == revoked.id &&
+                  reference.revisionId == revoked.revisionId,
+            ),
+      ),
     );
     return acknowledgesAllRevocations
         ? LocalKnownHostTrustStatus.trusted
