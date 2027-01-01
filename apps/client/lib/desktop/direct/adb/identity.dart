@@ -21,7 +21,11 @@ final class AdbIdentity {
     final key = 'adb.v1.${crypto.sha256.convert(utf8.encode(scope))}';
     return _opening.putIfAbsent(
       key,
-      () => _load(key).whenComplete(() => _opening.remove(key)),
+      () => _load(key).whenComplete(() {
+        // Map.remove returns this very Future. Returning it from the callback
+        // would make both the first connection and all retries wait forever.
+        _opening.remove(key);
+      }),
     );
   }
 

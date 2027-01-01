@@ -17,6 +17,7 @@ import 'package:aterm_client/remote_access/contracts.dart';
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:dartssh2/dartssh2.dart' show SSHSocket;
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pointycastle/export.dart';
 
@@ -194,6 +195,70 @@ void main() {
       expect(verifier.verifySignature(msg, RSASignature(sig)), isTrue);
       expect(() => key.signToken(Uint8List(21)), throwsFormatException);
       expect(() => AdbIdentity.decode('[]'), throwsFormatException);
+    },
+  );
+
+  test('concurrent ADB identity loads finish, reuse storage and recover from errors', () async {
+    final values = <String, String>{};
+    FlutterSecureStorage.setMockInitialValues(values);
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    const scope = 'test/account/device/phone';
+    const limit = Duration(seconds: 10);
+    final first = AdbIdentity.load(scope);
+    expect(AdbIdentity.load(scope), same(first));
+    final key = await first.timeout(limit);
+    expect(values, hasLength(1));
+    final stored = values.entries.single;
+    final next = AdbIdentity.load(scope);
+    expect(next, isNot(same(first)));
+    expect((await next.timeout(limit)).publicBytes, key.publicBytes);
+
+    values[stored.key] = 'invalid';
+    await expectLater(AdbIdentity.load(scope).timeout(limit), throwsStateError);
+    values[stored.key] = stored.value;
+    expect(
+      (await AdbIdentity.load(scope).timeout(limit)).publicBytes,
+      key.publicBytes,
+    );
+  });
+
+  test(
+    'a new ADB identity answers challenges and waits for device approval',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      final stream = _Bytes([
+        ..._packet('AUTH', 1, 0, Uint8List(20)),
+        ..._packet('AUTH', 1, 0, List.filled(20, 1)),
+        ..._packet('CLSE', 0, 0),
+      ]);
+      final wire = AdbWire(stream);
+      addTearDown(wire.close);
+      final notices = <String>[];
+      await expectLater(
+        wire
+            .open(
+              identity: () => AdbIdentity.load('new-android'),
+              onApproval: notices.add,
+              bundle: Uint8List(1),
+            )
+            .timeout(const Duration(seconds: 10)),
+        throwsFormatException,
+      );
+      final key = await AdbIdentity.load('new-android');
+      expect(notices, [key.fingerprint]);
+      expect(stream.sent.map((packet) => ascii.decode(packet.sublist(0, 4))), [
+        'CNXN',
+        'AUTH',
+        'AUTH',
+      ]);
+      expect(stream.sent[1][4], 2);
+      expect(stream.sent[1].sublist(24), key.signToken(Uint8List(20)));
+      expect(stream.sent[2][4], 3);
+      expect(
+        ascii.decode(stream.sent[2].sublist(24)),
+        '${base64Encode(key.publicBytes)} Atermius@client\x00',
+      );
     },
   );
 
