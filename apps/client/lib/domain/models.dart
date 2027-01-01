@@ -969,6 +969,12 @@ class HostRecord {
   /// For people: an IPv6 address is bracketed, as everywhere else.
   String get endpoint => displayEndpoint(address, port);
 
+  /// Shown when picking or reading a saved host, including protocols such
+  /// as ADB that authenticate the client without a username.
+  String get endpointLabel => username.isEmpty
+      ? '${protocol.label} · $endpoint'
+      : '$username@$endpoint';
+
   String? validate() {
     final issue = _validateActive();
     if (issue != null || otherEndpoints.isEmpty) return issue;

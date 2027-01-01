@@ -283,10 +283,9 @@ class CloudHostCard extends StatelessWidget {
       container: true,
       identifier: 'ssh-host-${host.id}',
       label:
-          context.l10n.hostNameUsernameEndpointValuevalue(
+          context.l10n.hostCardLabel(
             host.name,
-            host.username,
-            host.endpoint,
+            host.endpointLabel,
             groupName == null
                 ? ''
                 : '; ${context.l10n.groupGroupname(groupName)}',

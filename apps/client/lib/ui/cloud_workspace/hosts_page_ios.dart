@@ -28,10 +28,9 @@ extension _IosCloudHosts on _HostsPageState {
     ];
     return Semantics(
       identifier: 'ssh-host-${host.id}',
-      label: context.l10n.hostNameUsernameEndpointValuevalue(
+      label: context.l10n.hostCardLabel(
         host.name,
-        host.username,
-        host.endpoint,
+        host.endpointLabel,
         item.group == null
             ? ''
             : '; ${context.l10n.groupGroupname(item.group!.name)}',

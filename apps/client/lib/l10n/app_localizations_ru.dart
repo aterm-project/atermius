@@ -7313,13 +7313,8 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String hostNameUsernameEndpointValuevalue(
-    String name,
-    String username,
-    String endpoint,
-    String valueValue,
-  ) {
-    return 'Хост: $name; $username@$endpoint$valueValue';
+  String hostCardLabel(String name, String endpoint, String details) {
+    return 'Хост: $name; $endpoint$details';
   }
 
   @override

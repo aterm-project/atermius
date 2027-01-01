@@ -7315,13 +7315,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String hostNameUsernameEndpointValuevalue(
-    String name,
-    String username,
-    String endpoint,
-    String valueValue,
-  ) {
-    return 'Host: $name; $username@$endpoint$valueValue';
+  String hostCardLabel(String name, String endpoint, String details) {
+    return 'Host: $name; $endpoint$details';
   }
 
   @override

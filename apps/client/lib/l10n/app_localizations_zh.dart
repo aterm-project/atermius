@@ -6271,13 +6271,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String hostNameUsernameEndpointValuevalue(
-    String name,
-    String username,
-    String endpoint,
-    String valueValue,
-  ) {
-    return '主机：$name；$username@$endpoint$valueValue';
+  String hostCardLabel(String name, String endpoint, String details) {
+    return '主机：$name；$endpoint$details';
   }
 
   @override

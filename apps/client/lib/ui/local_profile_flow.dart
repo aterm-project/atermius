@@ -7530,7 +7530,7 @@ _showMessage(
     final tone = palette.hostTone(host);
     final cardPadding = HostCardMetrics.padding.copyWith(right: 4);
     final subtitle = HostCardText(
-      '${host.username}@${host.endpoint}',
+      host.endpointLabel,
       strutStyle: metrics.subtitleTextStrut,
       style: TextStyle(
         color: palette.muted,

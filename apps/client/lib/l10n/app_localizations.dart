@@ -11198,16 +11198,11 @@ abstract class AppLocalizations {
   /// **'Host · Pane {valueValue}'**
   String hostPaneValuevalue(int valueValue);
 
-  /// No description provided for @hostNameUsernameEndpointValuevalue.
+  /// No description provided for @hostCardLabel.
   ///
   /// In en, this message translates to:
-  /// **'Host: {name}; {username}@{endpoint}{valueValue}'**
-  String hostNameUsernameEndpointValuevalue(
-    String name,
-    String username,
-    String endpoint,
-    String valueValue,
-  );
+  /// **'Host: {name}; {endpoint}{details}'**
+  String hostCardLabel(String name, String endpoint, String details);
 
   /// No description provided for @iStoredThisCodeSecurely.
   ///

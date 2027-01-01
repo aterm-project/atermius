@@ -1840,7 +1840,7 @@
   "hostGroups": "Группы хостов",
   "hostUnavailable": "Хост недоступен",
   "hostPaneValuevalue": "Хост · панель {valueValue}",
-  "hostNameUsernameEndpointValuevalue": "Хост: {name}; {username}@{endpoint}{valueValue}",
+  "hostCardLabel": "Хост: {name}; {endpoint}{details}",
   "iStoredThisCodeSecurely": "Я надёжно сохранил(а) этот код",
   "iUnderstandBoundedMaintenanceMayPurge": "Я понимаю, что ограниченное обслуживание может удалить эту метку удаления после срока восстановления и обязательных проверок.",
   "iUnderstandThisPermanentlyRemovesThe": "Я понимаю, что запись будет окончательно удалена из активного состояния сервера.",

@@ -1840,7 +1840,7 @@
   "hostGroups": "主机分组",
   "hostUnavailable": "主机不可用",
   "hostPaneValuevalue": "主机 · 窗格 {valueValue}",
-  "hostNameUsernameEndpointValuevalue": "主机：{name}；{username}@{endpoint}{valueValue}",
+  "hostCardLabel": "主机：{name}；{endpoint}{details}",
   "iStoredThisCodeSecurely": "我已妥善保存此代码",
   "iUnderstandBoundedMaintenanceMayPurge": "我了解受限的维护任务可能会在恢复截止时间和必要检查之后清除此删除标记。",
   "iUnderstandThisPermanentlyRemovesThe": "我了解这会将该记录从服务器的活动状态中永久移除。",

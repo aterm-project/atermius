@@ -5132,19 +5132,16 @@
       }
     }
   },
-  "hostNameUsernameEndpointValuevalue": "Host: {name}; {username}@{endpoint}{valueValue}",
-  "@hostNameUsernameEndpointValuevalue": {
+  "hostCardLabel": "Host: {name}; {endpoint}{details}",
+  "@hostCardLabel": {
     "placeholders": {
       "name": {
-        "type": "String"
-      },
-      "username": {
         "type": "String"
       },
       "endpoint": {
         "type": "String"
       },
-      "valueValue": {
+      "details": {
         "type": "String"
       }
     }

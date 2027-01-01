@@ -18,7 +18,7 @@ Future<HostRecord?> chooseQuickConnectHost(
   String Function(HostRecord)? sourceLabel,
 }) async {
   String endpoint(HostRecord host) => [
-    '${host.username}@${host.endpoint}',
+    host.endpointLabel,
     if (sourceLabel != null) sourceLabel(host),
   ].join(' · ');
   if (matches.length == 1) return matches.single;

@@ -1840,7 +1840,7 @@
   "hostGroups": "ホストグループ",
   "hostUnavailable": "ホストを利用できません",
   "hostPaneValuevalue": "ホスト · ペイン {valueValue}",
-  "hostNameUsernameEndpointValuevalue": "ホスト：{name}、{username}@{endpoint}{valueValue}",
+  "hostCardLabel": "ホスト：{name}、{endpoint}{details}",
   "iStoredThisCodeSecurely": "このコードを安全に保管しました",
   "iUnderstandBoundedMaintenanceMayPurge": "制限付きのメンテナンスが、復元期限と必要なチェックの後にこの削除マーカーを完全削除する場合があることを理解しています。",
   "iUnderstandThisPermanentlyRemovesThe": "この操作でレコードがサーバーのアクティブな状態から完全に削除されることを理解しています。",

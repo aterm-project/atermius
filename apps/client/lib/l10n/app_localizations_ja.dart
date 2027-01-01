@@ -6806,13 +6806,8 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String hostNameUsernameEndpointValuevalue(
-    String name,
-    String username,
-    String endpoint,
-    String valueValue,
-  ) {
-    return 'ホスト：$name、$username@$endpoint$valueValue';
+  String hostCardLabel(String name, String endpoint, String details) {
+    return 'ホスト：$name、$endpoint$details';
   }
 
   @override

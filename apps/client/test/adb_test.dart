@@ -11,6 +11,7 @@ import 'package:aterm_client/desktop/direct/connection.dart';
 import 'package:aterm_client/domain/models.dart';
 import 'package:aterm_client/domain/quick_connect.dart';
 import 'package:aterm_client/mcp/mcp_tools.dart';
+import 'package:aterm_client/l10n/l10n.dart';
 import 'package:aterm_client/remote_access/attach/remote_session_host_protocol.dart';
 import 'package:aterm_client/remote_access/contracts.dart';
 import 'package:crypto/crypto.dart' as crypto;
@@ -111,6 +112,32 @@ void main() {
       expect(multi.withoutProtocol(HostProtocol.ssh).protocols, [
         HostProtocol.adb,
       ]);
+    },
+  );
+
+  test(
+    'ADB cards and screen readers use the protocol instead of an empty user',
+    () {
+      const phone = HostRecord(
+        id: 'a',
+        name: 'Phone',
+        address: '2001:db8::4',
+        protocol: HostProtocol.adb,
+      );
+      expect(phone.endpointLabel, 'ADB · [2001:db8::4]:5555');
+      expect(
+        currentL10n.hostCardLabel(phone.name, phone.endpointLabel, ''),
+        'Host: Phone; ADB · [2001:db8::4]:5555',
+      );
+      final ssh = phone
+          .withEndpoint(
+            const HostEndpoint(
+              protocol: HostProtocol.ssh,
+              username: 'developer',
+            ),
+          )
+          .forProtocol(HostProtocol.ssh);
+      expect(ssh.endpointLabel, 'developer@[2001:db8::4]:22');
     },
   );
 
