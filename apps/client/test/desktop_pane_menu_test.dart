@@ -14,6 +14,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/fake_local_clipboard.dart';
+
 class _Remote implements DirectDesktopConnection {
   final stream = StreamController<DesktopEvent>();
   final sent = <List<Object>>[];
@@ -29,17 +31,26 @@ class _Remote implements DirectDesktopConnection {
   }
 }
 
-Future<(DesktopSession, _Remote)> _connect() async {
+Future<(DesktopSession, _Remote)> _connect({
+  HostProtocol protocol = HostProtocol.vnc,
+}) async {
   final remote = _Remote();
-  final session = DesktopSession(directConnectionForTesting: (_) => remote);
+  final session = DesktopSession(
+    directConnectionForTesting: (_) => remote,
+    // A focus change can start a platform clipboard read. These menu tests
+    // must not depend on a real Windows clipboard or its timeout timer.
+    localClipboard: FakeLocalClipboard(),
+  );
   await session.connectLocal(
     HostRecord(
       id: 'pane-menu',
       name: 'Pane menu',
       address: 'localhost',
-      protocol: HostProtocol.vnc,
-      manifest: const VncSettings(resolution: VncResolutionMode.fitWindow)
-          .applyTo(null),
+      protocol: protocol,
+      manifest: protocol == HostProtocol.vnc
+          ? const VncSettings(resolution: VncResolutionMode.fitWindow)
+                .applyTo(null)
+          : null,
     ),
   );
   remote.stream.add(DesktopReady());
@@ -196,6 +207,35 @@ void main() {
       },
     );
   }
+
+  testWidgets('ADB offers Android navigation and Skydive in the desktop menu', (
+    tester,
+  ) async {
+    final (session, remote) = await _connect(protocol: HostProtocol.adb);
+    await tester.pumpWidget(_app(DesktopView(session: session)));
+    await tester.pumpAndSettle();
+    for (final (action, symbol) in const [
+      ('adb_back', 0xff1b),
+      ('adb_home', 0xff50),
+      ('adb_recents', 0x1008ff65),
+    ]) {
+      await tester.tap(_menu);
+      await tester.pumpAndSettle();
+      expect(find.text('Open Skydive'), findsOneWidget);
+      expect(find.text('Send Ctrl+Alt+Delete'), findsNothing);
+      expect(find.byKey(const ValueKey('desktop_sound_menu')), findsNothing);
+      expect(find.byKey(const ValueKey('desktop_display_menu')), findsNothing);
+      remote.sent.clear();
+      await tester.tap(find.byKey(ValueKey(action)));
+      await tester.pumpAndSettle();
+      expect(remote.sent.where((event) => event.first == 'key'), [
+        ['key', symbol, 1],
+        ['key', symbol, 0],
+      ]);
+    }
+    expect(session.clipboardSyncActive, isFalse);
+    await close(tester, session);
+  });
 
   testWidgets('without a pane the menu still floats over the corner', (
     tester,
