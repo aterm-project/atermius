@@ -8,6 +8,20 @@ import (
 )
 
 func TestDesktopPlannerGuards(t *testing.T) {
+	expired, release := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+	defer release()
+	if taskInterruption(expired) != "timeout" {
+		t.Fatal("deadline reported as a user stop")
+	}
+	interrupted, cancel := context.WithTimeout(t.Context(), time.Minute)
+	if taskInterruption(interrupted) != "" {
+		t.Fatal("premature stop")
+	}
+	cancel()
+	if taskInterruption(interrupted) != "stopped" {
+		t.Fatal("user stop reported as a deadline")
+	}
+
 	cfg := plannerConfig{Key: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
 	for _, url := range []string{"ws://example.com", "ws://127.0.0.1@untrusted.tld", "https://example.com", "wss://x.example/?key=123", "ws://10.1.2.3:9000"} {
 		cfg.URL = url

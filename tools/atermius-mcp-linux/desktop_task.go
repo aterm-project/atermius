@@ -222,7 +222,19 @@ func (s *remoteSession) androidTree(ctx context.Context, reader androidTreeReade
 	return out, nil
 }
 
-func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check func(context.Context) error) (*mcp.CallToolResult, map[string]any, error) {
+// A socket deadline can fire just before the context timer. Inspect both
+// clocks, and preserve explicit cancellation even if cleanup took longer.
+func taskInterruption(ctx context.Context) string {
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return "stopped"
+	}
+	if deadline, ok := ctx.Deadline(); errors.Is(ctx.Err(), context.DeadlineExceeded) || ok && !time.Now().Before(deadline) {
+		return "timeout"
+	}
+	return ""
+}
+
+func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check func(context.Context) error) (content *mcp.CallToolResult, metadata map[string]any, taskErr error) {
 	if strings.TrimSpace(in.Goal) == "" {
 		return nil, nil, errors.New("goal required")
 	}
@@ -241,9 +253,32 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 	s.taskMu.Lock()
 	s.stopTask = cancel
 	s.taskMu.Unlock()
-	defer func() { cancel(); s.taskMu.Lock(); s.stopTask = nil; s.taskMu.Unlock() }()
+	frames, completed := 0, 0
+	engine := "caller"
+	defer func() {
+		s.taskMu.Lock()
+		s.stopTask = nil
+		s.taskMu.Unlock()
+		defer cancel()
+		// The timeout covers the planner, quiet-frame waits, tree reads and
+		// final observation. Never emit a frame or preserve its input token
+		// after an interruption. A partial-input error still takes priority.
+		state := taskInterruption(ctx)
+		if state == "" || parent.Err() != nil {
+			return
+		}
+		s.view = desktopView{}
+		if taskErr != nil && !errors.Is(taskErr, context.Canceled) && !errors.Is(taskErr, context.DeadlineExceeded) && !errors.Is(taskErr, errPlanner) {
+			return
+		}
+		if metadata["state"] == "blocked" || metadata["state"] == "handoff" {
+			return
+		}
+		content, metadata, taskErr = nil, map[string]any{"engine": engine, "state": state, "frames": frames, "completed_steps": completed}, nil
+	}()
 	goal := strings.ToLower(strings.TrimSpace(in.Goal))
 	if hasAndroid && (goal == "controls" || goal == "查看控件" || goal == "读取控件树") {
+		engine = "android-ui"
 		meta, err := s.androidTree(ctx, android, in.Width, check)
 		return nil, meta, err
 	}
@@ -251,7 +286,6 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 	if err != nil {
 		return nil, nil, err
 	}
-	frames, completed := 0, 0
 	snapshot := false
 	switch goal {
 	case "inspect", "controls", "查看控件", "读取控件树":
@@ -259,25 +293,24 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 		in.Observe = true
 	}
 	var androidRows []headless.AndroidControl
-	engine := "caller"
 	finish := func(state string, controls []map[string]any) (*mcp.CallToolResult, map[string]any, error) {
 		result := map[string]any{"engine": engine, "state": state, "frames": frames, "completed_steps": completed}
 		if state == "handoff" || state == "blocked" || state == "stopped" || state == "timeout" {
 			s.view = desktopView{}
 			return nil, result, nil
 		}
-		if err := check(parent); err != nil {
+		if err := check(ctx); err != nil {
 			return nil, nil, err
 		}
 		verifiedRevision := s.view.revision
-		res, meta, err := s.observe(parent, screenArgs{Width: in.Width}, completed)
+		res, meta, err := s.observe(ctx, screenArgs{Width: in.Width}, completed)
 		if err != nil {
 			return nil, nil, err
 		}
 		if hasAndroid && (frames == 0 || s.view.revision != verifiedRevision) {
 			// With no planner, or a repaint after its last check, screen the
 			// final view locally before returning any pixels to the caller.
-			_, e := android.AndroidControls(parent, s.view.width, s.view.height)
+			_, e := android.AndroidControls(ctx, s.view.width, s.view.height)
 			if errors.Is(e, headless.ErrAndroidProtected) || errors.Is(e, headless.ErrAndroidChanged) {
 				s.view = desktopView{}
 				result["state"] = "handoff"
@@ -327,16 +360,10 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 	for {
 		var msg plannerMsg
 		if err = ws.ReadJSON(&msg); err != nil {
-			if ctx.Err() != nil {
-				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-					return finish("timeout", nil)
-				}
-				return finish("stopped", nil)
-			}
 			return nil, nil, errPlanner
 		}
-		if ctx.Err() != nil {
-			return finish("stopped", nil)
+		if err = ctx.Err(); err != nil {
+			return nil, nil, err
 		}
 		if msg.Op == "finish" {
 			switch msg.State {
@@ -386,7 +413,7 @@ func (s *remoteSession) runDesktop(parent context.Context, in taskArgs, check fu
 			}
 		} else if s.view.id != "" {
 			if err := pause(ctx, 170*time.Millisecond); err != nil {
-				return finish("stopped", nil)
+				return nil, nil, err
 			}
 			rev, e := s.revision(ctx)
 			if e != nil {

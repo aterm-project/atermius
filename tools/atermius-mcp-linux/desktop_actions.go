@@ -91,6 +91,13 @@ func (s *remoteSession) settle(ctx context.Context, start uint32, fixed *int, li
 	if fixed != nil {
 		return pause(ctx, time.Duration(*fixed)*time.Millisecond)
 	}
+	quiet, unchanged := 95*time.Millisecond, 300*time.Millisecond
+	if s.protocol == "adb" {
+		// Android can acknowledge BACK before the predictive transition
+		// starts, and an active window can briefly pause between repaints.
+		quiet, unchanged = 150*time.Millisecond, 550*time.Millisecond
+		limit = max(limit, time.Second)
+	}
 	began := time.Now()
 	last, changed := start, began
 	for time.Since(began) < limit {
@@ -105,8 +112,8 @@ func (s *remoteSession) settle(ctx context.Context, start uint32, fixed *int, li
 			last, changed = rev, time.Now()
 			continue
 		}
-		if (rev != start && time.Since(changed) >= 95*time.Millisecond) ||
-			(rev == start && time.Since(began) >= 300*time.Millisecond) {
+		if (rev != start && time.Since(changed) >= quiet) ||
+			(rev == start && time.Since(began) >= unchanged) {
 			break
 		}
 	}

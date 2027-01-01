@@ -80,6 +80,17 @@ func TestADBTreeTask(t *testing.T) {
 			t.Fatal("exposed protected/stale controls")
 		}
 	}
+	t.Run("stop during a tree read discards results", func(t *testing.T) {
+		d := &treeDesktop{recordedDesktop: recordedDesktop{rev: 1, img: image.NewRGBA(image.Rect(0, 0, 100, 50))}}
+		s := remoteSession{desktop: d, protocol: "adb"}
+		content, meta, err := s.runDesktop(t.Context(), taskArgs{Goal: "controls"}, func(ctx context.Context) error {
+			s.stopDesktopTask()
+			return ctx.Err()
+		})
+		if err != nil || content != nil || meta["state"] != "stopped" || meta["controls"] != nil || s.stopDesktopTask() {
+			t.Fatal(meta, err)
+		}
+	})
 	errDenied := errors.New("revoked")
 	d := &treeDesktop{recordedDesktop: recordedDesktop{rev: 1, img: image.NewRGBA(image.Rect(0, 0, 4, 4))}}
 	s := remoteSession{desktop: d, protocol: "adb"}
